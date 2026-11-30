@@ -101,6 +101,8 @@ export const DESKTOP_FR = {
   "settings.updates.error": "Impossible de vérifier les mises à jour. Réessayez plus tard.",
   "settings.updates.check": "Vérifier maintenant",
   "settings.updates.download": "Télécharger",
+  "settings.updates.store": "Le Microsoft Store installe les mises à jour de Reqraft.",
+  "settings.updates.openStore": "Ouvrir le Microsoft Store",
   "settings.updates.startupNote":
     "Reqraft vérifie automatiquement au démarrage et ouvre la page de téléchargement dans votre navigateur.",
   "settings.diagnostic.detail": "Vérifications locales et rapport sans secret.",

@@ -287,7 +287,9 @@ export interface ProviderStatus {
   envName?: string;
 }
 
-export type DesktopUpdateStatus = "idle" | "checking" | "up-to-date" | "available" | "error";
+/** `store`: the Microsoft Store edition, whose updates the Store installs itself. */
+export type DesktopUpdateStatus =
+  "idle" | "checking" | "up-to-date" | "available" | "error" | "store";
 
 export interface DesktopUpdateState {
   status: DesktopUpdateStatus;

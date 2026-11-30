@@ -13,7 +13,7 @@ table in the release notes saying what they are worth.
 | Platform | Build | Manual validation | Distribution |
 |---|---|---|---|
 | macOS arm64 | yes | yes | GitHub Release (`.dmg`, `.zip`) |
-| Windows x64 | yes | **in progress** | GitHub Release, marked `-experimental` |
+| Windows x64 | yes | **in progress** | GitHub Release, marked `-experimental`; Microsoft Store being prepared ([windows-store.md](windows-store.md)) |
 | Linux x64 | yes | **no** | GitHub Release, marked `-experimental` |
 
 ## Why Windows and Linux say `-experimental`
@@ -108,14 +108,29 @@ skipped, rather than publishing an unsigned installer.
 
 ### Windows
 
+The Microsoft Store edition is signed by the Store when a submission is
+accepted; nothing in this repository signs it
+([windows-store.md](windows-store.md)).
+
+The `.exe` attached to the GitHub release stays unsigned, so SmartScreen stops
+it with « Windows protected your PC » until the user chooses **More info**, then
+**Run anyway**. The release notes give those steps. With Smart App Control on,
+Windows blocks an unsigned installer outright and offers no such button.
+
+Signing the `.exe` needs a code signing certificate in the publisher's name. A
+new certificate still gets SmartScreen warnings until downloads build its
+reputation, EV included, so it is not worth buying before Windows is promoted.
+The workflow reads these secrets:
+
 | Secret | Purpose |
 |---|---|
 | `WIN_CSC_LINK` | base64 of the code signing certificate |
 | `WIN_CSC_KEY_PASSWORD` | password for it |
 
-Unsigned Windows builds trigger SmartScreen warnings. Acceptable for internal
-testing, not for distribution — the same gate as macOS applies when Windows is
-promoted.
+They expect a `.pfx` file, which certificate authorities no longer issue: the
+key now stays on a hardware token or in the authority's cloud. Signing the
+`.exe` will mean calling that authority's signing tool from the workflow
+instead.
 
 ## Auto-update
 

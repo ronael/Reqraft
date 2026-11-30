@@ -148,7 +148,7 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          files=(release/desktop/package/Reqraft-*.{dmg,zip,exe,AppImage})
+          files=(release/desktop/package/Reqraft-*.{dmg,zip,exe,appx,AppImage})
           if [ ${#files[@]} -eq 0 ]; then
             echo "::error::No installer produced in release/desktop/package"
             exit 1
@@ -173,6 +173,20 @@ jobs:
           # Long enough to download and test by hand, short enough not to
           # accumulate hundreds of megabytes of superseded builds.
           retention-days: 14
+          if-no-files-found: error
+
+      # The Store package goes to Partner Center by hand and never to the
+      # GitHub release: it stays unsigned until the Store signs it, so nobody
+      # could install it from the release page. Its artifact name stays outside
+      # the `reqraft-desktop-*` pattern the publish job attaches.
+      - name: Upload the Microsoft Store package
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: reqraft-microsoft-store-x64
+          path: release/desktop/package/Reqraft-*.appx
+          # A submission can wait for the hand test on a clean machine.
+          retention-days: 30
           if-no-files-found: error
 
   # Publication stays a separate job from building: a build that fails must not

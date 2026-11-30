@@ -68,6 +68,7 @@ import {
 import { createOnboardingWindow } from "./windows/onboarding.js";
 import { createTray, type TrayController } from "./tray.js";
 import { DesktopUpdateService } from "./update-service.js";
+import { isMicrosoftStorePackage } from "./microsoft-store.js";
 import { createDesktopCredentialEnvironment } from "./credential-environment.js";
 import { createWindowsCredentialStore } from "./windows-credential-store.js";
 import { version } from "@/version.js";
@@ -371,7 +372,11 @@ function createDesktopUpdateController(tray: TrayController): {
   openDownload: () => Promise<void>;
   checkAtStartup: () => void;
 } {
-  const service = new DesktopUpdateService(version);
+  const service = new DesktopUpdateService(
+    version,
+    undefined,
+    isMicrosoftStorePackage() ? "microsoft-store" : "github",
+  );
   const openDownload = async (): Promise<void> => {
     const url = service.downloadUrl();
     if (url !== null) await shell.openExternal(url);

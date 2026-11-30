@@ -13,6 +13,9 @@
   to retrace by hand. A refused paste keeps the capsule open on the copied
   result, so ⏎ tries again once the permission is granted. The French notice
   names « Événements système », as French macOS lists it.
+- The Microsoft Store edition leaves updates to the Store: it never asks
+  GitHub for a newer version, and Settings › Updates opens its Store page
+  instead of offering the GitHub installer.
 
 ### Reliability and distribution
 
@@ -28,6 +31,12 @@
   (`$BUN_INSTALL/bin`, `~/.bun/bin`), not only in Homebrew and system folders.
   A Bun installed with its script no longer reads as missing, and Windows
   finds `bun.exe`. A relative PATH entry is never used.
+- Releases also build the Windows app as an MSIX package for the Microsoft
+  Store, which signs it at submission. The package is kept as a workflow
+  artifact for Partner Center and never attached to the GitHub release
+  (`docs/windows-store.md`).
+- The release notes and the site say how to run the unsigned Windows `.exe`:
+  keep the download, then More info and Run anyway in SmartScreen.
 
 ## 0.6.5 (2026-11-16)
 
