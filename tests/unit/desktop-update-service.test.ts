@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { DesktopUpdateService } from "@/apps/desktop/main/update-service.js";
+import {
+  isMicrosoftStorePackage,
+  MICROSOFT_STORE_PRODUCT_URL,
+} from "@/apps/desktop/main/microsoft-store.js";
 
 describe("desktop update service", () => {
   it("keeps the available release and its trusted download URL", async () => {
@@ -52,5 +56,20 @@ describe("desktop update service", () => {
       status: "error",
       currentVersion: "1.0.0",
     });
+  });
+
+  it("leaves the Microsoft Store edition to the Store, without asking GitHub", async () => {
+    const fetcher = vi.fn();
+    const service = new DesktopUpdateService("1.0.0", fetcher, "microsoft-store");
+
+    await expect(service.check()).resolves.toEqual({ status: "store", currentVersion: "1.0.0" });
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(service.downloadUrl()).toBe(MICROSOFT_STORE_PRODUCT_URL);
+  });
+
+  it("recognises the Store package only on Windows", () => {
+    expect(isMicrosoftStorePackage({ platform: "win32", windowsStore: true })).toBe(true);
+    expect(isMicrosoftStorePackage({ platform: "win32" })).toBe(false);
+    expect(isMicrosoftStorePackage({ platform: "darwin", windowsStore: true })).toBe(false);
   });
 });

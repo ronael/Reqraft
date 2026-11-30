@@ -106,6 +106,8 @@ export const DESKTOP_EN = {
   "settings.updates.error": "Could not check for updates. Try again later.",
   "settings.updates.check": "Check now",
   "settings.updates.download": "Download",
+  "settings.updates.store": "The Microsoft Store installs Reqraft's updates.",
+  "settings.updates.openStore": "Open the Microsoft Store",
   "settings.updates.startupNote":
     "Reqraft checks automatically at startup and opens the download page in your browser.",
   "settings.diagnostic.detail": "Local checks and a report with no secret.",

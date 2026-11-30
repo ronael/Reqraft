@@ -74,6 +74,12 @@ win:
     - target: nsis
       # Pas de 32 bits : aucune machine cible connue n'en a besoin.
       arch: [x64]
+    # Paquet du Microsoft Store. C'est le Store qui le signe à la soumission :
+    # il n'est donc signé ni ici ni ailleurs, et il ne s'installe pas tel quel.
+    # Le workflow le range à part et ne le joint jamais à la release GitHub
+    # (docs/windows-store.md).
+    - target: appx
+      arch: [x64]
   # Signature : electron-builder la déclenche dès que WIN_CSC_LINK et
   # WIN_CSC_KEY_PASSWORD existent dans l'environnement. Aucun certificat ni
   # mot de passe ne vit dans ce dépôt.
@@ -86,6 +92,26 @@ nsis:
   # Il tombera le jour où Windows sera validé à la main
   # (docs/desktop-platform-support.md).
   artifactName: ${productName}-${version}-win-${arch}-experimental.${ext}
+
+appx:
+  # Identité réservée dans Partner Center (Reqraft › Identité du produit). Ces
+  # valeurs sont publiques, chaque paquet du Store les porte, et le Store
+  # refuse un paquet dont l'identité diffère d'un seul caractère.
+  identityName: RonaelD.Reqraft
+  publisher: CN=447B3A52-E39D-4ABD-93DA-71335929B75C
+  publisherDisplayName: Ronael D
+  applicationId: Reqraft
+  displayName: Reqraft
+  languages: [en-US, fr-FR]
+  # Les tuiles (build/appx/, scripts/appx-assets.sh) ont un fond transparent :
+  # le menu Démarrer pose sa propre couleur derrière.
+  backgroundColor: transparent
+  # Windows 10 2004 au minimum, et le Windows 11 sur lequel le paquet est
+  # vérifié. Aucune capacité restreinte : la configuration écrite dans
+  # %APPDATA% reste propre au paquet (docs/windows-store.md).
+  minVersion: 10.0.19041.0
+  maxVersionTested: 10.0.26100.0
+  artifactName: ${productName}-${version}-win-${arch}-store.${ext}
 
 linux:
   # Sans cela, electron-builder derive le nom de l'executable du champ `name`
