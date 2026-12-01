@@ -332,6 +332,20 @@ const ERROR_KINDS: readonly ErrorKind[] = [
     },
   },
   {
+    kind: "a keychain that did not answer in time",
+    error: failure("credential.storage_timeout", { provider: "anthropic", seconds: 10 }),
+    en: {
+      title: "Error",
+      message:
+        "The macOS keychain did not respond within 10 seconds for the anthropic key. Unlock the keychain, then try again.",
+    },
+    fr: {
+      title: "Erreur",
+      message:
+        "Le trousseau macOS n’a pas répondu en 10 secondes pour la clé anthropic. Déverrouille le trousseau, puis réessaie.",
+    },
+  },
+  {
     kind: "an unexpected failure",
     error: new TypeError("Cannot read properties of undefined (reading 'choices')"),
     en: { title: "Error", message: "An unexpected error occurred." },

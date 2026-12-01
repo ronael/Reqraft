@@ -104,6 +104,11 @@ const ERROR_MESSAGE_RESOLVERS: Partial<Record<ReqraftErrorCode, ErrorMessageReso
   },
   "credential.storage_unavailable": (error, provider, t) =>
     t("error.credential.storage", { provider: String(error.params?.provider ?? provider) }),
+  "credential.storage_timeout": (error, provider, t) =>
+    t("error.credential.storageTimeout", {
+      provider: String(error.params?.provider ?? provider),
+      seconds: Number(error.params?.seconds ?? 0),
+    }),
   "provider.request_failed": (error, provider, t) =>
     t("error.provider.network", {
       provider: String(error.params?.provider ?? provider),

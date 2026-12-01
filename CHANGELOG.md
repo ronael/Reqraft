@@ -21,6 +21,11 @@
   Diagnostics like a taken one, and the next combination is used, at start-up
   and when Settings changes a shortcut.
 
+### Command line
+
+- `rp` stops waiting for the macOS keychain after 10 seconds, when it is locked
+  and nobody answers its prompt, and says to unlock it instead of hanging.
+
 ### Reliability and distribution
 
 - Releases publish the desktop installers again while no signing certificate
