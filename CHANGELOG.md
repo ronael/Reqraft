@@ -16,6 +16,10 @@
 - The Microsoft Store edition leaves updates to the Store: it never asks
   GitHub for a newer version, and Settings › Updates opens its Store page
   instead of offering the GitHub installer.
+- A global shortcut Electron cannot read, such as a hand-edited
+  `desktopShortcuts` entry, is listed as unavailable in Settings and
+  Diagnostics like a taken one, and the next combination is used, at start-up
+  and when Settings changes a shortcut.
 
 ### Reliability and distribution
 
