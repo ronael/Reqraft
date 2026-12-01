@@ -24,15 +24,18 @@ deprecated on npm when a fix changes security, privacy or provider behavior.
 Before sending text to a provider, Reqraft runs a local pattern-based detector
 for common secrets:
 
-- GitHub tokens;
-- OpenAI and Anthropic API keys;
-- AWS credentials;
-- private keys;
-- variables named `SECRET`, `TOKEN`, `PASSWORD` or `API_KEY`.
+- GitHub tokens, classic and fine-grained;
+- OpenAI keys (legacy, project, service account, admin) and Anthropic API keys;
+- AWS access keys, temporary ones included, and secret keys;
+- Slack tokens, Stripe live keys, Google API keys and JSON Web Tokens;
+- private keys, as whole armored blocks;
+- values assigned to a name containing `SECRET`, `TOKEN`, `PASSWORD`,
+  `PASSWD`, `API_KEY`, `APIKEY`, `ACCESS_KEY` or `PRIVATE_KEY`.
 
 If a potential secret is detected, non-interactive runs stop and ask the user to
-use `--redact-secrets` or `--force`. Secret detection is best-effort and cannot
-guarantee complete coverage.
+use `--redact-secrets` or `--force`. Redaction replaces only the secret: an
+assignment keeps its name, and a private key loses its whole block. Secret
+detection is best-effort and cannot guarantee complete coverage.
 
 ## Reporting Security Issues
 

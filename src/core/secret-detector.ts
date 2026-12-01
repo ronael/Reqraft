@@ -5,6 +5,40 @@ export interface SecretMatch {
   value: string;
 }
 
+interface Span {
+  start: number;
+  end: number;
+}
+
+/**
+ * One way to recognise a secret.
+ *
+ * `secretIn` picks the secret out of a match that also holds what names it,
+ * the `DB_PASSWORD=` of an assignment, and turns down a match that only looks
+ * like one. Without it, the whole match is the secret.
+ */
+interface SecretPattern {
+  type: string;
+  regex: RegExp;
+  secretIn?: (match: RegExpExecArray) => Span | undefined;
+}
+
+/**
+ * A private key in its armour, from the BEGIN line to the END line that
+ * closes it: RSA, EC, DSA, OPENSSH, ENCRYPTED, or a PGP `PRIVATE KEY BLOCK`.
+ * The body is the secret, so the whole block goes. A block whose END line is
+ * missing runs to the end of the text rather than sending its body.
+ */
+const PRIVATE_KEY_BLOCK =
+  /-----BEGIN (?<label>[A-Z\d ]*)PRIVATE KEY(?<block> BLOCK)?-----.*?(?:-----END \k<label>PRIVATE KEY\k<block>-----|$)/gs;
+
+/**
+ * A JSON Web Token: three base64url segments, the header and the claims both
+ * opening on `eyJ` (`{"` encoded). The look-behind only starts a token where a
+ * segment starts, which keeps a long run of `eyJ` linear.
+ */
+const JWT = /(?<![\w-])eyJ[\w-]+\.eyJ[\w-]+\.[\w-]+/g;
+
 /**
  * An AWS secret access key after the label it is published under:
  * `aws_secret_access_key = …`, `AWS_SECRET_ACCESS_KEY=…`,
@@ -27,42 +61,123 @@ const LABELLED_AWS_SECRET_KEY =
 const BARE_AWS_SECRET_KEY =
   /(?<![A-Za-z0-9/+])(?=[A-Za-z0-9/+]{0,39}[A-Z])(?=[A-Za-z0-9/+]{0,39}[a-z])(?=[A-Za-z0-9/+]{0,39}\d)[A-Za-z0-9/+]{40}(?![A-Za-z0-9/+])/g;
 
+/**
+ * A name and the sign that gives it a value: `DB_PASSWORD=`,
+ * `export GITHUB_TOKEN = `, `api_key: `.
+ *
+ * The name is a whole identifier — letters, digits, `_`, `.`, `-` — which
+ * the look-behind keeps from starting mid-word. `==`, `=>` and `::` compare,
+ * point or qualify, and assign nothing. Only the name and the sign are
+ * consumed, so a name inside another one's value is still read: the
+ * `?token=` of a URL that follows `https:`.
+ */
+const ASSIGNMENT = /(?<![\w.-])(?<name>[\w.-]+)[ \t]*(?<separator>=(?![=>])|:(?!:))[ \t]*/g;
+
+/** The words that make a name a secret's, wherever they sit in it: `JWT_SECRET`, `apiKey`. */
+const SECRET_NAME = /secret|token|passw(?:or)?d|api_?key|access_key|private_key/i;
+
+/**
+ * The value that starts right after the sign: a quoted string, spaces
+ * allowed, or a run that stops at a space, a quote or a backtick, so the
+ * quotes and the code span around the value survive its redaction. Sticky:
+ * `assignedValue` places it.
+ */
+const ASSIGNED_VALUE =
+  /"(?<doubleQuoted>[^"\n]+)"|'(?<singleQuoted>[^'\n]+)'|(?<bare>["']?[^\s"'`]+)/y;
+
+/**
+ * Whether an unquoted value after `name:` is a secret rather than the rest of
+ * a sentence. `Password: please reset it` is prose; `password: hunter2!x`
+ * and `api_key: abcd1234efgh` are not. A word is short and made of letters,
+ * so a value holding a digit or a symbol from eight characters on, or any
+ * value from sixteen on, counts.
+ */
+function readsAsSecret(value: string): boolean {
+  return value.length >= 16 || (value.length >= 8 && /[^\p{L}]/u.test(value));
+}
+
+/**
+ * The value given to a name that says it is secret, without the name or the
+ * quotes, so the redacted text still reads `DB_PASSWORD="[REDACTED]"`.
+ *
+ * The name holds SECRET, TOKEN, PASSWORD, PASSWD, API_KEY, APIKEY,
+ * ACCESS_KEY or PRIVATE_KEY, in any case. `name = value` always assigns;
+ * `name: value` also opens sentences, so an unquoted value there has to read
+ * as a secret.
+ */
+function assignedValue(assignment: RegExpExecArray): Span | undefined {
+  if (!SECRET_NAME.test(assignment.groups?.name ?? "")) {
+    return undefined;
+  }
+  ASSIGNED_VALUE.lastIndex = assignment.index + assignment[0].length;
+  const value = ASSIGNED_VALUE.exec(assignment.input);
+  if (!value?.groups) {
+    return undefined;
+  }
+  const { doubleQuoted, singleQuoted, bare } = value.groups;
+  const quoted = doubleQuoted ?? singleQuoted;
+  if (quoted !== undefined) {
+    // Inside the quotes, which stay.
+    return { start: value.index + 1, end: value.index + 1 + quoted.length };
+  }
+  if (bare === undefined) {
+    return undefined;
+  }
+  if (assignment.groups?.separator === ":" && !readsAsSecret(bare)) {
+    return undefined;
+  }
+  return { start: value.index, end: value.index + bare.length };
+}
+
 /** From the most precise pattern to the most generic: `detectSecrets` relies on this order. */
-const SECRET_PATTERNS: { type: string; regex: RegExp }[] = [
+const SECRET_PATTERNS: readonly SecretPattern[] = [
+  { type: "private key", regex: PRIVATE_KEY_BLOCK },
   { type: "GitHub token", regex: /gh[pousr]_\w{36,}/g },
-  { type: "OpenAI API key", regex: /sk-[a-zA-Z0-9]{48}/g },
+  { type: "GitHub token", regex: /github_pat_\w{60,}/g },
+  // Before OpenAI's, so an Anthropic key is never named after another provider.
   { type: "Anthropic API key", regex: /sk-ant-[a-zA-Z0-9_-]{32,}/g },
+  { type: "OpenAI API key", regex: /sk-(?:proj|svcacct|admin)-[\w-]{20,}/g },
+  { type: "OpenAI API key", regex: /sk-[a-zA-Z0-9]{48}/g },
+  { type: "Slack token", regex: /xox[abprs]-[A-Za-z0-9-]{10,}/g },
+  { type: "Stripe API key", regex: /(?:sk|rk)_live_[A-Za-z0-9]{20,}/g },
+  { type: "Google API key", regex: /AIza[\w-]{35}/g },
+  { type: "JWT", regex: JWT },
   { type: "AWS access key", regex: /AKIA[0-9A-Z]{16}/g },
+  { type: "AWS access key", regex: /ASIA[0-9A-Z]{16}/g },
   { type: "AWS secret key", regex: LABELLED_AWS_SECRET_KEY },
   { type: "AWS secret key", regex: BARE_AWS_SECRET_KEY },
-  { type: "private key", regex: /-----BEGIN (RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----/g },
-  { type: "generic secret", regex: /\b(SECRET|TOKEN|PASSWORD|API_KEY)\s*=\s*['"]?[^\s'"]+['"]?/gi },
+  { type: "generic secret", regex: ASSIGNMENT, secretIn: assignedValue },
 ];
 
 /**
  * The secrets the input holds, in pattern order.
  *
  * A match that lies entirely inside the match of an earlier, more precise
- * pattern is the same secret seen less precisely, such as the AWS-shaped run
- * inside an Anthropic or OpenAI key, and is left out. Partial overlaps stay,
- * and so does a generic match holding a precise one: `API_KEY=sk-ant-…` names
- * both the Anthropic key and the generic secret.
+ * pattern is the same secret seen less precisely, and is left out: the
+ * AWS-shaped run inside an Anthropic key, a line of a private key's body, or
+ * the value of `API_KEY=sk-ant-…`, which is an Anthropic key and nothing more.
+ * Partial overlaps stay, and so does a generic value that holds a precise key
+ * and more: `API_KEY="sk-ant-… backup"` names both.
  */
 export function detectSecrets(input: string): SecretMatch[] {
   const matches: SecretMatch[] = [];
 
-  for (const { type, regex } of SECRET_PATTERNS) {
+  for (const { type, regex, secretIn } of SECRET_PATTERNS) {
+    // Only an earlier pattern's match is looked at: the matches of one
+    // pattern do not overlap. The one exception is harmless: in a chained
+    // `TOKEN=PASSWORD=x`, both values stay and the redaction merges them.
+    const earlier = indexSpans(matches);
     for (const match of input.matchAll(regex)) {
-      const found: SecretMatch = {
-        type,
-        pattern: regex.source,
-        position: match.index,
-        value: match[0],
-      };
-      // Matches of one pattern never overlap, so only an earlier pattern's
-      // match can hold this one.
-      if (!matches.some((earlier) => contains(earlier, found))) {
-        matches.push(found);
+      const span = secretIn
+        ? secretIn(match)
+        : { start: match.index, end: match.index + match[0].length };
+      if (span && !earlier.holds(span)) {
+        matches.push({
+          type,
+          pattern: regex.source,
+          position: span.start,
+          value: input.slice(span.start, span.end),
+        });
       }
     }
   }
@@ -70,11 +185,39 @@ export function detectSecrets(input: string): SecretMatch[] {
   return matches;
 }
 
-function contains(outer: SecretMatch, inner: SecretMatch): boolean {
-  return (
-    outer.position <= inner.position &&
-    inner.position + inner.value.length <= outer.position + outer.value.length
-  );
+/**
+ * Answers "does one of these matches hold this span?" in logarithmic time.
+ *
+ * Sorted by start, a match holds the span when it starts no later and ends no
+ * earlier; the furthest end among the matches that start no later decides.
+ * A text full of secrets would otherwise compare every match with every
+ * other one.
+ */
+function indexSpans(matches: readonly SecretMatch[]): { holds(span: Span): boolean } {
+  const sorted = matches
+    .map((match) => ({ start: match.position, end: match.position + match.value.length }))
+    .sort((a, b) => a.start - b.start);
+  const furthestEnd: number[] = [];
+  for (const span of sorted) {
+    furthestEnd.push(Math.max(span.end, furthestEnd.at(-1) ?? 0));
+  }
+
+  return {
+    holds(span) {
+      // The number of matches that start no later than the span.
+      let low = 0;
+      let high = sorted.length;
+      while (low < high) {
+        const middle = Math.floor((low + high) / 2);
+        if ((sorted[middle]?.start ?? Infinity) <= span.start) {
+          low = middle + 1;
+        } else {
+          high = middle;
+        }
+      }
+      return low > 0 && (furthestEnd[low - 1] ?? 0) >= span.end;
+    },
+  };
 }
 
 export function hasSecrets(input: string): boolean {

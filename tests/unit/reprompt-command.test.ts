@@ -348,7 +348,10 @@ describe("rp <text>: secrets", () => {
     const { code, stdout, stderr } = await run({ text: request, redactSecrets: true });
 
     expect(code).toBe(EXIT_CODES.SUCCESS);
-    expect(stdout).toEqual(["[mock] Déploie sur staging avec [REDACTED] puis préviens l'équipe"]);
+    // The name stays, so the rewrite still knows what was there.
+    expect(stdout).toEqual([
+      "[mock] Déploie sur staging avec API_KEY=[REDACTED] puis préviens l'équipe",
+    ]);
     expect(stderr).toEqual([]);
   });
 
@@ -358,26 +361,33 @@ describe("rp <text>: secrets", () => {
       redactSecrets: true,
     });
 
-    expect(stdout).toEqual(["[mock] Le jeton [REDACTED] et [REDACTED] ne marchent plus"]);
+    expect(stdout).toEqual(["[mock] Le jeton [REDACTED] et API_KEY=[REDACTED] ne marchent plus"]);
   });
 
   // An Anthropic key holds a 40-character run of mixed case and digits that
-  // the "AWS secret key" pattern matches, and a generic API_KEY= secret holds
-  // the key it assigns: the matches overlap.
+  // the "AWS secret key" pattern matches, and a generic API_KEY= secret's
+  // value is the key it assigns: the matches overlap.
   const mixed = (length: number): string => "aB3".repeat(length).slice(0, length);
   it.each([
-    { kind: "Anthropic", key: `sk-ant-${mixed(40)}` },
-    { kind: "OpenAI", key: `sk-${mixed(48)}` },
-    { kind: "assigned Anthropic", key: `API_KEY=sk-ant-${mixed(40)}` },
-  ])("keeps the words that follow an $kind key when --redact-secrets masks it", async ({ key }) => {
-    const { code, stdout } = await run({
-      text: `Use ${key} in the deploy script and keep the rest`,
-      redactSecrets: true,
-    });
+    { kind: "Anthropic", key: `sk-ant-${mixed(40)}`, masked: "[REDACTED]" },
+    { kind: "OpenAI", key: `sk-${mixed(48)}`, masked: "[REDACTED]" },
+    {
+      kind: "assigned Anthropic",
+      key: `API_KEY=sk-ant-${mixed(40)}`,
+      masked: "API_KEY=[REDACTED]",
+    },
+  ])(
+    "keeps the words that follow an $kind key when --redact-secrets masks it",
+    async ({ key, masked }) => {
+      const { code, stdout } = await run({
+        text: `Use ${key} in the deploy script and keep the rest`,
+        redactSecrets: true,
+      });
 
-    expect(code).toBe(EXIT_CODES.SUCCESS);
-    expect(stdout).toEqual(["[mock] Use [REDACTED] in the deploy script and keep the rest"]);
-  });
+      expect(code).toBe(EXIT_CODES.SUCCESS);
+      expect(stdout).toEqual([`[mock] Use ${masked} in the deploy script and keep the rest`]);
+    },
+  );
 
   it("speaks the UI locale it is given", async () => {
     const { code, stderr } = await run({ text: request }, createTranslator("en"));

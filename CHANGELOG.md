@@ -72,6 +72,25 @@
 - `rp` stops waiting for the macOS keychain after 10 seconds, when it is locked
   and nobody answers its prompt, and says to unlock it instead of hanging.
 
+### Secret detection
+
+- OpenAI project, service account and admin keys (`sk-proj-…`), fine-grained
+  GitHub tokens (`github_pat_…`), temporary AWS access keys (`ASIA…`), Slack
+  tokens, Stripe live keys, Google API keys and JSON Web Tokens are now
+  detected before anything is sent.
+- A value assigned to a name such as `DB_PASSWORD`, `JWT_SECRET`,
+  `GITHUB_TOKEN` or `OPENAI_API_KEY` is now detected, in `NAME=value`,
+  `export NAME=value` and `name: value` form; only a bare `PASSWORD=`,
+  `TOKEN=`, `SECRET=` or `API_KEY=` used to be. After `:`, an unquoted value
+  has to look like a secret, so a sentence such as "Password: see below" is
+  not refused.
+- Redaction (`--redact-secrets`, and the desktop's redact action) masks a
+  private key's whole block instead of its BEGIN line only, and only the value
+  of an assignment: `PASSWORD="correct horse battery"` becomes
+  `PASSWORD="[REDACTED]"` instead of leaving `horse battery"` in the text.
+- Checking a very long text, or one holding thousands of secrets, takes
+  milliseconds instead of seconds.
+
 ### Reliability and distribution
 
 - Releases publish the desktop installers again while no signing certificate

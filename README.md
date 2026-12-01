@@ -329,15 +329,18 @@ rp alias remove p
 
 ## Security
 
-Reqraft detects common secrets locally before sending text to a provider:
+Reqraft looks for common secrets locally before sending text to a provider:
 
-- GitHub tokens
-- OpenAI / Anthropic API keys
-- AWS credentials
-- Private keys
-- Variables named `SECRET`, `TOKEN`, `PASSWORD`, or `API_KEY`
+- GitHub tokens, classic and fine-grained
+- OpenAI keys (legacy, project, service account, admin) and Anthropic API keys
+- AWS access keys, temporary ones included, and secret keys
+- Slack tokens, Stripe live keys, Google API keys and JSON Web Tokens
+- Private keys, as whole armored blocks
+- Values assigned to a name containing `SECRET`, `TOKEN`, `PASSWORD`, `PASSWD`, `API_KEY`, `APIKEY`, `ACCESS_KEY` or `PRIVATE_KEY`, such as `DB_PASSWORD=…` or `api_key: …`
 
-If a secret is detected, nothing is sent: `rp "…"` stops and suggests `--redact-secrets` or `--force`, the interactive editor refuses to send until the secret is removed, and the desktop app offers to redact it and continue.
+If a secret is detected, nothing is sent: `rp "…"` stops and suggests `--redact-secrets` or `--force`, the interactive editor refuses to send until the secret is removed, and the desktop app offers to redact it and continue. Redaction replaces only the secret, so an assignment keeps its name: `DB_PASSWORD="[REDACTED]"`.
+
+Detection is pattern-based and best effort: a secret in a format it does not know can still get through.
 
 See [SECURITY.md](SECURITY.md) and [docs/privacy.md](docs/privacy.md).
 
