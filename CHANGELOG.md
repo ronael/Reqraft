@@ -16,10 +16,25 @@
 - The Microsoft Store edition leaves updates to the Store: it never asks
   GitHub for a newer version, and Settings › Updates opens its Store page
   instead of offering the GitHub installer.
+- A failed start-up no longer leaves Reqraft running with no menu-bar icon,
+  which made every relaunch quit silently until it was stopped from Activity
+  Monitor. The icon appears, and a second launch is answered, before the
+  settings or the keychain are read. Any failure that remains is explained in
+  a short message, then Reqraft quits.
+- A settings file Reqraft cannot read, edited by hand or written by a newer
+  `rp`, opens a dialog that names it. Start over renames it
+  `config.invalid-<date>-<time>.json` in the same folder, never over another
+  file, and opens the first-run setup; Show the file selects it in Finder or
+  Explorer, then quits; Quit leaves it as it is.
+- A placeholder key such as `your-api-key` in the environment no longer stops
+  the app: that provider shows as not configured. `rp` still refuses it.
 - A global shortcut Electron cannot read, such as a hand-edited
   `desktopShortcuts` entry, is listed as unavailable in Settings and
   Diagnostics like a taken one, and the next combination is used, at start-up
   and when Settings changes a shortcut.
+- When the macOS keychain does not answer within 10 seconds, for instance
+  because it is locked and nobody answers its prompt, the app no longer waits
+  for it: that provider shows as not configured.
 
 ### Command line
 

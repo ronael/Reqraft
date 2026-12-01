@@ -23,7 +23,7 @@ import {
   loadUserConfig,
   saveConfig,
 } from "@/config/loader.js";
-import { ConfigSchema } from "@/config/schema.js";
+import { ConfigSchema, type Config } from "@/config/schema.js";
 
 /**
  * La configuration vue par le desktop : celle de la personne, sans couche
@@ -35,7 +35,7 @@ import { ConfigSchema } from "@/config/schema.js";
  * eux sont lancés depuis un dossier choisi.
  */
 const loadConfig = (): ReturnType<typeof loadLayeredConfig> => loadLayeredConfig(null);
-import { hydrateCredentials, login } from "@/auth/credentials.js";
+import { login } from "@/auth/credentials.js";
 import { createCaptureClipboard } from "./capture-clipboard.js";
 import { CaptureService } from "./capture-service.js";
 import { applyCrashReportPolicy } from "./crash-report.js";
@@ -60,8 +60,8 @@ import type {
 } from "@/apps/desktop/shared/ipc-contract.js";
 import { registerRendererProtocol, registerSchemePrivileges, rqRendererUrl } from "./protocol.js";
 import {
-  registerShortcuts,
   replaceShortcuts,
+  type PreferredShortcuts,
   type ShortcutHandlers,
   type ShortcutResolution,
 } from "./shortcuts.js";
@@ -69,7 +69,10 @@ import { createOnboardingWindow } from "./windows/onboarding.js";
 import { createTray, type TrayController } from "./tray.js";
 import { DesktopUpdateService } from "./update-service.js";
 import { isMicrosoftStorePackage } from "./microsoft-store.js";
-import { createDesktopCredentialEnvironment } from "./credential-environment.js";
+import {
+  createDesktopCredentialEnvironment,
+  hydrateDesktopCredentials,
+} from "./credential-environment.js";
 import { createWindowsCredentialStore } from "./windows-credential-store.js";
 import { version } from "@/version.js";
 import type { TrayState } from "./tray-icon.js";
@@ -77,6 +80,14 @@ import { createCapsuleWindow, type CapsuleWindow } from "./windows/capsule.js";
 import { createPopoverWindow, type PopoverWindow } from "./windows/popover.js";
 import { createSettingsWindow } from "./windows/settings.js";
 import { revealExistingWindow } from "./windows/reveal.js";
+import { createStartupGate, type StartupGate } from "./startup-gate.js";
+import {
+  invalidConfigChoice,
+  invalidConfigDialog,
+  isInvalidConfigError,
+  setInvalidConfigAside,
+  startupFailureBox,
+} from "./startup-failures.js";
 import { resolveMainLocale, setMainLocale, t } from "./i18n.js";
 import {
   DESKTOP_E2E_PROBE,
@@ -100,7 +111,11 @@ const DESKTOP_PRODUCT_NAME = "Reqraft";
  * 1. the crash reporter stays off, before anything can start it (§5.7) ;
  * 2. a second instance quits instead of fighting for the global shortcut
  *    (§5.8) ;
- * 3. the app runs accessory-style, without a Dock icon on macOS.
+ * 3. the app runs accessory-style, without a Dock icon on macOS ;
+ * 4. a second launch is answered, and the menu-bar icon shown, before
+ *    anything reads the configuration or the keychain — either can fail, or
+ *    wait on a prompt, and a failure ends in a dialog, never in a process
+ *    left running with nothing on screen.
  */
 app.setName(DESKTOP_PRODUCT_NAME);
 applyCrashReportPolicy(crashReporter);
@@ -148,36 +163,31 @@ function createOuvertureTracker(): {
  * The language, before anything is displayed.
  *
  * The tray, the window titles and the permission messages are written in the
- * main process, and a menu built in one language cannot be relabelled
- * afterwards. A failed read leaves English in place rather than stopping the
- * start-up.
+ * main process. They start in the system's language — a dialog shown before
+ * the configuration is read, or because it cannot be read, must speak it —
+ * and follow the configured one once it is known. A language that cannot be
+ * resolved leaves English in place rather than stopping the start-up.
  */
-async function applyConfiguredLocale(): Promise<void> {
+function applyLocale(configuredLocale: string | undefined): void {
   try {
-    setMainLocale(resolveMainLocale((await loadConfig()).uiLocale));
+    setMainLocale(resolveMainLocale(configuredLocale));
   } catch (error) {
-    console.error("Reqraft: could not read the interface language:", error);
+    console.error("Reqraft: could not resolve the interface language:", error);
   }
 }
 
 /**
  * Whether the capsule and the popover stay open when they lose the focus.
  *
- * Read once at start-up, then kept current by the settings: the windows read
- * it again at every focus loss, so a change applies without a relaunch. Absent
- * from the file means yes, and a failed read keeps that default rather than
- * stopping the start-up, like the interface language above.
+ * Taken from the start-up configuration, then kept current by the settings:
+ * the windows read it again at every focus loss, so a change applies without
+ * a relaunch. Absent from the file means yes.
  */
-async function createKeepOpenPreference(): Promise<{
+function createKeepOpenPreference(config: Config): {
   read: () => boolean;
   set: (keepOpen: boolean) => void;
-}> {
-  let keepOpen = true;
-  try {
-    keepOpen = (await loadConfig()).desktopKeepOpenOnBlur ?? true;
-  } catch (error) {
-    console.error("Reqraft: could not read the window preference:", error);
-  }
+} {
+  let keepOpen = config.desktopKeepOpenOnBlur ?? true;
   return {
     read: () => keepOpen,
     set: (next) => {
@@ -340,7 +350,7 @@ const electronShortcutRegistry = {
 function replaceConfiguredShortcuts(
   register: ReturnType<typeof createShortcutRegistrar>,
   handlers: ShortcutHandlers,
-  preferred: Parameters<typeof registerShortcuts>[3],
+  preferred: PreferredShortcuts | undefined,
 ): ShortcutResolution {
   return replaceShortcuts(
     electronShortcutRegistry,
@@ -498,15 +508,30 @@ function reportRejectedShortcuts(resolution: ShortcutResolution): void {
   );
 }
 
-function createMainTray(
-  popover: ReturnType<typeof createPopoverWindow>,
-  openSettings: () => void,
-): TrayController {
+/** What the menu-bar icon and a second launch reach, once start-up has built it. */
+interface DesktopSurfaces {
+  readonly popover: PopoverWindow;
+  readonly openSettings: () => void;
+  /** The answer to a second launch: see `windows/reveal.ts`. */
+  readonly revealForSecondLaunch: () => void;
+}
+
+/**
+ * The menu-bar icon, created before the windows it opens.
+ *
+ * Until they exist, a click has nothing to toggle and Settings… waits for
+ * them; the menu, with Quit, works from the start.
+ */
+function createMainTray(startup: StartupGate<DesktopSurfaces>): TrayController {
   return createTray({
     onTogglePopover: (bounds) => {
-      popover.toggle(bounds);
+      startup.current()?.popover.toggle(bounds);
     },
-    onOpenSettings: openSettings,
+    onOpenSettings: () => {
+      startup.whenReady((surfaces) => {
+        surfaces.openSettings();
+      });
+    },
     onShortcutsSuspendedChange: (suspended) => {
       globalShortcut.setSuspended(suspended);
     },
@@ -519,13 +544,12 @@ interface DesktopCredentialRuntime {
   readonly ipcDependencies: Pick<DesktopIpcDependencies, "storeCredential" | "removeCredential">;
 }
 
-async function initializeDesktopCredentials(): Promise<{
+async function initializeDesktopCredentials(config: Config): Promise<{
   runtime: DesktopCredentialRuntime;
   env: NodeJS.ProcessEnv;
 }> {
-  const initialConfig = await loadConfig();
   const runtime = createDesktopCredentialRuntime();
-  const env = await createDesktopCredentialEnvironment(process.env, initialConfig, runtime.hydrate);
+  const env = await createDesktopCredentialEnvironment(process.env, config, runtime.hydrate);
   return { runtime, env };
 }
 
@@ -550,7 +574,7 @@ function createDesktopCredentialRuntime(): DesktopCredentialRuntime {
   const usesWindowsStore = process.platform === "win32";
   if (!usesWindowsStore) {
     return {
-      hydrate: hydrateCredentials,
+      hydrate: hydrateDesktopCredentials,
       secureStorageAvailable: process.platform === "darwin" || process.platform === "linux",
       ipcDependencies: {},
     };
@@ -561,7 +585,7 @@ function createDesktopCredentialRuntime(): DesktopCredentialRuntime {
     safeStorage,
   });
   const hydrate = async (env: NodeJS.ProcessEnv): Promise<void> => {
-    await hydrateCredentials(env);
+    await hydrateDesktopCredentials(env);
     await windowsStore.hydrate(env);
   };
 
@@ -735,247 +759,88 @@ function hideDockOnMacos(): void {
   if (process.platform === "darwin") app.dock?.hide();
 }
 
+/**
+ * Makes Reqraft the active application before a start-up dialog.
+ *
+ * It has no Dock icon, and it may have been started at login without becoming
+ * the active application: on macOS its dialog could open behind the window in
+ * use, and wait there unseen.
+ */
+function activateForStartupDialog(): void {
+  if (process.platform === "darwin") app.focus({ steal: true });
+}
+
+/**
+ * The configuration, read once for the whole start-up.
+ *
+ * A file the schema refuses — a value written by a newer `rp`, a hand edit —
+ * used to stop the start-up before the menu-bar icon or the second-launch
+ * answer existed. The person now decides: set the file aside and start over
+ * as a fresh install, whose onboarding then opens, see the file, or quit.
+ * Null means quit.
+ */
+async function readStartupConfig(): Promise<Config | null> {
+  try {
+    return await loadConfig();
+  } catch (error) {
+    if (!isInvalidConfigError(error)) throw error;
+    const file = typeof error.params?.path === "string" ? error.params.path : configPath();
+    activateForStartupDialog();
+    const { response } = await dialog.showMessageBox({
+      ...invalidConfigDialog(file, t),
+      title: DESKTOP_PRODUCT_NAME,
+    });
+    const choice = invalidConfigChoice(response);
+    if (choice === "show-file") shell.showItemInFolder(file);
+    if (choice !== "start-over") return null;
+    const backup = await setInvalidConfigAside(file);
+    console.error(`Reqraft: the unreadable settings file was set aside as ${backup}`);
+    return await loadConfig();
+  }
+}
+
+/**
+ * Any other start-up failure: one sentence, then a clean quit.
+ *
+ * Staying alive with nothing on screen is the outcome that must never happen:
+ * the process would keep the single-instance lock, and every relaunch would
+ * quit in silence.
+ */
+function quitAfterStartupFailure(error: unknown): void {
+  console.error("Reqraft: start-up failed:", error);
+  activateForStartupDialog();
+  const { title, content } = startupFailureBox(error, t);
+  dialog.showErrorBox(title, content);
+  app.quit();
+}
+
 function bootstrap(): void {
   hideDockOnMacos();
 
-  void app.whenReady().then(async () => {
-    // Avant toute fenêtre : le menu par défaut d'Electron détient ⌘R, et un
-    // accélérateur de menu passe avant le renderer.
-    installApplicationMenu();
-    await applyConfiguredLocale();
-    await preloadProfileCatalog();
-
-    const { runtime: credentialRuntime, env: desktopEnv } = await initializeDesktopCredentials();
-
-    const relaunchApp = createRelauncher();
-    const { captureService, permissionsProbe } = createCaptureRuntime();
-
-    const { withSurface, windowDefaults } = createWindowEnvironment();
-    const keepOpen = await createKeepOpenPreference();
-
-    const capsuleOptions = {
-      ...windowDefaults,
-      rendererUrl: rqRendererUrl(),
-      devServerUrl: withSurface(),
-      keepOpenOnBlur: keepOpen.read,
-    };
-    let capsule = createCapsuleWindow(capsuleOptions);
-
-    /*
-     * Recrée la capsule si elle a été détruite.
-     *
-     * Elle est censée se cacher et non mourir, mais le garde-fou repose sur un
-     * verrou `quitting` à sens unique : une fois `before-quit` déclenché, il ne
-     * redescend jamais — et sur macOS l'application survit sans fenêtre. À
-     * partir de là chaque fermeture détruisait la fenêtre pour de bon, et tous
-     * les déclenchements suivants levaient « Object has been destroyed ».
-     *
-     * Plutôt que de parier sur le verrou, on répare : un raccourci doit ouvrir
-     * une capsule, pas échouer en silence.
-     */
-    const liveCapsule = (): typeof capsule => {
-      if (capsule.window.isDestroyed()) {
-        capsule = createCapsuleWindow(capsuleOptions);
-      }
-      return capsule;
-    };
-    const popover = createPopoverWindow({
-      ...windowDefaults,
-      rendererUrl: rqRendererUrl("popover"),
-      devServerUrl: withSurface("popover"),
-      keepOpenOnBlur: keepOpen.read,
+  // The answer to a second launch exists from the very start: an application
+  // with no Dock icon gives no other sign that it is running, so a no-op reads
+  // as a failed start. Until the windows exist, the request is kept for them.
+  const startup = createStartupGate<DesktopSurfaces>();
+  app.on("second-instance", () => {
+    startup.whenReady((surfaces) => {
+      surfaces.revealForSecondLaunch();
     });
-
-    // Filled by registerShortcuts below; read through IPC by the settings
-    // Shortcuts tab (§5.5: a taken shortcut is visible, never silent).
-    let shortcutResolution: ShortcutResolution = { registered: [], rejected: [], conflicts: [] };
-    const registerGlobalShortcut = createShortcutRegistrar();
-
-    let settingsWindow: Electron.BrowserWindow | null = null;
-    const openSettings = (tab?: string): void => {
-      const params: Record<string, string> = {};
-      if (tab !== undefined) {
-        params.tab = tab;
-      }
-      if (settingsWindow === null || settingsWindow.isDestroyed()) {
-        settingsWindow = createSettingsWindow({
-          ...windowDefaults,
-          rendererUrl: rqRendererUrl("settings", params),
-          devServerUrl: withSurface("settings", params),
-        });
-        settingsWindow.on("closed", () => {
-          settingsWindow = null;
-        });
-      } else {
-        settingsWindow.show();
-        settingsWindow.focus();
-      }
-    };
-
-    // Onboarding window: also carries the once-per-installation welcome tour.
-    let onboardingWindow: Electron.BrowserWindow | null = null;
-    const openOnboarding = (forceTour = false): void => {
-      const params = forceTour ? { tour: "1" } : undefined;
-      if (onboardingWindow === null || onboardingWindow.isDestroyed()) {
-        onboardingWindow = createOnboardingWindow({
-          ...windowDefaults,
-          rendererUrl: rqRendererUrl("onboarding", params),
-          devServerUrl: withSurface("onboarding", params),
-        });
-        onboardingWindow.on("closed", () => {
-          onboardingWindow = null;
-        });
-      } else {
-        onboardingWindow.show();
-        onboardingWindow.focus();
-      }
-    };
-
-    const tray = createMainTray(popover, openSettings);
-
-    const updates = createDesktopUpdateController(tray);
-
-    const ouvertures = createOuvertureTracker();
-
-    const shortcutHandlers = createShortcutHandlers({
-      captureService,
-      liveCapsule,
-      ouvertures,
-      popover,
-      trayBounds: () => tray.getBounds(),
-    });
-
-    const repromptService = new RepromptService({
-      executeReprompt,
-      loadConfig,
-      env: desktopEnv,
-      onRunEvent: (event) => {
-        tray.setState(trayStateFor(event));
-      },
-    });
-
-    registerIpcHandlers({
-      ipcMain,
-      clipboard,
-      env: desktopEnv,
-      platform: process.platform,
-      secureCredentialStorageAvailable: credentialRuntime.secureStorageAvailable,
-      hydrateCredentials: credentialRuntime.hydrate,
-      ...credentialRuntime.ipcDependencies,
-      loadConfig,
-      loadUserConfig,
-      saveConfig,
-      captureService,
-      service: repromptService,
-      updateState: () => updates.service.state(),
-      checkForUpdates: updates.check,
-      openUpdateDownload: updates.openDownload,
-      probePermissions: async () => await probePermissions(permissionsProbe),
-      requestAccessibility: requestSystemAccessibility,
-      openPermissionSettings: openSystemPermissionSettings,
-      openSettings,
-      openWelcomeTour: () => {
-        openOnboarding(true);
-      },
-      capsulePending: () => ouvertures.pending(),
-      resizeCapsule: createCapsuleResizer(() => capsule),
-      // Rendre le focus clavier avant de coller, et ramener la capsule si le
-      // remplacement n'a pas eu lieu — c'est elle qui porte le message.
-      hideCapsule: () => {
-        capsule.hide();
-      },
-      showCapsule: () => {
-        capsule.reveal();
-      },
-      // Applique immédiatement un raccourci changé dans les réglages, au lieu
-      // d'attendre le prochain lancement.
-      onShortcutsChanged: (shortcuts) => {
-        shortcutResolution = replaceConfiguredShortcuts(
-          registerGlobalShortcut,
-          shortcutHandlers,
-          shortcuts,
-        );
-      },
-      onKeepOpenOnBlurChanged: keepOpen.set,
-      relaunchApp,
-      // Onboarding hands over to the settings window: the same choices, in the
-      // place the user will come back to when they want to change one.
-      onOnboardingComplete: () => {
-        openSettings();
-        onboardingWindow?.close();
-      },
-      onWelcomeTourComplete: () => {
-        onboardingWindow?.close();
-      },
-      shortcutState: () => shortcutState(shortcutResolution, tray),
-      setShortcutsSuspended: (suspended) => {
-        tray.setShortcutsSuspended(suspended);
-      },
-      showSaveDialog: chooseExportPath,
-    });
-
-    try {
-      await openStartupWindow({
-        env: desktopEnv,
-        hydrateCredentials: credentialRuntime.hydrate,
-        secureCredentialStorageAvailable: credentialRuntime.secureStorageAvailable,
-        openOnboarding,
-        openSettings,
-      });
-    } catch (error) {
-      console.error("Reqraft: could not determine the setup state:", error);
-    }
-
-    // Initial registration. Settings changes reuse the same chain above after
-    // unregistering the previous choices, so the displayed runtime state stays
-    // aligned with what the OS actually accepted.
-    const configuredShortcuts = (await loadConfig()).desktopShortcuts;
-
-    // Registered here rather than in `bootstrap()`: the answer to a second
-    // launch is a window, and the windows only exist from this point. An
-    // application with no Dock icon gives no other sign that it is running, so
-    // a no-op reads as a failed start.
-    app.on("second-instance", () => {
-      revealExistingWindow([settingsWindow, popover.window, capsule.window], openSettings);
-    });
-
-    shortcutResolution = registerShortcuts(
-      registerGlobalShortcut,
-      shortcutHandlers,
-      process.env.REQRAFT_SHORTCUT,
-      configuredShortcuts,
-    );
-
-    updates.checkAtStartup();
-
-    reportRejectedShortcuts(shortcutResolution);
-
-    app.on("will-quit", () => {
-      globalShortcut.unregisterAll();
-      tray.destroy();
-    });
-
-    if (process.env[DESKTOP_E2E_PROBE] === "1") {
-      await reportDesktopE2eReadiness({
-        capsule: capsule.window,
-        popover: popover.window,
-        settings: settingsWindow,
-        onboarding: onboardingWindow,
-        shortcuts: shortcutResolution,
-        permissionsProbe,
-        scenarioTargets: {
-          repromptService,
-          shortcutHandlers,
-          ...windowScenarioTargets({ currentCapsule: () => capsule, liveCapsule, popover }),
-          capsulePending: () => ouvertures.pending(),
-          settingsWindow: () => requireSettingsWindow(settingsWindow),
-          openSettings,
-          menuAccelerators: applicationMenuAccelerators,
-          ...e2eSuspensionTargets(tray),
-        },
-      });
-    }
   });
+
+  void app
+    .whenReady()
+    .then(async () => {
+      try {
+        await startDesktop(startup);
+      } catch (error) {
+        quitAfterStartupFailure(error);
+      }
+    })
+    .catch((error: unknown) => {
+      // Even the failure dialog failed: leave anyway rather than linger unseen.
+      console.error("Reqraft: could not report the start-up failure:", error);
+      app.exit(1);
+    });
 
   app.on("window-all-closed", () => {
     // An accessory app on macOS stays alive without windows.
@@ -983,4 +848,261 @@ function bootstrap(): void {
       app.quit();
     }
   });
+}
+
+async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void> {
+  // Avant toute fenêtre : le menu par défaut d'Electron détient ⌘R, et un
+  // accélérateur de menu passe avant le renderer.
+  installApplicationMenu();
+  // The system's language, until the configuration says otherwise.
+  applyLocale(undefined);
+
+  // The menu-bar icon before anything that can fail or wait: it is the only
+  // sign that Reqraft runs, and its menu can quit it.
+  const tray = createMainTray(startup);
+  app.on("will-quit", () => {
+    globalShortcut.unregisterAll();
+    tray.destroy();
+  });
+
+  const config = await readStartupConfig();
+  if (config === null) {
+    app.quit();
+    return;
+  }
+  applyLocale(config.uiLocale);
+  tray.relabel();
+  await preloadProfileCatalog();
+
+  const { runtime: credentialRuntime, env: desktopEnv } =
+    await initializeDesktopCredentials(config);
+
+  const relaunchApp = createRelauncher();
+  const { captureService, permissionsProbe } = createCaptureRuntime();
+
+  const { withSurface, windowDefaults } = createWindowEnvironment();
+  const keepOpen = createKeepOpenPreference(config);
+
+  const capsuleOptions = {
+    ...windowDefaults,
+    rendererUrl: rqRendererUrl(),
+    devServerUrl: withSurface(),
+    keepOpenOnBlur: keepOpen.read,
+  };
+  let capsule = createCapsuleWindow(capsuleOptions);
+
+  /*
+   * Recrée la capsule si elle a été détruite.
+   *
+   * Elle est censée se cacher et non mourir, mais le garde-fou repose sur un
+   * verrou `quitting` à sens unique : une fois `before-quit` déclenché, il ne
+   * redescend jamais — et sur macOS l'application survit sans fenêtre. À
+   * partir de là chaque fermeture détruisait la fenêtre pour de bon, et tous
+   * les déclenchements suivants levaient « Object has been destroyed ».
+   *
+   * Plutôt que de parier sur le verrou, on répare : un raccourci doit ouvrir
+   * une capsule, pas échouer en silence.
+   */
+  const liveCapsule = (): typeof capsule => {
+    if (capsule.window.isDestroyed()) {
+      capsule = createCapsuleWindow(capsuleOptions);
+    }
+    return capsule;
+  };
+  const popover = createPopoverWindow({
+    ...windowDefaults,
+    rendererUrl: rqRendererUrl("popover"),
+    devServerUrl: withSurface("popover"),
+    keepOpenOnBlur: keepOpen.read,
+  });
+
+  // Filled by the registration below; read through IPC by the settings
+  // Shortcuts tab (§5.5: a taken shortcut is visible, never silent).
+  let shortcutResolution: ShortcutResolution = { registered: [], rejected: [], conflicts: [] };
+  const registerGlobalShortcut = createShortcutRegistrar();
+
+  let settingsWindow: Electron.BrowserWindow | null = null;
+  const openSettings = (tab?: string): void => {
+    const params: Record<string, string> = {};
+    if (tab !== undefined) {
+      params.tab = tab;
+    }
+    if (settingsWindow === null || settingsWindow.isDestroyed()) {
+      settingsWindow = createSettingsWindow({
+        ...windowDefaults,
+        rendererUrl: rqRendererUrl("settings", params),
+        devServerUrl: withSurface("settings", params),
+      });
+      settingsWindow.on("closed", () => {
+        settingsWindow = null;
+      });
+    } else {
+      settingsWindow.show();
+      settingsWindow.focus();
+    }
+  };
+
+  // Onboarding window: also carries the once-per-installation welcome tour.
+  let onboardingWindow: Electron.BrowserWindow | null = null;
+  const openOnboarding = (forceTour = false): void => {
+    const params = forceTour ? { tour: "1" } : undefined;
+    if (onboardingWindow === null || onboardingWindow.isDestroyed()) {
+      onboardingWindow = createOnboardingWindow({
+        ...windowDefaults,
+        rendererUrl: rqRendererUrl("onboarding", params),
+        devServerUrl: withSurface("onboarding", params),
+      });
+      onboardingWindow.on("closed", () => {
+        onboardingWindow = null;
+      });
+    } else {
+      onboardingWindow.show();
+      onboardingWindow.focus();
+    }
+  };
+
+  const updates = createDesktopUpdateController(tray);
+
+  const ouvertures = createOuvertureTracker();
+
+  const shortcutHandlers = createShortcutHandlers({
+    captureService,
+    liveCapsule,
+    ouvertures,
+    popover,
+    trayBounds: () => tray.getBounds(),
+  });
+
+  const repromptService = new RepromptService({
+    // A run hydrates the keys again, the desktop's way: a keychain that does
+    // not answer leaves that provider not configured instead of failing a run
+    // that may not even use it.
+    executeReprompt: (input) =>
+      executeReprompt(input, { hydrateCredentials: hydrateDesktopCredentials }),
+    loadConfig,
+    env: desktopEnv,
+    onRunEvent: (event) => {
+      tray.setState(trayStateFor(event));
+    },
+  });
+
+  registerIpcHandlers({
+    ipcMain,
+    clipboard,
+    env: desktopEnv,
+    platform: process.platform,
+    secureCredentialStorageAvailable: credentialRuntime.secureStorageAvailable,
+    hydrateCredentials: credentialRuntime.hydrate,
+    ...credentialRuntime.ipcDependencies,
+    loadConfig,
+    loadUserConfig,
+    saveConfig,
+    captureService,
+    service: repromptService,
+    updateState: () => updates.service.state(),
+    checkForUpdates: updates.check,
+    openUpdateDownload: updates.openDownload,
+    probePermissions: async () => await probePermissions(permissionsProbe),
+    requestAccessibility: requestSystemAccessibility,
+    openPermissionSettings: openSystemPermissionSettings,
+    openSettings,
+    openWelcomeTour: () => {
+      openOnboarding(true);
+    },
+    capsulePending: () => ouvertures.pending(),
+    resizeCapsule: createCapsuleResizer(() => capsule),
+    // Rendre le focus clavier avant de coller, et ramener la capsule si le
+    // remplacement n'a pas eu lieu — c'est elle qui porte le message.
+    hideCapsule: () => {
+      capsule.hide();
+    },
+    showCapsule: () => {
+      capsule.reveal();
+    },
+    // Applique immédiatement un raccourci changé dans les réglages, au lieu
+    // d'attendre le prochain lancement.
+    onShortcutsChanged: (shortcuts) => {
+      shortcutResolution = replaceConfiguredShortcuts(
+        registerGlobalShortcut,
+        shortcutHandlers,
+        shortcuts,
+      );
+    },
+    onKeepOpenOnBlurChanged: keepOpen.set,
+    relaunchApp,
+    // Onboarding hands over to the settings window: the same choices, in the
+    // place the user will come back to when they want to change one.
+    onOnboardingComplete: () => {
+      openSettings();
+      onboardingWindow?.close();
+    },
+    onWelcomeTourComplete: () => {
+      onboardingWindow?.close();
+    },
+    shortcutState: () => shortcutState(shortcutResolution, tray),
+    setShortcutsSuspended: (suspended) => {
+      tray.setShortcutsSuspended(suspended);
+    },
+    showSaveDialog: chooseExportPath,
+  });
+
+  // The windows and their channels exist: what the menu-bar icon or a second
+  // launch asked for in the meantime is served now.
+  startup.open({
+    popover,
+    openSettings: () => {
+      openSettings();
+    },
+    revealForSecondLaunch: () => {
+      revealExistingWindow([settingsWindow, popover.window, capsule.window], openSettings);
+    },
+  });
+
+  try {
+    await openStartupWindow({
+      env: desktopEnv,
+      hydrateCredentials: credentialRuntime.hydrate,
+      secureCredentialStorageAvailable: credentialRuntime.secureStorageAvailable,
+      openOnboarding,
+      openSettings,
+    });
+  } catch (error) {
+    console.error("Reqraft: could not determine the setup state:", error);
+  }
+
+  // Initial registration, through the same chain as a change in the settings,
+  // so the displayed runtime state stays aligned with what the OS actually
+  // accepted. The replacement also resumes the registry for the time it
+  // registers: the menu-bar icon exists from the start, so its menu may have
+  // suspended the shortcuts already, and Electron refuses a registration then.
+  shortcutResolution = replaceConfiguredShortcuts(
+    registerGlobalShortcut,
+    shortcutHandlers,
+    config.desktopShortcuts,
+  );
+
+  updates.checkAtStartup();
+
+  reportRejectedShortcuts(shortcutResolution);
+
+  if (process.env[DESKTOP_E2E_PROBE] === "1") {
+    await reportDesktopE2eReadiness({
+      capsule: capsule.window,
+      popover: popover.window,
+      settings: settingsWindow,
+      onboarding: onboardingWindow,
+      shortcuts: shortcutResolution,
+      permissionsProbe,
+      scenarioTargets: {
+        repromptService,
+        shortcutHandlers,
+        ...windowScenarioTargets({ currentCapsule: () => capsule, liveCapsule, popover }),
+        capsulePending: () => ouvertures.pending(),
+        settingsWindow: () => requireSettingsWindow(settingsWindow),
+        openSettings,
+        menuAccelerators: applicationMenuAccelerators,
+        ...e2eSuspensionTargets(tray),
+      },
+    });
+  }
 }
