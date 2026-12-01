@@ -259,6 +259,18 @@ describe("OpenAI-compatible HTTP errors", () => {
     });
   });
 
+  it("reads an exhausted quota as missing credit, not as a rate limit", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({ error: { message: "quota", type: "insufficient_quota" } }, 429),
+    );
+
+    await expect(localServer().generate(rewriteRequest())).rejects.toMatchObject({
+      errorCode: "provider.insufficient_credit",
+      exitCode: EXIT_CODES.PROVIDER_NETWORK,
+      httpStatus: 429,
+    });
+  });
+
   it("reports the HTTP error before reading a requested stream", async () => {
     fetchMock.mockResolvedValue(jsonResponse({ error: { message: "slow down" } }, 429));
     const onDelta = vi.fn();

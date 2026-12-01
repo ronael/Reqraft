@@ -776,22 +776,39 @@ describe("rp <text>: options and configuration", () => {
 });
 
 describe("rp <text>: provider failures", () => {
+  const CREDIT_MESSAGE =
+    "Le compte mock n’a plus de crédit. Recharge le compte provider avant de réessayer.";
+
   it.each([
     {
       status: 401,
+      body: '{"error":"unknown x-api-key"}',
       exitCode: EXIT_CODES.AUTHENTICATION,
       message:
         "La clé API mock a été refusée. Lance « rp auth login mock » ou vérifie la variable d’environnement correspondante.",
     },
     {
       status: 429,
+      body: '{"error":"unknown x-api-key"}',
       exitCode: EXIT_CODES.PROVIDER_NETWORK,
       message: "mock limite temporairement les requêtes. Patiente quelques secondes puis régénère.",
     },
+    {
+      status: 429,
+      body: '{"error":{"message":"You exceeded your current quota.","type":"insufficient_quota"}}',
+      exitCode: EXIT_CODES.PROVIDER_NETWORK,
+      message: CREDIT_MESSAGE,
+    },
+    {
+      status: 400,
+      body: '{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API."}}',
+      exitCode: EXIT_CODES.PROVIDER_NETWORK,
+      message: CREDIT_MESSAGE,
+    },
   ])(
-    "turns HTTP $status into advice, without the provider's answer",
-    async ({ status, exitCode, message }) => {
-      mockProviderFailure(httpFailure(status, '{"error":"unknown x-api-key"}'));
+    "turns HTTP $status into advice, without the provider's answer: $body",
+    async ({ status, body, exitCode, message }) => {
+      mockProviderFailure(httpFailure(status, body));
 
       const { code, stdout, stderr } = await run({ text: "corrige le titre" });
 

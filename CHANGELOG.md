@@ -102,6 +102,11 @@
   with room for it in the budget. An unknown Claude model gets neither a
   temperature nor a thinking setting, and the same room. `rp init`'s
   connection check follows the same rules.
+- An account with no credit left is reported as such, in the terminal and the
+  desktop app alike: OpenAI's exhausted quota (HTTP 429 `insufficient_quota`,
+  also from OpenAI-compatible endpoints) used to read as a rate limit to wait
+  out, and Anthropic's "credit balance is too low" (HTTP 400) as a request
+  rejected for its model. The provider's answer is still never shown.
 
 ### Reliability and distribution
 

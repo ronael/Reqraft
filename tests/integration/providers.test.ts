@@ -152,6 +152,25 @@ describe("OpenAI provider", () => {
     expect(body.temperature).toBeCloseTo(0.2, 10);
   });
 
+  it.each([
+    {
+      kind: "an exhausted quota",
+      error: { message: "You exceeded your current quota.", type: "insufficient_quota" },
+      errorCode: "provider.insufficient_credit",
+    },
+    {
+      kind: "a rate limit",
+      error: { message: "Rate limit reached.", type: "requests", code: "rate_limit_exceeded" },
+      errorCode: "provider.rate_limited",
+    },
+  ])("tells $kind from another HTTP 429", async ({ error, errorCode }) => {
+    mockFetch(new Response(JSON.stringify({ error }), { status: 429 }));
+
+    await expect(
+      new OpenAIProvider("test-key").generate(EMPTY_CHECK_REQUEST),
+    ).rejects.toMatchObject({ errorCode, httpStatus: 429 });
+  });
+
   it("reports an answer without choices as an empty result", async () => {
     mockFetch(
       new Response(JSON.stringify({ choices: [] }), {
@@ -186,19 +205,26 @@ describe("OpenAI provider", () => {
   });
 });
 
+/** A Messages answer holding `content`. */
+function mockAnthropicAnswer(
+  content: unknown[] = [{ type: "text", text: '{"rewritten":"ok"}' }],
+): void {
+  mockFetch(
+    new Response(
+      JSON.stringify({
+        content,
+        usage: { input_tokens: 8, output_tokens: 4 },
+        model: "claude-haiku-4-5",
+        stop_reason: "end_turn",
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    ),
+  );
+}
+
 describe("Anthropic provider", () => {
   beforeEach(() => {
-    mockFetch(
-      new Response(
-        JSON.stringify({
-          content: [{ type: "text", text: '{"rewritten":"ok"}' }],
-          usage: { input_tokens: 8, output_tokens: 4 },
-          model: "claude-haiku-4-5",
-          stop_reason: "end_turn",
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      ),
-    );
+    mockAnthropicAnswer();
   });
   afterEach(restoreFetch);
 
@@ -229,6 +255,118 @@ describe("Anthropic provider", () => {
       stream: false,
     });
   });
+
+  it("collects text and usage from a streaming Messages response", async () => {
+    mockFetch(
+      new Response(
+        [
+          'event: message_start\ndata: {"type":"message_start","message":{"usage":{"input_tokens":8}}}\n\n',
+          'event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"{\\"rewritten\\":\\"ok"}}\n\n',
+          'event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"\\"}"}}\n\n',
+          'event: message_delta\ndata: {"type":"message_delta","usage":{"output_tokens":4},"delta":{"stop_reason":"end_turn"}}\n\n',
+        ].join(""),
+        { status: 200, headers: { "Content-Type": "text/event-stream" } },
+      ),
+    );
+
+    const provider = new AnthropicProvider("test-key");
+    const result = await provider.generate({
+      model: "claude-haiku-4-5",
+      systemPrompt: "sys",
+      userPrompt: "user",
+      temperature: 0.2,
+      maxOutputTokens: 100,
+      stream: true,
+    });
+
+    expect(result).toMatchObject({
+      text: '{"rewritten":"ok"}',
+      model: "claude-haiku-4-5",
+      finishReason: "end_turn",
+      usage: { inputTokens: 8, outputTokens: 4, visibleOutputTokens: 4 },
+    });
+  });
+
+  it.each([
+    {
+      answer: "a message without content",
+      body: JSON.stringify({ content: [] }),
+      stream: false,
+    },
+    {
+      answer: "an empty text block",
+      body: JSON.stringify({ content: [{ type: "text", text: "" }] }),
+      stream: false,
+    },
+    {
+      answer: "a stream without text",
+      body: [
+        'event: message_start\ndata: {"type":"message_start","message":{"usage":{"input_tokens":8}}}\n\n',
+        'event: message_delta\ndata: {"type":"message_delta","usage":{"output_tokens":100},"delta":{"stop_reason":"max_tokens"}}\n\n',
+      ].join(""),
+      stream: true,
+    },
+  ])("reports $answer as an empty result, not as a network failure", async ({ body, stream }) => {
+    mockFetch(new Response(body, { status: 200 }));
+
+    await expect(
+      new AnthropicProvider("test-key").generate({ ...EMPTY_CHECK_REQUEST, stream }),
+    ).rejects.toMatchObject({ errorCode: "result.empty", exitCode: EXIT_CODES.PARSING_ERROR });
+  });
+
+  it.each([
+    {
+      kind: "a credit balance too low",
+      message:
+        "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.",
+      errorCode: "provider.insufficient_credit",
+    },
+    {
+      kind: "a rejected request",
+      message: "max_tokens: 999999 > 64000, which is the maximum allowed",
+      errorCode: "provider.request_failed",
+    },
+  ])("tells $kind from another HTTP 400", async ({ message, errorCode }) => {
+    mockFetch(
+      new Response(
+        JSON.stringify({ type: "error", error: { type: "invalid_request_error", message } }),
+        { status: 400 },
+      ),
+    );
+
+    await expect(
+      new AnthropicProvider("test-key").generate(EMPTY_CHECK_REQUEST),
+    ).rejects.toMatchObject({ errorCode, httpStatus: 400 });
+  });
+
+  it("raises a provider error emitted by a streaming response", async () => {
+    mockFetch(
+      new Response('event: error\ndata: {"type":"error","error":{"message":"overloaded"}}\n\n', {
+        status: 200,
+        headers: { "Content-Type": "text/event-stream" },
+      }),
+    );
+
+    const provider = new AnthropicProvider("test-key");
+    await expect(
+      provider.generate({
+        model: "claude-haiku-4-5",
+        systemPrompt: "sys",
+        userPrompt: "user",
+        temperature: 0.2,
+        maxOutputTokens: 100,
+        stream: true,
+      }),
+    ).rejects.toThrow("Anthropic streaming error: overloaded");
+  });
+});
+
+// What each family of Claude models accepts: `resolveAnthropicCapabilities`.
+describe("Anthropic provider, per model", () => {
+  beforeEach(() => {
+    mockAnthropicAnswer();
+  });
+  afterEach(restoreFetch);
 
   /** The body sent for a run of `model` with a 100-token budget and a 0.2 temperature. */
   async function bodySentFor(model: string): Promise<Record<string, unknown>> {
@@ -290,19 +428,10 @@ describe("Anthropic provider", () => {
   });
 
   it("reads the text after the thinking block of a model that kept thinking", async () => {
-    mockFetch(
-      new Response(
-        JSON.stringify({
-          content: [
-            { type: "thinking", thinking: "", signature: "sig" },
-            { type: "text", text: '{"rewritten":"ok"}' },
-          ],
-          model: "claude-opus-5-5",
-          stop_reason: "end_turn",
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      ),
-    );
+    mockAnthropicAnswer([
+      { type: "thinking", thinking: "", signature: "sig" },
+      { type: "text", text: '{"rewritten":"ok"}' },
+    ]);
 
     const result = await new AnthropicProvider("test-key").generate({
       ...EMPTY_CHECK_REQUEST,
@@ -310,85 +439,6 @@ describe("Anthropic provider", () => {
     });
 
     expect(result.text).toBe('{"rewritten":"ok"}');
-  });
-
-  it("collects text and usage from a streaming Messages response", async () => {
-    mockFetch(
-      new Response(
-        [
-          'event: message_start\ndata: {"type":"message_start","message":{"usage":{"input_tokens":8}}}\n\n',
-          'event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"{\\"rewritten\\":\\"ok"}}\n\n',
-          'event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"\\"}"}}\n\n',
-          'event: message_delta\ndata: {"type":"message_delta","usage":{"output_tokens":4},"delta":{"stop_reason":"end_turn"}}\n\n',
-        ].join(""),
-        { status: 200, headers: { "Content-Type": "text/event-stream" } },
-      ),
-    );
-
-    const provider = new AnthropicProvider("test-key");
-    const result = await provider.generate({
-      model: "claude-haiku-4-5",
-      systemPrompt: "sys",
-      userPrompt: "user",
-      temperature: 0.2,
-      maxOutputTokens: 100,
-      stream: true,
-    });
-
-    expect(result).toMatchObject({
-      text: '{"rewritten":"ok"}',
-      model: "claude-haiku-4-5",
-      finishReason: "end_turn",
-      usage: { inputTokens: 8, outputTokens: 4, visibleOutputTokens: 4 },
-    });
-  });
-
-  it.each([
-    {
-      answer: "a message without content",
-      body: JSON.stringify({ content: [] }),
-      stream: false,
-    },
-    {
-      answer: "an empty text block",
-      body: JSON.stringify({ content: [{ type: "text", text: "" }] }),
-      stream: false,
-    },
-    {
-      answer: "a stream without text",
-      body: [
-        'event: message_start\ndata: {"type":"message_start","message":{"usage":{"input_tokens":8}}}\n\n',
-        'event: message_delta\ndata: {"type":"message_delta","usage":{"output_tokens":100},"delta":{"stop_reason":"max_tokens"}}\n\n',
-      ].join(""),
-      stream: true,
-    },
-  ])("reports $answer as an empty result, not as a network failure", async ({ body, stream }) => {
-    mockFetch(new Response(body, { status: 200 }));
-
-    await expect(
-      new AnthropicProvider("test-key").generate({ ...EMPTY_CHECK_REQUEST, stream }),
-    ).rejects.toMatchObject({ errorCode: "result.empty", exitCode: EXIT_CODES.PARSING_ERROR });
-  });
-
-  it("raises a provider error emitted by a streaming response", async () => {
-    mockFetch(
-      new Response('event: error\ndata: {"type":"error","error":{"message":"overloaded"}}\n\n', {
-        status: 200,
-        headers: { "Content-Type": "text/event-stream" },
-      }),
-    );
-
-    const provider = new AnthropicProvider("test-key");
-    await expect(
-      provider.generate({
-        model: "claude-haiku-4-5",
-        systemPrompt: "sys",
-        userPrompt: "user",
-        temperature: 0.2,
-        maxOutputTokens: 100,
-        stream: true,
-      }),
-    ).rejects.toThrow("Anthropic streaming error: overloaded");
   });
 });
 

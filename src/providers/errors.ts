@@ -60,6 +60,59 @@ function resolveExitCode(status: number): number {
   return EXIT_CODES.PROVIDER_NETWORK;
 }
 
+/** Enough for any JSON error envelope; a longer body is not parsed at all. */
+const MAX_CLASSIFIED_BODY_CHARACTERS = 4_096;
+
+/** What Anthropic says when the account's prepaid credit has run out. */
+const LOW_CREDIT_BALANCE = /credit balance is too low/i;
+
+/** The `error` object of a JSON error body, if the body is one. */
+function errorObjectOf(body: string): Record<string, unknown> | undefined {
+  if (body.length > MAX_CLASSIFIED_BODY_CHARACTERS) {
+    return undefined;
+  }
+  try {
+    const parsed: unknown = JSON.parse(body);
+    if (typeof parsed !== "object" || parsed === null || !("error" in parsed)) {
+      return undefined;
+    }
+    const { error } = parsed;
+    return typeof error === "object" && error !== null
+      ? (error as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Whether a refusal says the account has no credit left, which its status
+ * alone does not: OpenAI's exhausted quota comes as a 429 with
+ * `insufficient_quota`, as on the compatible endpoints that copy it, and
+ * Anthropic's low credit balance as a 400 `invalid_request_error`.
+ *
+ * A key that is refused stays refused (401, 403), and anything unexpected in
+ * the body leaves the status to speak. Only this classification is taken
+ * from the body; its text is never shown, since it can echo a masked key.
+ */
+function isOutOfCredit(status: number, body: string): boolean {
+  if (status < 400 || status >= 500 || status === 401 || status === 403) {
+    return false;
+  }
+  const error = errorObjectOf(body);
+  if (!error) {
+    return false;
+  }
+  if (error.code === "insufficient_quota" || error.type === "insufficient_quota") {
+    return true;
+  }
+  return (
+    error.type === "invalid_request_error" &&
+    typeof error.message === "string" &&
+    LOW_CREDIT_BALANCE.test(error.message)
+  );
+}
+
 export function raiseProviderError(provider: string, response: Response, body: string): never {
   const code = resolveExitCode(response.status);
   throw new ProviderError(
@@ -69,6 +122,12 @@ export function raiseProviderError(provider: string, response: Response, body: s
     )}`,
     code,
     undefined,
-    { httpStatus: response.status, provider },
+    {
+      httpStatus: response.status,
+      provider,
+      ...(isOutOfCredit(response.status, body)
+        ? { errorCode: "provider.insufficient_credit" as const }
+        : {}),
+    },
   );
 }

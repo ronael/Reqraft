@@ -123,8 +123,16 @@ function describeReqraftError(error: ReqraftError, provider: string, t: Translat
   );
 }
 
+/**
+ * A provider's HTTP refusal, as the person reads it.
+ *
+ * The status says most of it. `errorCode` adds what the adapter read in the
+ * body and the status hides: an account out of credit answers 429 at OpenAI
+ * and 400 at Anthropic, and means what a 402 means.
+ */
 function describeHttpStatus(
   status: number,
+  errorCode: ReqraftErrorCode | undefined,
   provider: string,
   t: Translator,
   advice: ProviderAdvice,
@@ -141,7 +149,7 @@ function describeHttpStatus(
           : advice.keyRejected(provider),
     };
   }
-  if (status === 402) {
+  if (status === 402 || errorCode === "provider.insufficient_credit") {
     return {
       title: t("error.credit.title"),
       message: t("error.credit.message", { provider }),
@@ -186,7 +194,8 @@ export function describeUiError(
 
   if (status !== undefined) {
     // The raw body is dropped on purpose: it can echo the prompt or the key.
-    return describeHttpStatus(status, provider, t, advice);
+    const errorCode = error instanceof ReqraftError ? error.errorCode : undefined;
+    return describeHttpStatus(status, errorCode, provider, t, advice);
   }
 
   if (error instanceof ReqraftError) {
