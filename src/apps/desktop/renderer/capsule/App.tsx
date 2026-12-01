@@ -7,14 +7,13 @@ import { ResultEditor } from "../shared/ResultEditor.js";
 import { useCapsuleHeight } from "./useCapsuleHeight.js";
 import { useT } from "../shared/i18n.js";
 import { ipcFailureMessage } from "../shared/ipc-failure.js";
-import { CAPSULE_SHORTCUTS, formatCapsuleShortcut } from "../shared/shortcut-labels.js";
 import { describeQualityVerdict } from "../shared/quality.js";
 import {
   AUTO_PROFILE_ID,
   type ProfileCatalogEntry,
   type CapsuleOpenedPayload,
-  type DesktopPlatform,
   type RepromptResult,
+  type SettingsTabId,
   type UiError,
 } from "@/apps/desktop/shared/ipc-contract.js";
 import { transition, type CapsuleState } from "@/apps/desktop/shared/capsule-machine.js";
@@ -37,6 +36,7 @@ import {
   type CapsuleNotice,
 } from "./capsule-notice.js";
 import { CapsuleNoticeView } from "./CapsuleNotice.js";
+import { CapsuleFooter } from "./CapsuleFooter.js";
 import { cycleRepromptLevel, offersLowerLevel, type Level } from "./levels.js";
 
 /** Nommé une fois : l'état apparaît dans trois conditions différentes. */
@@ -86,37 +86,6 @@ function useOuvertureDeCapsule(traiter: (payload: CapsuleOpenedPayload) => void)
   useEffect(() => {
     return window.reqraft.onCapsuleOpened(traiter);
   }, [traiter]);
-}
-
-/**
- * Un raccourci affiché, et cliquable.
- *
- * Les indices du pied étaient inertes : la capsule s'ouvre au clavier, mais
- * rien n'oblige à la terminer au clavier — et un raccourci qu'on lit sans
- * pouvoir l'actionner est une notice, pas une commande.
- */
-function CapsuleKey(
-  props: Readonly<{
-    touche: string;
-    children: React.ReactNode;
-    className?: string;
-    /** Pour une commande qui reste enclenchée — ⌘D. Absent = pas une bascule. */
-    pressed?: boolean;
-    title?: string;
-    onClick(): void;
-  }>,
-): React.JSX.Element {
-  return (
-    <button
-      type="button"
-      className={props.className === undefined ? "capsule-key" : `capsule-key ${props.className}`}
-      aria-pressed={props.pressed}
-      title={props.title}
-      onClick={props.onClick}
-    >
-      <kbd>{props.touche}</kbd> {props.children}
-    </button>
-  );
 }
 
 interface CapsuleHeaderProps {
@@ -193,218 +162,6 @@ function CapsuleSource(
   );
 }
 
-interface CapsuleFooterProps {
-  platform: DesktopPlatform;
-  state: CapsuleState;
-  /** Le résultat est trop long et un niveau plus bas existe : « minimal » n'en a pas. */
-  canLowerLevel: boolean;
-  /** La comparaison est-elle épinglée (⌘D), plutôt que maintenue (⌥) ? */
-  comparisonPinned: boolean;
-  running: boolean;
-  elapsedMs: number;
-  finalResult: RepromptResult | null;
-  verdictLabel: string;
-  verdictDetail: string;
-  verdictItems: string[];
-  verdictTone: RepromptResult["quality"]["status"];
-  canCorrectOnly: boolean;
-  /** The run was refused for a secret: it can start again with each one masked. */
-  canRedactSecrets: boolean;
-  profileLabel: string;
-  pickable: boolean;
-  level: Level;
-  onPick(): void;
-  onRedactSecrets(): void;
-  onCycleLevel(): void;
-  onSubmit(): void;
-  onAccept(): void;
-  onCompare(): void;
-  onCopy(): void;
-  onRerun(): void;
-  onCorrectOnly(): void;
-  onLevel(): void;
-  onLowerLevel(): void;
-  onCancel(): void;
-  onClose(): void;
-}
-
-/** Le pied : ce qu'on peut faire maintenant, au clavier comme à la souris. */
-function CapsuleFooter(props: Readonly<CapsuleFooterProps>): React.JSX.Element {
-  const t = useT();
-  const levelLabel = t("capsule.level");
-  return (
-    <>
-      {props.state === "input" ? (
-        <div className="capsule-hints">
-          <button
-            type="button"
-            className="profile-chip profile-chip-pick"
-            disabled={!props.pickable}
-            title={props.pickable ? t("capsule.changeProfile") : undefined}
-            onClick={props.onPick}
-          >
-            {props.profileLabel}
-          </button>
-          <button
-            type="button"
-            className="level-toggle"
-            title={t("capsule.levelTitle")}
-            onClick={props.onCycleLevel}
-          >
-            {props.level}
-          </button>
-          <CapsuleKey
-            touche={formatCapsuleShortcut(CAPSULE_SHORTCUTS.submit, props.platform)}
-            className="capsule-hint-key"
-            onClick={props.onSubmit}
-          >
-            {t("capsule.reformulate")}
-          </CapsuleKey>
-        </div>
-      ) : (
-        <footer className="capsule-footer">
-          <div
-            className={
-              props.finalResult === null
-                ? "capsule-verdict"
-                : "capsule-verdict capsule-verdict-result"
-            }
-          >
-            {(props.state === "generating" || props.state === "streaming") && (
-              <>
-                <span className="pulse accent">{t("capsule.receiving")}</span>
-                <span className="capsule-elapsed">{(props.elapsedMs / 1000).toFixed(1)} s</span>
-              </>
-            )}
-            {props.finalResult !== null && (
-              <>
-                <div className="capsule-verdict-head">
-                  <span className={`verdict-${props.verdictTone}`}>{props.verdictLabel}</span>
-                  <span
-                    className="capsule-meta"
-                    title={`${levelLabel} ${props.finalResult.level} · ${props.finalResult.model}`}
-                  >
-                    {levelLabel} {props.finalResult.level} · {props.finalResult.model}
-                    {props.finalResult.latencyMs !== undefined &&
-                      ` · ${(props.finalResult.latencyMs / 1000).toFixed(1)} s`}
-                  </span>
-                </div>
-                <div className="capsule-verdict-detail">
-                  {props.verdictItems.length > 0 ? (
-                    <>
-                      <span className="muted">{t("capsule.missingTechnicalTermsLabel")}</span>
-                      <span className="capsule-term-list">
-                        {props.verdictItems.map((item, index) => (
-                          <code
-                            className="capsule-term"
-                            key={`${item}-${String(index)}`}
-                            title={item}
-                          >
-                            {item}
-                          </code>
-                        ))}
-                      </span>
-                    </>
-                  ) : (
-                    <span className="muted">{props.verdictDetail}</span>
-                  )}
-                  {props.canCorrectOnly && (
-                    <button
-                      type="button"
-                      className="capsule-key capsule-correction"
-                      title={t("capsule.correctOnlyTitle")}
-                      onClick={props.onCorrectOnly}
-                    >
-                      {t("capsule.correctOnly")}
-                    </button>
-                  )}
-                </div>
-              </>
-            )}
-            {props.state === "error" && <span className="muted">{t("capsule.escToClose")}</span>}
-            {props.state === "error" && props.canRedactSecrets && (
-              <button
-                type="button"
-                className="capsule-key key-primary capsule-redact"
-                onClick={props.onRedactSecrets}
-              >
-                {t("capsule.redactAndContinue")}
-              </button>
-            )}
-          </div>
-          <div className="capsule-keys">
-            {(props.state === "ready" || props.state === "comparison") && (
-              <>
-                {/* Le même déclencheur que sur C0, à l'endroit où l'on agit. */}
-                <button
-                  type="button"
-                  className="profile-chip profile-chip-pick"
-                  disabled={!props.pickable}
-                  title={props.pickable ? t("capsule.changeProfile") : undefined}
-                  onClick={props.onPick}
-                >
-                  {props.profileLabel}
-                </button>
-                {/* Vers le bas, donc ⇧⇥ : ⇥ monte. */}
-                {props.canLowerLevel && (
-                  <CapsuleKey touche="⇧⇥" className="key-primary" onClick={props.onLowerLevel}>
-                    {t("capsule.lowerLevel")}
-                  </CapsuleKey>
-                )}
-                <CapsuleKey touche="⏎" className="key-primary" onClick={props.onAccept}>
-                  {t("capsule.replace")}
-                </CapsuleKey>
-                {/* La touche annoncée est celle qui bascule : un clic ne se
-                    maintient pas, ⌥ non plus une fois la souris partie. Le
-                    maintien de ⌥ reste actif, et l'infobulle le dit. */}
-                <CapsuleKey
-                  touche={formatCapsuleShortcut(CAPSULE_SHORTCUTS.compare, props.platform)}
-                  pressed={props.comparisonPinned}
-                  title={t("capsule.compareTitle")}
-                  onClick={props.onCompare}
-                >
-                  {t("capsule.compare")}
-                </CapsuleKey>
-                <CapsuleKey
-                  touche={formatCapsuleShortcut(CAPSULE_SHORTCUTS.copy, props.platform)}
-                  onClick={props.onCopy}
-                >
-                  {t("capsule.copy")}
-                </CapsuleKey>
-                <CapsuleKey
-                  touche={formatCapsuleShortcut(CAPSULE_SHORTCUTS.rerun, props.platform)}
-                  onClick={props.onRerun}
-                >
-                  {t("capsule.rerun")}
-                </CapsuleKey>
-                <CapsuleKey touche="⇥" title={t("capsule.levelCycleTitle")} onClick={props.onLevel}>
-                  {levelLabel}
-                </CapsuleKey>
-              </>
-            )}
-            {props.running && (
-              <>
-                <CapsuleKey
-                  touche={formatCapsuleShortcut(CAPSULE_SHORTCUTS.interrupt, props.platform)}
-                  onClick={props.onCancel}
-                >
-                  {t("capsule.interrupt")}
-                </CapsuleKey>
-                {/* La capsule travaille sans le focus : le dire évite d'attendre
-                  devant elle pour rien. */}
-                <span className="capsule-hint">{t("capsule.switchApps")}</span>
-              </>
-            )}
-            <CapsuleKey touche="esc" className="key-close" onClick={props.onClose}>
-              {t("capsule.close")}
-            </CapsuleKey>
-          </div>
-        </footer>
-      )}
-    </>
-  );
-}
-
 export function App(): React.JSX.Element {
   const t = useT();
   const platform = window.reqraft.platform;
@@ -418,6 +175,16 @@ export function App(): React.JSX.Element {
   const [error, setError] = useState<UiError | null>(null);
   /** The error is a refusal for a secret, which the main process can redact. */
   const [canRedactSecrets, setCanRedactSecrets] = useState(false);
+  /** L'onglet des Réglages que l'erreur affichée nomme, pour en faire un bouton. */
+  const [settingsTab, setSettingsTab] = useState<SettingsTabId | null>(null);
+  /**
+   * Le texte reçu avant une interruption, ou `null`.
+   *
+   * §8.2 : un run interrompu après ses premiers mots revient sur `ready` avec
+   * ce texte. Sans valeur à part, `ready` n'affichait rien — le champ n'existe
+   * que pour un résultat — et ⏎ répondait « échec » sur un écran vide.
+   */
+  const [partial, setPartial] = useState<string | null>(null);
   const [notice, setNotice] = useState<CapsuleNotice | null>(null);
   const [profiles, setProfiles] = useState<ProfileCatalogEntry[]>([]);
   /** Profil choisi à la main ; `null` laisse le défaut de la configuration. */
@@ -500,8 +267,10 @@ export function App(): React.JSX.Element {
       setElapsedMs(0);
       setStreamedBoth(() => "");
       setResult(null);
+      setPartial(null);
       setError(null);
       setCanRedactSecrets(false);
+      setSettingsTab(null);
       setNotice(null);
       // Une nouvelle génération repart du texte du modèle : garder l'édition
       // précédente ferait copier et remplacer un texte que plus rien à l'écran
@@ -545,7 +314,9 @@ export function App(): React.JSX.Element {
     setRequestedProfile(null);
     setStreamedBoth(() => "");
     setResult(null);
+    setPartial(null);
     setError(null);
+    setSettingsTab(null);
     setNotice(null);
     setEdited(null);
     setEditing(false);
@@ -647,6 +418,7 @@ export function App(): React.JSX.Element {
       if (payload.runId === activeRunId.current) {
         setError(payload.error);
         setCanRedactSecrets(payload.canRedactSecrets === true);
+        setSettingsTab(payload.settingsTab ?? null);
         dispatch("failed");
       }
     });
@@ -656,7 +428,8 @@ export function App(): React.JSX.Element {
         if (streamedRef.current === "") {
           window.close();
         } else {
-          dispatch("result-complete");
+          setPartial(streamedRef.current);
+          dispatch("interrupted");
         }
       }
     });
@@ -857,6 +630,22 @@ export function App(): React.JSX.Element {
     window.close();
   }, [cancelRun]);
 
+  /**
+   * Les Réglages sur l'onglet que l'erreur nomme ; la capsule se retire, comme
+   * après le bouton d'une permission refusée : la suite se passe là-bas.
+   */
+  const ouvrirReglages = useCallback(() => {
+    if (settingsTab === null) return;
+    window.reqraft
+      .openSettings(settingsTab)
+      .then(() => {
+        window.close();
+      })
+      .catch((cause: unknown) => {
+        annoncer(ipcFailureMessage(cause), "error");
+      });
+  }, [annoncer, settingsTab]);
+
   /** Le clic fait ce que ⌘D fait : épingler. Un clic ne se maintient pas. */
   const basculerComparaison = useCallback(() => {
     setComparison((current) => reduceComparison(current, "pin-comparison"));
@@ -871,8 +660,13 @@ export function App(): React.JSX.Element {
    * survivance sans effet.
    */
   const contexteClavier = useMemo(
-    () => ({ state, editing: editing && state === "ready" }),
-    [state, editing],
+    () => ({
+      state,
+      editing: editing && state === "ready",
+      picking,
+      canOpenSettings: settingsTab !== null,
+    }),
+    [state, editing, picking, settingsTab],
   );
 
   // Keyboard: ⏎ remplacer, ⌥ comparer (maintenu), ⌘D comparer (épinglé),
@@ -903,6 +697,7 @@ export function App(): React.JSX.Element {
         setComparison((current) => reduceComparison(current, "release-comparison"));
       },
       "pin-comparison": basculerComparaison,
+      "open-settings": ouvrirReglages,
     };
     const onKeyDown = (event: KeyboardEvent): void => {
       // La cible DOM est la vérité au moment exact de la frappe. L'état React
@@ -949,6 +744,7 @@ export function App(): React.JSX.Element {
     changerNiveau,
     copier,
     fermer,
+    ouvrirReglages,
     relancer,
     platform,
   ]);
@@ -1016,7 +812,9 @@ export function App(): React.JSX.Element {
    * l'édition de l'autre — feraient tôt ou tard copier autre chose que ce que
    * la comparaison montre.
    */
-  const finalText = edited ?? result?.rewritten ?? "";
+  const finalText = edited ?? result?.rewritten ?? partial ?? "";
+  /** Un texte à montrer devant `ready` : un résultat, ou ce qu'un run interrompu avait reçu. */
+  const hasText = result !== null || partial !== null;
   const promptEditable = state === "ready" || state === "applying";
   const promptVisibleOutsideComparison = state !== "input" && state !== "comparison";
   const promptVisible = promptVisibleOutsideComparison && (input !== "" || promptEditable);
@@ -1140,7 +938,7 @@ export function App(): React.JSX.Element {
               </pre>
             )}
 
-            {(state === "ready" || state === "applying") && result !== null && (
+            {(state === "ready" || state === "applying") && hasText && (
               <ResultEditor
                 value={finalText}
                 label={t("capsule.editLabel")}
@@ -1152,7 +950,7 @@ export function App(): React.JSX.Element {
               />
             )}
 
-            {state === "comparison" && result !== null && (
+            {state === "comparison" && hasText && (
               <div className="capsule-diff">
                 <div className="diff-before">− {input}</div>
                 <div className="diff-after">+ {finalText}</div>
@@ -1195,6 +993,8 @@ export function App(): React.JSX.Element {
           verdictTone={verdict?.tone ?? "good"}
           canCorrectOnly={canCorrectOnly}
           canRedactSecrets={canRedactSecrets}
+          partial={partial !== null && finalResult === null}
+          settingsTab={settingsTab}
           profileLabel={profilAffiche}
           pickable={profilChoisissable}
           onPick={() => {
@@ -1225,6 +1025,7 @@ export function App(): React.JSX.Element {
             changerNiveau(-1);
           }}
           onCancel={cancelRun}
+          onOpenSettings={ouvrirReglages}
           onClose={fermer}
         />
 

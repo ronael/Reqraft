@@ -124,6 +124,13 @@ body {
   -webkit-app-region: drag;
 }
 
+/* Une zone de déplacement avale les clics : ce qu'on y actionne doit en
+   sortir, sinon le bouton esc de la capsule ne répond qu'au clavier. */
+.capsule-band :is(button, a, input, select, textarea),
+.settings-titlebar :is(button, a, input, select, textarea) {
+  -webkit-app-region: no-drag;
+}
+
 .brand-mark {
   display: block;
   flex-shrink: 0;

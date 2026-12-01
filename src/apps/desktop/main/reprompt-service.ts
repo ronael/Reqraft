@@ -8,7 +8,7 @@ import { createTranslator, type Translator } from "@/i18n/translate.js";
 import { AUTO_PROFILE_ID } from "@/profiles/profile-ids.js";
 import { resolveProfile } from "@/profiles/registry.js";
 import { resolveEffectiveLevel } from "@/profiles/level.js";
-import { describeUiError, type UiError } from "@/shared/errors.js";
+import type { UiError } from "@/shared/errors.js";
 import { redactSecrets } from "@/utils/redaction.js";
 import { IPC_CHANNELS } from "@/apps/desktop/shared/ipc-channels.js";
 import type {
@@ -17,7 +17,7 @@ import type {
   RunErrorPayload,
 } from "@/apps/desktop/shared/ipc-contract.js";
 import { mainLocale, t as desktopT } from "./i18n.js";
-import { DESKTOP_PROVIDER_ADVICE } from "./provider-advice.js";
+import { describeDesktopRunError } from "./provider-advice.js";
 
 /** Minimal slice of `WebContents`, injected so the service stays testable. */
 export interface RunEventSender {
@@ -53,6 +53,14 @@ export interface RepromptServiceDependencies {
 export class RepromptService {
   private readonly controllers = new Map<string, AbortController>();
   private readonly results = new Map<string, RepromptResult>();
+  /**
+   * What an interrupted run had already shown, keyed by its runId.
+   *
+   * §8.2 leaves that text on screen, editable, so the window can still copy
+   * or replace it. Held under the same rule as `results`: one entry per
+   * window, dropped when the window starts another run.
+   */
+  private readonly partials = new Map<string, string>();
   /**
    * The run each window started last, keyed by its event sender.
    *
@@ -117,11 +125,21 @@ export class RepromptService {
     return this.results.get(runId);
   }
 
+  /**
+   * The text `result:accept` may apply for this run: its result, or what it
+   * had shown before it was interrupted. `undefined` once the window has
+   * moved on, or when the run produced nothing.
+   */
+  acceptableText(runId: string): string | undefined {
+    return this.results.get(runId)?.rewritten ?? this.partials.get(runId);
+  }
+
   /** The window moves on: the result of its previous run can no longer be accepted. */
   private forgetPreviousRun(sender: RunEventSender, runId: string): void {
     const previous = this.latestRuns.get(sender);
     if (previous !== undefined) {
       this.results.delete(previous);
+      this.partials.delete(previous);
     }
     this.latestRuns.set(sender, runId);
   }
@@ -135,6 +153,8 @@ export class RepromptService {
   ): Promise<void> {
     const t = this.translator;
     const providerId = request.providerId ?? config.defaultProvider;
+    /** The text the window has received so far, delta after delta. */
+    let shownText = "";
     this.dependencies.onRunEvent?.("start");
     try {
       // The local secret policy applies before any text leaves the machine,
@@ -192,6 +212,7 @@ export class RepromptService {
               chunk: text.slice(sentPreviewLength),
             });
             sentPreviewLength = text.length;
+            shownText = text;
           }
         },
       });
@@ -205,14 +226,22 @@ export class RepromptService {
       this.dependencies.onRunEvent?.("done");
     } catch (error) {
       if (controller.signal.aborted) {
+        // The window keeps what it received (§8.2): it must stay acceptable,
+        // or ⏎ and ⌘C would answer « failed » on a text still on screen.
+        if (shownText !== "" && this.latestRuns.get(sender) === runId) {
+          this.partials.set(runId, shownText);
+        }
         this.emit(sender, IPC_CHANNELS.runCancelled, { runId });
         this.dependencies.onRunEvent?.("cancelled");
         return;
       }
-      this.emit(sender, IPC_CHANNELS.runError, {
+      const { error: uiError, settingsTab } = describeDesktopRunError(error, providerId, t);
+      const failure: RunErrorPayload = {
         runId,
-        error: describeUiError(error, providerId, t, DESKTOP_PROVIDER_ADVICE),
-      });
+        error: uiError,
+        ...(settingsTab === undefined ? {} : { settingsTab }),
+      };
+      this.emit(sender, IPC_CHANNELS.runError, failure);
       this.dependencies.onRunEvent?.("error");
     } finally {
       this.controllers.delete(runId);

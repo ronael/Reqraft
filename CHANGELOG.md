@@ -18,6 +18,16 @@
 - The welcome tour shows the capture shortcut actually registered: on macOS
   it showed ⌘⌥R, while the default is ⌘⌃R.
 - The menu-bar or tray menu recalls the capture shortcut.
+- A failed rewrite no longer leaves only esc in the capsule. It offers to try
+  again (⌘R, Ctrl+R elsewhere) and, when the fix is in Settings, ⏎ opens
+  Providers or Diagnostics on that tab.
+- Interrupting a rewrite keeps the text already received, marked as
+  incomplete, so it can still be edited, copied or pasted back. It used to
+  vanish, and ⏎ then reported a failed replacement.
+- esc in the capsule's profile list closes the list only. It used to close the
+  whole capsule and lose the result.
+- The capsule's esc button answers clicks: it sat in the window's drag area,
+  which swallowed them.
 - A provider error in a desktop window points to Settings (Providers or
   Diagnostics) instead of suggesting `rp auth login` or `rp doctor`, which no
   window can run.

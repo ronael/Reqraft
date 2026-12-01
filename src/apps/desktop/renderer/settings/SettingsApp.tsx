@@ -14,6 +14,8 @@ import {
   Waypoints,
 } from "lucide-react";
 import {
+  SETTINGS_TAB_IDS,
+  type SettingsTabId,
   type DesktopUpdateState,
   type DoctorReport,
   type PermissionsState,
@@ -45,8 +47,9 @@ import { PreferencesTab } from "./PreferencesTab.js";
 import { UpdatesTab } from "./UpdatesTab.js";
 import { version } from "@/version.js";
 
-const TABS = ["profiles", "providers", "models", "preferences", "updates", "diagnostic"] as const;
-type Tab = (typeof TABS)[number];
+// La liste vit dans le contrat : la capsule ouvre les Réglages sur l'un d'eux.
+const TABS = SETTINGS_TAB_IDS;
+type Tab = SettingsTabId;
 const SETTINGS_NAV_ITEM_HEIGHT = 36;
 const SETTINGS_NAV_GAP = 2;
 

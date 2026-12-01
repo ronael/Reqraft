@@ -152,6 +152,29 @@ export type LoginItemState =
   | { available: true; managedBy: "app"; enabled: boolean; needsApproval: boolean };
 
 /**
+ * Les onglets des Réglages, dans l'ordre de leur barre latérale.
+ *
+ * Partagés parce qu'une autre fenêtre peut ouvrir les Réglages sur l'un
+ * d'eux : la capsule, quand une erreur se règle dans Providers ou Diagnostic.
+ * La demande ne porte qu'un identifiant de cette liste, jamais une adresse.
+ */
+export const SETTINGS_TAB_IDS = [
+  "profiles",
+  "providers",
+  "models",
+  "preferences",
+  "updates",
+  "diagnostic",
+] as const;
+export type SettingsTabId = (typeof SETTINGS_TAB_IDS)[number];
+
+/** `window:open-settings` : sans charge utile, l'onglet par défaut. */
+export const WindowOpenSettingsRequestSchema = z
+  .object({ tab: z.enum(SETTINGS_TAB_IDS) })
+  .strict()
+  .optional();
+
+/**
  * Lire une autre langue que celle du démarrage.
  *
  * Sans argument, le canal rend la langue en vigueur. Avec, il rend le
@@ -1013,6 +1036,13 @@ export interface RunErrorPayload {
    * request with `redactSecrets: true` goes through, each secret masked.
    */
   canRedactSecrets?: boolean;
+  /**
+   * L'onglet des Réglages où cette erreur se règle : Providers pour une clé
+   * refusée ou absente, Diagnostic pour le modèle ou la configuration. Absent
+   * quand rien ne s'y règle (réseau, crédit, délai) : réessayer suffit, ou la
+   * correction se fait ailleurs.
+   */
+  settingsTab?: SettingsTabId;
 }
 
 export interface RunCancelledPayload {
@@ -1140,7 +1170,8 @@ export interface ReqraftBridge {
   capsulePending(): Promise<CapsulePendingResponse>;
   /** Propose une hauteur pour la fenêtre capsule ; le principal l'arbitre. */
   resizeCapsule(height: number): Promise<void>;
-  openSettings(): Promise<void>;
+  /** Sans onglet, les Réglages s'ouvrent sur leur onglet par défaut. */
+  openSettings(tab?: SettingsTabId): Promise<void>;
   openWelcomeTour(): Promise<void>;
   /** Ouvre, dans le navigateur, la page où ce fournisseur crée une clé. */
   openProviderKeyPage(provider: ProviderKeyPageRequest["provider"]): Promise<void>;
