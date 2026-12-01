@@ -37,6 +37,9 @@
   (`docs/windows-store.md`).
 - The release notes and the site say how to run the unsigned Windows `.exe`:
   keep the download, then More info and Run anyway in SmartScreen.
+- The desktop app moves from Electron 43.4.0 to 43.8.13, which fixes the
+  advisories published against 43.4.0 (GHSA-qmv3-fv6v-rmhq,
+  GHSA-jr5w-w6x2-84p9 and others).
 
 ## 0.6.5 (2026-11-16)
 
