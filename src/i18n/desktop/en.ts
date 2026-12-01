@@ -22,7 +22,7 @@ export const DESKTOP_EN = {
   "capsule.permission.replaceBlocked": "macOS blocked the replacement",
   "capsule.permission.allowAutomation": "Allow Reqraft to control “System Events” in Automation.",
   "capsule.permission.allowAccessibility": "Turn Reqraft on in Accessibility.",
-  "capsule.permission.resultCopied": "Your result is copied: ⌘V to paste it.",
+  "capsule.permission.resultCopied": "Your result is copied: {paste} to paste it.",
   "capsule.permission.clipboardInField": "Meanwhile, your last copied text is in the field.",
   "capsule.analysingIntent": "Analysing the intent…",
   "capsule.preparing": "Preparing…",
@@ -35,7 +35,7 @@ export const DESKTOP_EN = {
   "capsule.interrupt": "interrupt",
   "capsule.replace": "replace",
   "capsule.compare": "compare",
-  "capsule.compareTitle": "Pinned comparison (⌘D) · hold ⌥ for a glance",
+  "capsule.compareTitle": "Pinned comparison ({compare}) · hold {hold} for a glance",
   "capsule.copy": "copy",
   "capsule.rerun": "rerun",
   "capsule.correctOnly": "Correct",
@@ -64,7 +64,7 @@ export const DESKTOP_EN = {
   "capsule.editEmpty": "The result is empty: write something before applying it.",
   "capsule.editPromptLabel": "Starting prompt — editable before running again",
   "capsule.promptEmpty": "The starting prompt is empty: write something before running again.",
-  "capsule.replaceUnavailable": "Replacement unavailable — result copied, ⌘V to paste.",
+  "capsule.replaceUnavailable": "Replacement unavailable — result copied, {paste} to paste.",
   "capsule.autoApplyReview":
     "Not replaced automatically: this result needs a second look. ⏎ replaces it.",
   "capsule.replaceFailed": "Replacement failed — the result is still shown.",
@@ -136,9 +136,9 @@ export const DESKTOP_EN = {
   "settings.remedy.grantAutomation":
     "macOS asks for Automation at the first replacement and never asks again. Tick Reqraft under System Events in Privacy & Security › Automation.",
   "settings.remedy.grantPermissions":
-    "Replacement becomes available once the missing permission is granted. Until then, accepting a result copies it, ready to paste with ⌘V.",
+    "Replacement becomes available once the missing permission is granted. Until then, accepting a result copies it, ready to paste with {paste}.",
   "settings.remedy.waylandFloor":
-    "Wayland refuses keystroke injection by design. Nothing to allow: ⏎ copies the result, and ⌘V pastes it where you want it.",
+    "Wayland refuses keystroke injection by design. Nothing to allow: ⏎ copies the result, and {paste} pastes it where you want it.",
   "settings.remedy.pickShortcut":
     "No combination could be registered for this command. Pick another one in Settings.",
   "settings.remedy.freeShortcut":
@@ -146,7 +146,7 @@ export const DESKTOP_EN = {
   "settings.remedy.resolveShortcutConflict":
     "Two Reqraft commands are asking for the same combination. Change one of them in Settings.",
   "settings.remedy.resumeShortcuts":
-    "Global shortcuts are suspended from the menu bar. Resume them to get the three commands back.",
+    "Global shortcuts are suspended from the {trayArea}. Resume them to get the three commands back.",
   "settings.remedy.configureProvider":
     "This provider has no usable configuration. Add or replace its key in Providers.",
   "settings.remedy.openSystemSettings": "Open System Settings",
@@ -224,6 +224,18 @@ export const DESKTOP_EN = {
     "The catalogue could not be loaded. The current identifier is preserved.",
   "settings.defaultLevel": "Default level",
   "settings.defaultLevelDetail": "Applies when the profile forces no level.",
+  // Ce qui change de nom d'un système à l'autre, offert à chaque libellé
+  // comme {trayArea} ; voir les traducteurs du renderer et du main.
+  "platform.trayArea.darwin": "menu bar",
+  "platform.trayArea.win32": "notification area",
+  "platform.trayArea.linux": "system tray",
+  "platform.textEditor.darwin": "TextEdit",
+  "platform.textEditor.win32": "Notepad",
+  "platform.textEditor.linux": "Text Editor",
+  "settings.captureAccess": "Capture and replacement",
+  "settings.captureAvailable": "Reqraft reads the selection and pastes the result back.",
+  "settings.captureOk": "Available",
+  "settings.captureUnavailable": "Unavailable",
   "settings.macosPermissions": "macOS permissions",
   "settings.permissionsGranted": "Accessibility and Automation granted.",
   "settings.permissionsNeeded": "Required for capture and replacement.",
@@ -361,7 +373,7 @@ export const DESKTOP_EN = {
   "onboarding.savedIncomplete":
     "Configuration saved, but incomplete: a usable key is still missing.",
   "onboarding.unreadable": "Unreadable configuration: {reason}",
-  "popover.placeholder": "Type, or ⌘V to paste…",
+  "popover.placeholder": "Type, or {paste} to paste…",
   "popover.promptLabel": "Starting prompt — editable before running again",
   "popover.receiving": "Receiving…",
   "popover.lastResult": "Last result",
@@ -429,7 +441,7 @@ export const DESKTOP_EN = {
   "main.doctorNoConflict": "no duplicate",
   "main.doctorConflictingShortcuts": "already used by another Reqraft command: {list}",
   "main.doctorShortcutsActive": "global shortcuts active",
-  "main.doctorShortcutsSuspended": "global shortcuts suspended from the menu bar",
+  "main.doctorShortcutsSuspended": "global shortcuts suspended from the {trayArea}",
   "main.doctorNoShortcut": "no active shortcut",
   "main.autoProfileName": "Auto",
   "main.autoProfileSummary": "Picked by the model",
@@ -440,9 +452,9 @@ export const DESKTOP_EN = {
   "main.secretDetectedAction":
     "“Redact and continue” sends it with [REDACTED] in place of each secret, and the result keeps [REDACTED] too.",
   "main.errorProviderNotStorable":
-    "The {provider} provider has no key that can be stored in the keychain.",
+    "The {provider} provider has no key that can be kept in secure storage.",
   "main.errorProviderNotSelectable": "The {provider} provider cannot be chosen during setup.",
-  "main.errorProviderNoStoredKey": "The {provider} provider has no key stored in the keychain.",
+  "main.errorProviderNoStoredKey": "The {provider} provider has no key in secure storage.",
   "main.errorProviderUnknown": "No custom provider named {id}.",
   "main.errorProfileBuiltin":
     "“{id}” is a built-in profile: it can be neither edited nor deleted. Duplicate it to get a copy.",
@@ -478,7 +490,8 @@ export const DESKTOP_EN = {
   "settings.inputShortcutDetail": "Capsule centred, free input",
   "settings.replaceShortcutDetail":
     "Replaces the selection as soon as the result is ready, without ⏎",
-  "settings.popoverShortcutDetail": "Menu-bar panel, without going through the icon",
+  "settings.popoverShortcutDetail":
+    "The panel of the Reqraft icon in the {trayArea}, without clicking it",
   "settings.shortcutsTaken":
     "Shortcuts already taken by another application: {list}. A fallback was registered — change the competing shortcut to use your preferred one.",
   "settings.shortcutsNone":
@@ -487,7 +500,7 @@ export const DESKTOP_EN = {
   "settings.shortcutsConflicting":
     "Shortcuts Reqraft asked for twice: {list}. Only one command can answer a combination — a fallback was registered for the other, give it a distinct combination.",
   "settings.shortcutsSuspended":
-    "Global shortcuts are suspended. Resume them from the Reqraft menu-bar icon.",
+    "Global shortcuts are suspended. Resume them from the Reqraft icon in the {trayArea}.",
   "settings.language": "Interface language",
   "settings.languageDetail": "Reqraft restarts automatically when this changes.",
   "settings.keepOpenOnBlur": "When a window loses the focus",
@@ -616,7 +629,7 @@ export const DESKTOP_EN = {
     "Delete the securely stored {provider} key? It will be lost for good, and an API key is never shown again by the provider. You would have to generate a new one.",
   "picker.availableOne": "{count} available",
   "capsule.replaceUnavailableWhy":
-    "Replacement unavailable ({reason}) — result copied, ⌘V to paste.",
+    "Replacement unavailable ({reason}) — result copied, {paste} to paste.",
   "capsule.replaceFailedWhy": "Replacement failed ({reason}) — the result is still shown.",
   "capsule.inventionDetected": "! not in your request",
   "capsule.inventedPaths": "paths you did not mention: {list}",

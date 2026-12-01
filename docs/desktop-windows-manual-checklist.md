@@ -78,6 +78,10 @@ cocher une ligne simplement parce que le build ou un test injecté passe.
       La perte de focus ferme le popover ; fermer les réglages ne quitte pas le tray.
 - [ ] Déclencher les trois raccourcis **affichés dans Préférences** : capture,
       saisie libre et popover. Consigner les combinaisons réellement actives.
+- [ ] Avec une disposition qui utilise AltGr (polonais programmeurs,
+  tchèque, international US) : les lettres de la disposition se tapent
+  toujours (ń, ó, {, ]…) pendant que Reqraft tourne, et Préférences montre
+  les raccourcis retenus à leur place.
 - [ ] Modifier un raccourci : le nouveau fonctionne sans relance. Tester un
       doublon interne et une combinaison déjà prise ; le conflit et le repli
       éventuel doivent être explicites. Suspendre, reprendre et réinitialiser.

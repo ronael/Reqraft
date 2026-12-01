@@ -25,8 +25,19 @@ export function mainLocale(): UiLocale {
   return currentLocale;
 }
 
+/**
+ * Les mots du système, offerts à chaque libellé comme dans les fenêtres
+ * (`renderer/shared/platform-words.ts`) : le diagnostic dit « zone de
+ * notification » sous Windows, pas « barre de menus ».
+ */
+function platformWords(): Record<string, string> {
+  const platform =
+    process.platform === "darwin" || process.platform === "win32" ? process.platform : "linux";
+  return { trayArea: current(`platform.trayArea.${platform}`) };
+}
+
 /** Le traducteur du processus principal, stable à l'import. */
-export const t: Translate = (key, params) => current(key, params);
+export const t: Translate = (key, params) => current(key, { ...platformWords(), ...params });
 
 /** La langue déduite de la configuration, de l'environnement puis du système. */
 export function resolveMainLocale(

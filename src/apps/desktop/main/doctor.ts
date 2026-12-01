@@ -36,6 +36,8 @@ export interface DoctorDependencies {
   providerIds?: readonly BuiltinProvider[];
   permissions?: PermissionsReport;
   shortcuts?: ShortcutStateInfo;
+  /** Injecté pour les tests ; `process.platform` sinon. */
+  platform?: NodeJS.Platform;
 }
 
 export async function buildDoctorReport(
@@ -72,7 +74,9 @@ export async function buildDoctorReport(
   }
 
   if (dependencies.permissions) {
-    checks.push(...checkPermissions(dependencies.permissions));
+    checks.push(
+      ...checkPermissions(dependencies.permissions, dependencies.platform ?? process.platform),
+    );
   }
 
   if (dependencies.shortcuts) {
@@ -121,12 +125,12 @@ async function checkProvider(
  * encore une invite, l'Automatisation n'en a aucune — d'où deux remèdes
  * distincts pour deux lignes qui se ressemblent.
  */
-function checkPermissions(report: PermissionsReport): DoctorCheck[] {
+function checkPermissions(report: PermissionsReport, platform: NodeJS.Platform): DoctorCheck[] {
   // Sous Wayland les trois lignes tombent ensemble et pour la même raison : le
   // même remède, nommé une fois.
   const WAYLAND: DoctorRemedy = "wayland-floor";
   const wayland = report.gap === "wayland";
-  return [
+  const checks: DoctorCheck[] = [
     {
       id: "permissions:accessibility",
       ok: report.accessibility,
@@ -148,6 +152,12 @@ function checkPermissions(report: PermissionsReport): DoctorCheck[] {
       ...remedyWhenFailing(report.canReplace, wayland ? WAYLAND : "grant-permissions"),
     },
   ];
+  // Accessibilité et Automatisation sont des autorisations de macOS. Ailleurs
+  // elles n'existent pas, et deux lignes « accordées » laissaient croire
+  // qu'on les avait demandées. Le remplacement, lui, vaut partout.
+  return platform === "darwin"
+    ? checks
+    : checks.filter((check) => check.id === "permissions:replace");
 }
 
 /** Le remède, uniquement quand le contrôle échoue. */

@@ -45,6 +45,7 @@ import { ipcFailureMessage } from "../shared/ipc-failure.js";
 import { ProviderLogo } from "./ProviderLogo.js";
 import { PreferencesTab } from "./PreferencesTab.js";
 import { UpdatesTab } from "./UpdatesTab.js";
+import { WindowTitleBar } from "../shared/WindowTitleBar.js";
 import { version } from "@/version.js";
 
 // La liste vit dans le contrat : la capsule ouvre les Réglages sur l'un d'eux.
@@ -245,7 +246,13 @@ export function SettingsApp(): React.JSX.Element {
       return permissions.reason;
     }
     if (permissions?.canReplace === true) {
-      return t("settings.permissionsGranted");
+      // « Accessibilité et Automatisation » sont des mots de macOS : ailleurs,
+      // rien n'a été accordé, la capture marche simplement.
+      return t(
+        window.reqraft.platform === "darwin"
+          ? "settings.permissionsGranted"
+          : "settings.captureAvailable",
+      );
     }
     return t("settings.permissionsNeeded");
   }
@@ -259,11 +266,9 @@ export function SettingsApp(): React.JSX.Element {
 
   return (
     <main className="settings">
-      <div className="settings-titlebar">
-        <div className="settings-titlebar-spacer" aria-hidden />
-        <div className="settings-title">Reqraft</div>
+      <WindowTitleBar>
         <span className="settings-ready">{t("settings.ready")}</span>
-      </div>
+      </WindowTitleBar>
 
       <div className="settings-shell">
         <aside className="settings-sidebar">

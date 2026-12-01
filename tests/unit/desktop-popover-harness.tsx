@@ -1,4 +1,5 @@
 import { render, screen, waitFor, type RenderResult } from "@testing-library/react";
+import { shownLabel } from "./desktop-shown-label.js";
 import { userEvent, type UserEvent } from "@testing-library/user-event";
 import { expect, vi, type Mock } from "vitest";
 import { PopoverApp } from "@/apps/desktop/renderer/popover/PopoverApp.js";
@@ -151,7 +152,7 @@ export async function monterPopover(options: PopoverHarnessOptions = {}): Promis
       <PopoverApp />
     </TranslationProvider>,
   );
-  await screen.findByPlaceholderText(DESKTOP_EN["popover.placeholder"]);
+  await screen.findByPlaceholderText(shownLabel("popover.placeholder", partial.platform));
 
   const diffuser = <T,>(list: ((payload: T) => void)[], payload: T): void => {
     for (const listener of [...list]) listener(payload);

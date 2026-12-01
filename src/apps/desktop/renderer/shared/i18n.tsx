@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { formatMessage, type Translate } from "@/i18n/desktop/format.js";
+import { platformWords } from "./platform-words.js";
 
 /**
  * Les libellés de l'interface, disponibles partout sans les faire descendre.
@@ -77,10 +78,11 @@ export function TranslationProvider({
       .catch(() => undefined);
   }, []);
 
-  const translate = useMemo<Translate>(
-    () => (key, params) => formatMessage(messages?.[key] ?? key, params),
-    [messages],
-  );
+  const platform = window.reqraft.platform;
+  const translate = useMemo<Translate>(() => {
+    const words = platformWords(platform, messages);
+    return (key, params) => formatMessage(messages?.[key] ?? key, { ...words, ...params });
+  }, [messages, platform]);
 
   const controls = useMemo<LocaleControls>(
     () => ({ locale, previewLocale }),

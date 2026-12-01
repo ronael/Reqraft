@@ -45,6 +45,7 @@ import { createMacosBridge, createOsascriptRunner } from "./macos.js";
 import type { DesktopNativeBridge } from "./native-bridge.js";
 import { createPowershellRunner, createWindowsBridge } from "./windows-bridge.js";
 import { loginItemSystemSettingsUrl, readLoginItem, writeLoginItem } from "./login-item.js";
+import { readAltGrLetters } from "./windows-keyboard.js";
 import { installDesktopMenu } from "./menu.js";
 import {
   createSystemPermissionsProbe,
@@ -63,6 +64,7 @@ import { registerRendererProtocol, registerSchemePrivileges, rqRendererUrl } fro
 import {
   replaceShortcuts,
   type PreferredShortcuts,
+  setAltGrLetters,
   type ShortcutHandlers,
   type ShortcutResolution,
 } from "./shortcuts.js";
@@ -360,6 +362,16 @@ function replaceConfiguredShortcuts(
     process.env.REQRAFT_SHORTCUT,
     preferred,
   );
+}
+
+/**
+ * Les claviers d'abord : un Ctrl+Alt+lettre qu'AltGr tape ici avalerait ce
+ * caractère dans toutes les applications (voir `windows-keyboard.ts`). À lire
+ * avant le premier enregistrement des raccourcis.
+ */
+async function learnAltGrLetters(): Promise<void> {
+  if (process.platform !== "win32") return;
+  setAltGrLetters(await readAltGrLetters(createPowershellRunner()));
 }
 
 function shortcutState(resolution: ShortcutResolution, tray: TrayController) {
@@ -1092,6 +1104,8 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
   } catch (error) {
     console.error("Reqraft: could not determine the setup state:", error);
   }
+
+  await learnAltGrLetters();
 
   // Initial registration, through the same chain as a change in the settings,
   // so the displayed runtime state stays aligned with what the OS actually

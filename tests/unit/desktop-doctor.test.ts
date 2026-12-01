@@ -102,6 +102,7 @@ describe("buildDoctorReport (lot 5)", () => {
       createProvider: healthyProvider,
       providerIds: ["mock"],
       env: { OPENAI_API_KEY: "sk-ne-jamais-afficher" },
+      platform: "darwin",
       permissions: {
         accessibility: true,
         automation: false,
@@ -163,6 +164,7 @@ describe("buildDoctorReport (lot 5)", () => {
       createProvider: healthyProvider,
       providerIds: ["mock"],
       env: {},
+      platform: "linux",
       permissions: {
         accessibility: false,
         automation: false,
@@ -173,8 +175,32 @@ describe("buildDoctorReport (lot 5)", () => {
     });
 
     const permissionChecks = report.checks.filter((check) => check.id.startsWith("permissions:"));
-    expect(permissionChecks).toHaveLength(3);
+    // Accessibilité et Automatisation n'existent que sous macOS : la ligne du
+    // remplacement porte seule le remède.
+    expect(permissionChecks.map((check) => check.id)).toEqual(["permissions:replace"]);
     expect(permissionChecks.every((check) => check.remedy === "wayland-floor")).toBe(true);
+  });
+
+  it("ne liste pas les autorisations de macOS sous Windows", async () => {
+    const report = await buildDoctorReport({
+      loadConfig: () => Promise.resolve(DEFAULT_CONFIG),
+      hydrateCredentials: () => Promise.resolve(),
+      createProvider: healthyProvider,
+      providerIds: ["mock"],
+      env: {},
+      platform: "win32",
+      permissions: {
+        accessibility: true,
+        automation: true,
+        canReplace: true,
+        gap: "none",
+        message: "",
+      },
+    });
+
+    const permissionChecks = report.checks.filter((check) => check.id.startsWith("permissions:"));
+    expect(permissionChecks.map((check) => check.id)).toEqual(["permissions:replace"]);
+    expect(permissionChecks[0]?.ok).toBe(true);
   });
 });
 

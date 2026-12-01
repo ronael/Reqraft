@@ -23,6 +23,7 @@ import {
   shortcutPresets,
   type ConfigWriteRequest,
   type DesktopFidelityMode,
+  type DesktopPlatform,
   type LoginItemState,
   type ShortcutIntent,
 } from "@/apps/desktop/shared/ipc-contract.js";
@@ -221,11 +222,16 @@ export function PreferencesTab(props: Readonly<PreferencesTabProps>): React.JSX.
                 <ShieldCheck size={18} strokeWidth={1.7} aria-hidden />
               </span>
               <span className="settings-group-copy">
-                <span className="settings-row-title">{t("settings.macosPermissions")}</span>
+                <span className="settings-row-title">
+                  {t(
+                    platform === "darwin" ? "settings.macosPermissions" : "settings.captureAccess",
+                  )}
+                </span>
                 <span className="settings-row-detail">{props.permissionDetail}</span>
               </span>
               <span className="settings-row-control">
                 <PermissionControl
+                  platform={platform}
                   canReplace={props.canReplace}
                   onAskPermissions={props.onAskPermissions}
                 />
@@ -322,10 +328,22 @@ function LoginItemRow(): React.JSX.Element | null {
   );
 }
 
+/**
+ * L'état de la capture, et la seule action qu'il appelle.
+ *
+ * Seul macOS demande des autorisations : ailleurs il n'y a rien à « accorder »,
+ * et un bouton « Autoriser » n'y ouvrirait rien. Windows et Linux disent donc
+ * seulement si la capture et le remplacement marchent.
+ */
 function PermissionControl(
-  props: Readonly<{ canReplace: boolean | null; onAskPermissions: () => void }>,
+  props: Readonly<{
+    platform: DesktopPlatform;
+    canReplace: boolean | null;
+    onAskPermissions: () => void;
+  }>,
 ): React.JSX.Element {
   const t = useT();
+  const macOS = props.platform === "darwin";
   if (props.canReplace === null) {
     return <span className="settings-state">{t("settings.permissionsChecking")}</span>;
   }
@@ -333,9 +351,12 @@ function PermissionControl(
     return (
       <span className="settings-state settings-state-ok">
         <ShieldCheck size={13} aria-hidden />
-        {t("settings.permissionsOk")}
+        {t(macOS ? "settings.permissionsOk" : "settings.captureOk")}
       </span>
     );
+  }
+  if (!macOS) {
+    return <span className="settings-state">{t("settings.captureUnavailable")}</span>;
   }
   return <Button onClick={props.onAskPermissions}>{t("settings.allow")}</Button>;
 }
