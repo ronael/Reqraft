@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveModelCapabilities } from "@/models/capabilities.js";
+import { resolveAnthropicCapabilities, resolveModelCapabilities } from "@/models/capabilities.js";
 
 describe("model capabilities", () => {
   it("resolves GPT-5 family constraints for dated model identifiers", () => {
@@ -21,5 +21,57 @@ describe("model capabilities", () => {
 
     expect(capabilities.supportsTemperature).toBe(false);
     expect(capabilities.reasoningEfforts).toContain("none");
+  });
+});
+
+describe("Anthropic model capabilities", () => {
+  const SAMPLED = { supportsTemperature: true, thinksAnyway: false };
+  const UNSAMPLED = { supportsTemperature: false, thinksAnyway: false };
+  const THINKING_DISABLED = { ...UNSAMPLED, thinking: { type: "disabled" } };
+  const THINKING_BETWEEN_TOOLS = { ...UNSAMPLED, thinking: { type: "between_tools" } };
+  const ALWAYS_THINKING = { supportsTemperature: false, effort: "low", thinksAnyway: true };
+  const UNKNOWN = { supportsTemperature: false, thinksAnyway: true };
+
+  it.each([
+    { model: "claude-3-5-haiku-20241022", expected: SAMPLED },
+    { model: "claude-3-7-sonnet-latest", expected: SAMPLED },
+    { model: "claude-opus-4-20250514", expected: SAMPLED },
+    { model: "claude-sonnet-4-0", expected: SAMPLED },
+    { model: "claude-opus-4-1-20250805", expected: SAMPLED },
+    { model: "claude-haiku-4-5", expected: SAMPLED },
+    { model: "claude-sonnet-4-5-20250929", expected: SAMPLED },
+    { model: "claude-opus-4-5", expected: SAMPLED },
+    { model: "claude-sonnet-4-6", expected: SAMPLED },
+    { model: "claude-opus-4-6", expected: SAMPLED },
+    { model: "claude-opus-4-7", expected: UNSAMPLED },
+    { model: "claude-opus-4-8", expected: UNSAMPLED },
+    { model: "claude-sonnet-5", expected: THINKING_DISABLED },
+    { model: "claude-sonnet-5-20261015", expected: THINKING_DISABLED },
+    { model: "claude-opus-5", expected: THINKING_DISABLED },
+    { model: "claude-haiku-5-5", expected: THINKING_DISABLED },
+    { model: "claude-sonnet-5-5", expected: THINKING_BETWEEN_TOOLS },
+    { model: "claude-sonnet-5-5-20261201", expected: THINKING_BETWEEN_TOOLS },
+    { model: "claude-opus-5-5", expected: ALWAYS_THINKING },
+    { model: "claude-fable-5-2", expected: ALWAYS_THINKING },
+    { model: "claude-mythos-5-1", expected: ALWAYS_THINKING },
+  ])("knows what $model accepts", ({ model, expected }) => {
+    expect(resolveAnthropicCapabilities(model)).toEqual(expected);
+  });
+
+  // A minor version is a family of its own, not a snapshot of its major.
+  it.each(["claude-sonnet-5-7", "claude-opus-4-9", "claude-opus-6", "claude-next-preview"])(
+    "gives the unknown %s the safe default",
+    (model) => {
+      expect(resolveAnthropicCapabilities(model)).toEqual(UNKNOWN);
+    },
+  );
+
+  it("reports the temperature rule through the generic capabilities too", () => {
+    expect(resolveModelCapabilities("anthropic", "claude-haiku-4-5").supportsTemperature).toBe(
+      true,
+    );
+    expect(resolveModelCapabilities("anthropic", "claude-opus-4-7").supportsTemperature).toBe(
+      false,
+    );
   });
 });

@@ -1,4 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
+import { REPROMPT_POLICY } from "@/core/reprompt-policy.js";
 import { AnthropicProvider } from "@/providers/anthropic.js";
 import { OpenAIProvider } from "@/providers/openai.js";
 import { MistralProvider } from "@/providers/mistral.js";
@@ -227,6 +228,88 @@ describe("Anthropic provider", () => {
       system: "sys",
       stream: false,
     });
+  });
+
+  /** The body sent for a run of `model` with a 100-token budget and a 0.2 temperature. */
+  async function bodySentFor(model: string): Promise<Record<string, unknown>> {
+    await new AnthropicProvider("test-key").generate({
+      model,
+      systemPrompt: "sys",
+      userPrompt: "user",
+      temperature: 0.2,
+      maxOutputTokens: 100,
+      stream: false,
+    });
+    const call = vi.mocked(globalThis.fetch).mock.calls[0];
+    if (!call?.[1]) throw new Error("fetch not called");
+    return JSON.parse(call[1].body as string) as Record<string, unknown>;
+  }
+
+  const DISABLED = { thinking: { type: "disabled" } };
+  const AS_LITTLE_THINKING_AS_POSSIBLE = {
+    max_tokens: 100 + REPROMPT_POLICY.generation.reasoningReserveTokens,
+    output_config: { effort: "low" },
+  };
+
+  it.each([
+    {
+      family: "Haiku 4.5",
+      model: "claude-haiku-4-5",
+      fields: { max_tokens: 100, temperature: 0.2 },
+    },
+    { family: "Opus 4.7", model: "claude-opus-4-7", fields: { max_tokens: 100 } },
+    { family: "Sonnet 5", model: "claude-sonnet-5", fields: { max_tokens: 100, ...DISABLED } },
+    {
+      family: "a dated Sonnet 5",
+      model: "claude-sonnet-5-20261015",
+      fields: { max_tokens: 100, ...DISABLED },
+    },
+    { family: "Opus 5", model: "claude-opus-5", fields: { max_tokens: 100, ...DISABLED } },
+    { family: "Haiku 5.5", model: "claude-haiku-5-5", fields: { max_tokens: 100, ...DISABLED } },
+    {
+      family: "Sonnet 5.5",
+      model: "claude-sonnet-5-5",
+      fields: { max_tokens: 100, thinking: { type: "between_tools" } },
+    },
+    { family: "Opus 5.5", model: "claude-opus-5-5", fields: AS_LITTLE_THINKING_AS_POSSIBLE },
+    { family: "Fable", model: "claude-fable-5-2", fields: AS_LITTLE_THINKING_AS_POSSIBLE },
+    { family: "Mythos", model: "claude-mythos-5-2", fields: AS_LITTLE_THINKING_AS_POSSIBLE },
+    {
+      family: "an unknown id",
+      model: "claude-opus-6",
+      fields: { max_tokens: 100 + REPROMPT_POLICY.generation.reasoningReserveTokens },
+    },
+  ])("sends $family only what it accepts", async ({ model, fields }) => {
+    expect(await bodySentFor(model)).toEqual({
+      model,
+      ...fields,
+      system: "sys",
+      messages: [{ role: "user", content: "user" }],
+      stream: false,
+    });
+  });
+
+  it("reads the text after the thinking block of a model that kept thinking", async () => {
+    mockFetch(
+      new Response(
+        JSON.stringify({
+          content: [
+            { type: "thinking", thinking: "", signature: "sig" },
+            { type: "text", text: '{"rewritten":"ok"}' },
+          ],
+          model: "claude-opus-5-5",
+          stop_reason: "end_turn",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    const result = await new AnthropicProvider("test-key").generate({
+      ...EMPTY_CHECK_REQUEST,
+      model: "claude-opus-5-5",
+    });
+
+    expect(result.text).toBe('{"rewritten":"ok"}');
   });
 
   it("collects text and usage from a streaming Messages response", async () => {

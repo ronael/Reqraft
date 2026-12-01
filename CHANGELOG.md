@@ -91,6 +91,18 @@
 - Checking a very long text, or one holding thousands of secrets, takes
   milliseconds instead of seconds.
 
+### Providers
+
+- Anthropic requests follow what each Claude model accepts. Reqraft no longer
+  sends a temperature to the models that refuse one (Opus 4.7 and later, the
+  Claude 5 family, Fable and Mythos), which answered HTTP 400. Models that
+  think by default are told not to (Sonnet 5, Opus 5, Haiku 5.5, Sonnet 5.5),
+  so a rewrite no longer comes back empty after spending its budget thinking;
+  those that cannot stop (Opus 5.5, Fable, Mythos) think at the lowest effort,
+  with room for it in the budget. An unknown Claude model gets neither a
+  temperature nor a thinking setting, and the same room. `rp init`'s
+  connection check follows the same rules.
+
 ### Reliability and distribution
 
 - Releases publish the desktop installers again while no signing certificate

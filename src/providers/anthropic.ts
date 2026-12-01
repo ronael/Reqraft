@@ -1,3 +1,4 @@
+import { REPROMPT_POLICY } from "@/core/reprompt-policy.js";
 import type {
   ProviderAdapter,
   ProviderHealth,
@@ -5,6 +6,7 @@ import type {
   ProviderResponse,
   ModelInfo,
 } from "@/core/types.js";
+import { resolveAnthropicCapabilities } from "@/models/capabilities.js";
 import { parseDataLine, streamLines } from "./sse.js";
 import { emptyAnswerError, ProviderError, raiseProviderError } from "./errors.js";
 import { providerFetch } from "./http.js";
@@ -43,14 +45,7 @@ export class AnthropicProvider implements ProviderAdapter {
         "x-api-key": this.apiKey,
         "anthropic-version": "2023-06-01",
       },
-      body: JSON.stringify({
-        model: request.model,
-        max_tokens: request.maxOutputTokens,
-        temperature: request.temperature,
-        system: request.systemPrompt,
-        messages: [{ role: "user", content: request.userPrompt }],
-        stream: request.stream,
-      }),
+      body: JSON.stringify(messagesBody(request)),
     });
 
     if (!response.ok) {
@@ -116,6 +111,31 @@ export class AnthropicProvider implements ProviderAdapter {
     }
     return Promise.resolve({ ok: true });
   }
+}
+
+/**
+ * The Messages request for the model asked for.
+ *
+ * The newer models refuse a temperature, and those that think by default
+ * would spend a rewrite's few hundred tokens doing it: they are told not to,
+ * or, when they cannot stop, to think as little as they can, with the
+ * reasoning reserve added to `max_tokens` for it. The engine's runs and
+ * `rp init`'s connection check both come through here.
+ */
+function messagesBody(request: ProviderRequest): Record<string, unknown> {
+  const capabilities = resolveAnthropicCapabilities(request.model);
+  const reserve = capabilities.thinksAnyway ? REPROMPT_POLICY.generation.reasoningReserveTokens : 0;
+
+  return {
+    model: request.model,
+    max_tokens: request.maxOutputTokens + reserve,
+    ...(capabilities.supportsTemperature ? { temperature: request.temperature } : {}),
+    ...(capabilities.thinking ? { thinking: capabilities.thinking } : {}),
+    ...(capabilities.effort ? { output_config: { effort: capabilities.effort } } : {}),
+    system: request.systemPrompt,
+    messages: [{ role: "user", content: request.userPrompt }],
+    stream: request.stream,
+  };
 }
 
 /**
