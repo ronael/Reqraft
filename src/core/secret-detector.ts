@@ -98,6 +98,12 @@ const SECRET_WORDS: ReadonlySet<string> = new Set([
 /** The longest of those words: one that ends a name starts this close to its end. */
 const LONGEST_SECRET_WORD = Math.max(...[...SECRET_WORDS].map((word) => word.length));
 
+/**
+ * Secret words that name a secret only after another word: `PWD` on its own
+ * is the working directory the shell sets, `DB_PWD` a password.
+ */
+const NEEDS_ANOTHER_WORD: ReadonlySet<string> = new Set(["pwd"]);
+
 function isUpperCase(character: string): boolean {
   return character >= "A" && character <= "Z";
 }
@@ -128,13 +134,17 @@ function startsAWord(name: string, index: number): boolean {
 /**
  * Whether a name says it holds a secret: it ends with one of the secret
  * words, and that word is a word of its own. `DB_PASSWORD`,
- * `AWS_SECRET_ACCESS_KEY`, `refresh_token` and `accessToken` do;
- * `max_tokens`, `TOKEN_TTL`, `password_hint` and `secretary` do not.
+ * `AWS_SECRET_ACCESS_KEY`, `refresh_token`, `accessToken` and `MYSQL_PWD` do;
+ * `max_tokens`, `TOKEN_TTL`, `password_hint`, `secretary`, `PWD` and
+ * `OLDPWD` do not.
  */
 function namesASecret(name: string): boolean {
   for (let start = Math.max(0, name.length - LONGEST_SECRET_WORD); start < name.length; start++) {
-    if (startsAWord(name, start) && SECRET_WORDS.has(name.slice(start).toLowerCase())) {
-      return true;
+    if (startsAWord(name, start)) {
+      const word = name.slice(start).toLowerCase();
+      if (SECRET_WORDS.has(word) && (start > 0 || !NEEDS_ANOTHER_WORD.has(word))) {
+        return true;
+      }
     }
   }
   return false;
@@ -190,7 +200,10 @@ function standsForASecret(value: string): boolean {
   return holdsNothing(value) || isReference(value) || isPlaceholder(value);
 }
 
-/** Sentence punctuation that may close an unquoted value after `name:`. */
+/**
+ * Punctuation that may close a sentence or a statement right after an
+ * unquoted value: `password = None.`, `token = null;`.
+ */
 const CLOSING_PUNCTUATION = ".,;!?)";
 
 /**
@@ -225,7 +238,9 @@ function readsAsSecret(value: string): boolean {
  *
  * `name = value` always assigns; `name: value` also opens sentences, so an
  * unquoted value there has to read as a secret. Whatever the form, a value
- * that only stands for a secret is none.
+ * that only stands for a secret is none, the punctuation after an unquoted
+ * one set aside. A value that is a secret is redacted whole, that
+ * punctuation included: it may belong to the secret.
  */
 function assignedValue(assignment: RegExpExecArray): Span | undefined {
   if (!namesASecret(assignment.groups?.name ?? "")) {
@@ -243,7 +258,10 @@ function assignedValue(assignment: RegExpExecArray): Span | undefined {
     const start = value.index + 1;
     return standsForASecret(quoted) ? undefined : { start, end: start + quoted.length };
   }
-  if (bare === undefined || standsForASecret(bare.replace(/^["']/, ""))) {
+  if (
+    bare === undefined ||
+    standsForASecret(withoutClosingPunctuation(bare.replace(/^["']/, "")))
+  ) {
     return undefined;
   }
   if (assignment.groups?.separator === ":" && !readsAsSecret(bare)) {

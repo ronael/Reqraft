@@ -22,7 +22,7 @@ Avant chaque envoi à un provider, Reqraft analyse localement le texte pour dét
 - les clés API Google (`AIza...`) ;
 - les JSON Web Tokens (`eyJ...`) ;
 - les clés privées, du `-----BEGIN … PRIVATE KEY-----` à la ligne `-----END` qui le ferme, ou jusqu'à la fin du texte si elle manque ;
-- les valeurs affectées à un nom qui se termine par le mot `SECRET`, `TOKEN`, `PASSWORD`, `PASSWD`, `PWD`, `API_KEY`, `ACCESS_KEY`, `SECRET_KEY`, `PRIVATE_KEY` ou `CLIENT_SECRET`, comme `DB_PASSWORD=…`, `apiKey: …` ou `refresh_token=…`, mais pas `max_tokens=…`. Une référence (`$TOKEN`, `process.env.API_KEY`), `null` ou un exemple à remplacer (`<votre-clé>`) n'est pas un secret. Après `:`, une valeur sans guillemets doit ressembler à un secret (8 caractères dont un chiffre ou un symbole, ou 16 caractères, sans la ponctuation qui termine la phrase), pour qu'une phrase comme « Password: see below » ne soit pas prise pour un mot de passe.
+- les valeurs affectées à un nom qui se termine par le mot `SECRET`, `TOKEN`, `PASSWORD`, `PASSWD`, `PWD`, `API_KEY`, `ACCESS_KEY`, `SECRET_KEY`, `PRIVATE_KEY` ou `CLIENT_SECRET`, comme `DB_PASSWORD=…`, `apiKey: …` ou `refresh_token=…`, mais pas `max_tokens=…` ni le `PWD=…` que pose le shell. Une référence (`$TOKEN`, `process.env.API_KEY`), `null` ou un exemple à remplacer (`<votre-clé>`) n'est pas un secret. Après `:`, une valeur sans guillemets doit ressembler à un secret (8 caractères dont un chiffre ou un symbole, ou 16 caractères, sans la ponctuation qui termine la phrase), pour qu'une phrase comme « Password: see below » ne soit pas prise pour un mot de passe.
 
 La détection repose sur des motifs connus : elle fait de son mieux, et un secret d'un format qu'elle ne connaît pas peut passer.
 

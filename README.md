@@ -336,7 +336,7 @@ Reqraft looks for common secrets locally before sending text to a provider:
 - AWS access keys, temporary ones included, and secret keys
 - Slack tokens, Stripe live keys, Google API keys and JSON Web Tokens
 - Private keys, as whole armored blocks
-- Values assigned to a name that ends with `SECRET`, `TOKEN`, `PASSWORD`, `PASSWD`, `PWD`, `API_KEY`, `ACCESS_KEY`, `SECRET_KEY`, `PRIVATE_KEY` or `CLIENT_SECRET` as a word of its own, such as `DB_PASSWORD=…`, `apiKey: …` or `refresh_token=…` (not `max_tokens=…`). A reference (`$TOKEN`, `process.env.API_KEY`), `null` or a placeholder (`<your-key>`) is not a secret.
+- Values assigned to a name that ends with `SECRET`, `TOKEN`, `PASSWORD`, `PASSWD`, `PWD`, `API_KEY`, `ACCESS_KEY`, `SECRET_KEY`, `PRIVATE_KEY` or `CLIENT_SECRET` as a word of its own, such as `DB_PASSWORD=…`, `apiKey: …` or `refresh_token=…` (not `max_tokens=…`, nor the shell's own `PWD=…`). A reference (`$TOKEN`, `process.env.API_KEY`), `null` or a placeholder (`<your-key>`) is not a secret.
 
 If a secret is detected, nothing is sent: `rp "…"` stops and suggests `--redact-secrets` or `--force`, the interactive editor refuses to send until the secret is removed, and the desktop app offers to redact it and continue. Redaction replaces only the secret, so an assignment keeps its name: `DB_PASSWORD="[REDACTED]"`.
 

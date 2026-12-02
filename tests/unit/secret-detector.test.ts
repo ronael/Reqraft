@@ -273,6 +273,7 @@ describe("secret detector, secret names", () => {
     "secretKey",
     "JWTSecret",
     "DB_PWD",
+    "MYSQL_PWD",
   ])("takes %s for the name of a secret", (name) => {
     expect(located(`${name}=hunter2`)).toEqual([{ type: "generic secret", value: "hunter2" }]);
   });
@@ -288,7 +289,8 @@ describe("secret detector, secret names", () => {
     expect(detectSecrets(`${name}=hunter2`)).toEqual([]);
   });
 
-  it.each(["max_tokens=1024", "TOKENIZERS_PARALLELISM=false"])(
+  // `PWD` and `OLDPWD` are the directories the shell sets.
+  it.each(["max_tokens=1024", "TOKENIZERS_PARALLELISM=false", "PWD=/home/me", "OLDPWD=/home/me"])(
     "finds no secret in the setting %s",
     (input) => {
       expect(detectSecrets(input)).toEqual([]);
@@ -319,10 +321,20 @@ describe("secret detector, values that stand for a secret", () => {
     "API_KEY=****",
     "API_KEY=xxxxxxxx",
     'DB_PASSWORD="[REDACTED]"',
+    // The punctuation that closes the sentence or the statement is not part
+    // of what the value stands for.
+    "password = None.",
+    "token = null;",
+    "api_key: <your-api-key>.",
   ])("finds no secret in %s", (input) => {
     expect(detectSecrets(input)).toEqual([]);
   });
   /* eslint-enable sonarjs/no-hardcoded-passwords */
+
+  it("still takes a number followed by a full stop for a secret, and redacts both", () => {
+    expect(located("PASSWORD=1234.")).toEqual([{ type: "generic secret", value: "1234." }]);
+    expect(redactSecrets("PASSWORD=1234.")).toBe("PASSWORD=[REDACTED]");
+  });
 
   it("still finds a precise key written as a placeholder's content", () => {
     const key = `sk-ant-${alphanumeric(40)}`;
