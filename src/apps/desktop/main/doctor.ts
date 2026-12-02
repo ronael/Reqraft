@@ -13,7 +13,7 @@ import type {
   ShortcutStateInfo,
 } from "@/apps/desktop/shared/ipc-contract.js";
 import type { PermissionsReport } from "./permissions.js";
-import { t } from "./i18n.js";
+import { platformWords, t } from "./i18n.js";
 
 /**
  * Structured doctor report for the settings Diagnostic tab (DESKTOP.md
@@ -73,14 +73,14 @@ export async function buildDoctorReport(
     checks.push(await checkProvider(id, env, config, create));
   }
 
+  const platform = dependencies.platform ?? process.platform;
+
   if (dependencies.permissions) {
-    checks.push(
-      ...checkPermissions(dependencies.permissions, dependencies.platform ?? process.platform),
-    );
+    checks.push(...checkPermissions(dependencies.permissions, platform));
   }
 
   if (dependencies.shortcuts) {
-    checks.push(...checkShortcuts(dependencies.shortcuts));
+    checks.push(...checkShortcuts(dependencies.shortcuts, platform));
   }
 
   return { checks };
@@ -165,7 +165,7 @@ function remedyWhenFailing(ok: boolean, remedy: DoctorRemedy): { remedy?: Doctor
   return ok ? {} : { remedy };
 }
 
-function checkShortcuts(state: ShortcutStateInfo): DoctorCheck[] {
+function checkShortcuts(state: ShortcutStateInfo, platform: NodeJS.Platform): DoctorCheck[] {
   const checks: DoctorCheck[] = [
     checkShortcutIntent(state, "capture"),
     checkShortcutIntent(state, "input"),
@@ -199,7 +199,9 @@ function checkShortcuts(state: ShortcutStateInfo): DoctorCheck[] {
   checks.push({
     id: "shortcuts:suspended",
     ok: !state.suspended,
-    detail: state.suspended ? t("main.doctorShortcutsSuspended") : t("main.doctorShortcutsActive"),
+    detail: state.suspended
+      ? t("main.doctorShortcutsSuspended", platformWords(platform))
+      : t("main.doctorShortcutsActive"),
     ...remedyWhenFailing(!state.suspended, "resume-shortcuts"),
   });
 

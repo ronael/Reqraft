@@ -202,6 +202,25 @@ describe("buildDoctorReport (lot 5)", () => {
     expect(permissionChecks.map((check) => check.id)).toEqual(["permissions:replace"]);
     expect(permissionChecks[0]?.ok).toBe(true);
   });
+
+  it("nomme la zone de notification sous Windows, pas la barre de menus", async () => {
+    const report = await buildDoctorReport({
+      loadConfig: () => Promise.resolve(DEFAULT_CONFIG),
+      hydrateCredentials: () => Promise.resolve(),
+      createProvider: healthyProvider,
+      providerIds: ["mock"],
+      env: {},
+      platform: "win32",
+      shortcuts: { registered: [], rejected: [], conflicts: [], suspended: true },
+    });
+
+    // Le mot vient de la plateforme décrite, pas de la machine qui fait
+    // tourner le rapport : la CI Linux lisait « system tray » dans un rapport
+    // établi pour macOS.
+    expect(report.checks.find((check) => check.id === "shortcuts:suspended")?.detail).toBe(
+      "global shortcuts suspended from the notification area",
+    );
+  });
 });
 
 describe("formatDoctorReport (rapport copiable)", () => {
