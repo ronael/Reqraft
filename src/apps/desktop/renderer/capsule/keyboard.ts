@@ -29,6 +29,7 @@ export type CapsuleIntent =
   | "hold-comparison"
   | "release-comparison"
   | "cancel"
+  | "open-settings"
   | "close";
 
 /** Le strict nécessaire d'un `KeyboardEvent` pour décider. */
@@ -83,6 +84,17 @@ export interface CapsuleKeyContext {
   readonly state: CapsuleState;
   /** Le curseur est dans le champ du résultat final. */
   readonly editing: boolean;
+  /**
+   * La liste des profils est ouverte. Elle tient ses propres touches —
+   * flèches, ⏎, esc —, et la fenêtre ne doit pas les rejouer derrière elle :
+   * un esc fermait la capsule entière, résultat compris, au lieu de la liste.
+   */
+  readonly picking?: boolean;
+  /**
+   * L'erreur affichée se règle dans un onglet des Réglages : ⏎, l'action
+   * principale de la capsule, l'ouvre.
+   */
+  readonly canOpenSettings?: boolean;
 }
 
 /**
@@ -101,8 +113,18 @@ function commandeDeLaFrappe(
   platform: DesktopPlatform,
 ): CapsuleIntent | null {
   const key = normaliser(stroke.key);
-  if (key === "Escape") return "close";
   if (key === "." && hasPrimaryModifier(stroke, platform)) return "cancel";
+  if (context.picking === true) return null;
+  if (key === "Escape") return "close";
+  // Devant une erreur, relancer est la seule commande du pied qui ait un sens :
+  // le texte de départ est toujours là, et la plupart des échecs (réseau,
+  // délai, surcharge) passent au second essai.
+  if (context.state === "error" && key === "r" && hasPrimaryModifier(stroke, platform)) {
+    return "rerun";
+  }
+  if (context.state === "error" && key === "Enter" && context.canOpenSettings === true) {
+    return "open-settings";
+  }
   if (context.editing || !commandable(context.state)) return null;
   return resoudreCommande(key, stroke, platform);
 }

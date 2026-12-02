@@ -119,3 +119,76 @@ describe("résultats gardés par le processus principal", () => {
     expect(runs.storedResult("run-1")).toBeUndefined();
   });
 });
+
+/** Un moteur qui montre un début de réponse, puis attend qu'on l'interrompe. */
+function engineInterrupted(raw: string) {
+  return vi.fn(
+    (input: ExecuteRepromptInput): Promise<ExecuteRepromptResult> =>
+      new Promise((_resolve, reject) => {
+        input.onDelta?.(raw);
+        input.signal?.addEventListener("abort", () => {
+          reject(new Error("interrompu"));
+        });
+      }),
+  );
+}
+
+async function cancelled(window: ReturnType<typeof createFakeSender>, runId: string) {
+  await vi.waitFor(() => {
+    expect(
+      window.sent.some(
+        ({ channel, payload }) =>
+          channel === IPC_CHANNELS.runCancelled && (payload as { runId: string }).runId === runId,
+      ),
+    ).toBe(true);
+  });
+}
+
+describe("texte d'un run interrompu", () => {
+  it("reste acceptable : c'est celui que la fenêtre garde à l'écran", async () => {
+    const execute = engineInterrupted('{"rewritten":"Fais un point demain');
+    const runs = service(execute);
+    const capsule = createFakeSender();
+
+    await runs.start({ input: "fais moi un point demain" }, capsule.sender);
+    await vi.waitFor(() => {
+      expect(execute).toHaveBeenCalledTimes(1);
+    });
+    runs.cancel("run-1");
+    await cancelled(capsule, "run-1");
+
+    expect(runs.acceptableText("run-1")).toBe("Fais un point demain");
+    expect(runs.storedResult("run-1")).toBeUndefined();
+  });
+
+  it("est oublié dès que la fenêtre lance un autre run", async () => {
+    const execute = engineInterrupted('{"rewritten":"Fais un point');
+    const runs = service(execute);
+    const capsule = createFakeSender();
+
+    await runs.start({ input: "fais moi un point" }, capsule.sender);
+    await vi.waitFor(() => {
+      expect(execute).toHaveBeenCalledTimes(1);
+    });
+    runs.cancel("run-1");
+    await cancelled(capsule, "run-1");
+    await runs.start({ input: "autre chose" }, capsule.sender);
+
+    expect(runs.acceptableText("run-1")).toBeUndefined();
+  });
+
+  it("n'existe pas quand rien n'avait été montré", async () => {
+    const execute = engineInterrupted('{"rewri');
+    const runs = service(execute);
+    const capsule = createFakeSender();
+
+    await runs.start({ input: "fais moi un point" }, capsule.sender);
+    await vi.waitFor(() => {
+      expect(execute).toHaveBeenCalledTimes(1);
+    });
+    runs.cancel("run-1");
+    await cancelled(capsule, "run-1");
+
+    expect(runs.acceptableText("run-1")).toBeUndefined();
+  });
+});

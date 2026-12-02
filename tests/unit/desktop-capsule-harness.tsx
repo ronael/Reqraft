@@ -17,6 +17,7 @@ import type {
   ResultAcceptMode,
   ResultAcceptResponse,
   RunDeltaPayload,
+  SettingsTabId,
   RunDonePayload,
   RunErrorPayload,
   SystemPermissionPane,
@@ -59,6 +60,8 @@ export interface CapsuleBridgeSpies {
   resizeCapsule: Mock<(height: number) => Promise<void>>;
   /** The pane a permission notice asks the main process to open. */
   openPermissionSettings: Mock<(pane: SystemPermissionPane) => Promise<void>>;
+  /** The Settings tab an error's button asks for. */
+  openSettings: Mock<(tab?: SettingsTabId) => Promise<void>>;
 }
 
 /** Les messages que le processus principal pousse vers la capsule. */
@@ -166,6 +169,7 @@ export function monterCapsule(options: CapsuleHarnessOptions = {}): CapsuleHarne
   const openPermissionSettings: CapsuleBridgeSpies["openPermissionSettings"] = vi.fn(() =>
     Promise.resolve(),
   );
+  const openSettings: CapsuleBridgeSpies["openSettings"] = vi.fn(() => Promise.resolve());
 
   const pending: CapsuleOpenedPayload | null =
     options.pending === undefined ? { id: 1, mode: "capture" } : options.pending;
@@ -184,7 +188,7 @@ export function monterCapsule(options: CapsuleHarnessOptions = {}): CapsuleHarne
           ? EMPTY_CATALOG
           : { entries: options.profiles, problems: [] },
       ),
-    openSettings: () => Promise.resolve(),
+    openSettings,
     readLocale: () => Promise.resolve({ locale: "en" as const, messages: DESKTOP_EN }),
     capsulePending: () => Promise.resolve(pending),
     onCapsuleOpened: (listener: (payload: CapsuleOpenedPayload) => void) =>
@@ -225,6 +229,7 @@ export function monterCapsule(options: CapsuleHarnessOptions = {}): CapsuleHarne
       captureSelection,
       resizeCapsule,
       openPermissionSettings,
+      openSettings,
     },
     push: {
       opened: (payload) => {

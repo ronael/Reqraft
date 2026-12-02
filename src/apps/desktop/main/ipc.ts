@@ -70,6 +70,7 @@ import {
   RepromptCancelRequestSchema,
   RepromptStartRequestSchema,
   ResultAcceptRequestSchema,
+  WindowOpenSettingsRequestSchema,
   type DoctorReport,
   type DesktopUpdateState,
   type ProfileCatalogResponse,
@@ -86,6 +87,7 @@ import {
   type ProviderTestResponse,
   type SafeConfig,
   type ShortcutStateInfo,
+  type SettingsTabId,
   type SystemPermissionPane,
   type LoginItemState,
 } from "@/apps/desktop/shared/ipc-contract.js";
@@ -157,8 +159,11 @@ export interface DesktopIpcDependencies {
   updateState?: () => DesktopUpdateState;
   checkForUpdates?: () => Promise<DesktopUpdateState>;
   openUpdateDownload?: () => Promise<void>;
-  /** Lot 4: opens the settings window (from the popover or the capsule). */
-  openSettings?: () => void;
+  /**
+   * Lot 4: opens the settings window (from the popover or the capsule), on
+   * the tab a capsule error points to when it names one.
+   */
+  openSettings?: (tab?: SettingsTabId) => void;
   /** Opens the welcome tour explicitly from Settings. */
   openWelcomeTour?: () => void;
   /**
@@ -332,14 +337,16 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
     // retomber sur le résultat d'origine — accepter silencieusement autre chose
     // que ce que la capsule montrait serait pire qu'une erreur.
     const { runId, mode, text } = ResultAcceptRequestSchema.parse(payload);
-    const result = service.storedResult(runId);
-    if (!result) {
+    // Le résultat du run, ou le texte reçu avant une interruption : la capsule
+    // garde ce dernier à l'écran (§8.2), il doit donc rester acceptable.
+    const stored = service.acceptableText(runId);
+    if (stored === undefined) {
       return { applied: false };
     }
     // Une seule opération, un seul message : le texte repris à la main arrive
     // avec l'acceptation, jamais par un enregistrement préalable. Il n'y a donc
     // pas d'instant où le texte appliqué pourrait différer de celui affiché.
-    const accepted = text ?? result.rewritten;
+    const accepted = text ?? stored;
     if (mode === "copy") {
       clipboard.writeText(accepted);
       return { applied: true };
@@ -534,8 +541,8 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
   });
 
   ipcMain.handle(IPC_CHANNELS.windowOpenSettings, (_event, payload) => {
-    EmptyRequestSchema.parse(payload);
-    dependencies.openSettings?.();
+    const request = WindowOpenSettingsRequestSchema.parse(payload);
+    dependencies.openSettings?.(request?.tab);
   });
 
   ipcMain.handle(IPC_CHANNELS.windowOpenWelcomeTour, (_event, payload) => {
