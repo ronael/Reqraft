@@ -1,4 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
+import { REPROMPT_POLICY } from "@/core/reprompt-policy.js";
 import { AnthropicProvider } from "@/providers/anthropic.js";
 import { OpenAIProvider } from "@/providers/openai.js";
 import { MistralProvider } from "@/providers/mistral.js";
@@ -151,6 +152,25 @@ describe("OpenAI provider", () => {
     expect(body.temperature).toBeCloseTo(0.2, 10);
   });
 
+  it.each([
+    {
+      kind: "an exhausted quota",
+      error: { message: "You exceeded your current quota.", type: "insufficient_quota" },
+      errorCode: "provider.insufficient_credit",
+    },
+    {
+      kind: "a rate limit",
+      error: { message: "Rate limit reached.", type: "requests", code: "rate_limit_exceeded" },
+      errorCode: "provider.rate_limited",
+    },
+  ])("tells $kind from another HTTP 429", async ({ error, errorCode }) => {
+    mockFetch(new Response(JSON.stringify({ error }), { status: 429 }));
+
+    await expect(
+      new OpenAIProvider("test-key").generate(EMPTY_CHECK_REQUEST),
+    ).rejects.toMatchObject({ errorCode, httpStatus: 429 });
+  });
+
   it("reports an answer without choices as an empty result", async () => {
     mockFetch(
       new Response(JSON.stringify({ choices: [] }), {
@@ -185,19 +205,26 @@ describe("OpenAI provider", () => {
   });
 });
 
+/** A Messages answer holding `content`. */
+function mockAnthropicAnswer(
+  content: unknown[] = [{ type: "text", text: '{"rewritten":"ok"}' }],
+): void {
+  mockFetch(
+    new Response(
+      JSON.stringify({
+        content,
+        usage: { input_tokens: 8, output_tokens: 4 },
+        model: "claude-haiku-4-5",
+        stop_reason: "end_turn",
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    ),
+  );
+}
+
 describe("Anthropic provider", () => {
   beforeEach(() => {
-    mockFetch(
-      new Response(
-        JSON.stringify({
-          content: [{ type: "text", text: '{"rewritten":"ok"}' }],
-          usage: { input_tokens: 8, output_tokens: 4 },
-          model: "claude-haiku-4-5",
-          stop_reason: "end_turn",
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      ),
-    );
+    mockAnthropicAnswer();
   });
   afterEach(restoreFetch);
 
@@ -287,6 +314,31 @@ describe("Anthropic provider", () => {
     ).rejects.toMatchObject({ errorCode: "result.empty", exitCode: EXIT_CODES.PARSING_ERROR });
   });
 
+  it.each([
+    {
+      kind: "a credit balance too low",
+      message:
+        "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.",
+      errorCode: "provider.insufficient_credit",
+    },
+    {
+      kind: "a rejected request",
+      message: "max_tokens: 999999 > 64000, which is the maximum allowed",
+      errorCode: "provider.request_failed",
+    },
+  ])("tells $kind from another HTTP 400", async ({ message, errorCode }) => {
+    mockFetch(
+      new Response(
+        JSON.stringify({ type: "error", error: { type: "invalid_request_error", message } }),
+        { status: 400 },
+      ),
+    );
+
+    await expect(
+      new AnthropicProvider("test-key").generate(EMPTY_CHECK_REQUEST),
+    ).rejects.toMatchObject({ errorCode, httpStatus: 400 });
+  });
+
   it("raises a provider error emitted by a streaming response", async () => {
     mockFetch(
       new Response('event: error\ndata: {"type":"error","error":{"message":"overloaded"}}\n\n', {
@@ -306,6 +358,87 @@ describe("Anthropic provider", () => {
         stream: true,
       }),
     ).rejects.toThrow("Anthropic streaming error: overloaded");
+  });
+});
+
+// What each family of Claude models accepts: `resolveAnthropicCapabilities`.
+describe("Anthropic provider, per model", () => {
+  beforeEach(() => {
+    mockAnthropicAnswer();
+  });
+  afterEach(restoreFetch);
+
+  /** The body sent for a run of `model` with a 100-token budget and a 0.2 temperature. */
+  async function bodySentFor(model: string): Promise<Record<string, unknown>> {
+    await new AnthropicProvider("test-key").generate({
+      model,
+      systemPrompt: "sys",
+      userPrompt: "user",
+      temperature: 0.2,
+      maxOutputTokens: 100,
+      stream: false,
+    });
+    const call = vi.mocked(globalThis.fetch).mock.calls[0];
+    if (!call?.[1]) throw new Error("fetch not called");
+    return JSON.parse(call[1].body as string) as Record<string, unknown>;
+  }
+
+  const DISABLED = { thinking: { type: "disabled" } };
+  const AS_LITTLE_THINKING_AS_POSSIBLE = {
+    max_tokens: 100 + REPROMPT_POLICY.generation.reasoningReserveTokens,
+    output_config: { effort: "low" },
+  };
+
+  it.each([
+    {
+      family: "Haiku 4.5",
+      model: "claude-haiku-4-5",
+      fields: { max_tokens: 100, temperature: 0.2 },
+    },
+    { family: "Opus 4.7", model: "claude-opus-4-7", fields: { max_tokens: 100 } },
+    { family: "Sonnet 5", model: "claude-sonnet-5", fields: { max_tokens: 100, ...DISABLED } },
+    {
+      family: "a dated Sonnet 5",
+      model: "claude-sonnet-5-20261015",
+      fields: { max_tokens: 100, ...DISABLED },
+    },
+    { family: "Opus 5", model: "claude-opus-5", fields: { max_tokens: 100, ...DISABLED } },
+    { family: "Haiku 5.5", model: "claude-haiku-5-5", fields: { max_tokens: 100, ...DISABLED } },
+    {
+      family: "Sonnet 5.5",
+      model: "claude-sonnet-5-5",
+      fields: { max_tokens: 100, thinking: { type: "between_tools" } },
+    },
+    { family: "Opus 5.5", model: "claude-opus-5-5", fields: AS_LITTLE_THINKING_AS_POSSIBLE },
+    { family: "Fable", model: "claude-fable-5-2", fields: AS_LITTLE_THINKING_AS_POSSIBLE },
+    { family: "Mythos", model: "claude-mythos-5-2", fields: AS_LITTLE_THINKING_AS_POSSIBLE },
+    {
+      family: "an unknown id",
+      model: "claude-opus-6",
+      fields: { max_tokens: 100 + REPROMPT_POLICY.generation.reasoningReserveTokens },
+    },
+  ])("sends $family only what it accepts", async ({ model, fields }) => {
+    expect(await bodySentFor(model)).toEqual({
+      model,
+      ...fields,
+      system: "sys",
+      messages: [{ role: "user", content: "user" }],
+      stream: false,
+    });
+  });
+
+  it("reads the text after the thinking block of a model that kept thinking", async () => {
+    mockAnthropicAnswer([
+      { type: "thinking", thinking: "", signature: "sig" },
+      { type: "text", text: '{"rewritten":"ok"}' },
+    ]);
+
+    const result = await new AnthropicProvider("test-key").generate({
+      ...EMPTY_CHECK_REQUEST,
+      model: "claude-opus-5-5",
+    });
+
+    expect(result.text).toBe('{"rewritten":"ok"}');
   });
 });
 

@@ -105,8 +105,16 @@ describe("secret detector, overlapping patterns", () => {
     expect(typesIn(input)).toEqual([type]);
   });
 
-  it("keeps the generic secret that holds a more precise key", () => {
-    expect(typesIn(`API_KEY=sk-ant-${MIXED_40}`)).toEqual(["Anthropic API key", "generic secret"]);
+  it("names an assigned key by its own kind only", () => {
+    // The assignment's value is the Anthropic key, seen less precisely.
+    expect(typesIn(`API_KEY=sk-ant-${MIXED_40}`)).toEqual(["Anthropic API key"]);
+  });
+
+  it("keeps the generic secret whose value holds a precise key and more", () => {
+    expect(typesIn(`API_KEY="sk-ant-${MIXED_40} backup"`)).toEqual([
+      "Anthropic API key",
+      "generic secret",
+    ]);
   });
 
   it("keeps a match that only partly overlaps a more precise one", () => {
@@ -118,11 +126,341 @@ describe("secret detector, overlapping patterns", () => {
   });
 });
 
+/**
+ * Keys built at run time, so that no complete key sits in the source: secret
+ * scanners would take these fixtures for leaks.
+ */
+function alphanumeric(length: number): string {
+  return "aB3dE5fG7h".repeat(Math.ceil(length / 10)).slice(0, length);
+}
+
+function armour(edge: "BEGIN" | "END", label: string, suffix = ""): string {
+  return ["-----", edge, " ", label, "PRIVATE KEY", suffix, "-----"].join("");
+}
+
+function located(input: string): { type: string; value: string }[] {
+  return detectSecrets(input).map(({ type, value }) => ({ type, value }));
+}
+
+describe("secret detector, key formats", () => {
+  it.each([
+    {
+      kind: "an OpenAI project key",
+      key: `sk-proj-${alphanumeric(40)}_${alphanumeric(20)}-${alphanumeric(30)}`,
+      type: "OpenAI API key",
+    },
+    {
+      kind: "an OpenAI service account key",
+      key: `sk-svcacct-${alphanumeric(60)}`,
+      type: "OpenAI API key",
+    },
+    { kind: "an OpenAI admin key", key: `sk-admin-${alphanumeric(60)}`, type: "OpenAI API key" },
+    { kind: "a legacy OpenAI key", key: `sk-${alphanumeric(48)}`, type: "OpenAI API key" },
+    {
+      kind: "an Anthropic key",
+      key: `sk-ant-api03-${alphanumeric(80)}`,
+      type: "Anthropic API key",
+    },
+    {
+      kind: "an Anthropic admin key",
+      key: `sk-ant-admin01-${alphanumeric(80)}`,
+      type: "Anthropic API key",
+    },
+    { kind: "a classic GitHub token", key: `ghp_${alphanumeric(36)}`, type: "GitHub token" },
+    {
+      kind: "a fine-grained GitHub token",
+      key: `github_pat_${alphanumeric(22)}_${alphanumeric(59)}`,
+      type: "GitHub token",
+    },
+    { kind: "an AWS access key", key: "AKIAIOSFODNN7EXAMPLE", type: "AWS access key" },
+    { kind: "a temporary AWS access key", key: "ASIAIOSFODNN7EXAMPLE", type: "AWS access key" },
+    {
+      kind: "a Slack bot token",
+      key: ["xoxb", "2718281828", "3141592653", alphanumeric(24)].join("-"),
+      type: "Slack token",
+    },
+    {
+      kind: "a Slack user token",
+      key: ["xoxp", "2718281828", alphanumeric(32)].join("-"),
+      type: "Slack token",
+    },
+    { kind: "a Stripe live key", key: `sk_live_${alphanumeric(24)}`, type: "Stripe API key" },
+    { kind: "a Stripe restricted key", key: `rk_live_${alphanumeric(24)}`, type: "Stripe API key" },
+    { kind: "a Google API key", key: `AIza${alphanumeric(35)}`, type: "Google API key" },
+    {
+      kind: "a JWT",
+      key: ["eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiJhZGEifQ", alphanumeric(43)].join("."),
+      type: "JWT",
+    },
+  ])("finds $kind, whole and under its own name", ({ key, type }) => {
+    expect(located(`Use ${key} for the deploy`)).toEqual([{ type, value: key }]);
+  });
+
+  it("leaves a test-mode Stripe key and an unsigned JWT alone", () => {
+    expect(detectSecrets(`sk_test_${alphanumeric(24)}`)).toEqual([]);
+    expect(detectSecrets("eyJhbGciOiJub25lIn0.eyJzdWIiOiJhZGEifQ.")).toEqual([]);
+  });
+});
+
+describe("secret detector, assignments", () => {
+  it.each([
+    { input: "DB_PASSWORD=hunter2", value: "hunter2" },
+    { input: "JWT_SECRET=hunter2", value: "hunter2" },
+    { input: "GITHUB_TOKEN=hunter2", value: "hunter2" },
+    { input: "OPENAI_API_KEY=hunter2", value: "hunter2" },
+    { input: "export OPENAI_API_KEY=hunter2", value: "hunter2" },
+    { input: "MYSQL_ROOT_PASSWD = hunter2", value: "hunter2" },
+    { input: "stripe.apiKey=hunter2", value: "hunter2" },
+    { input: "AWS_ACCESS_KEY=hunter2", value: "hunter2" },
+    { input: "PRIVATE_KEY=hunter2", value: "hunter2" },
+    { input: "accessToken: 'hunter2'", value: "hunter2" },
+    { input: 'client-secret: "hunter2"', value: "hunter2" },
+    { input: 'PASSWORD="correct horse battery"', value: "correct horse battery" },
+    { input: "https://example.com/callback?token=abc123", value: "abc123" },
+  ])("finds the value of $input, without its name or quotes", ({ input, value }) => {
+    expect(located(input)).toEqual([{ type: "generic secret", value }]);
+  });
+
+  it("takes any other value after =, a number included, but not an empty one", () => {
+    expect(located("PASSWORD=1234")).toEqual([{ type: "generic secret", value: "1234" }]);
+    expect(located("TOKEN=a")).toEqual([{ type: "generic secret", value: "a" }]);
+    expect(detectSecrets('TOKEN=\nPASSWORD=""')).toEqual([]);
+  });
+
+  // After `name:`, an unquoted value may be the rest of a sentence.
+  it.each([
+    { input: "password: hunter2!x", value: "hunter2!x" },
+    { input: "password: hunter2!x.", value: "hunter2!x." },
+    { input: "api_key: abcd1234efgh", value: "abcd1234efgh" },
+    { input: "token: abcdefghijklmnopq", value: "abcdefghijklmnopq" },
+    { input: 'password: "hunter"', value: "hunter" },
+  ])("takes $input as a secret", ({ input, value }) => {
+    expect(located(input)).toEqual([{ type: "generic secret", value }]);
+  });
+
+  it.each([
+    "Password: please reset it",
+    "secret: abcdefgh",
+    "Refresh token: rotated daily.",
+    "Password: incorrect.",
+    "Token: expired, try again",
+  ])("takes %s for prose", (input) => {
+    expect(detectSecrets(input)).toEqual([]);
+  });
+
+  it.each(["if (token == null) return", "tokens.map(token => token.id)", "Token::new(name)"])(
+    "does not take a comparison or a path for an assignment: %s",
+    (input) => {
+      expect(detectSecrets(input)).toEqual([]);
+    },
+  );
+});
+
+describe("secret detector, secret names", () => {
+  // The secret word has to end the name, as a word of its own.
+  it.each([
+    "DB_PASSWORD",
+    "JWT_SECRET",
+    "GITHUB_TOKEN",
+    "OPENAI_API_KEY",
+    "SECRET_KEY",
+    "AWS_SECRET_ACCESS_KEY",
+    "client_secret",
+    "refresh_token",
+    "apiKey",
+    "accessToken",
+    "password",
+    "secretKey",
+    "JWTSecret",
+    "DB_PWD",
+    "MYSQL_PWD",
+  ])("takes %s for the name of a secret", (name) => {
+    expect(located(`${name}=hunter2`)).toEqual([{ type: "generic secret", value: "hunter2" }]);
+  });
+
+  it.each([
+    "max_tokens",
+    "TOKENIZERS_PARALLELISM",
+    "TOKEN_TTL",
+    "token_count",
+    "password_hint",
+    "secretary",
+  ])("does not take %s for the name of a secret", (name) => {
+    expect(detectSecrets(`${name}=hunter2`)).toEqual([]);
+  });
+
+  // `PWD` and `OLDPWD` are the directories the shell sets.
+  it.each(["max_tokens=1024", "TOKENIZERS_PARALLELISM=false", "PWD=/home/me", "OLDPWD=/home/me"])(
+    "finds no secret in the setting %s",
+    (input) => {
+      expect(detectSecrets(input)).toEqual([]);
+    },
+  );
+});
+
+describe("secret detector, values that stand for a secret", () => {
+  // sonarjs takes several of these for hard-coded passwords: telling them
+  // apart from real ones is what this test is about.
+  /* eslint-disable sonarjs/no-hardcoded-passwords */
+  it.each([
+    "API_KEY=$OPENAI_API_KEY",
+    "SECRET=${SECRET}",
+    "TOKEN=%GITHUB_TOKEN%",
+    "apiKey: process.env.API_KEY",
+    'API_KEY = os.environ["API_KEY"]',
+    "DB_PASSWORD=env('DB_PASSWORD')",
+    "token = ENV['TOKEN']",
+    "password = None",
+    "PASSWORD=NULL",
+    "secret: nil",
+    "TOKEN=undefined",
+    "SECRET=false",
+    'PASSWORD="<your-password>"',
+    "TOKEN={token}",
+    'password: "{{ db_password }}"',
+    "API_KEY=****",
+    "API_KEY=xxxxxxxx",
+    'DB_PASSWORD="[REDACTED]"',
+    // The punctuation that closes the sentence or the statement is not part
+    // of what the value stands for.
+    "password = None.",
+    "token = null;",
+    "api_key: <your-api-key>.",
+  ])("finds no secret in %s", (input) => {
+    expect(detectSecrets(input)).toEqual([]);
+  });
+  /* eslint-enable sonarjs/no-hardcoded-passwords */
+
+  it("still takes a number followed by a full stop for a secret, and redacts both", () => {
+    expect(located("PASSWORD=1234.")).toEqual([{ type: "generic secret", value: "1234." }]);
+    expect(redactSecrets("PASSWORD=1234.")).toBe("PASSWORD=[REDACTED]");
+  });
+
+  it("still finds a precise key written as a placeholder's content", () => {
+    const key = `sk-ant-${alphanumeric(40)}`;
+
+    expect(located(`API_KEY="<${key}>"`)).toEqual([{ type: "Anthropic API key", value: key }]);
+  });
+});
+
+describe("secret detector, private keys", () => {
+  // The last line is AWS-shaped too: it belongs to the key all the same.
+  const BODY = [
+    alphanumeric(64),
+    alphanumeric(64),
+    "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+  ].join("\n");
+
+  it.each(["", "RSA ", "EC ", "DSA ", "OPENSSH ", "ENCRYPTED "])(
+    "takes a whole %sPRIVATE KEY block, body included",
+    (label) => {
+      const block = [armour("BEGIN", label), BODY, armour("END", label)].join("\n");
+
+      expect(located(`before\n${block}\nafter`)).toEqual([{ type: "private key", value: block }]);
+      expect(redactSecrets(`before\n${block}\nafter`)).toBe("before\n[REDACTED]\nafter");
+    },
+  );
+
+  it("takes a whole PGP PRIVATE KEY BLOCK", () => {
+    const block = [armour("BEGIN", "PGP ", " BLOCK"), BODY, armour("END", "PGP ", " BLOCK")].join(
+      "\n",
+    );
+
+    expect(located(`before\n${block}\nafter`)).toEqual([{ type: "private key", value: block }]);
+    expect(redactSecrets(`before\n${block}\nafter`)).toBe("before\n[REDACTED]\nafter");
+  });
+
+  it("redacts to the end of the text when the END line is missing", () => {
+    const truncated = [armour("BEGIN", "OPENSSH "), BODY, "and the rest of the prompt"].join("\n");
+
+    expect(redactSecrets(`Here is my key:\n${truncated}`)).toBe("Here is my key:\n[REDACTED]");
+  });
+
+  it("does not end a block on the END line of another kind of key", () => {
+    const mismatched = [armour("BEGIN", "RSA "), BODY, armour("END", "EC "), "after"].join("\n");
+
+    expect(redactSecrets(mismatched)).toBe("[REDACTED]");
+  });
+});
+
+describe("secret detector, ordinary text", () => {
+  const MARKDOWN_ABOUT_TOKENS = [
+    "## Tokens",
+    "",
+    "Every request carries an **access token** in the `Authorization` header.",
+    "Tokens expire after one hour; the refresh token lasts thirty days.",
+    "",
+    "- Refresh token: rotated daily.",
+    "- Never log a token, a password or an API key.",
+  ].join("\n");
+
+  it.each([
+    "token-based auth",
+    "reset your password",
+    "Password: see below",
+    "the API key rotation policy",
+    "secret santa",
+    "We use JWT tokens",
+    MARKDOWN_ABOUT_TOKENS,
+  ])("finds no secret in %s", (input) => {
+    expect(detectSecrets(input)).toEqual([]);
+  });
+});
+
+describe("secret detector, performance", () => {
+  // About a megabyte each, shaped to make a backtracking pattern stall, and
+  // a text holding sixty thousand secrets for the overlap check.
+  it.each([
+    { kind: "a run of one letter", input: "a".repeat(1_000_000) },
+    { kind: "a run of equals signs", input: "=".repeat(1_000_000) },
+    { kind: "a run of base64", input: "QUJDRGVmZ2gxMjM0+/".repeat(55_556) },
+    { kind: "a name made of secret words", input: "token".repeat(200_000) },
+    { kind: "a run of JWT headers", input: "eyJ".repeat(333_334) },
+    { kind: "an armour that never closes", input: armour("BEGIN", "").repeat(37_000) },
+    {
+      kind: "a value of punctuation before a letter",
+      input: `password: ${"!".repeat(1_000_000)}x`,
+    },
+    { kind: "a text full of secrets", input: "PASSWORD=s3cr3t ".repeat(62_500) },
+  ])("redacts $kind in well under half a second", ({ input }) => {
+    const start = performance.now();
+    redactSecrets(input);
+    const elapsed = performance.now() - start;
+
+    expect(elapsed).toBeLessThan(500);
+  });
+});
+
 describe("redaction", () => {
   it("replaces detected secrets with placeholder", () => {
     const redacted = redactSecrets("API_KEY=secret123 et PASSWORD=motdepasse");
     expect(redacted).toContain("[REDACTED]");
     expect(redacted).not.toContain("secret123");
     expect(redacted).not.toContain("motdepasse");
+  });
+
+  it.each([
+    // sonarjs takes the expected text for a hard-coded password; it is the
+    // placeholder that replaced one.
+    // eslint-disable-next-line sonarjs/no-hardcoded-passwords
+    { input: 'PASSWORD="correct horse battery" then', redacted: 'PASSWORD="[REDACTED]" then' },
+    { input: "password: 'hunter2!x' then", redacted: "password: '[REDACTED]' then" },
+    {
+      input: "DB_PASSWORD=hunter2 and JWT_SECRET=s3cr3t",
+      redacted: "DB_PASSWORD=[REDACTED] and JWT_SECRET=[REDACTED]",
+    },
+    { input: "Set `GITHUB_TOKEN=abc123` first", redacted: "Set `GITHUB_TOKEN=[REDACTED]` first" },
+    {
+      input: "https://example.com/callback?token=abc123",
+      redacted: "https://example.com/callback?token=[REDACTED]",
+    },
+  ])("masks only the value of $input", ({ input, redacted }) => {
+    expect(redactSecrets(input)).toBe(redacted);
+  });
+
+  it("merges a key and the value that holds it into one placeholder", () => {
+    const key = `sk-ant-${alphanumeric(40)}`;
+
+    expect(redactSecrets(`API_KEY="${key} backup" then`)).toBe('API_KEY="[REDACTED]" then');
   });
 });

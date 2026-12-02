@@ -5,7 +5,8 @@ import { IPC_CHANNELS } from "@/apps/desktop/shared/ipc-channels.js";
 import type { RunErrorPayload } from "@/apps/desktop/shared/ipc-contract.js";
 import { DESKTOP_MESSAGES, type DesktopMessageKey } from "@/i18n/desktop/index.js";
 import type { UiLocale } from "@/i18n/locale.js";
-import { ProviderError } from "@/providers/errors.js";
+import { createTranslator } from "@/i18n/translate.js";
+import { ProviderError, raiseProviderError } from "@/providers/errors.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 import { sentChannels, setup } from "./desktop-ipc-harness.js";
 
@@ -97,4 +98,53 @@ describe.each<UiLocale>(["en", "fr"])("le refus d'un fournisseur, en %s", (local
       expect(JSON.stringify(payload)).not.toMatch(CLI_COMMAND);
     },
   );
+});
+
+/** Le refus tel que l'adaptateur le lève, corps compris. */
+function refusalWithBody(status: number, provider: string, body: string): ProviderError {
+  try {
+    raiseProviderError(provider, new Response(body, { status }), body);
+  } catch (error) {
+    if (error instanceof ProviderError) return error;
+    throw error;
+  }
+}
+
+describe("un compte sans crédit", () => {
+  beforeEach(() => {
+    setMainLocale("en");
+  });
+
+  // OpenAI répond 429 et Anthropic 400 : la fenêtre doit dire la même chose
+  // que pour un 402, pas « limite de requêtes » ni « requête refusée ».
+  it.each([
+    {
+      cas: "le quota épuisé d'OpenAI (429)",
+      error: refusalWithBody(
+        429,
+        "openai",
+        '{"error":{"message":"You exceeded your current quota.","type":"insufficient_quota"}}',
+      ),
+      providerId: "openai",
+    },
+    {
+      cas: "le solde trop bas d'Anthropic (400)",
+      error: refusalWithBody(
+        400,
+        "anthropic",
+        '{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API."}}',
+      ),
+      providerId: "anthropic",
+    },
+  ])("$cas s'affiche comme un crédit épuisé", async ({ error, providerId }) => {
+    const payload = await runErrorFor(error, providerId);
+    const t = createTranslator("en");
+
+    expect(payload.error).toEqual({
+      title: t("error.credit.title"),
+      message: t("error.credit.message", { provider: providerId }),
+      nextAction: t("error.credit.action"),
+    });
+    expect(JSON.stringify(payload)).not.toMatch(/quota|balance/i);
+  });
 });

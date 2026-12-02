@@ -1038,6 +1038,32 @@ describe("rp init, connection test", () => {
     expect(init?.headers).toMatchObject({ "x-api-key": ANTHROPIC_KEY });
     expect(await readFile(configPath(), "utf8")).not.toContain(ANTHROPIC_KEY);
   });
+
+  // The check goes through the adapter a rewrite uses, so it follows the
+  // model's rules: Claude Sonnet 5 refuses a temperature, and thinks unless
+  // told not to.
+  it("checks a Claude model with the request that model accepts", async () => {
+    const fetchMock = vi.fn<typeof fetch>(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ content: [{ type: "text", text: "OK" }] }), { status: 200 }),
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const session = await runSetup(
+      [ENTER, pickModel("claude-sonnet-5"), ...KEEP_PREFERENCES, SAVE, YES],
+      { env: ANTHROPIC_ENV },
+    );
+
+    expect(session.transcript).toContain("+ Connexion réussie");
+    const body = requestBody(fetchMock.mock.calls[0]?.[1]);
+    expect(body).toMatchObject({
+      model: "claude-sonnet-5",
+      max_tokens: REPROMPT_POLICY.runtime.connectionCheckMaxOutputTokens,
+      thinking: { type: "disabled" },
+    });
+    expect(body).not.toHaveProperty("temperature");
+  });
 });
 
 describe("rp init, unusable environment", () => {

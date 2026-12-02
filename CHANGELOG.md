@@ -72,6 +72,45 @@
 - `rp` stops waiting for the macOS keychain after 10 seconds, when it is locked
   and nobody answers its prompt, and says to unlock it instead of hanging.
 
+### Secret detection
+
+- OpenAI project, service account and admin keys (`sk-proj-…`), fine-grained
+  GitHub tokens (`github_pat_…`), temporary AWS access keys (`ASIA…`), Slack
+  tokens, Stripe live keys, Google API keys and JSON Web Tokens are now
+  detected before anything is sent.
+- A value assigned to a name ending with a secret word, such as `DB_PASSWORD`,
+  `JWT_SECRET`, `GITHUB_TOKEN`, `OPENAI_API_KEY` or `apiKey`, is now
+  detected, in `NAME=value`, `export NAME=value` and `name: value` form; only
+  a bare `PASSWORD=`, `TOKEN=`, `SECRET=` or `API_KEY=` used to be. Settings
+  such as `max_tokens=1024` or `TOKEN_TTL=3600` are not secrets, nor is a
+  value that only stands for one: a reference (`$OPENAI_API_KEY`,
+  `process.env.API_KEY`), `None` or `null`, or a placeholder (`<your-key>`).
+  After `:`, an unquoted value has to look like a secret, so a sentence such
+  as "Password: see below" or "Password: incorrect." is not refused.
+- Redaction (`--redact-secrets`, and the desktop's redact action) masks a
+  private key's whole block instead of its BEGIN line only, and only the value
+  of an assignment: `PASSWORD="correct horse battery"` becomes
+  `PASSWORD="[REDACTED]"` instead of leaving `horse battery"` in the text.
+- Checking a very long text, or one holding thousands of secrets, takes
+  milliseconds instead of seconds.
+
+### Providers
+
+- Anthropic requests follow what each Claude model accepts. Reqraft no longer
+  sends a temperature to the models that refuse one (Opus 4.7 and later, the
+  Claude 5 family, Fable and Mythos), which answered HTTP 400. Models that
+  think by default are told not to (Sonnet 5, Opus 5, Haiku 5.5, Sonnet 5.5),
+  so a rewrite no longer comes back empty after spending its budget thinking;
+  those that cannot stop (Opus 5.5, Fable, Mythos) think at the lowest effort,
+  with room for it in the budget. An unknown Claude model gets neither a
+  temperature nor a thinking setting, and the same room. `rp init`'s
+  connection check follows the same rules.
+- An account with no credit left is reported as such, in the terminal and the
+  desktop app alike: OpenAI's exhausted quota (HTTP 429 `insufficient_quota`,
+  also from OpenAI-compatible endpoints) used to read as a rate limit to wait
+  out, and Anthropic's "credit balance is too low" (HTTP 400) as a request
+  rejected for its model. The provider's answer is still never shown.
+
 ### Reliability and distribution
 
 - Releases publish the desktop installers again while no signing certificate

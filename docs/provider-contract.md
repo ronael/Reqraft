@@ -124,7 +124,19 @@ The Anthropic adapter uses the Messages endpoint with these provider-only decisi
 
 - `POST /v1/messages`;
 - `x-api-key` and `anthropic-version: 2023-06-01` headers;
-- `max_tokens`, `temperature`, `system` and one user message;
+- `max_tokens`, `system` and one user message, plus what the model accepts, from
+  `resolveAnthropicCapabilities` in `src/models/capabilities.ts`:
+  - `temperature` only for the models that take one (Claude 3, the 4.x models up
+    to 4.6); Opus 4.7 and later, the Claude 5 family, Fable, Mythos and unknown
+    ids refuse a non-default value;
+  - `thinking` to turn off the thinking a model runs by default:
+    `{type: "disabled"}` for Sonnet 5, Opus 5 and Haiku 5.5,
+    `{type: "between_tools"}` for Sonnet 5.5;
+  - for the models that cannot stop thinking (Opus 5.5, Fable, Mythos),
+    `output_config: {effort: "low"}` and the reasoning reserve added to
+    `max_tokens`; an unknown id gets the reserve only;
+- `rp init`'s connection check goes through the same adapter, so it follows the
+  same rules;
 - `stream` is propagated from the common request;
 - SSE `text_delta` events are collected into the same final `text` field as non-streaming responses;
 - Message input and output usage map to common token fields; output tokens are visible tokens because Anthropic does not expose a separate reasoning-token field here;

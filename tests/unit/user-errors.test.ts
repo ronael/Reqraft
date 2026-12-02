@@ -21,9 +21,9 @@ const fr = createTranslator("fr");
 const PROVIDER_BODY = '{"error":{"message":"Incorrect API key provided: sk-proj-leaked"}}';
 
 /** The error an adapter raises for an HTTP failure from `provider`. */
-function httpFailure(status: number, provider = "openai"): unknown {
+function httpFailure(status: number, provider = "openai", body = PROVIDER_BODY): unknown {
   try {
-    raiseProviderError(provider, new Response(PROVIDER_BODY, { status }), PROVIDER_BODY);
+    raiseProviderError(provider, new Response(body, { status }), body);
   } catch (error) {
     return error;
   }
@@ -428,6 +428,117 @@ describe("user-facing errors", () => {
       });
     },
   );
+});
+
+describe("an account out of credit, whatever its status says", () => {
+  // The bodies OpenAI and Anthropic send when the account cannot pay.
+  const OPENAI_QUOTA = JSON.stringify({
+    error: {
+      message: "You exceeded your current quota, please check your plan and billing details.",
+      type: "insufficient_quota",
+      param: null,
+      code: "insufficient_quota",
+    },
+  });
+  const ANTHROPIC_LOW_BALANCE = JSON.stringify({
+    type: "error",
+    error: {
+      type: "invalid_request_error",
+      message:
+        "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.",
+    },
+  });
+
+  it.each([
+    {
+      kind: "OpenAI's exhausted quota (HTTP 429)",
+      status: 429,
+      provider: "openai",
+      body: OPENAI_QUOTA,
+    },
+    {
+      kind: "a compatible endpoint's exhausted quota (HTTP 429)",
+      status: 429,
+      provider: OPENAI_COMPATIBLE_PROVIDER_ID,
+      body: OPENAI_QUOTA,
+    },
+    {
+      kind: "Anthropic's low credit balance (HTTP 400)",
+      status: 400,
+      provider: "anthropic",
+      body: ANTHROPIC_LOW_BALANCE,
+    },
+  ])("reads $kind as missing credit, as a 402 reads", ({ status, provider, body }) => {
+    const error = httpFailure(status, provider, body);
+
+    expect(error).toMatchObject({
+      errorCode: "provider.insufficient_credit",
+      exitCode: EXIT_CODES.PROVIDER_NETWORK,
+      httpStatus: status,
+    });
+    expect(describeUiError(error, provider, en)).toEqual({
+      title: "Insufficient credit",
+      message: `The ${provider} account has no credit left.`,
+      nextAction: "Add provider credit before trying again.",
+    });
+    for (const t of [en, fr]) {
+      const shown = describeUiError(error, provider, t);
+      expect(shown).toEqual(describeUiError(httpFailure(402, provider), provider, t));
+      // The classification comes from the body; its words never do.
+      expect(JSON.stringify(shown)).not.toMatch(/quota|balance|billing/i);
+    }
+  });
+
+  it("leaves a plain 429 a rate limit, and a plain 400 a rejected request", () => {
+    const rateLimited = httpFailure(
+      429,
+      "openai",
+      JSON.stringify({
+        error: { message: "Rate limit reached.", type: "requests", code: "rate_limit_exceeded" },
+      }),
+    );
+    const rejected = httpFailure(
+      400,
+      "anthropic",
+      JSON.stringify({
+        type: "error",
+        error: { type: "invalid_request_error", message: "max_tokens: 999999 > 64000" },
+      }),
+    );
+
+    expect(describeUiError(rateLimited, "openai", en)).toEqual({
+      title: "Rate limit reached",
+      message: "openai is temporarily limiting requests.",
+      nextAction: "Wait a few seconds, then generate again.",
+    });
+    expect(describeUiError(rejected, "anthropic", en)).toEqual({
+      title: "Request rejected",
+      message: "Request rejected by anthropic (HTTP 400).",
+      nextAction: "Check the model and configuration with “rp doctor”, then retry.",
+    });
+  });
+
+  it.each([
+    { kind: "a body that is not JSON", body: "<html>insufficient_quota</html>" },
+    { kind: "a JSON body without an error object", body: '{"error":"insufficient_quota"}' },
+    {
+      kind: "a body too long to parse",
+      body: JSON.stringify({ error: { code: "insufficient_quota", detail: "x".repeat(5_000) } }),
+    },
+  ])("falls back on the status for $kind", ({ body }) => {
+    expect(httpFailure(429, "openai", body)).toMatchObject({ errorCode: "provider.rate_limited" });
+  });
+
+  it("keeps a refused key a refused key, whatever its body says", () => {
+    const refused = httpFailure(
+      401,
+      "openai",
+      JSON.stringify({ error: { code: "insufficient_quota" } }),
+    );
+
+    expect(refused).toMatchObject({ errorCode: "provider.authentication_failed" });
+    expect(describeUiError(refused, "openai", en).title).toBe("API key rejected");
+  });
 });
 
 describe("single-line errors", () => {

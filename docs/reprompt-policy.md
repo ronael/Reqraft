@@ -48,7 +48,10 @@ Structural reserves:
 | complete | 1,024 tokens | detailed brief without dropping source intent      |
 
 Reasoning models receive an additional 1,024-token reserve because some APIs
-count hidden reasoning against the output budget.
+count hidden reasoning against the output budget. OpenAI reasoning models get
+it in the engine's budget. Claude models that cannot turn thinking off, and
+Claude ids Reqraft does not know, get it from the Anthropic adapter, on top of
+the budget, so `rp init`'s connection check has it too.
 
 When the registry knows a model output limit, it is the hard ceiling. Unknown
 models use an 8,192-token safety ceiling to prevent unbounded cost. Users may
