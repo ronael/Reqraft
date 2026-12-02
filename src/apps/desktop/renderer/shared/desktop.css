@@ -2008,7 +2008,8 @@ kbd {
   margin-top: 3px;
   font-size: 11px;
   line-height: 16px;
-  color: #52525b;
+  /* 5,4:1 sur le fond : #52525b (2,5:1) se lisait à peine en 11 px. */
+  color: #85858f;
 }
 
 /* Attached to the provider it describes, not floating between two fields. */
@@ -2033,6 +2034,89 @@ kbd {
 
 .onboarding-key-control .settings-input {
   flex: 1 1 auto;
+}
+
+/* Où obtenir une clé, et ce qu'elle coûte : une ligne, sous le champ. */
+.onboarding-key-help {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  font-size: 11px;
+  line-height: 16px;
+  color: #a1a1aa;
+}
+
+/* Un lien, pas un bouton : il sort de la géométrie commune des boutons. */
+.onboarding-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: #c4b5fd;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.onboarding-link:hover {
+  color: #ddd6fe;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.onboarding-link:focus-visible {
+  outline: 2px solid var(--rq-accent);
+  outline-offset: 2px;
+}
+
+/* La dernière étape : une icône devant chaque ligne, la touche à droite. */
+.onboarding-label-icon {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.onboarding-label-icon > svg {
+  flex: none;
+  margin-top: 1px;
+  color: #a78bfa;
+}
+
+.onboarding-ready-key {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Une touche ou une case à droite : la colonne prend sa largeur, pas 232 px. */
+.onboarding-field-compact {
+  grid-template-columns: 1fr auto;
+}
+
+.onboarding-ready-key kbd {
+  font-size: 12px;
+  padding: 3px 8px;
+}
+
+.onboarding-check {
+  cursor: pointer;
+}
+
+.onboarding-check input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--rq-accent);
+  cursor: pointer;
+}
+
+.onboarding-check input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--rq-accent);
+  outline-offset: 2px;
 }
 
 .onboarding-banner {
@@ -2080,7 +2164,8 @@ kbd {
   min-width: 0;
   font-size: 11px;
   line-height: 15px;
-  color: #52525b;
+  /* Ce qui manque pour terminer : la phrase la plus utile de l'écran. */
+  color: #a1a1aa;
 }
 
 /*

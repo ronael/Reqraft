@@ -87,8 +87,10 @@ import {
   type SafeConfig,
   type ShortcutStateInfo,
   type SystemPermissionPane,
+  type LoginItemState,
 } from "@/apps/desktop/shared/ipc-contract.js";
 import { RepromptService, type RunEventSender } from "./reprompt-service.js";
+import { registerFirstRunHandlers } from "./ipc-first-run.js";
 import { buildDoctorReport, formatDoctorReport } from "./doctor.js";
 import { failuresAsSentences, rendererFailure } from "./ipc-failures.js";
 import type { CaptureService } from "./capture-service.js";
@@ -159,6 +161,20 @@ export interface DesktopIpcDependencies {
   openSettings?: () => void;
   /** Opens the welcome tour explicitly from Settings. */
   openWelcomeTour?: () => void;
+  /**
+   * Opens an address from the provider catalogue in the browser. Only the
+   * catalogue's own key pages reach it: the window names a provider, never a
+   * URL.
+   */
+  openKeyPage?: (url: string) => Promise<void>;
+  /** Ouvrir Reqraft à l'ouverture de session (`login-item.ts`). */
+  loginItem?: {
+    read(): LoginItemState;
+    write(enabled: boolean): LoginItemState;
+    openSystemSettings(): Promise<void>;
+  };
+  /** The free-input capsule, as its global shortcut opens it. */
+  openInputCapsule?: () => void;
   /** Pourquoi la capsule est ouverte, pour qu'elle puisse le demander. */
   capsulePending?: () => CapsuleOpenedPayload | null;
   /**
@@ -526,6 +542,8 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
     EmptyRequestSchema.parse(payload);
     dependencies.openWelcomeTour?.();
   });
+
+  registerFirstRunHandlers(dependencies);
 
   ipcMain.handle(IPC_CHANNELS.shortcutsState, (_event, payload) => {
     EmptyRequestSchema.parse(payload);
@@ -1250,6 +1268,7 @@ export async function buildOnboardingState(
         credentialConfigured: status?.configured ?? false,
         credentialSource: status?.source ?? ("not_configured" as const),
         models: modelsForProvider(definition.id),
+        keyPage: definition.keyPageUrl !== undefined,
       };
     });
 

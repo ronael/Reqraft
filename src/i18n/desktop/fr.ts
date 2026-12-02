@@ -314,6 +314,39 @@ export const DESKTOP_FR = {
   "onboarding.keyRequired":
     "Enregistrez une clé API pour {provider} : sans elle, l'application ne peut rien envoyer.",
   "onboarding.ready": "Tout est prêt : vous pouvez terminer.",
+  "main.trayCaptureHint": "Reformuler une sélection : {shortcut}",
+  "onboarding.getKey": "Obtenir une clé chez {provider}",
+  "onboarding.keyCost":
+    "Elle se paie à l'usage, à part d'un abonnement ChatGPT ou Claude. Une reformulation coûte en général moins d'un centime.",
+  "onboarding.compatibleDetail":
+    "Un modèle qui tourne sur cet ordinateur (Ollama, LM Studio), sans clé, ou tout service compatible OpenAI.",
+  "onboarding.readyTitle": "Reqraft est prêt",
+  "onboarding.readyLede":
+    "Il tourne en arrière-plan. Voici comment l'appeler depuis n'importe quelle application.",
+  "onboarding.readyCapture": "Reformuler une sélection",
+  "onboarding.readyCaptureDetail":
+    "Sélectionnez un texte dans n'importe quelle application, puis appuyez sur ce raccourci. ⏎ remplace le texte par sa reformulation.",
+  "onboarding.readyInput": "Écrire sans sélection",
+  "onboarding.readyInputDetail": "Ouvre une capsule vide, pour taper ou coller un texte.",
+  "onboarding.readyNoShortcut":
+    "Aucun raccourci n'a pu être enregistré : d'autres applications les détiennent tous. Choisissez-en un dans les Réglages, rubrique raccourcis.",
+  "onboarding.loginItem": "Ouvrir Reqraft à l'ouverture de session",
+  "onboarding.loginItemDetail": "Ses raccourcis répondent alors dès le démarrage de l'ordinateur.",
+  "onboarding.loginItemSystem":
+    "Windows ouvre Reqraft à l'ouverture de session. Vous pouvez le changer dans Paramètres\u00a0›\u00a0Applications\u00a0›\u00a0Démarrage.",
+  "onboarding.readyHint": "Vous retrouverez tous ces choix dans les Réglages.",
+  "onboarding.done": "Terminer",
+  "onboarding.tryNow": "Essayer maintenant",
+  "settings.loginItem": "Ouverture de session",
+  "settings.loginItemDetail":
+    "Reqraft démarre avec votre session : ses raccourcis répondent tout de suite.",
+  "settings.loginItemOn": "Ouvrir Reqraft",
+  "settings.loginItemOff": "Ne pas ouvrir",
+  "settings.loginItemNeedsApproval":
+    "macOS attend votre accord dans Réglages système\u00a0›\u00a0Général\u00a0›\u00a0Ouverture.",
+  "settings.loginItemManagedBySystem":
+    "Géré par Windows : Paramètres\u00a0›\u00a0Applications\u00a0›\u00a0Démarrage.",
+  "settings.loginItemOpenSystem": "Ouvrir",
   "onboarding.keyFromEnv": "Clé détectée dans {envName}.",
   "onboarding.keyInKeychain": "Clé trouvée dans le stockage sécurisé du système.",
   "onboarding.providerDeclared": "Fournisseur déclaré dans votre configuration.",

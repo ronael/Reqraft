@@ -2,11 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 import { useLocale, useT, type Translate } from "../shared/i18n.js";
 import { Button } from "../shared/Button.js";
 import { Select, type SelectOption } from "../shared/Select.js";
-import { CheckCircle2, KeyRound, Loader2, TriangleAlert } from "lucide-react";
+import { CheckCircle2, ExternalLink, KeyRound, Loader2, TriangleAlert } from "lucide-react";
 import { groupProfiles } from "../shared/profiles.js";
 import { ipcFailureMessage } from "../shared/ipc-failure.js";
 import { shouldShowWelcomeTour, WelcomeTour } from "./WelcomeTour.js";
+import { OnboardingReady } from "./OnboardingReady.js";
 import {
+  isKeyPageProvider,
   REPROMPT_LEVEL_IDS,
   type ProfileCatalogEntry,
   type CatalogProviderId,
@@ -111,6 +113,36 @@ export function describeCredentialSource(
   }
 }
 
+/**
+ * Où obtenir une clé, et ce qu'elle coûte.
+ *
+ * Sans clé, rien ne disait où en obtenir une, ni qu'elle se paie à part d'un
+ * abonnement ChatGPT ou Claude : la configuration était une impasse.
+ */
+function KeyHelp({
+  provider,
+}: Readonly<{ provider: OnboardingProviderOption }>): React.JSX.Element {
+  const t = useT();
+  const id = provider.id;
+  return (
+    <span className="onboarding-key-help">
+      {provider.keyPage === true && isKeyPageProvider(id) && (
+        <button
+          type="button"
+          className="onboarding-link"
+          onClick={() => {
+            void window.reqraft.openProviderKeyPage(id);
+          }}
+        >
+          {t("onboarding.getKey", { provider: provider.label })}
+          <ExternalLink size={11} aria-hidden />
+        </button>
+      )}
+      <span>{t("onboarding.keyCost")}</span>
+    </span>
+  );
+}
+
 export function OnboardingApp(): React.JSX.Element {
   const t = useT();
   const [state, setState] = useState<OnboardingStateResponse | null>(null);
@@ -129,6 +161,8 @@ export function OnboardingApp(): React.JSX.Element {
   const { locale, previewLocale } = useLocale();
   const [chosenLocale, setChosenLocale] = useState<"en" | "fr" | null>(null);
   const [tourDismissed, setTourDismissed] = useState(false);
+  /** La configuration est enregistrée et utilisable : place au mode d'emploi. */
+  const [completed, setCompleted] = useState(false);
   // The tour's own failure, kept apart from `error`: the tour is what shows
   // it, and the form must never open on a failure it did not have.
   const [tourError, setTourError] = useState<string | null>(null);
@@ -298,6 +332,8 @@ export function OnboardingApp(): React.JSX.Element {
         // Saved, but still not runnable. The main process keeps the window
         // open in that case, so say what is still missing.
         setError(t("onboarding.savedIncomplete"));
+      } else {
+        setCompleted(true);
       }
     } catch (cause) {
       setError(ipcFailureMessage(cause));
@@ -306,13 +342,26 @@ export function OnboardingApp(): React.JSX.Element {
     }
   };
 
+  const titleBar = (
+    <div className="settings-titlebar">
+      <div className="settings-titlebar-spacer" aria-hidden />
+      <div className="settings-title">Reqraft</div>
+      <span className="onboarding-badge">{t("onboarding.badge")}</span>
+    </div>
+  );
+
+  if (completed) {
+    return (
+      <main className="onboarding">
+        {titleBar}
+        <OnboardingReady />
+      </main>
+    );
+  }
+
   return (
     <main className="onboarding">
-      <div className="settings-titlebar">
-        <div className="settings-titlebar-spacer" aria-hidden />
-        <div className="settings-title">Reqraft</div>
-        <span className="onboarding-badge">{t("onboarding.badge")}</span>
-      </div>
+      {titleBar}
 
       <div className="onboarding-body">
         <header className="onboarding-header">
@@ -344,7 +393,15 @@ export function OnboardingApp(): React.JSX.Element {
           <div className="onboarding-field">
             <span id="onboarding-provider-label" className="onboarding-label">
               <span className="onboarding-label-title">{t("onboarding.provider")}</span>
-              <span className="onboarding-label-detail">{t("onboarding.providerDetail")}</span>
+              <span className="onboarding-label-detail">
+                {/* « OpenAI Compatible » ne dit pas qu'il s'agit aussi d'un
+                    modèle qui tourne sur cet ordinateur, sans clé. */}
+                {t(
+                  form.provider === COMPATIBLE_PROVIDER_ID
+                    ? "onboarding.compatibleDetail"
+                    : "onboarding.providerDetail",
+                )}
+              </span>
               {provider && (
                 <span
                   className={
@@ -437,6 +494,7 @@ export function OnboardingApp(): React.JSX.Element {
                   {t("onboarding.verifyAndSave")}
                 </Button>
               </span>
+              <KeyHelp provider={provider} />
             </label>
           )}
 

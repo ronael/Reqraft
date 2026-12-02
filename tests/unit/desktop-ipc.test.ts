@@ -64,13 +64,18 @@ describe("contrat IPC desktop (DESKTOP.md §8.1)", () => {
       providerDelete: "providers:delete",
       providerTest: "providers:test",
       modelsList: "models:list",
+      providerOpenKeyPage: "provider:open-key-page",
+      loginItemState: "login-item:state",
+      loginItemSet: "login-item:set",
+      loginItemOpenSystemSettings: "login-item:open-system-settings",
+      capsuleOpenInput: "capsule:open-input",
       runDelta: "run:delta",
       runDone: "run:done",
       runError: "run:error",
       runCancelled: "run:cancelled",
       capsuleOpened: "capsule:opened",
     });
-    expect(REQUEST_CHANNELS).toHaveLength(38);
+    expect(REQUEST_CHANNELS).toHaveLength(43);
     expect(PUSH_CHANNELS).toHaveLength(5);
   });
 

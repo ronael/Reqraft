@@ -317,6 +317,38 @@ export const DESKTOP_EN = {
   "onboarding.keyRequired":
     "Save an API key for {provider}: without it the application cannot send anything.",
   "onboarding.ready": "Everything is ready: you can finish.",
+  "main.trayCaptureHint": "Rewrite a selection: {shortcut}",
+  "onboarding.getKey": "Get a key from {provider}",
+  "onboarding.keyCost":
+    "Billed by use, separately from a ChatGPT or Claude subscription. A rewrite usually costs less than a cent.",
+  "onboarding.compatibleDetail":
+    "A model running on this computer (Ollama, LM Studio), which needs no key, or any OpenAI-compatible service.",
+  "onboarding.readyTitle": "Reqraft is ready",
+  "onboarding.readyLede": "It runs in the background. Here is how to call it from any app.",
+  "onboarding.readyCapture": "Rewrite a selection",
+  "onboarding.readyCaptureDetail":
+    "Select text in any app, then press this shortcut. ⏎ replaces the text with its rewrite.",
+  "onboarding.readyInput": "Write without a selection",
+  "onboarding.readyInputDetail": "Opens an empty capsule to type or paste into.",
+  "onboarding.readyNoShortcut":
+    "No shortcut could be registered: other apps hold them all. Choose one in Settings, under shortcuts.",
+  "onboarding.loginItem": "Open Reqraft when you log in",
+  "onboarding.loginItemDetail": "Its shortcuts then work as soon as your computer starts.",
+  "onboarding.loginItemSystem":
+    "Windows opens Reqraft when you log in. You can change it in Settings\u00a0›\u00a0Apps\u00a0›\u00a0Startup.",
+  "onboarding.readyHint": "You will find every choice in Settings.",
+  "onboarding.done": "Done",
+  "onboarding.tryNow": "Try it now",
+  "settings.loginItem": "Open at login",
+  "settings.loginItemDetail":
+    "Reqraft starts with your session, so its shortcuts answer right away.",
+  "settings.loginItemOn": "Open Reqraft",
+  "settings.loginItemOff": "Don't open",
+  "settings.loginItemNeedsApproval":
+    "macOS is waiting for your approval in System Settings\u00a0›\u00a0General\u00a0›\u00a0Login Items.",
+  "settings.loginItemManagedBySystem":
+    "Windows manages it: Settings\u00a0›\u00a0Apps\u00a0›\u00a0Startup.",
+  "settings.loginItemOpenSystem": "Open",
   "onboarding.keyFromEnv": "Key detected in {envName}.",
   "onboarding.keyInKeychain": "Key found in secure system storage.",
   "onboarding.providerDeclared": "Provider declared in your configuration.",

@@ -112,6 +112,11 @@ appx:
   minVersion: 10.0.19041.0
   maxVersionTested: 10.0.26100.0
   artifactName: ${productName}-${version}-win-${arch}-store.${ext}
+  # Ouvrir Reqraft à l'ouverture de session. Un paquet ne peut pas s'inscrire
+  # lui-même au démarrage : il déclare une tâche que Windows gère (Paramètres ›
+  # Applications › Démarrage). Active par défaut, comme le propose la fin de la
+  # configuration sur les autres éditions (main/login-item.ts).
+  addAutoLaunchExtension: true
 
 linux:
   # Sans cela, electron-builder derive le nom de l'executable du champ `name`

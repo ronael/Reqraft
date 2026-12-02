@@ -4,6 +4,20 @@
 
 ### Desktop application
 
+- Setup no longer ends on the Profiles tab with no word on how to use
+  Reqraft. Its last step shows the shortcuts actually registered, offers to
+  open Reqraft at login (checked), and can open the capsule to try it.
+- Setup says where to get an API key, with a link to the provider's own key
+  page, and that a key is billed by use, apart from a ChatGPT or Claude
+  subscription. The OpenAI-compatible choice now says it also covers a model
+  running on this computer, with no key. Its help texts are easier to read.
+- Settings › Settings can open Reqraft at login on macOS and with the Windows
+  installer. The Microsoft Store edition declares a startup task that Windows
+  manages, and the row leads to it. Without this, shortcuts stopped answering
+  after a restart until someone relaunched the app.
+- The welcome tour shows the capture shortcut actually registered: on macOS
+  it showed ⌘⌥R, while the default is ⌘⌃R.
+- The menu-bar or tray menu recalls the capture shortcut.
 - A provider error in a desktop window points to Settings (Providers or
   Diagnostics) instead of suggesting `rp auth login` or `rp doctor`, which no
   window can run.

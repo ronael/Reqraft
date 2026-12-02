@@ -1,10 +1,11 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import {
   Compass,
   Gauge,
   Globe,
   Hash,
   Languages,
+  LogIn,
   PanelTop,
   Pin,
   RefreshCw,
@@ -22,6 +23,7 @@ import {
   shortcutPresets,
   type ConfigWriteRequest,
   type DesktopFidelityMode,
+  type LoginItemState,
   type ShortcutIntent,
 } from "@/apps/desktop/shared/ipc-contract.js";
 import { formatAccelerator } from "../shared/shortcut-labels.js";
@@ -213,6 +215,7 @@ export function PreferencesTab(props: Readonly<PreferencesTabProps>): React.JSX.
         </div>
         <div className="settings-group">
           <div className="settings-group-rows">
+            <LoginItemRow />
             <div className="settings-group-row">
               <span className="settings-row-icon">
                 <ShieldCheck size={18} strokeWidth={1.7} aria-hidden />
@@ -232,6 +235,90 @@ export function PreferencesTab(props: Readonly<PreferencesTabProps>): React.JSX.
         </div>
       </section>
     </>
+  );
+}
+
+/**
+ * Ouvrir Reqraft à l'ouverture de session.
+ *
+ * Sans elle, les raccourcis ne répondent plus après un redémarrage tant que
+ * personne n'a relancé l'application. L'état est relu après chaque choix :
+ * macOS peut accepter la demande et attendre l'accord de l'utilisateur, et
+ * c'est ce que la ligne doit dire. L'édition Microsoft Store laisse Windows
+ * gérer sa tâche de démarrage : la ligne y mène au lieu de proposer un choix
+ * qui n'aurait pas d'effet.
+ */
+function LoginItemRow(): React.JSX.Element | null {
+  const t = useT();
+  const controlId = useId();
+  const [state, setState] = useState<LoginItemState | null>(null);
+
+  useEffect(() => {
+    // Dans la chaîne de la promesse : un processus principal qui ne connaît
+    // pas ce canal cache la ligne au lieu de casser l'onglet.
+    Promise.resolve()
+      .then(() => window.reqraft.loginItemState())
+      .then(setState)
+      .catch(() => {
+        setState({ available: false });
+      });
+  }, []);
+
+  if (state?.available === false) return null;
+
+  const openSystem = (): void => {
+    void window.reqraft.openLoginItemSettings();
+  };
+
+  function detail(): string {
+    if (state?.available !== true) return t("settings.loginItemDetail");
+    if (state.managedBy === "system") return t("settings.loginItemManagedBySystem");
+    return state.needsApproval
+      ? t("settings.loginItemNeedsApproval")
+      : t("settings.loginItemDetail");
+  }
+
+  function control(): React.JSX.Element {
+    if (state === null) {
+      return <span className="settings-state">{t("settings.permissionsChecking")}</span>;
+    }
+    if (!state.available) return <span />;
+    if (state.managedBy === "system") {
+      return <Button onClick={openSystem}>{t("settings.loginItemOpenSystem")}</Button>;
+    }
+    if (state.needsApproval) {
+      return <Button onClick={openSystem}>{t("settings.loginItemOpenSystem")}</Button>;
+    }
+    return (
+      <Select
+        id={controlId}
+        value={state.enabled ? "open" : "skip"}
+        ariaLabel={t("settings.loginItem")}
+        onChange={(value) => {
+          void window.reqraft
+            .setLoginItem(value === "open")
+            .then(setState)
+            .catch(() => undefined);
+        }}
+        options={[
+          { value: "open", label: t("settings.loginItemOn") },
+          { value: "skip", label: t("settings.loginItemOff") },
+        ]}
+      />
+    );
+  }
+
+  return (
+    <div className="settings-group-row">
+      <span className="settings-row-icon">
+        <LogIn size={18} strokeWidth={1.7} aria-hidden />
+      </span>
+      <span className="settings-group-copy">
+        <span className="settings-row-title">{t("settings.loginItem")}</span>
+        <span className="settings-row-detail">{detail()}</span>
+      </span>
+      <span className="settings-row-control">{control()}</span>
+    </div>
   );
 }
 
