@@ -78,12 +78,15 @@
   GitHub tokens (`github_pat_…`), temporary AWS access keys (`ASIA…`), Slack
   tokens, Stripe live keys, Google API keys and JSON Web Tokens are now
   detected before anything is sent.
-- A value assigned to a name such as `DB_PASSWORD`, `JWT_SECRET`,
-  `GITHUB_TOKEN` or `OPENAI_API_KEY` is now detected, in `NAME=value`,
-  `export NAME=value` and `name: value` form; only a bare `PASSWORD=`,
-  `TOKEN=`, `SECRET=` or `API_KEY=` used to be. After `:`, an unquoted value
-  has to look like a secret, so a sentence such as "Password: see below" is
-  not refused.
+- A value assigned to a name ending with a secret word, such as `DB_PASSWORD`,
+  `JWT_SECRET`, `GITHUB_TOKEN`, `OPENAI_API_KEY` or `apiKey`, is now
+  detected, in `NAME=value`, `export NAME=value` and `name: value` form; only
+  a bare `PASSWORD=`, `TOKEN=`, `SECRET=` or `API_KEY=` used to be. Settings
+  such as `max_tokens=1024` or `TOKEN_TTL=3600` are not secrets, nor is a
+  value that only stands for one: a reference (`$OPENAI_API_KEY`,
+  `process.env.API_KEY`), `None` or `null`, or a placeholder (`<your-key>`).
+  After `:`, an unquoted value has to look like a secret, so a sentence such
+  as "Password: see below" or "Password: incorrect." is not refused.
 - Redaction (`--redact-secrets`, and the desktop's redact action) masks a
   private key's whole block instead of its BEGIN line only, and only the value
   of an assignment: `PASSWORD="correct horse battery"` becomes

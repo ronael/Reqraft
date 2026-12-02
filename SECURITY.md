@@ -29,8 +29,10 @@ for common secrets:
 - AWS access keys, temporary ones included, and secret keys;
 - Slack tokens, Stripe live keys, Google API keys and JSON Web Tokens;
 - private keys, as whole armored blocks;
-- values assigned to a name containing `SECRET`, `TOKEN`, `PASSWORD`,
-  `PASSWD`, `API_KEY`, `APIKEY`, `ACCESS_KEY` or `PRIVATE_KEY`.
+- values assigned to a name that ends with `SECRET`, `TOKEN`, `PASSWORD`,
+  `PASSWD`, `PWD`, `API_KEY`, `ACCESS_KEY`, `SECRET_KEY`, `PRIVATE_KEY` or
+  `CLIENT_SECRET` as a word of its own, unless the value is only a reference,
+  a null or a placeholder.
 
 If a potential secret is detected, non-interactive runs stop and ask the user to
 use `--redact-secrets` or `--force`. Redaction replaces only the secret: an

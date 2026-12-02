@@ -73,8 +73,72 @@ const BARE_AWS_SECRET_KEY =
  */
 const ASSIGNMENT = /(?<![\w.-])(?<name>[\w.-]+)[ \t]*(?<separator>=(?![=>])|:(?!:))[ \t]*/g;
 
-/** The words that make a name a secret's, wherever they sit in it: `JWT_SECRET`, `apiKey`. */
-const SECRET_NAME = /secret|token|passw(?:or)?d|api_?key|access_key|private_key/i;
+/**
+ * The words that make a name a secret's when they end it, in lower case. The
+ * `_` inside a two-word one is optional, so `apiKey` and `secretKey` count.
+ */
+const SECRET_WORDS: ReadonlySet<string> = new Set([
+  "secret",
+  "token",
+  "password",
+  "passwd",
+  "pwd",
+  "api_key",
+  "apikey",
+  "access_key",
+  "accesskey",
+  "secret_key",
+  "secretkey",
+  "private_key",
+  "privatekey",
+  "client_secret",
+  "clientsecret",
+]);
+
+/** The longest of those words: one that ends a name starts this close to its end. */
+const LONGEST_SECRET_WORD = Math.max(...[...SECRET_WORDS].map((word) => word.length));
+
+function isUpperCase(character: string): boolean {
+  return character >= "A" && character <= "Z";
+}
+
+function isLowerCase(character: string): boolean {
+  return character >= "a" && character <= "z";
+}
+
+/**
+ * Whether a word of `name` starts at `index`: at the start, after `_`, `.`
+ * or `-`, or where camelCase starts one — after a lower-case letter or a
+ * digit (`accessToken`, `oauth2Token`), or after an acronym (`JWTSecret`).
+ */
+function startsAWord(name: string, index: number): boolean {
+  if (index === 0) {
+    return true;
+  }
+  const previous = name.charAt(index - 1);
+  if (previous === "_" || previous === "." || previous === "-") {
+    return true;
+  }
+  if (!isUpperCase(name.charAt(index))) {
+    return false;
+  }
+  return !isUpperCase(previous) || isLowerCase(name.charAt(index + 1));
+}
+
+/**
+ * Whether a name says it holds a secret: it ends with one of the secret
+ * words, and that word is a word of its own. `DB_PASSWORD`,
+ * `AWS_SECRET_ACCESS_KEY`, `refresh_token` and `accessToken` do;
+ * `max_tokens`, `TOKEN_TTL`, `password_hint` and `secretary` do not.
+ */
+function namesASecret(name: string): boolean {
+  for (let start = Math.max(0, name.length - LONGEST_SECRET_WORD); start < name.length; start++) {
+    if (startsAWord(name, start) && SECRET_WORDS.has(name.slice(start).toLowerCase())) {
+      return true;
+    }
+  }
+  return false;
+}
 
 /**
  * The value that starts right after the sign: a quoted string, spaces
@@ -85,28 +149,86 @@ const SECRET_NAME = /secret|token|passw(?:or)?d|api_?key|access_key|private_key/
 const ASSIGNED_VALUE =
   /"(?<doubleQuoted>[^"\n]+)"|'(?<singleQuoted>[^'\n]+)'|(?<bare>["']?[^\s"'`]+)/y;
 
+/** Values that hold nothing, in any case. */
+const EMPTY_VALUES: ReadonlySet<string> = new Set([
+  "none",
+  "null",
+  "nil",
+  "undefined",
+  "true",
+  "false",
+]);
+
+/** How a value that only says where the secret is kept begins. */
+const REFERENCE_PREFIXES = ["$", "%", "process.env.", "os.environ", "env(", "ENV["];
+
+/** Empty, a null or a boolean. */
+function holdsNothing(value: string): boolean {
+  return value === "" || EMPTY_VALUES.has(value.toLowerCase());
+}
+
+/** `$TOKEN`, `${TOKEN}`, `%API_KEY%`, `process.env.API_KEY`, `os.environ[…]`, `env(…)`, `ENV[…]`. */
+function isReference(value: string): boolean {
+  return REFERENCE_PREFIXES.some((prefix) => value.startsWith(prefix));
+}
+
+/** `<token>`, `{token}`, `{{ token }}`, `****`, `xxxx`, or a value already redacted. */
+function isPlaceholder(value: string): boolean {
+  if (value === "[REDACTED]" || /^[*xX]+$/.test(value)) {
+    return true;
+  }
+  return (
+    (value.startsWith("<") && value.endsWith(">")) || (value.startsWith("{") && value.endsWith("}"))
+  );
+}
+
+/**
+ * Whether a value, without its quotes, stands for a secret instead of being
+ * one. A number is still a secret: `PASSWORD=1234` is one.
+ */
+function standsForASecret(value: string): boolean {
+  return holdsNothing(value) || isReference(value) || isPlaceholder(value);
+}
+
+/** Sentence punctuation that may close an unquoted value after `name:`. */
+const CLOSING_PUNCTUATION = ".,;!?)";
+
+/**
+ * The value without the punctuation that closes its sentence. Walked from
+ * the end rather than matched with `[…]+$`, which backtracks on a long run of
+ * punctuation followed by a letter.
+ */
+function withoutClosingPunctuation(value: string): string {
+  let end = value.length;
+  while (end > 0 && CLOSING_PUNCTUATION.includes(value.charAt(end - 1))) {
+    end -= 1;
+  }
+  return value.slice(0, end);
+}
+
 /**
  * Whether an unquoted value after `name:` is a secret rather than the rest of
- * a sentence. `Password: please reset it` is prose; `password: hunter2!x`
- * and `api_key: abcd1234efgh` are not. A word is short and made of letters,
- * so a value holding a digit or a symbol from eight characters on, or any
- * value from sixteen on, counts.
+ * a sentence. `Password: please reset it` and `Password: incorrect.` are
+ * prose; `password: hunter2!x` and `api_key: abcd1234efgh` are not. A word is
+ * short and made of letters, so a value holding a digit or a symbol from
+ * eight characters on, or any value from sixteen on, counts, once the
+ * sentence's closing punctuation is set aside.
  */
 function readsAsSecret(value: string): boolean {
-  return value.length >= 16 || (value.length >= 8 && /[^\p{L}]/u.test(value));
+  const word = withoutClosingPunctuation(value);
+  return word.length >= 16 || (word.length >= 8 && /[^\p{L}]/u.test(word));
 }
 
 /**
  * The value given to a name that says it is secret, without the name or the
  * quotes, so the redacted text still reads `DB_PASSWORD="[REDACTED]"`.
  *
- * The name holds SECRET, TOKEN, PASSWORD, PASSWD, API_KEY, APIKEY,
- * ACCESS_KEY or PRIVATE_KEY, in any case. `name = value` always assigns;
- * `name: value` also opens sentences, so an unquoted value there has to read
- * as a secret.
+ * `name = value` always assigns; `name: value` also opens sentences, so an
+ * unquoted value there has to read as a secret. Whatever the form, a value
+ * that only stands for a secret is none.
  */
 function assignedValue(assignment: RegExpExecArray): Span | undefined {
-  if (!SECRET_NAME.test(assignment.groups?.name ?? "")) {
+  if (!namesASecret(assignment.groups?.name ?? "")) {
     return undefined;
   }
   ASSIGNED_VALUE.lastIndex = assignment.index + assignment[0].length;
@@ -118,9 +240,10 @@ function assignedValue(assignment: RegExpExecArray): Span | undefined {
   const quoted = doubleQuoted ?? singleQuoted;
   if (quoted !== undefined) {
     // Inside the quotes, which stay.
-    return { start: value.index + 1, end: value.index + 1 + quoted.length };
+    const start = value.index + 1;
+    return standsForASecret(quoted) ? undefined : { start, end: start + quoted.length };
   }
-  if (bare === undefined) {
+  if (bare === undefined || standsForASecret(bare.replace(/^["']/, ""))) {
     return undefined;
   }
   if (assignment.groups?.separator === ":" && !readsAsSecret(bare)) {

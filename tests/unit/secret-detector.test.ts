@@ -221,14 +221,16 @@ describe("secret detector, assignments", () => {
     expect(located(input)).toEqual([{ type: "generic secret", value }]);
   });
 
-  it("takes any value after =, however short, but not an empty one", () => {
-    expect(located("TOKEN=x")).toEqual([{ type: "generic secret", value: "x" }]);
+  it("takes any other value after =, a number included, but not an empty one", () => {
+    expect(located("PASSWORD=1234")).toEqual([{ type: "generic secret", value: "1234" }]);
+    expect(located("TOKEN=a")).toEqual([{ type: "generic secret", value: "a" }]);
     expect(detectSecrets('TOKEN=\nPASSWORD=""')).toEqual([]);
   });
 
   // After `name:`, an unquoted value may be the rest of a sentence.
   it.each([
     { input: "password: hunter2!x", value: "hunter2!x" },
+    { input: "password: hunter2!x.", value: "hunter2!x." },
     { input: "api_key: abcd1234efgh", value: "abcd1234efgh" },
     { input: "token: abcdefghijklmnopq", value: "abcdefghijklmnopq" },
     { input: 'password: "hunter"', value: "hunter" },
@@ -236,12 +238,15 @@ describe("secret detector, assignments", () => {
     expect(located(input)).toEqual([{ type: "generic secret", value }]);
   });
 
-  it.each(["Password: please reset it", "secret: abcdefgh", "Refresh token: rotated daily."])(
-    "takes %s for prose",
-    (input) => {
-      expect(detectSecrets(input)).toEqual([]);
-    },
-  );
+  it.each([
+    "Password: please reset it",
+    "secret: abcdefgh",
+    "Refresh token: rotated daily.",
+    "Password: incorrect.",
+    "Token: expired, try again",
+  ])("takes %s for prose", (input) => {
+    expect(detectSecrets(input)).toEqual([]);
+  });
 
   it.each(["if (token == null) return", "tokens.map(token => token.id)", "Token::new(name)"])(
     "does not take a comparison or a path for an assignment: %s",
@@ -249,6 +254,81 @@ describe("secret detector, assignments", () => {
       expect(detectSecrets(input)).toEqual([]);
     },
   );
+});
+
+describe("secret detector, secret names", () => {
+  // The secret word has to end the name, as a word of its own.
+  it.each([
+    "DB_PASSWORD",
+    "JWT_SECRET",
+    "GITHUB_TOKEN",
+    "OPENAI_API_KEY",
+    "SECRET_KEY",
+    "AWS_SECRET_ACCESS_KEY",
+    "client_secret",
+    "refresh_token",
+    "apiKey",
+    "accessToken",
+    "password",
+    "secretKey",
+    "JWTSecret",
+    "DB_PWD",
+  ])("takes %s for the name of a secret", (name) => {
+    expect(located(`${name}=hunter2`)).toEqual([{ type: "generic secret", value: "hunter2" }]);
+  });
+
+  it.each([
+    "max_tokens",
+    "TOKENIZERS_PARALLELISM",
+    "TOKEN_TTL",
+    "token_count",
+    "password_hint",
+    "secretary",
+  ])("does not take %s for the name of a secret", (name) => {
+    expect(detectSecrets(`${name}=hunter2`)).toEqual([]);
+  });
+
+  it.each(["max_tokens=1024", "TOKENIZERS_PARALLELISM=false"])(
+    "finds no secret in the setting %s",
+    (input) => {
+      expect(detectSecrets(input)).toEqual([]);
+    },
+  );
+});
+
+describe("secret detector, values that stand for a secret", () => {
+  // sonarjs takes several of these for hard-coded passwords: telling them
+  // apart from real ones is what this test is about.
+  /* eslint-disable sonarjs/no-hardcoded-passwords */
+  it.each([
+    "API_KEY=$OPENAI_API_KEY",
+    "SECRET=${SECRET}",
+    "TOKEN=%GITHUB_TOKEN%",
+    "apiKey: process.env.API_KEY",
+    'API_KEY = os.environ["API_KEY"]',
+    "DB_PASSWORD=env('DB_PASSWORD')",
+    "token = ENV['TOKEN']",
+    "password = None",
+    "PASSWORD=NULL",
+    "secret: nil",
+    "TOKEN=undefined",
+    "SECRET=false",
+    'PASSWORD="<your-password>"',
+    "TOKEN={token}",
+    'password: "{{ db_password }}"',
+    "API_KEY=****",
+    "API_KEY=xxxxxxxx",
+    'DB_PASSWORD="[REDACTED]"',
+  ])("finds no secret in %s", (input) => {
+    expect(detectSecrets(input)).toEqual([]);
+  });
+  /* eslint-enable sonarjs/no-hardcoded-passwords */
+
+  it("still finds a precise key written as a placeholder's content", () => {
+    const key = `sk-ant-${alphanumeric(40)}`;
+
+    expect(located(`API_KEY="<${key}>"`)).toEqual([{ type: "Anthropic API key", value: key }]);
+  });
 });
 
 describe("secret detector, private keys", () => {
@@ -317,7 +397,7 @@ describe("secret detector, ordinary text", () => {
 
 describe("secret detector, performance", () => {
   // About a megabyte each, shaped to make a backtracking pattern stall, and
-  // a text holding ninety thousand secrets for the overlap check.
+  // a text holding sixty thousand secrets for the overlap check.
   it.each([
     { kind: "a run of one letter", input: "a".repeat(1_000_000) },
     { kind: "a run of equals signs", input: "=".repeat(1_000_000) },
@@ -325,7 +405,11 @@ describe("secret detector, performance", () => {
     { kind: "a name made of secret words", input: "token".repeat(200_000) },
     { kind: "a run of JWT headers", input: "eyJ".repeat(333_334) },
     { kind: "an armour that never closes", input: armour("BEGIN", "").repeat(37_000) },
-    { kind: "a text full of secrets", input: "PASSWORD=x ".repeat(90_000) },
+    {
+      kind: "a value of punctuation before a letter",
+      input: `password: ${"!".repeat(1_000_000)}x`,
+    },
+    { kind: "a text full of secrets", input: "PASSWORD=s3cr3t ".repeat(62_500) },
   ])("redacts $kind in well under half a second", ({ input }) => {
     const start = performance.now();
     redactSecrets(input);
