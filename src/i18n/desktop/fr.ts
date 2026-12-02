@@ -420,6 +420,16 @@ export const DESKTOP_FR = {
   "main.keyMissingAction": "Ajoutez la clé dans Réglages\u00a0›\u00a0Providers.",
   "main.requestRejectedAction":
     "Vérifiez le modèle et la configuration dans Réglages\u00a0›\u00a0Diagnostic, puis réessayez.",
+  "main.invalidConfigMessage": "Reqraft ne peut pas lire son fichier de réglages.",
+  "main.invalidConfigDetail":
+    "{path}\n\nIl a peut-être été modifié à la main, ou écrit par une version plus récente de rp. « Recommencer » le met de côté sous un autre nom, puis ouvre la configuration comme au premier lancement.",
+  "main.invalidConfigStartOver": "Recommencer",
+  "main.invalidConfigShowFile": "Afficher le fichier",
+  "main.invalidConfigQuit": "Quitter",
+  "main.startupFailedTitle": "Reqraft n'a pas pu démarrer",
+  "main.startupFailed":
+    "Un problème inattendu a interrompu le démarrage de Reqraft, qui va se fermer. Vous pouvez le relancer.",
+  "main.startupFailedCode": "Code d'erreur : {code}",
   "common.recommendedSuffix": " — recommandé",
   "settings.endpointNoKey": "Sans clé.",
   "settings.endpointIdDetail": "Minuscules, chiffres et tirets.",

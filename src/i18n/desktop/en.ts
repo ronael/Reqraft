@@ -421,6 +421,16 @@ export const DESKTOP_EN = {
   "main.keyMissingAction": "Add the key in Settings\u00a0›\u00a0Providers.",
   "main.requestRejectedAction":
     "Check the model and configuration in Settings\u00a0›\u00a0Diagnostic, then retry.",
+  "main.invalidConfigMessage": "Reqraft cannot read its settings file.",
+  "main.invalidConfigDetail":
+    "{path}\n\nIt may have been edited by hand, or written by a newer version of rp. “Start over” sets it aside under another name, then opens the setup as on a first launch.",
+  "main.invalidConfigStartOver": "Start over",
+  "main.invalidConfigShowFile": "Show the file",
+  "main.invalidConfigQuit": "Quit",
+  "main.startupFailedTitle": "Reqraft could not start",
+  "main.startupFailed":
+    "Something unexpected stopped Reqraft while it was starting, so it will quit. You can open it again.",
+  "main.startupFailedCode": "Error code: {code}",
   "common.recommendedSuffix": " — recommended",
   "settings.endpointNoKey": "No key.",
   "settings.endpointIdDetail": "Lowercase letters, digits and hyphens.",

@@ -1,6 +1,6 @@
 import process from "node:process";
 import readline from "node:readline";
-import { execFile, spawn } from "node:child_process";
+import { execFile, spawn, type ExecFileException } from "node:child_process";
 import { promisify } from "node:util";
 import { createProvider } from "@/providers/registry.js";
 import { printScreen } from "@/shared/terminal/text.js";
@@ -21,6 +21,14 @@ const DEFAULT_TRANSLATOR = createTranslator("fr");
 const SECRET_TOOL = "secret-tool";
 const SECRET_TOOL_KEYS = ["service", "reqraft", "provider"] as const;
 
+/**
+ * How long a macOS `security` command may run before Reqraft stops it.
+ *
+ * A locked keychain answers with its unlock prompt and waits on it for as long
+ * as nobody answers: the CLI hung, and the desktop never finished starting.
+ */
+const KEYCHAIN_TIMEOUT_MS = 10_000;
+
 const PLACEHOLDER_CREDENTIALS = new Set([
   "ta-cle",
   "ta-clé",
@@ -37,15 +45,43 @@ export function supportsSecureCredentialStorage(
   return platform === "darwin" || platform === "linux";
 }
 
-export async function hydrateCredentials(env: NodeJS.ProcessEnv): Promise<void> {
+export interface HydrateCredentialsOptions {
+  /**
+   * What a keychain that did not answer in time means.
+   *
+   * `"fail"`, the default and the CLI's, stops with `credential.storage_timeout`,
+   * which tells the user to unlock the keychain. `"not-configured"`, the
+   * desktop's, reads that provider as having no stored key and goes on with
+   * the others: a window that shows the provider as not configured beats a
+   * start-up that never finishes.
+   */
+  readonly onKeychainTimeout?: "fail" | "not-configured";
+}
+
+export async function hydrateCredentials(
+  env: NodeJS.ProcessEnv,
+  options: HydrateCredentialsOptions = {},
+): Promise<void> {
   assertEnvironmentCredentials(env);
   for (const { id: provider } of listCredentialProviders()) {
     const envName = getProviderEnvName(provider);
     const envCredential = env[envName];
     if (!envCredential) {
-      const secret = await getCredential(provider);
+      const secret = await readStoredCredential(provider, options.onKeychainTimeout ?? "fail");
       if (secret) env[envName] = secret;
     }
+  }
+}
+
+async function readStoredCredential(
+  provider: CredentialProvider,
+  onKeychainTimeout: NonNullable<HydrateCredentialsOptions["onKeychainTimeout"]>,
+): Promise<string | undefined> {
+  try {
+    return await getCredential(provider);
+  } catch (error) {
+    if (onKeychainTimeout === "not-configured" && isKeychainTimeout(error)) return undefined;
+    throw error;
   }
 }
 
@@ -93,10 +129,7 @@ export async function login(
   try {
     await (dependencies.setCredential ?? setCredential)(provider, secret);
   } catch (error) {
-    throw new ReqraftError("credential.storage_unavailable", EXIT_CODES.INVALID_CONFIGURATION, {
-      params: { provider },
-      cause: error,
-    });
+    throw storageFailure(provider, error);
   }
   output.log(t("auth.login.saved", { provider }));
   const envName = getProviderEnvName(provider);
@@ -115,12 +148,23 @@ export async function logout(
   try {
     await (dependencies.deleteCredential ?? deleteCredential)(provider);
   } catch (error) {
-    throw new ReqraftError("credential.storage_unavailable", EXIT_CODES.INVALID_CONFIGURATION, {
-      params: { provider },
-      cause: error,
-    });
+    throw storageFailure(provider, error);
   }
   output.log(t("auth.logout.done", { provider }));
+}
+
+/**
+ * A key that secure storage could not save or remove.
+ *
+ * A keychain that did not answer in time keeps its own error, which says to
+ * unlock it and retry; anything else means the storage cannot be used here.
+ */
+function storageFailure(provider: CredentialProvider, error: unknown): ReqraftError {
+  if (isKeychainTimeout(error)) return error;
+  return new ReqraftError("credential.storage_unavailable", EXIT_CODES.INVALID_CONFIGURATION, {
+    params: { provider },
+    cause: error,
+  });
 }
 
 /**
@@ -182,7 +226,8 @@ export function assertEnvironmentCredentials(env: NodeJS.ProcessEnv): void {
   }
 }
 
-function isPlaceholderCredential(secret: string): boolean {
+/** Whether a key is one of the documented examples, such as `your-api-key`. */
+export function isPlaceholderCredential(secret: string): boolean {
   return PLACEHOLDER_CREDENTIALS.has(secret.trim().toLowerCase());
 }
 
@@ -199,17 +244,48 @@ function service(provider: CredentialProvider): string {
   return `reqraft:${provider}`;
 }
 
+/**
+ * Runs `security` for `provider`'s key, stopped after `KEYCHAIN_TIMEOUT_MS`.
+ *
+ * A stopped command becomes `credential.storage_timeout`: the keychain may
+ * well hold the key, behind a prompt nobody answered, so it must not read as
+ * "nothing stored". Any other failure is left to the caller.
+ */
+async function runSecurity(provider: CredentialProvider, args: readonly string[]): Promise<string> {
+  try {
+    return (await execFileAsync("security", args, { timeout: KEYCHAIN_TIMEOUT_MS })).stdout;
+  } catch (error) {
+    // `killed` is set when execFile itself stopped the command, which here
+    // only its timeout does.
+    if (error instanceof Error && (error as ExecFileException).killed === true) {
+      throw new ReqraftError("credential.storage_timeout", EXIT_CODES.INVALID_CONFIGURATION, {
+        params: { provider, seconds: KEYCHAIN_TIMEOUT_MS / 1000 },
+        cause: error,
+      });
+    }
+    throw error;
+  }
+}
+
+/** A keychain that did not answer in time, as `runSecurity` reports it. */
+function isKeychainTimeout(error: unknown): error is ReqraftError {
+  return error instanceof ReqraftError && error.errorCode === "credential.storage_timeout";
+}
+
 async function getCredential(provider: CredentialProvider): Promise<string | undefined> {
   try {
     if (process.platform === "darwin")
       return (
-        await execFileAsync("security", ["find-generic-password", "-s", service(provider), "-w"])
-      ).stdout.trim();
+        await runSecurity(provider, ["find-generic-password", "-s", service(provider), "-w"])
+      ).trim();
     if (process.platform === "linux")
       return (
         await execFileAsync(SECRET_TOOL, ["lookup", ...SECRET_TOOL_KEYS, provider])
       ).stdout.trim();
-  } catch {
+  } catch (error) {
+    // No entry and no tool both mean that nothing is stored. A keychain that
+    // did not answer does not, and is reported.
+    if (isKeychainTimeout(error)) throw error;
     return undefined;
   }
   return undefined;
@@ -217,7 +293,7 @@ async function getCredential(provider: CredentialProvider): Promise<string | und
 
 async function setCredential(provider: CredentialProvider, secret: string): Promise<void> {
   if (process.platform === "darwin") {
-    await execFileAsync("security", [
+    await runSecurity(provider, [
       "add-generic-password",
       "-U",
       "-s",
@@ -265,7 +341,7 @@ async function storeLinuxCredential(provider: CredentialProvider, secret: string
 
 async function deleteCredential(provider: CredentialProvider): Promise<void> {
   if (process.platform === "darwin") {
-    await execFileAsync("security", ["delete-generic-password", "-s", service(provider)]);
+    await runSecurity(provider, ["delete-generic-password", "-s", service(provider)]);
     return;
   }
   if (process.platform === "linux") {

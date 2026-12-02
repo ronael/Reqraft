@@ -455,6 +455,8 @@ export const en = {
     `${envName} contains an invalid placeholder. Correct or remove it before restarting Reqraft.`,
   "error.credential.storage": ({ provider }) =>
     `Secure credential storage is unavailable for ${provider}. Use its environment variable instead.`,
+  "error.credential.storageTimeout": ({ provider, seconds }) =>
+    `The macOS keychain did not respond within ${String(seconds)} seconds for the ${provider} key. Unlock the keychain, then try again.`,
   "profile.clean.description": () => "Spelling, grammar and light clarification without expansion.",
   "profile.code.description": () => "Optimized for software development agents.",
   "profile.debug.description": () => "Optimized for bug analysis and fixes.",

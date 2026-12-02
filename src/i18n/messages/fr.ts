@@ -461,6 +461,8 @@ export const fr = {
     `${envName} contient une valeur d’exemple invalide. Corrige-la ou supprime-la avant de relancer Reqraft.`,
   "error.credential.storage": ({ provider }) =>
     `Le stockage sécurisé n'est pas disponible pour ${provider}. Utilisez plutôt sa variable d'environnement.`,
+  "error.credential.storageTimeout": ({ provider, seconds }) =>
+    `Le trousseau macOS n’a pas répondu en ${String(seconds)} secondes pour la clé ${provider}. Déverrouille le trousseau, puis réessaie.`,
   "profile.clean.description": () =>
     "Correction orthographique, grammaticale et légère clarification sans enrichir.",
   "profile.code.description": () => "Optimisé pour les agents de développement logiciel.",

@@ -30,6 +30,12 @@ export interface TrayController {
    * panel in two different places.
    */
   getBounds(): Electron.Rectangle;
+  /**
+   * Sets the tooltip again, in the current language. The tray exists before
+   * the configuration is read, so it starts in the system's language; the
+   * menu is built at each click, but the tooltip only when the state changes.
+   */
+  relabel(): void;
   destroy(): void;
 }
 
@@ -90,6 +96,9 @@ export function createTray(actions: TrayActions): TrayController {
     setShortcutsSuspended,
     areShortcutsSuspended: () => shortcutsSuspended,
     getBounds: () => tray.getBounds(),
+    relabel: () => {
+      applyState(state);
+    },
     destroy: () => {
       tray.destroy();
     },

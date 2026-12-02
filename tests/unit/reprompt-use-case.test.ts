@@ -124,4 +124,29 @@ describe("reprompt use case", () => {
 
     expect(captured?.stream).toBe(true);
   });
+
+  it("keeps its own steps where a surface overrides only the key hydration", async () => {
+    // The desktop passes its hydration alone: a keychain that does not answer
+    // means no stored key there. Provider resolution and generation stay the
+    // shared ones.
+    const hydrateCredentials = vi.fn().mockResolvedValue(undefined);
+
+    const { result } = await executeReprompt(
+      {
+        input: "corrige ça",
+        profileId: "clean",
+        level: "standard",
+        providerId: "mock",
+        requestedModel: "mock-model",
+        defaultModel: "mock-model",
+        env: {},
+        stream: false,
+      },
+      { hydrateCredentials },
+    );
+
+    expect(hydrateCredentials).toHaveBeenCalledOnce();
+    expect(result.provider).toBe("mock");
+    expect(result.rewritten).not.toBe("");
+  });
 });

@@ -47,10 +47,18 @@ const DEFAULT_DEPENDENCIES: ExecuteRepromptDependencies = {
   rewrite,
 };
 
+/**
+ * One rewrite, from the stored keys to the result.
+ *
+ * A surface overrides only the steps it handles its own way — the desktop,
+ * for one, reads a keychain that does not answer as no stored key — and keeps
+ * the others.
+ */
 export async function executeReprompt(
   input: ExecuteRepromptInput,
-  dependencies: ExecuteRepromptDependencies = DEFAULT_DEPENDENCIES,
+  overrides: Partial<ExecuteRepromptDependencies> = {},
 ): Promise<ExecuteRepromptResult> {
+  const dependencies = { ...DEFAULT_DEPENDENCIES, ...overrides };
   await dependencies.hydrateCredentials(input.env);
 
   const { profile, detected } = resolveProfile(input.profileId);

@@ -27,6 +27,7 @@ export type ReqraftErrorCode =
   | "provider.request_failed"
   | "credential.placeholder"
   | "credential.storage_unavailable"
+  | "credential.storage_timeout"
   | "internal.unexpected";
 
 export type ReqraftErrorParams = Record<string, string | number | string[]>;

@@ -1,12 +1,15 @@
 /**
  * Global shortcut registration (DESKTOP.md §5.5, updated after the spike).
  *
- * `globalShortcut.register()` returns a boolean, never throws: a taken
- * shortcut fails silently — the worst possible failure mode for this product.
- * And the boolean can even lie: macOS intercepts some combos (⌘Space →
- * Spotlight) while `register()` still returns true. The answer is an ordered
- * candidate list, a visible result, and a usage confirmation in the settings
- * (lot 5).
+ * `globalShortcut.register()` returns false for a taken shortcut: it fails
+ * silently — the worst possible failure mode for this product. And the boolean
+ * can even lie: macOS intercepts some combos (⌘Space → Spotlight) while
+ * `register()` still returns true. The answer is an ordered candidate list, a
+ * visible result, and a usage confirmation in the settings (lot 5).
+ *
+ * It also throws, on an accelerator it cannot parse: `desktopShortcuts`
+ * accepts any non-empty string, so a hand edit or a newer `rp` can put one
+ * there. A throw is read as a refusal, for that shortcut only.
  *
  * Electron-free: the register function is injected.
  */
@@ -123,7 +126,10 @@ export type ShortcutRegistrar = (accelerator: string, handler: () => void) => bo
 
 export interface ShortcutResolution {
   registered: { accelerator: string; label: string; intent: ShortcutIntent }[];
-  /** Accelerators whose registration returned false — already taken. */
+  /**
+   * Accelerators whose registration returned false — already taken — or threw
+   * because Electron could not parse them.
+   */
   rejected: string[];
   /**
    * Accelerators skipped because another intent of ours already holds them.
@@ -222,7 +228,9 @@ export function registerShortcuts(
       attempted.add(attempt);
       if (claimed.has(candidate.accelerator)) {
         conflicts.push(candidate.accelerator);
-      } else if (register(candidate.accelerator, handlerFor(candidate.intent, handlers))) {
+      } else if (
+        tryRegister(register, candidate.accelerator, handlerFor(candidate.intent, handlers))
+      ) {
         registered.push({
           accelerator: candidate.accelerator,
           label: prettyAccelerator(candidate.accelerator, platform),
@@ -259,6 +267,28 @@ export function replaceShortcuts(
     return registerShortcuts(register, handlers, forced, preferred, platform);
   } finally {
     if (suspended) controller.setSuspended(true);
+  }
+}
+
+/**
+ * One registration, where a throw counts as a refusal.
+ *
+ * Electron throws instead of answering false when it cannot parse the
+ * accelerator. Uncaught, that throw stopped the whole keymap, and at start-up
+ * the rest of the start-up with it. Read as false, the combination is listed
+ * as unavailable in Settings and Diagnostics like a taken one, and the
+ * fallback chain carries on.
+ */
+function tryRegister(
+  register: ShortcutRegistrar,
+  accelerator: string,
+  handler: () => void,
+): boolean {
+  try {
+    return register(accelerator, handler);
+  } catch (error) {
+    console.error(`Reqraft: could not register the shortcut ${accelerator}:`, error);
+    return false;
   }
 }
 

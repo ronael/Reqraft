@@ -476,6 +476,7 @@ export interface MessageParameters {
   "error.credential.placeholder": undefined;
   "error.credential.placeholderEnv": { envName: string };
   "error.credential.storage": { provider: string };
+  "error.credential.storageTimeout": { provider: string; seconds: number };
   "profile.clean.description": undefined;
   "profile.code.description": undefined;
   "profile.debug.description": undefined;
