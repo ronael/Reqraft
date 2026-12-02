@@ -13,7 +13,7 @@ import type {
   ShortcutStateInfo,
 } from "@/apps/desktop/shared/ipc-contract.js";
 import type { PermissionsReport } from "./permissions.js";
-import { t } from "./i18n.js";
+import { platformWords, t } from "./i18n.js";
 
 /**
  * Structured doctor report for the settings Diagnostic tab (DESKTOP.md
@@ -36,6 +36,8 @@ export interface DoctorDependencies {
   providerIds?: readonly BuiltinProvider[];
   permissions?: PermissionsReport;
   shortcuts?: ShortcutStateInfo;
+  /** Injecté pour les tests ; `process.platform` sinon. */
+  platform?: NodeJS.Platform;
 }
 
 export async function buildDoctorReport(
@@ -71,12 +73,14 @@ export async function buildDoctorReport(
     checks.push(await checkProvider(id, env, config, create));
   }
 
+  const platform = dependencies.platform ?? process.platform;
+
   if (dependencies.permissions) {
-    checks.push(...checkPermissions(dependencies.permissions));
+    checks.push(...checkPermissions(dependencies.permissions, platform));
   }
 
   if (dependencies.shortcuts) {
-    checks.push(...checkShortcuts(dependencies.shortcuts));
+    checks.push(...checkShortcuts(dependencies.shortcuts, platform));
   }
 
   return { checks };
@@ -121,12 +125,12 @@ async function checkProvider(
  * encore une invite, l'Automatisation n'en a aucune — d'où deux remèdes
  * distincts pour deux lignes qui se ressemblent.
  */
-function checkPermissions(report: PermissionsReport): DoctorCheck[] {
+function checkPermissions(report: PermissionsReport, platform: NodeJS.Platform): DoctorCheck[] {
   // Sous Wayland les trois lignes tombent ensemble et pour la même raison : le
   // même remède, nommé une fois.
   const WAYLAND: DoctorRemedy = "wayland-floor";
   const wayland = report.gap === "wayland";
-  return [
+  const checks: DoctorCheck[] = [
     {
       id: "permissions:accessibility",
       ok: report.accessibility,
@@ -148,6 +152,12 @@ function checkPermissions(report: PermissionsReport): DoctorCheck[] {
       ...remedyWhenFailing(report.canReplace, wayland ? WAYLAND : "grant-permissions"),
     },
   ];
+  // Accessibilité et Automatisation sont des autorisations de macOS. Ailleurs
+  // elles n'existent pas, et deux lignes « accordées » laissaient croire
+  // qu'on les avait demandées. Le remplacement, lui, vaut partout.
+  return platform === "darwin"
+    ? checks
+    : checks.filter((check) => check.id === "permissions:replace");
 }
 
 /** Le remède, uniquement quand le contrôle échoue. */
@@ -155,7 +165,7 @@ function remedyWhenFailing(ok: boolean, remedy: DoctorRemedy): { remedy?: Doctor
   return ok ? {} : { remedy };
 }
 
-function checkShortcuts(state: ShortcutStateInfo): DoctorCheck[] {
+function checkShortcuts(state: ShortcutStateInfo, platform: NodeJS.Platform): DoctorCheck[] {
   const checks: DoctorCheck[] = [
     checkShortcutIntent(state, "capture"),
     checkShortcutIntent(state, "input"),
@@ -189,7 +199,9 @@ function checkShortcuts(state: ShortcutStateInfo): DoctorCheck[] {
   checks.push({
     id: "shortcuts:suspended",
     ok: !state.suspended,
-    detail: state.suspended ? t("main.doctorShortcutsSuspended") : t("main.doctorShortcutsActive"),
+    detail: state.suspended
+      ? t("main.doctorShortcutsSuspended", platformWords(platform))
+      : t("main.doctorShortcutsActive"),
     ...remedyWhenFailing(!state.suspended, "resume-shortcuts"),
   });
 

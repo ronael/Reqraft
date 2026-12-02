@@ -30,6 +30,7 @@ import {
 } from "../shared/shortcut-labels.js";
 import { shortcutPresets, type DesktopPlatform } from "@/apps/desktop/shared/ipc-contract.js";
 import { Button } from "../shared/Button.js";
+import { WindowTitleBar } from "../shared/WindowTitleBar.js";
 import { version } from "@/version.js";
 
 export const WELCOME_TOUR_SLIDES = [
@@ -232,11 +233,9 @@ export function WelcomeTour({
   const SlideIcon = slide.icon;
   return (
     <main className="onboarding onboarding-tour-shell">
-      <div className="settings-titlebar">
-        <div className="settings-titlebar-spacer" aria-hidden />
-        <div className="settings-title">Reqraft</div>
+      <WindowTitleBar>
         <span className="onboarding-badge">{t("onboarding.tour.badge")}</span>
-      </div>
+      </WindowTitleBar>
 
       <section className="onboarding-tour" aria-live="polite" aria-atomic="true">
         <div
@@ -360,7 +359,11 @@ function TourVisual({
   );
 }
 
-function WindowControls(): React.JSX.Element {
+/** Les feux d'une fenêtre macOS, dessinés seulement là où ils existent. */
+function WindowControls({
+  platform,
+}: Readonly<{ platform: DesktopPlatform }>): React.JSX.Element | null {
+  if (platform !== "darwin") return null;
   return (
     <span className="tour-window-controls">
       <i />
@@ -495,7 +498,7 @@ function MailVisual({
     <>
       <div className="tour-app-window tour-mail-window">
         <div className="tour-app-titlebar">
-          <WindowControls />
+          <WindowControls platform={platform} />
           <Mail size={12} />
           <span>{t("onboarding.tour.mail.compose")}</span>
           <em>{t("onboarding.tour.mail.draft")}</em>
@@ -538,7 +541,7 @@ function ChatVisual({
     <>
       <div className="tour-app-window tour-chat-window">
         <div className="tour-app-titlebar">
-          <WindowControls />
+          <WindowControls platform={platform} />
           <MessageSquareText size={12} />
           <span>{t("onboarding.tour.chat.workspace")}</span>
           <em>{t("onboarding.tour.chat.newChat")}</em>
@@ -620,7 +623,7 @@ function CodeVisual({
     <>
       <div className="tour-app-window tour-code-window">
         <div className="tour-app-titlebar">
-          <WindowControls />
+          <WindowControls platform={platform} />
           <Code2 size={12} />
           <span>Header.tsx</span>
           <em>TypeScript React</em>
@@ -673,7 +676,7 @@ function ProductSettingsFrame({
   return (
     <div className="tour-product-settings">
       <div className="tour-product-settings-titlebar">
-        <WindowControls />
+        <WindowControls platform={platform} />
         <strong>Reqraft</strong>
         <em>{t("settings.ready")}</em>
       </div>
@@ -893,7 +896,7 @@ function PrivacyVisual({
     <>
       <div className="tour-app-window tour-privacy-backdrop">
         <div className="tour-app-titlebar">
-          <WindowControls />
+          <WindowControls platform={platform} />
           <FileText size={12} />
           <span>specification.md</span>
           <em>{t("onboarding.tour.capture.editing")}</em>
@@ -917,7 +920,7 @@ function PrivacyVisual({
         profile="auto"
         sourceKey="onboarding.tour.privacy.example"
         resultKey="onboarding.tour.privacy.example"
-        sourceApp="TextEdit"
+        sourceApp={t(`platform.textEditor.${platform}`)}
         className="tour-product-capsule-privacy"
         platform={platform}
       />

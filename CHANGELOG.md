@@ -28,6 +28,13 @@
   whole capsule and lose the result.
 - The capsule's esc button answers clicks: it sat in the window's drag area,
   which swallowed them.
+- On Windows, Reqraft asks which letters AltGr types on the installed keyboard
+  layouts and skips those Ctrl+Alt shortcuts: Ctrl+Alt+N no longer swallows a
+  Polish ń. The next free combination is used, and Settings shows it.
+- Windows and Linux windows use their own keys and words: Ctrl+V rather than
+  ⌘V, the notification area rather than the menu bar, and no drawn macOS
+  title bar under the native one. Outside macOS, Settings and Diagnostics no
+  longer list Accessibility and Automation, which only macOS asks for.
 - A provider error in a desktop window points to Settings (Providers or
   Diagnostics) instead of suggesting `rp auth login` or `rp doctor`, which no
   window can run.

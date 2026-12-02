@@ -260,7 +260,7 @@ describe("credential:save", () => {
         provider: "openai-compatible",
         secret: SECRET,
       }),
-    ).rejects.toThrow(/keychain/);
+    ).rejects.toThrow(/secure storage/);
     expect(stored).toEqual([]);
   });
 

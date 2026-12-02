@@ -5,6 +5,7 @@ import { Select, type SelectOption } from "../shared/Select.js";
 import { CheckCircle2, ExternalLink, KeyRound, Loader2, TriangleAlert } from "lucide-react";
 import { groupProfiles } from "../shared/profiles.js";
 import { ipcFailureMessage } from "../shared/ipc-failure.js";
+import { WindowTitleBar } from "../shared/WindowTitleBar.js";
 import { shouldShowWelcomeTour, WelcomeTour } from "./WelcomeTour.js";
 import { OnboardingReady } from "./OnboardingReady.js";
 import {
@@ -343,11 +344,9 @@ export function OnboardingApp(): React.JSX.Element {
   };
 
   const titleBar = (
-    <div className="settings-titlebar">
-      <div className="settings-titlebar-spacer" aria-hidden />
-      <div className="settings-title">Reqraft</div>
+    <WindowTitleBar>
       <span className="onboarding-badge">{t("onboarding.badge")}</span>
-    </div>
+    </WindowTitleBar>
   );
 
   if (completed) {

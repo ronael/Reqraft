@@ -7,7 +7,9 @@ import {
   prettyAccelerator,
   registerShortcuts,
   replaceShortcuts,
+  setAltGrLetters,
   shortcutCandidates,
+  typesWithAltGr,
   type ShortcutRegistrar,
 } from "@/apps/desktop/main/shortcuts.js";
 import { SHORTCUT_PRESETS } from "@/apps/desktop/shared/ipc-contract.js";
@@ -436,5 +438,65 @@ describe("raccourcis contestés et choix de l'utilisateur", () => {
     expect(resolution.registered.find((entry) => entry.intent === "input")?.accelerator).toBe(
       "Command+Control+N",
     );
+  });
+});
+
+describe("claviers AltGr sous Windows", () => {
+  // Les lettres qu'AltGr tape sur un clavier polonais (programmeurs).
+  const POLONAIS = {
+    plain: new Set(["A", "C", "E", "L", "N", "O", "S", "X", "Z"]),
+    shift: new Set(["A", "C", "E", "L", "N", "O", "S", "X", "Z"]),
+  };
+
+  afterEach(() => {
+    setAltGrLetters(null);
+  });
+
+  it("reconnaît Ctrl+Alt+lettre, la forme qu'AltGr reproduit", () => {
+    expect(typesWithAltGr("CommandOrControl+Alt+N", POLONAIS)).toBe(true);
+    expect(typesWithAltGr("CommandOrControl+Alt+Shift+O", POLONAIS)).toBe(true);
+    expect(typesWithAltGr("CommandOrControl+Alt+R", POLONAIS)).toBe(false);
+    expect(typesWithAltGr("CommandOrControl+Shift+N", POLONAIS)).toBe(false);
+    expect(typesWithAltGr("Command+Control+N", POLONAIS)).toBe(false);
+  });
+
+  it("garde la chaîne d'origine tant que les claviers ne sont pas connus", () => {
+    expect(shortcutCandidates("win32")).toBe(PORTABLE_SHORTCUT_CANDIDATES);
+  });
+
+  it("écarte ce qu'AltGr tape et passe à la lettre suivante", () => {
+    setAltGrLetters(POLONAIS);
+    const { register } = registrarTaking(...shortcutCandidates("win32").map((c) => c.accelerator));
+
+    const result = registerShortcuts(register, handlers, undefined, undefined, "win32");
+
+    expect(Object.fromEntries(result.registered.map((r) => [r.intent, r.accelerator]))).toEqual({
+      capture: "CommandOrControl+Alt+R",
+      input: "CommandOrControl+Alt+K",
+      popover: "CommandOrControl+Alt+T",
+      replace: "CommandOrControl+Alt+Shift+R",
+    });
+  });
+
+  it("ne touche pas aux claviers sans AltGr", () => {
+    setAltGrLetters({ plain: new Set(), shift: new Set() });
+    const premiers = shortcutCandidates("win32").slice(0, 4);
+    expect(premiers.map((c) => c.accelerator)).toEqual(
+      PORTABLE_SHORTCUT_CANDIDATES.slice(0, 4).map((c) => c.accelerator),
+    );
+  });
+
+  it("finit sur Ctrl+Maj quand AltGr prend toutes les lettres d'une commande", () => {
+    setAltGrLetters({ plain: new Set(["N", "K", "M", "P"]), shift: new Set() });
+    const saisie = shortcutCandidates("win32")
+      .filter((c) => c.intent === "input")
+      .map((c) => c.accelerator);
+    expect(saisie).toEqual(["CommandOrControl+Shift+N"]);
+  });
+
+  it("ne change rien sous macOS ni sous Linux", () => {
+    setAltGrLetters(POLONAIS);
+    expect(shortcutCandidates("darwin")).toBe(SHORTCUT_CANDIDATES);
+    expect(shortcutCandidates("linux")).toBe(PORTABLE_SHORTCUT_CANDIDATES);
   });
 });

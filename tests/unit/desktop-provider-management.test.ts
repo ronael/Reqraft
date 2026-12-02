@@ -249,7 +249,7 @@ describe("credential:delete", () => {
   it("refuse un fournisseur qui n'a pas de clé au trousseau", async () => {
     await expect(
       ipcMain.invoke(IPC_CHANNELS.credentialDelete, { provider: "openai-compatible" }),
-    ).rejects.toThrow(/keychain/);
+    ).rejects.toThrow(/secure storage/);
     expect(removed).toEqual([]);
   });
 

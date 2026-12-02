@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { cleanup, screen, waitFor } from "@testing-library/react";
+import { shownLabel } from "./desktop-shown-label.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { arriveAuResultat, EN, monterCapsule } from "./desktop-capsule-harness.js";
 
@@ -90,7 +91,7 @@ describe("la notice d'une permission refusée", () => {
     const alerte = await screen.findByRole("alert");
     expect(alerte.textContent).toContain(EN["capsule.permission.replaceBlocked"]);
     expect(alerte.textContent).toContain(EN["capsule.permission.allowAccessibility"]);
-    expect(alerte.textContent).toContain(EN["capsule.permission.resultCopied"]);
+    expect(alerte.textContent).toContain(shownLabel("capsule.permission.resultCopied"));
     expect(harness.bridge.acceptResult).toHaveBeenCalledWith("run-1", "copy", undefined);
     expect(harness.closed).not.toHaveBeenCalled();
 

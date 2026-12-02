@@ -16,7 +16,7 @@ export const DESKTOP_FR = {
   "capsule.permission.allowAutomation":
     "Autorise Reqraft à contrôler « Événements système » dans Automatisation.",
   "capsule.permission.allowAccessibility": "Active Reqraft dans Accessibilité.",
-  "capsule.permission.resultCopied": "Ton résultat est copié : ⌘V pour le coller.",
+  "capsule.permission.resultCopied": "Ton résultat est copié : {paste} pour le coller.",
   "capsule.permission.clipboardInField": "En attendant, ton dernier texte copié est dans le champ.",
   "capsule.analysingIntent": "Analyse de l'intention…",
   "capsule.preparing": "Préparation…",
@@ -29,7 +29,7 @@ export const DESKTOP_FR = {
   "capsule.interrupt": "interrompre",
   "capsule.replace": "remplacer",
   "capsule.compare": "comparer",
-  "capsule.compareTitle": "Comparaison épinglée (⌘D) · ⌥ maintenu pour un coup d'œil",
+  "capsule.compareTitle": "Comparaison épinglée ({compare}) · {hold} maintenu pour un coup d'œil",
   "capsule.copy": "copier",
   "capsule.rerun": "relancer",
   "capsule.correctOnly": "Corriger",
@@ -59,7 +59,7 @@ export const DESKTOP_FR = {
   "capsule.editEmpty": "Le résultat est vide : écris quelque chose avant de l'appliquer.",
   "capsule.editPromptLabel": "Prompt de départ — modifiable avant de relancer",
   "capsule.promptEmpty": "Le prompt de départ est vide : écris quelque chose avant de relancer.",
-  "capsule.replaceUnavailable": "Remplacement indisponible — résultat copié, ⌘V pour coller.",
+  "capsule.replaceUnavailable": "Remplacement indisponible — résultat copié, {paste} pour coller.",
   "capsule.autoApplyReview":
     "Pas de remplacement automatique : ce résultat est à relire. ⏎ le remplace.",
   "capsule.replaceFailed": "Le remplacement a échoué — le résultat reste affiché.",
@@ -131,9 +131,9 @@ export const DESKTOP_FR = {
   "settings.remedy.grantAutomation":
     "macOS demande l'Automatisation au premier remplacement, et ne la redemande jamais. Cochez Reqraft sous Événements système dans Confidentialité et sécurité › Automatisation.",
   "settings.remedy.grantPermissions":
-    "Le remplacement devient disponible dès que l'autorisation manquante est accordée. En attendant, accepter un résultat le copie, prêt à être collé avec ⌘V.",
+    "Le remplacement devient disponible dès que l'autorisation manquante est accordée. En attendant, accepter un résultat le copie, prêt à être collé avec {paste}.",
   "settings.remedy.waylandFloor":
-    "Wayland refuse l'injection de frappe par conception. Rien à autoriser : ⏎ copie le résultat, et ⌘V le colle où vous voulez.",
+    "Wayland refuse l'injection de frappe par conception. Rien à autoriser : ⏎ copie le résultat, et {paste} le colle où vous voulez.",
   "settings.remedy.pickShortcut":
     "Aucune combinaison n'a pu être enregistrée pour cette commande. Choisissez-en une autre dans Réglages.",
   "settings.remedy.freeShortcut":
@@ -141,7 +141,7 @@ export const DESKTOP_FR = {
   "settings.remedy.resolveShortcutConflict":
     "Deux commandes Reqraft demandent la même combinaison. Changez-en une dans Réglages.",
   "settings.remedy.resumeShortcuts":
-    "Les raccourcis globaux sont suspendus depuis la barre de menus. Reprenez-les pour retrouver les trois commandes.",
+    "Les raccourcis globaux sont suspendus depuis la {trayArea}. Reprenez-les pour retrouver les trois commandes.",
   "settings.remedy.configureProvider":
     "Ce fournisseur n'a pas de configuration utilisable. Ajoutez ou remplacez sa clé dans Providers.",
   "settings.remedy.openSystemSettings": "Ouvrir les Réglages système",
@@ -220,6 +220,18 @@ export const DESKTOP_FR = {
   "settings.modelCatalogError": "Catalogue indisponible. L’identifiant actuel est conservé.",
   "settings.defaultLevel": "Niveau par défaut",
   "settings.defaultLevelDetail": "S'applique quand le profil ne force aucun niveau.",
+  // Ce qui change de nom d'un système à l'autre, offert à chaque libellé
+  // comme {trayArea} ; voir les traducteurs du renderer et du main.
+  "platform.trayArea.darwin": "barre de menus",
+  "platform.trayArea.win32": "zone de notification",
+  "platform.trayArea.linux": "zone de notification",
+  "platform.textEditor.darwin": "TextEdit",
+  "platform.textEditor.win32": "Bloc-notes",
+  "platform.textEditor.linux": "Éditeur de texte",
+  "settings.captureAccess": "Capture et remplacement",
+  "settings.captureAvailable": "Reqraft lit la sélection et colle le résultat à sa place.",
+  "settings.captureOk": "Disponibles",
+  "settings.captureUnavailable": "Indisponibles",
   "settings.macosPermissions": "Permissions macOS",
   "settings.permissionsGranted": "Accessibilité et Automatisation accordées.",
   "settings.permissionsNeeded": "Requises pour la capture et le remplacement.",
@@ -359,7 +371,7 @@ export const DESKTOP_FR = {
   "onboarding.savedIncomplete":
     "Configuration enregistrée, mais incomplète : il manque encore une clé utilisable.",
   "onboarding.unreadable": "Configuration illisible : {reason}",
-  "popover.placeholder": "Écris, ou ⌘V pour coller…",
+  "popover.placeholder": "Écris, ou {paste} pour coller…",
   "popover.promptLabel": "Prompt de départ — modifiable avant de relancer",
   "popover.receiving": "Réception…",
   "popover.lastResult": "Dernier résultat",
@@ -427,7 +439,7 @@ export const DESKTOP_FR = {
   "main.doctorNoConflict": "aucun doublon",
   "main.doctorConflictingShortcuts": "déjà utilisés par une autre commande Reqraft : {list}",
   "main.doctorShortcutsActive": "raccourcis globaux actifs",
-  "main.doctorShortcutsSuspended": "raccourcis globaux suspendus depuis la barre de menus",
+  "main.doctorShortcutsSuspended": "raccourcis globaux suspendus depuis la {trayArea}",
   "main.doctorNoShortcut": "aucun raccourci actif",
   "main.autoProfileName": "Auto",
   "main.autoProfileSummary": "Choisi par le modèle",
@@ -438,11 +450,11 @@ export const DESKTOP_FR = {
   "main.secretDetectedAction":
     "« Masquer et continuer » l'envoie avec [REDACTED] à la place de chaque secret, et le résultat garde [REDACTED] lui aussi.",
   "main.errorProviderNotStorable":
-    "Le fournisseur {provider} ne prend pas de clé enregistrable dans le trousseau.",
+    "Le fournisseur {provider} ne prend pas de clé à garder dans le stockage sécurisé.",
   "main.errorProviderNotSelectable":
     "Le fournisseur {provider} ne peut pas être choisi à la configuration.",
   "main.errorProviderNoStoredKey":
-    "Le fournisseur {provider} n'a pas de clé enregistrée dans le trousseau.",
+    "Le fournisseur {provider} n'a pas de clé dans le stockage sécurisé.",
   "main.errorProviderUnknown": "Aucun fournisseur personnalisé nommé {id}.",
   "main.errorProfileBuiltin":
     "« {id} » est un profil intégré : il n'est ni modifiable ni supprimable. Dupliquez-le pour en obtenir une copie.",
@@ -477,7 +489,8 @@ export const DESKTOP_FR = {
   "settings.captureShortcutDetail": "Capsule ancrée au curseur",
   "settings.inputShortcutDetail": "Capsule centrée, saisie libre",
   "settings.replaceShortcutDetail": "Remplace la sélection dès que le résultat est prêt, sans ⏎",
-  "settings.popoverShortcutDetail": "Panneau de la barre de menus, sans passer par l'icône",
+  "settings.popoverShortcutDetail":
+    "Le panneau de l'icône Reqraft dans la {trayArea}, sans cliquer dessus",
   "settings.shortcutsTaken":
     "Raccourcis déjà pris par une autre application : {list}. Un repli a été enregistré — modifiez le raccourci concurrent pour utiliser votre choix préféré.",
   "settings.shortcutsNone":
@@ -486,7 +499,7 @@ export const DESKTOP_FR = {
   "settings.shortcutsConflicting":
     "Raccourcis demandés deux fois par Reqraft : {list}. Une seule commande peut répondre à une combinaison — un repli a été enregistré pour l'autre, choisissez-lui une combinaison distincte.",
   "settings.shortcutsSuspended":
-    "Les raccourcis globaux sont suspendus. Réactivez-les depuis l'icône Reqraft de la barre de menus.",
+    "Les raccourcis globaux sont suspendus. Réactivez-les depuis l'icône Reqraft de la {trayArea}.",
   "settings.language": "Langue de l'interface",
   "settings.languageDetail": "Reqraft redémarre automatiquement quand ce choix change.",
   "settings.keepOpenOnBlur": "Quand une fenêtre perd le focus",
@@ -617,7 +630,7 @@ export const DESKTOP_FR = {
     "Supprimer la clé {provider} du stockage sécurisé ? Elle sera définitivement perdue, et une clé API ne se réaffiche pas chez le fournisseur. Il faudra en générer une nouvelle.",
   "picker.availableOne": "{count} disponible",
   "capsule.replaceUnavailableWhy":
-    "Remplacement indisponible ({reason}) — résultat copié, ⌘V pour coller.",
+    "Remplacement indisponible ({reason}) — résultat copié, {paste} pour coller.",
   "capsule.replaceFailedWhy": "Le remplacement a échoué ({reason}) — le résultat reste affiché.",
   "capsule.inventionDetected": "! absent de votre demande",
   "capsule.inventedPaths": "chemins que vous n'avez pas cités : {list}",
