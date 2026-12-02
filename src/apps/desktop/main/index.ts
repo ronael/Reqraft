@@ -44,6 +44,7 @@ import { buildOnboardingState, registerIpcHandlers, type DesktopIpcDependencies 
 import { createMacosBridge, createOsascriptRunner } from "./macos.js";
 import type { DesktopNativeBridge } from "./native-bridge.js";
 import { createPowershellRunner, createWindowsBridge } from "./windows-bridge.js";
+import { loginItemSystemSettingsUrl, readLoginItem, writeLoginItem } from "./login-item.js";
 import { installDesktopMenu } from "./menu.js";
 import {
   createSystemPermissionsProbe,
@@ -512,6 +513,8 @@ function reportRejectedShortcuts(resolution: ShortcutResolution): void {
 interface DesktopSurfaces {
   readonly popover: PopoverWindow;
   readonly openSettings: () => void;
+  /** The capture shortcut actually registered, as its menu label, or null. */
+  readonly captureShortcutLabel: () => string | null;
   /** The answer to a second launch: see `windows/reveal.ts`. */
   readonly revealForSecondLaunch: () => void;
 }
@@ -535,7 +538,29 @@ function createMainTray(startup: StartupGate<DesktopSurfaces>): TrayController {
     onShortcutsSuspendedChange: (suspended) => {
       globalShortcut.setSuspended(suspended);
     },
+    captureShortcutLabel: () => startup.current()?.captureShortcutLabel() ?? null,
   });
+}
+
+/** The capture shortcut actually registered, as the tray menu recalls it. */
+function captureShortcutLabel(resolution: ShortcutResolution): string | null {
+  return resolution.registered.find((shortcut) => shortcut.intent === "capture")?.label ?? null;
+}
+
+/**
+ * Ouvrir Reqraft à l'ouverture de session, sur ce système et dans cette
+ * édition : voir `login-item.ts`.
+ */
+function createLoginItemController(): NonNullable<DesktopIpcDependencies["loginItem"]> {
+  const environment = { platform: process.platform, windowsStore: isMicrosoftStorePackage() };
+  return {
+    read: () => readLoginItem(app, environment),
+    write: (enabled) => writeLoginItem(app, environment, enabled),
+    openSystemSettings: async () => {
+      const url = loginItemSystemSettingsUrl(environment);
+      if (url !== null) await shell.openExternal(url);
+    },
+  };
 }
 
 interface DesktopCredentialRuntime {
@@ -1009,6 +1034,9 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     openWelcomeTour: () => {
       openOnboarding(true);
     },
+    openKeyPage: (url) => shell.openExternal(url),
+    loginItem: createLoginItemController(),
+    openInputCapsule: shortcutHandlers.onInput,
     capsulePending: () => ouvertures.pending(),
     resizeCapsule: createCapsuleResizer(() => capsule),
     // Rendre le focus clavier avant de coller, et ramener la capsule si le
@@ -1030,12 +1058,6 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     },
     onKeepOpenOnBlurChanged: keepOpen.set,
     relaunchApp,
-    // Onboarding hands over to the settings window: the same choices, in the
-    // place the user will come back to when they want to change one.
-    onOnboardingComplete: () => {
-      openSettings();
-      onboardingWindow?.close();
-    },
     onWelcomeTourComplete: () => {
       onboardingWindow?.close();
     },
@@ -1053,6 +1075,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     openSettings: () => {
       openSettings();
     },
+    captureShortcutLabel: () => captureShortcutLabel(shortcutResolution),
     revealForSecondLaunch: () => {
       revealExistingWindow([settingsWindow, popover.window, capsule.window], openSettings);
     },

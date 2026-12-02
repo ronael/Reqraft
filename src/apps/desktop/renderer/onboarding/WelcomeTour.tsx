@@ -28,7 +28,7 @@ import {
   formatAccelerator,
   formatCapsuleShortcut,
 } from "../shared/shortcut-labels.js";
-import type { DesktopPlatform } from "@/apps/desktop/shared/ipc-contract.js";
+import { shortcutPresets, type DesktopPlatform } from "@/apps/desktop/shared/ipc-contract.js";
 import { Button } from "../shared/Button.js";
 import { version } from "@/version.js";
 
@@ -370,14 +370,40 @@ function WindowControls(): React.JSX.Element {
   );
 }
 
+/**
+ * Le raccourci de capture réellement enregistré, sinon le défaut du système.
+ *
+ * La présentation affichait « CommandOrControl+Alt+R » écrit en dur : ⌘⌥R sur
+ * Mac, où le défaut est ⌘⌃R, et jamais le repli qu'une autre application a pu
+ * imposer. Elle apprenait donc un raccourci qui ne répondait pas.
+ */
+function useCaptureAccelerator(platform: DesktopPlatform): string {
+  const [registered, setRegistered] = useState<string | null>(null);
+  useEffect(() => {
+    let current = true;
+    Promise.resolve()
+      .then(() => window.reqraft.shortcutsState())
+      .then((state) => {
+        const capture = state.registered.find((shortcut) => shortcut.intent === "capture");
+        if (current && capture !== undefined) setRegistered(capture.accelerator);
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, []);
+  return registered ?? shortcutPresets(platform).capture[0] ?? "CommandOrControl+Alt+R";
+}
+
 function TourShortcut({
   t,
   platform,
 }: Readonly<{ t: Translate; platform: DesktopPlatform }>): React.JSX.Element {
+  const accelerator = useCaptureAccelerator(platform);
   return (
     <div className="tour-shortcut">
       <BrandMark />
-      <kbd>{formatAccelerator("CommandOrControl+Alt+R", t, platform)}</kbd>
+      <kbd>{formatAccelerator(accelerator, t, platform)}</kbd>
     </div>
   );
 }

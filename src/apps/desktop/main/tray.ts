@@ -15,6 +15,12 @@ export interface TrayActions {
   onTogglePopover: (anchorBounds: Electron.Rectangle) => void;
   onOpenSettings: () => void;
   onShortcutsSuspendedChange: (suspended: boolean) => void;
+  /**
+   * The capture shortcut, as a label, or null when none is registered. The
+   * menu recalls it: the icon is often all someone sees of Reqraft, and the
+   * shortcut is the only way in to a capture.
+   */
+  captureShortcutLabel?: () => string | null;
 }
 
 export interface TrayController {
@@ -45,8 +51,16 @@ export function createTray(actions: TrayActions): TrayController {
   let availableUpdate: { version: string; onOpen: () => void } | null = null;
   const tray = new Tray(createTrayImage(state));
 
+  const captureHint = (): Electron.MenuItemConstructorOptions[] => {
+    const shortcut = actions.captureShortcutLabel?.() ?? null;
+    return shortcut === null
+      ? []
+      : [{ label: t("main.trayCaptureHint", { shortcut }), enabled: false }, { type: "separator" }];
+  };
+
   const contextMenu = (): Electron.Menu =>
     Menu.buildFromTemplate([
+      ...captureHint(),
       ...(availableUpdate === null
         ? []
         : [

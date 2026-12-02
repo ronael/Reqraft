@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi, type Mock } from "vitest";
 import { OnboardingApp } from "@/apps/desktop/renderer/onboarding/OnboardingApp.js";
 import { WELCOME_TOUR_SLIDES } from "@/apps/desktop/renderer/onboarding/WelcomeTour.js";
 import { TranslationProvider } from "@/apps/desktop/renderer/shared/i18n.js";
+import { formatAccelerator } from "@/apps/desktop/renderer/shared/shortcut-labels.js";
 import { IPC_CHANNELS } from "@/apps/desktop/shared/ipc-channels.js";
 import type {
   CredentialSaveRequest,
@@ -54,6 +55,7 @@ const ANTHROPIC: OnboardingProviderOption = {
   supportsSecureAuth: true,
   credentialConfigured: false,
   credentialSource: "not_configured",
+  keyPage: true,
   models: [
     { id: "claude-sonnet-4-5", name: "Claude Sonnet 4.5", description: "", recommended: true },
     { id: "claude-haiku-4-5", name: "Claude Haiku 4.5", description: "", recommended: false },
@@ -154,6 +156,11 @@ interface FauxPont {
   readonly completeWelcomeTour: Mock<ReqraftBridge["completeWelcomeTour"]>;
   readonly saveCredential: Mock<ReqraftBridge["saveCredential"]>;
   readonly completeOnboarding: Mock<ReqraftBridge["completeOnboarding"]>;
+  readonly openProviderKeyPage: Mock<ReqraftBridge["openProviderKeyPage"]>;
+  readonly shortcutsState: Mock<ReqraftBridge["shortcutsState"]>;
+  readonly loginItemState: Mock<ReqraftBridge["loginItemState"]>;
+  readonly setLoginItem: Mock<ReqraftBridge["setLoginItem"]>;
+  readonly openInputCapsule: Mock<ReqraftBridge["openInputCapsule"]>;
 }
 
 interface OptionsPont {
@@ -229,9 +236,28 @@ function installerPont(options: OptionsPont): FauxPont {
     completeOnboarding: vi.fn<ReqraftBridge["completeOnboarding"]>(() =>
       Promise.resolve({ config: CONFIG_ENREGISTREE, state: INSTALLATION_UTILISABLE }),
     ),
+    openProviderKeyPage: vi.fn<ReqraftBridge["openProviderKeyPage"]>(() => Promise.resolve()),
+    shortcutsState: vi.fn<ReqraftBridge["shortcutsState"]>(() =>
+      Promise.resolve({
+        registered: [
+          { accelerator: "Command+Control+R", label: "⌘⌃R", intent: "capture" },
+          { accelerator: "Command+Control+N", label: "⌘⌃N", intent: "input" },
+        ],
+        rejected: [],
+        conflicts: [],
+        suspended: false,
+      }),
+    ),
+    loginItemState: vi.fn<ReqraftBridge["loginItemState"]>(() =>
+      Promise.resolve({ available: true, managedBy: "app", enabled: false, needsApproval: false }),
+    ),
+    setLoginItem: vi.fn<ReqraftBridge["setLoginItem"]>((enabled) =>
+      Promise.resolve({ available: true, managedBy: "app", enabled, needsApproval: false }),
+    ),
+    openInputCapsule: vi.fn<ReqraftBridge["openInputCapsule"]>(() => Promise.resolve()),
   };
   // Le pont réel porte une quarantaine de fonctions ; l'onboarding en touche
-  // six. Les autres restent absentes : un appel inattendu doit échouer
+  // onze. Les autres restent absentes : un appel inattendu doit échouer
   // bruyamment, pas rendre `undefined`.
   window.reqraft = { platform: "darwin", ...pont } as unknown as ReqraftBridge;
   return pont;
@@ -676,9 +702,8 @@ describe("la fin de la configuration", () => {
       profile: "auto",
       level: "standard",
     });
-    await waitFor(() => {
-      expect(bouton(t("onboarding.finish")).disabled).toBe(false);
-    });
+    // L'installation est utilisable : la fenêtre passe au mode d'emploi.
+    expect(await screen.findByRole("heading", { name: t("onboarding.readyTitle") })).toBeDefined();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
@@ -724,6 +749,16 @@ describe("la fin de la configuration", () => {
 
 describe("la visite de bienvenue avant le formulaire", () => {
   const PREMIER_ECRAN = t(WELCOME_TOUR_SLIDES[0].title);
+
+  it("montre le raccourci de capture réellement enregistré", async () => {
+    monterOnboarding({ etatInitial: etat({ welcomeTourRequired: true }) });
+
+    await screen.findByRole("heading", { name: PREMIER_ECRAN });
+    // ⌘⌃R, le défaut de macOS, et non le ⌘⌥R que la visite écrivait en dur.
+    expect(
+      await screen.findByText(formatAccelerator("Command+Control+R", t, "darwin")),
+    ).toBeDefined();
+  });
 
   it("passe d'abord par la visite quand elle est due, puis ouvre le formulaire", async () => {
     const { pont, user } = monterOnboarding({ etatInitial: etat({ welcomeTourRequired: true }) });
@@ -771,5 +806,74 @@ describe("la visite de bienvenue avant le formulaire", () => {
     expect(await screen.findByRole("heading", { name: t("onboarding.title") })).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(pont.completeWelcomeTour).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("une clé à obtenir", () => {
+  it("mène à la page de clés du fournisseur, et dit ce qu'une clé coûte", async () => {
+    const montage = await ouvrirFormulaire();
+
+    expect(screen.getByText(t("onboarding.keyCost"))).toBeDefined();
+    await montage.user.click(bouton(t("onboarding.getKey", { provider: "Anthropic" })));
+
+    expect(montage.pont.openProviderKeyPage).toHaveBeenCalledWith("anthropic");
+  });
+
+  it("présente le point d'accès compatible comme un modèle local, sans clé", async () => {
+    const { user } = await ouvrirFormulaire();
+
+    await choisir(user, t("onboarding.provider"), "OpenAI Compatible");
+
+    expect(screen.getByText(t("onboarding.compatibleDetail"))).toBeDefined();
+  });
+});
+
+describe("la dernière étape", () => {
+  async function arriverAuMode(): Promise<Montage> {
+    const montage = await ouvrirFormulaire({ etatInitial: CLE_ENREGISTREE });
+    await terminer(montage);
+    await screen.findByRole("heading", { name: t("onboarding.readyTitle") });
+    return montage;
+  }
+
+  it("montre les raccourcis réellement enregistrés", async () => {
+    await arriverAuMode();
+
+    expect(await screen.findByText("⌘⌃R")).toBeDefined();
+    expect(screen.getByText("⌘⌃N")).toBeDefined();
+  });
+
+  it("ouvre Reqraft à l'ouverture de session et la capsule quand on essaie", async () => {
+    const montage = await arriverAuMode();
+    const fermer = vi.spyOn(window, "close").mockImplementation(() => undefined);
+
+    expect(
+      await screen.findByRole("checkbox", { name: commencePar(t("onboarding.loginItem")) }),
+    ).toHaveProperty("checked", true);
+    await montage.user.click(bouton(t("onboarding.tryNow")));
+
+    await waitFor(() => {
+      expect(fermer).toHaveBeenCalled();
+    });
+    expect(montage.pont.setLoginItem).toHaveBeenCalledWith(true);
+    expect(montage.pont.openInputCapsule).toHaveBeenCalledOnce();
+    fermer.mockRestore();
+  });
+
+  it("n'inscrit rien quand on décoche, et se ferme sans ouvrir la capsule", async () => {
+    const montage = await arriverAuMode();
+    const fermer = vi.spyOn(window, "close").mockImplementation(() => undefined);
+
+    await montage.user.click(
+      await screen.findByRole("checkbox", { name: commencePar(t("onboarding.loginItem")) }),
+    );
+    await montage.user.click(bouton(t("onboarding.done")));
+
+    await waitFor(() => {
+      expect(fermer).toHaveBeenCalled();
+    });
+    expect(montage.pont.setLoginItem).not.toHaveBeenCalled();
+    expect(montage.pont.openInputCapsule).not.toHaveBeenCalled();
+    fermer.mockRestore();
   });
 });

@@ -122,6 +122,36 @@ export type ResultAcceptRequest = z.infer<typeof ResultAcceptRequestSchema>;
 export const EmptyRequestSchema = z.undefined();
 
 /**
+ * `provider:open-key-page` : un fournisseur dont la clé se crée sur sa propre
+ * page. Une énumération, jamais une URL : le processus principal lit
+ * l'adresse dans le catalogue des fournisseurs.
+ */
+export const ProviderKeyPageRequestSchema = z
+  .object({ provider: z.enum(CREDENTIAL_PROVIDER_IDS) })
+  .strict();
+export type ProviderKeyPageRequest = z.infer<typeof ProviderKeyPageRequestSchema>;
+
+/** Un fournisseur dont `provider:open-key-page` connaît la page de clés. */
+export function isKeyPageProvider(id: string): id is ProviderKeyPageRequest["provider"] {
+  return (CREDENTIAL_PROVIDER_IDS as readonly string[]).includes(id);
+}
+
+/** `login-item:set` : ouvrir Reqraft à l'ouverture de session, ou non. */
+export const LoginItemSetRequestSchema = z.object({ enabled: z.boolean() }).strict();
+
+/**
+ * Ouvrir Reqraft à l'ouverture de session : qui le gère, et où il en est.
+ *
+ * `system` : l'édition Microsoft Store, dont Windows gère la tâche de
+ * démarrage déclarée dans le paquet. `needsApproval` : macOS a pris la demande
+ * mais attend l'accord de l'utilisateur dans Réglages système.
+ */
+export type LoginItemState =
+  | { available: false }
+  | { available: true; managedBy: "system" }
+  | { available: true; managedBy: "app"; enabled: boolean; needsApproval: boolean };
+
+/**
  * Lire une autre langue que celle du démarrage.
  *
  * Sans argument, le canal rend la langue en vigueur. Avec, il rend le
@@ -868,6 +898,8 @@ export interface OnboardingProviderOption {
   credentialConfigured: boolean;
   credentialSource: ProviderCredentialSource;
   models: ProviderModelOption[];
+  /** Le fournisseur a une page où créer une clé : la configuration y renvoie. */
+  keyPage?: boolean;
 }
 
 export interface OnboardingStateResponse {
@@ -1110,6 +1142,14 @@ export interface ReqraftBridge {
   resizeCapsule(height: number): Promise<void>;
   openSettings(): Promise<void>;
   openWelcomeTour(): Promise<void>;
+  /** Ouvre, dans le navigateur, la page où ce fournisseur crée une clé. */
+  openProviderKeyPage(provider: ProviderKeyPageRequest["provider"]): Promise<void>;
+  loginItemState(): Promise<LoginItemState>;
+  setLoginItem(enabled: boolean): Promise<LoginItemState>;
+  /** Le volet du système qui gère les ouvertures de session. */
+  openLoginItemSettings(): Promise<void>;
+  /** Ouvre la capsule en saisie libre, comme son raccourci. */
+  openInputCapsule(): Promise<void>;
   shortcutsState(): Promise<ShortcutStateInfo>;
   /** Lève la suspension des raccourcis globaux et rend l'état relu après coup. */
   resumeShortcuts(): Promise<ShortcutStateInfo>;

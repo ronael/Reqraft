@@ -100,6 +100,15 @@ export const IPC_CHANNELS = {
   // modèle sorti depuis. La requête ne nomme qu'un fournisseur ; les
   // credentials restent hydratés et utilisés dans le processus principal.
   modelsList: "models:list",
+  // La page du fournisseur où l'on crée une clé : la requête nomme un
+  // fournisseur du catalogue, l'adresse reste dans le processus principal.
+  providerOpenKeyPage: "provider:open-key-page",
+  // Ouvrir Reqraft à l'ouverture de session (main/login-item.ts).
+  loginItemState: "login-item:state",
+  loginItemSet: "login-item:set",
+  loginItemOpenSystemSettings: "login-item:open-system-settings",
+  // « Essayer » à la fin de la configuration : la saisie libre, comme son raccourci.
+  capsuleOpenInput: "capsule:open-input",
   // Main → renderer, pushed (webContents.send).
   runDelta: "run:delta",
   runDone: "run:done",
@@ -152,6 +161,11 @@ export const REQUEST_CHANNELS = [
   IPC_CHANNELS.providerDelete,
   IPC_CHANNELS.providerTest,
   IPC_CHANNELS.modelsList,
+  IPC_CHANNELS.providerOpenKeyPage,
+  IPC_CHANNELS.loginItemState,
+  IPC_CHANNELS.loginItemSet,
+  IPC_CHANNELS.loginItemOpenSystemSettings,
+  IPC_CHANNELS.capsuleOpenInput,
 ] as const;
 
 /** Channels the main process pushes to the renderer. */

@@ -77,6 +77,12 @@ const bridge: ReqraftBridge = {
   resizeCapsule: (height) => ipcRenderer.invoke(IPC_CHANNELS.capsuleResize, { height }),
   openSettings: () => ipcRenderer.invoke(IPC_CHANNELS.windowOpenSettings),
   openWelcomeTour: () => ipcRenderer.invoke(IPC_CHANNELS.windowOpenWelcomeTour),
+  openProviderKeyPage: (provider) =>
+    ipcRenderer.invoke(IPC_CHANNELS.providerOpenKeyPage, { provider }),
+  loginItemState: () => ipcRenderer.invoke(IPC_CHANNELS.loginItemState),
+  setLoginItem: (enabled) => ipcRenderer.invoke(IPC_CHANNELS.loginItemSet, { enabled }),
+  openLoginItemSettings: () => ipcRenderer.invoke(IPC_CHANNELS.loginItemOpenSystemSettings),
+  openInputCapsule: () => ipcRenderer.invoke(IPC_CHANNELS.capsuleOpenInput),
   shortcutsState: () => ipcRenderer.invoke(IPC_CHANNELS.shortcutsState),
   resumeShortcuts: () => ipcRenderer.invoke(IPC_CHANNELS.shortcutsResume),
   onboardingState: () => ipcRenderer.invoke(IPC_CHANNELS.onboardingState),

@@ -46,6 +46,11 @@ can lag a release by the length of certification, and the GitHub installer
 would put a second copy next to the Store one. Settings › Updates says the
 Store handles updates and opens the Store page.
 
+**Opening at login.** A package cannot add itself to the startup entries.
+It declares a startup task instead (`appx.addAutoLaunchExtension`), enabled by
+default, which Windows manages in Settings › Apps › Startup. Settings ›
+Settings leads there rather than offering a choice that would do nothing.
+
 **Settings.** Windows keeps the files a packaged app creates under `%APPDATA%`
 in a folder of the package. The Store edition therefore has its own settings:
 whatever it writes to `%APPDATA%\rp` stays separate from the `rp` command-line

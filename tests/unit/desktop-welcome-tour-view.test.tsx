@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from "@testing-library/react";
+import { formatAccelerator } from "@/apps/desktop/renderer/shared/shortcut-labels.js";
 import { userEvent, type UserEvent } from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi, type Mock } from "vitest";
 import {
@@ -216,8 +217,9 @@ describe("la visite de bienvenue, au clavier", () => {
 });
 
 describe("les raccourcis montrés par la visite", () => {
+  // ⌘⌃R, le défaut de macOS : la visite écrivait ⌘⌥R en dur, qui ne répondait pas.
   const MAC = {
-    global: `${t("shortcut.cmd")} + ${t("shortcut.option")} + R`,
+    global: formatAccelerator("Command+Control+R", t, "darwin"),
     comparer: "⌘D",
   };
   const PC = {
