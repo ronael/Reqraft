@@ -116,6 +116,10 @@ describe("shared profile catalogue", () => {
     expect(catalog.local).toEqual([]);
     expect(catalog.problems).toHaveLength(1);
     expect(catalog.problems[0]?.path).toContain("clean.reqraft-profile.json");
+    // It may have worked until this version shipped the same id, so the message
+    // says what to do with the file.
+    expect(catalog.problems[0]?.detail).toContain('"clean" is a built-in profile');
+    expect(catalog.problems[0]?.detail).toContain("rename the file");
     expect(getProfile("clean")?.name).toBe(getBuiltinProfile("clean")?.name);
   });
 

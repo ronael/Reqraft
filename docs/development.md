@@ -75,8 +75,13 @@ The default interactive entry path launches `src/opentui/`.
 ## Adding a profile
 
 1. Create `src/profiles/<id>.ts` exporting a `PromptProfile`.
-2. Add it to `src/profiles/registry.ts`.
-3. Add preservation/regression tests in `tests/unit/profiles.test.ts`.
+2. Add it to `src/profiles/builtins.ts`, and its id to
+   `src/profiles/profile-ids.ts`: among the candidates if `auto` may pick it.
+3. Give it a condensed line in `levelAwareProfileGuidance`
+   (`src/core/prompt-builder.ts`), unless its purpose is `develop`.
+4. Describe it in both languages (`profile.<id>.description`) and list the key
+   in `src/i18n/catalog-labels.ts`.
+5. Add preservation/regression tests in `tests/unit/profiles.test.ts`.
 
 ## Adding a provider
 

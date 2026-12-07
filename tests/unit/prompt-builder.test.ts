@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { buildAutoDetectPrompt, buildPrompt } from "@/core/prompt-builder.js";
-import { BUILTIN_PROFILE_IDS } from "@/profiles/profile-ids.js";
+import { AUTO_CANDIDATE_PROFILE_IDS } from "@/profiles/profile-ids.js";
 import { codeProfile } from "@/profiles/code.js";
 import { debugProfile } from "@/profiles/debug.js";
+import { expertProfile } from "@/profiles/expert.js";
 import { frontendProfile } from "@/profiles/frontend.js";
 import { webDesignProfile } from "@/profiles/web-design.js";
 import { cleanProfile } from "@/profiles/clean.js";
@@ -137,25 +138,98 @@ describe("prompt builder", () => {
 });
 
 /**
+ * A profile whose purpose is `develop` gets a prompt of its own. What it sends
+ * of the profile is checked in `profile-reaches-prompt.test.ts`.
+ */
+describe("the prompt of a profile that develops an idea", () => {
+  const build = (options: Partial<Parameters<typeof buildPrompt>[0]> = {}) =>
+    buildPrompt({
+      input: "portfolio",
+      profile: expertProfile,
+      level: "standard",
+      includeChanges: false,
+      ...options,
+    });
+
+  it("asks for a plan before the text, and for no warnings", () => {
+    const { systemPrompt, userPrompt } = build();
+    const contract = systemPrompt.slice(systemPrompt.indexOf("Réponds au format JSON strict"));
+
+    // The order is what makes the model decide before it writes.
+    expect(contract.indexOf("plan (string")).toBeGreaterThan(-1);
+    expect(contract.indexOf("plan (string")).toBeLessThan(contract.indexOf("rewritten (string)"));
+    expect(contract).not.toContain("warnings");
+    expect(contract).not.toContain("changes");
+    expect(build({ includeChanges: true }).systemPrompt).toContain("changes (string[]");
+    expect(userPrompt).toContain("Idée à développer");
+    expect(userPrompt).not.toContain("Texte à reformuler");
+  });
+
+  it.each([
+    { level: "minimal", size: "120 mots" },
+    { level: "standard", size: "220 mots" },
+    { level: "complete", size: "420 mots" },
+  ] as const)("asks for its own size at level $level", ({ level, size }) => {
+    const { systemPrompt } = build({ level });
+
+    for (const candidate of ["120 mots", "220 mots", "420 mots"]) {
+      expect(systemPrompt.includes(candidate)).toBe(candidate === size);
+    }
+  });
+
+  it("follows the language of the idea, and the interface's when its words do not tell", () => {
+    expect(build().userPrompt).toContain("Langue attendue : celle de l'idée");
+    expect(build({ fallbackLanguage: "français" }).userPrompt).toMatch(
+      /Langue attendue : celle de l'idée .*communs à plusieurs langues : français/,
+    );
+  });
+
+  it("lets a chosen output language win over both", () => {
+    const { systemPrompt, userPrompt } = build({
+      outputLanguage: "de",
+      fallbackLanguage: "français",
+    });
+
+    expect(userPrompt).toContain("Langue attendue : de");
+    expect(userPrompt).not.toContain("français");
+    expect(systemPrompt).not.toContain("dans la langue des mots de l'idée");
+  });
+});
+
+/**
  * `auto`: no profile is resolved ahead of the call, so the merged prompt lists
- * every built-in profile with a condensed, level-aware guidance line each
+ * every candidate profile with a condensed, level-aware guidance line each
  * (never the long `PromptProfile.instructions` block — see the comment on
  * `buildAutoDetectPrompt`) and asks the model to report which one it applied
  * — see core/engine.ts and core/result-parser.ts#resolveDetectedProfileId.
  */
 describe("buildAutoDetectPrompt", () => {
-  it("lists every built-in profile so the model can pick one", () => {
+  it("lists every candidate profile so the model can pick one", () => {
     const { systemPrompt } = buildAutoDetectPrompt({
       input: "ajoute un bouton dans le dashboard",
       level: "standard",
       includeChanges: true,
     });
 
-    for (const id of BUILTIN_PROFILE_IDS) {
+    for (const id of AUTO_CANDIDATE_PROFILE_IDS) {
       expect(systemPrompt).toContain(id);
     }
     expect(systemPrompt).toContain("Aucun profil n'a été précisé");
   });
+
+  it.each(["minimal", "standard", "complete"] as const)(
+    "never offers expert to the model at level %s",
+    (level) => {
+      // Developing an idea is the user's choice, not a guess made for them.
+      const { systemPrompt } = buildAutoDetectPrompt({
+        input: "créer un site de café",
+        level,
+        includeChanges: true,
+      });
+
+      expect(systemPrompt).not.toMatch(/expert/i);
+    },
+  );
 
   it("asks for the chosen profile in the JSON contract", () => {
     const { systemPrompt } = buildAutoDetectPrompt({
@@ -179,7 +253,7 @@ describe("buildAutoDetectPrompt", () => {
     // this note is not repeated once per candidate profile (it would say
     // "niveau minimal est prioritaire" seven times otherwise).
     expect(systemPrompt.match(/niveau minimal est prioritaire/gi)?.length).toBeLessThan(
-      BUILTIN_PROFILE_IDS.length,
+      AUTO_CANDIDATE_PROFILE_IDS.length,
     );
   });
 

@@ -58,6 +58,27 @@ rp --profile frontend "améliore la card et fait qu'elle marche mobile"
 - `debug` — débogage
 - `review` — revue de code
 - `writing` — rédaction générale
+- `expert` — quelques mots deviennent un prompt complet
+
+Les autres profils gardent la demande telle qu'elle est et l'écrivent mieux.
+`expert` part d'une idée et écrit le prompt qu'un spécialiste donnerait à une
+IA :
+
+```bash
+rp --profile expert "créer un site de café"
+```
+
+Ce prompt demande une veille sur le domaine, puis les questions auxquelles vous
+seul pouvez répondre, chacune avec une recommandation, puis les bases de ce type
+de projet : webdesign, SEO et sécurité pour un site, sensations et difficulté
+pour un jeu. Une modification d'un logiciel existant reçoit ce qu'il faut lire
+d'abord, les pièges habituels et la preuve attendue. Tout autre sujet, d'une
+recette à une question juridique, reçoit les questions qui changent la réponse,
+et des sources officielles quand elles comptent.
+
+Rien n'est décidé à votre place : ce que vous n'avez pas dit devient une
+question. `--level minimal` et `--level complete` donnent un prompt plus court
+ou plus long, et `auto` ne choisit jamais ce profil.
 
 ## Providers
 

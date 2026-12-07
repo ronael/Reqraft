@@ -1,10 +1,11 @@
 import type { PromptProfile } from "@/profiles/types.js";
 import { resolveModelCapabilities } from "@/models/capabilities.js";
 import { RequestCancelledError, RequestTimeoutError } from "./errors.js";
-import { assessFidelity, buildQualityAssessment } from "./fidelity.js";
+import { assessDevelopment, assessFidelity, buildQualityAssessment } from "./fidelity.js";
 import { buildAutoDetectPrompt, buildPrompt } from "./prompt-builder.js";
 import { REPROMPT_POLICY, resolveOutputTokenBudget } from "./reprompt-policy.js";
-import { parseResult, resolveDetectedProfileId } from "./result-parser.js";
+import { parseResult, resolveDetectedProfileId, type ParsedResult } from "./result-parser.js";
+import { previewRewritten } from "./stream-preview.js";
 import { DEFAULT_FIDELITY_MODE } from "./types.js";
 import type {
   ProviderAdapter,
@@ -28,6 +29,8 @@ export interface EngineOptions {
   provider: ProviderAdapter;
   model: string;
   outputLanguage?: string;
+  /** The language of the interface, for an idea whose own words do not settle it. */
+  fallbackLanguage?: string;
   includeChanges: boolean;
   stream?: boolean;
   temperature?: number;
@@ -72,8 +75,30 @@ function resolveResultProfile(
   };
 }
 
+/**
+ * The parsed answer or, once cut, what it holds of the text.
+ *
+ * Cut JSON does not parse. Shown as received, it would put the envelope in
+ * front of the user, down to the plan of a profile that develops an idea. The
+ * result is what the live preview had reached, and nothing if it was waiting.
+ */
+function readAnswer(text: string, truncated: boolean): ParsedResult {
+  const parsed = parseResult(text);
+  if (!truncated || parsed.format === "structured") return parsed;
+
+  const preview = previewRewritten(text);
+  if (preview.kind === "prose") return parsed;
+  return {
+    ...parsed,
+    rewritten: preview.kind === "envelope" ? preview.text : "",
+    format: "structured",
+  };
+}
+
 export async function rewrite(options: EngineOptions): Promise<RepromptResult> {
   const start = Date.now();
+  // `auto` only ever picks among the profiles that rewrite.
+  const purpose = options.profile === "auto" ? undefined : options.profile.purpose;
 
   const { systemPrompt, userPrompt } =
     options.profile === "auto"
@@ -88,6 +113,7 @@ export async function rewrite(options: EngineOptions): Promise<RepromptResult> {
           profile: options.profile,
           level: options.level,
           outputLanguage: options.outputLanguage,
+          fallbackLanguage: options.fallbackLanguage,
           includeChanges: options.includeChanges,
         });
 
@@ -103,6 +129,7 @@ export async function rewrite(options: EngineOptions): Promise<RepromptResult> {
     maxOutputTokens: resolveOutputTokenBudget({
       input: options.input,
       level: options.level,
+      purpose,
       reasoningEffort: options.reasoningEffort,
       requestedMaxOutputTokens: options.maxOutputTokens,
       modelMaxOutputTokens: modelCapabilities.maxOutputTokens,
@@ -127,26 +154,24 @@ export async function rewrite(options: EngineOptions): Promise<RepromptResult> {
     }
     throw error;
   }
-  const responseText = assertNonEmptyResult(response.text);
-  const parsed = parseResult(responseText);
+  const truncated = response.finishReason === "length" || response.finishReason === "max_tokens";
+  const parsed = readAnswer(assertNonEmptyResult(response.text), truncated);
   const rewritten = assertNonEmptyResult(parsed.rewritten);
   const { profileId, fallbackSignal } = resolveResultProfile(options.profile, parsed.profile);
 
-  const fidelity = assessFidelity(
-    options.input,
-    rewritten,
-    options.fidelityMode ?? DEFAULT_FIDELITY_MODE,
-    options.level,
-  );
-  const completionSignals =
-    response.finishReason === "length" || response.finishReason === "max_tokens"
-      ? [
-          {
-            code: "output_truncated" as const,
-            severity: "critical" as const,
-          },
-        ]
-      : [];
+  const fidelityMode = options.fidelityMode ?? DEFAULT_FIDELITY_MODE;
+  const fidelity =
+    purpose === "develop"
+      ? assessDevelopment(options.input, rewritten, fidelityMode)
+      : assessFidelity(options.input, rewritten, fidelityMode, options.level);
+  const completionSignals = truncated
+    ? [
+        {
+          code: "output_truncated" as const,
+          severity: "critical" as const,
+        },
+      ]
+    : [];
   const modelSignals = parsed.modelWarnings.map((warning) => ({
     code: "model_warning" as const,
     severity: "warning" as const,

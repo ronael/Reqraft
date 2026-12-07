@@ -278,6 +278,37 @@ describe("profile picker and actions", () => {
   }, 120_000);
 });
 
+describe("expert", () => {
+  test("is picked by hand, and sends the language of the interface with the idea", async () => {
+    const app = await mountApp();
+    await openPickerOn(app, "Expert");
+    await app.enter();
+    await app.type("portfolio");
+    await app.chord("g");
+
+    expect(executed).toHaveLength(1);
+    expect(executed[0]).toMatchObject({
+      input: "portfolio",
+      profileId: "expert",
+      level: "standard",
+      fallbackLanguage: "français",
+    });
+  }, 120_000);
+
+  test("gives its copy what it does, which no field shows", async () => {
+    const app = await mountApp();
+    await openPickerOn(app, "Expert");
+    await app.chord("a");
+    await highlightRow(app, "Dupliquer");
+    await app.enter();
+    await app.type(" bis");
+    await app.chord("s");
+    await app.waitUntil(() => !app.frame().includes("Enregistrement"), "la sauvegarde se termine");
+
+    expect((await readLocalProfile("expert-bis", profilesDir)).purpose).toBe("develop");
+  }, 180_000);
+});
+
 describe("creating a profile", () => {
   test("the picker offers creation directly, without the actions chord", async () => {
     const app = await mountApp();

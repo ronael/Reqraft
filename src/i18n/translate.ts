@@ -120,6 +120,8 @@ export interface MessageParameters {
   "reprompt.positiveInteger": { label: string };
   "reprompt.outputLimit": undefined;
   "reprompt.timeout": undefined;
+  /** Named to the model, for an idea whose own words do not settle a language. */
+  "reprompt.interfaceLanguage": undefined;
   "stats.title": undefined;
   "stats.duration": undefined;
   "stats.input": undefined;
@@ -480,6 +482,7 @@ export interface MessageParameters {
   "profile.clean.description": undefined;
   "profile.code.description": undefined;
   "profile.debug.description": undefined;
+  "profile.expert.description": undefined;
   "profile.frontend.description": undefined;
   "profile.review.description": undefined;
   "profile.web-design.description": undefined;

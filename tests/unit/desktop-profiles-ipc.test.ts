@@ -9,6 +9,7 @@ import {
   type IpcEventLike,
   type IpcMainLike,
 } from "@/apps/desktop/main/ipc.js";
+import { setMainLocale } from "@/apps/desktop/main/i18n.js";
 import { IPC_CHANNELS } from "@/apps/desktop/shared/ipc-channels.js";
 import type {
   ProfileCatalogResponse,
@@ -16,6 +17,8 @@ import type {
   ProfileExportResponse,
   ProfileMutationResponse,
 } from "@/apps/desktop/shared/ipc-contract.js";
+import { createTranslator } from "@/i18n/translate.js";
+import { BUILTIN_PROFILES } from "@/profiles/builtins.js";
 import { resetProfileCatalog } from "@/profiles/catalog.js";
 import { createLocalProfile, readLocalProfile } from "@/profiles/local-store.js";
 import { parseCustomProfile, type CustomProfile } from "@/profiles/custom.js";
@@ -92,6 +95,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  setMainLocale("en");
   resetProfileCatalog();
   await rm(profilesDir, { recursive: true, force: true }).catch(() => undefined);
   await rm(exportDir, { recursive: true, force: true }).catch(() => undefined);
@@ -119,6 +123,23 @@ describe("profiles:catalog", () => {
     expect(builtin.length).toBeGreaterThan(0);
     expect(local.map((entry) => entry.id)).toEqual(["support-client"]);
   });
+
+  it.each([IPC_CHANNELS.profilesCatalog, IPC_CHANNELS.profilesList])(
+    "describes the built-ins in the language of the interface (%s)",
+    async (channel) => {
+      harness();
+      const read = async (): Promise<string> =>
+        JSON.stringify(await ipcMain.invoke(channel, undefined));
+
+      const english = await read();
+      expect(english).toContain(createTranslator("en")("profile.expert.description"));
+      // The profiles themselves are described in French, for the model.
+      for (const profile of BUILTIN_PROFILES) expect(english).not.toContain(profile.description);
+
+      setMainLocale("fr");
+      expect(await read()).toContain(createTranslator("fr")("profile.expert.description"));
+    },
+  );
 
   it("never sends instructions in a listing", async () => {
     // The renderer lists far more often than it edits; a list is not a reason

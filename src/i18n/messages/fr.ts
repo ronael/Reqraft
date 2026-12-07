@@ -66,6 +66,7 @@ export const fr = {
   "reprompt.positiveInteger": ({ label }) => `${label} doit être un entier strictement positif.`,
   "reprompt.outputLimit": () => "La limite de sortie",
   "reprompt.timeout": () => "Le timeout",
+  "reprompt.interfaceLanguage": () => "français",
   "stats.title": () => "Stats",
   "stats.duration": () => "Durée",
   "stats.input": () => "Entrée",
@@ -467,6 +468,8 @@ export const fr = {
     "Correction orthographique, grammaticale et légère clarification sans enrichir.",
   "profile.code.description": () => "Optimisé pour les agents de développement logiciel.",
   "profile.debug.description": () => "Optimisé pour l'analyse et la correction de bugs.",
+  "profile.expert.description": () =>
+    "Transforme quelques mots en prompt complet, comme le ferait un spécialiste.",
   "profile.frontend.description": () => "Optimisé pour les demandes d'implémentation frontend.",
   "profile.review.description": () => "Optimisé pour les audits et revues de code.",
   "profile.web-design.description": () =>

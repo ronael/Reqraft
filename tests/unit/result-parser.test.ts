@@ -71,10 +71,22 @@ describe("parseResult", () => {
     const result = parseResult('{"rewritten":"Salut","warnings":[]}');
     expect(result.profile).toBeUndefined();
   });
+
+  it("drops the plan a developed prompt starts with", () => {
+    const result = parseResult('{"plan":"français ; cas A","rewritten":"Crée un site"}');
+
+    expect(result).toEqual({
+      rewritten: "Crée un site",
+      profile: undefined,
+      changes: [],
+      modelWarnings: [],
+      format: "structured",
+    });
+  });
 });
 
 describe("resolveDetectedProfileId", () => {
-  it("accepts any known built-in id, and reports no fallback", () => {
+  it("accepts any profile offered to the model, and reports no fallback", () => {
     for (const id of ["clean", "code", "frontend", "web-design", "debug", "review", "writing"]) {
       expect(resolveDetectedProfileId(id)).toEqual({ profileId: id, fellBack: false });
     }
@@ -86,6 +98,10 @@ describe("resolveDetectedProfileId", () => {
 
   it("falls back to the fixed default on a hallucinated id, rather than trusting it", () => {
     expect(resolveDetectedProfileId("marketing")).toEqual({ profileId: "clean", fellBack: true });
+  });
+
+  it("falls back on a built-in the model was not offered", () => {
+    expect(resolveDetectedProfileId("expert")).toEqual({ profileId: "clean", fellBack: true });
   });
 });
 

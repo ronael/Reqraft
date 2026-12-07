@@ -18,7 +18,9 @@ import {
 } from "@/config/loader.js";
 import { createInitConfig, evaluateSetupState } from "@/config/setup.js";
 import { getFallbackModelForProvider, getPresetModels } from "@/models/presets.js";
+import { profileDescription } from "@/i18n/catalog-labels.js";
 import { DESKTOP_MESSAGES } from "@/i18n/desktop/index.js";
+import { createTranslator } from "@/i18n/translate.js";
 import { ConfigSchema, type Config } from "@/config/schema.js";
 import {
   getProviderDefinition,
@@ -503,6 +505,7 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
 
   ipcMain.handle(IPC_CHANNELS.profilesList, (_event, payload) => {
     EmptyRequestSchema.parse(payload);
+    const messages = createTranslator(mainLocale());
     // The renderer gets identity and wording only — instructions and the
     // detect function stay in the engine. "auto" leads: it is the default.
     return [
@@ -514,7 +517,7 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
       ...listProfiles().map((profile) => ({
         id: profile.id,
         name: profile.name,
-        description: profile.description,
+        description: profileDescription(profile.id, profile.description, messages),
       })),
     ];
   });
@@ -593,6 +596,7 @@ function registerProfileIpcHandlers(
 
   async function readCatalog(): Promise<ProfileCatalogResponse> {
     const catalog = await loadProfileCatalog({ profilesDir, projectProfilesDir: null });
+    const messages = createTranslator(mainLocale());
     return {
       entries: [
         {
@@ -604,7 +608,7 @@ function registerProfileIpcHandlers(
         ...catalog.builtin.map((profile) => ({
           id: profile.id,
           name: profile.name,
-          description: profile.description,
+          description: profileDescription(profile.id, profile.description, messages),
           origin: "builtin" as const,
           defaultLevel: profile.defaultLevel,
         })),

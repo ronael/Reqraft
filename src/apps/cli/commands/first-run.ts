@@ -42,7 +42,7 @@ import {
   OPENAI_COMPATIBLE_PROVIDER_ID,
 } from "@/providers/catalog.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
-import { modelDescription } from "@/apps/cli/presentation/catalog-labels.js";
+import { modelDescription } from "@/i18n/catalog-labels.js";
 import type { UiLocalePreference } from "@/i18n/locale.js";
 
 interface InitProviderChoice {

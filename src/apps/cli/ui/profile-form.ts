@@ -7,6 +7,7 @@ import {
   type CustomProfile,
 } from "@/profiles/custom.js";
 import { BUILTIN_PROFILE_IDS } from "@/profiles/profile-ids.js";
+import type { ProfilePurpose } from "@/profiles/types.js";
 
 /**
  * The local-profile form, as data.
@@ -50,6 +51,8 @@ export interface ProfileFormState {
   mode: ProfileFormMode;
   /** The profile being edited, or the one a duplicate was taken from. */
   sourceId?: string;
+  /** Carried from the source to its copy. Not a field: the form never shows it. */
+  purpose?: ProfilePurpose;
   values: ProfileFormValues;
   /** Index into `PROFILE_FORM_FIELDS`. */
   field: number;
@@ -125,6 +128,7 @@ export function duplicateProfileForm(profile: CustomProfile): ProfileFormState {
   return {
     mode: "duplicate",
     sourceId: profile.id,
+    purpose: profile.purpose,
     values: {
       name: profile.name,
       id: "",
@@ -239,6 +243,7 @@ export function profileFromForm(state: ProfileFormState): CustomProfile {
     name: state.values.name.trim(),
     description: state.values.description.trim(),
     ...(base === "" ? {} : { extends: base as CustomProfile["extends"] }),
+    ...(state.purpose === undefined ? {} : { purpose: state.purpose }),
     defaultLevel: state.values.defaultLevel as RepromptLevel,
     instructions: state.values.instructions.trim(),
   };

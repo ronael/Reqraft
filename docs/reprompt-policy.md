@@ -14,9 +14,10 @@ Blocking failures are limited to cases where no usable result exists:
 - empty response;
 - unrecoverable provider payload.
 
-Parseable responses that hit a provider output limit remain available and are
-marked `risky`. Raw, non-JSON responses also remain available and are marked for
-review.
+Responses that hit a provider output limit remain available and are marked
+`risky`. When the cut leaves unreadable JSON, the result is the text received up
+to there, and the response counts as empty if there was none. Raw, non-JSON
+responses also remain available and are marked for review.
 
 `permissive`, `balanced` and `strict` control the severity of fidelity findings,
 not whether the result is returned. Automation can opt into a non-zero exit code
@@ -47,6 +48,20 @@ Structural reserves:
 | standard |   512 tokens | moderate clarification and short structure         |
 | complete | 1,024 tokens | detailed brief without dropping source intent      |
 
+A profile that develops an idea ([`expert`](profiles.md#developing-an-idea-expert))
+has its own reserves. Its result does not follow the length of the source: three
+words get the same brief as a paragraph, so the reserve has to hold all of it.
+
+| Level    |      Reserve | Words written | Largest share of the budget used |
+| -------- | -----------: | ------------: | -------------------------------: |
+| minimal  |   512 tokens |     82 to 179 |                             59 % |
+| standard | 1,024 tokens |     83 to 323 |                             46 % |
+| complete | 2,048 tokens |    210 to 738 |                             50 % |
+
+Measured in December 2026 on gpt-5.1: 71 requests at `standard`, 20 at each of
+the other levels. A run took 5.5 seconds at `standard` and 8.6 at `complete`
+(medians); the slowest, at `complete`, took 25 of the 30 seconds allowed.
+
 Reasoning models receive an additional 1,024-token reserve because some APIs
 count hidden reasoning against the output budget. OpenAI reasoning models get
 it in the engine's budget. Claude models that cannot turn thinking off, and
@@ -75,6 +90,12 @@ rp "..." --timeout 45000
 ```
 
 ### Fidelity
+
+The checks below apply to profiles that rewrite. For a profile that develops an
+idea, length, structure and added topics are what it was chosen for, and
+reporting them would put a warning on every good result. Only what can be
+verified is checked there: [paths and commands](#paths-and-commands) that come
+from nowhere, and [technical terms](#technical-terms-preserved) that got lost.
 
 Expansion is a diagnostic, not a rejection rule. Each level uses one continuous
 formula instead of the former 30-, 80- and 90-word branches:
@@ -138,11 +159,31 @@ verified fact, and somebody will run them — and the only ones that can be
 checked without ambiguity: the path is in the request, or it is not.
 
 Detection is deliberately conservative. URLs, dates, fractions and two words
-separated by a slash are not paths; a command is a known binary *with its first
-argument*, so a request mentioning `git status` does not license an invented
-`git push`. A test keeps the detectors silent across the whole benchmark corpus:
-a warning that fires on an honest request teaches people to ignore the ones that
-matter.
+separated by a slash are not paths, and neither are names such as `Node.js`. A
+request that gives `src/components/Cart.tsx` also covers `Cart.tsx`.
+
+A command is a known binary *with its first argument*, so a request mentioning
+`git status` does not license an invented `git push`. The word after the binary
+has to be an argument: an address, a path, a common verb (`install`, `push`,
+`run`…), an option close by, or anything at all in code, between backticks or
+after a `$` prompt. "The existing npm scripts" and "test it with curl or Postman"
+name a tool, they do not run it. `rm`, `mv`, `chmod`, `chown`, `npx` and
+`redis-cli` are rarely named for anything else, so any word after them counts.
+`go` and `make` are ordinary words too: in plain text, `go` needs one of its
+subcommands and `make` a verb such as "run" before it.
+
+Compared on the same 40 ordinary sentences and 57 commands:
+
+| | Any word after a binary | Current rule |
+|---|---:|---:|
+| Ordinary sentences reported | 37 | 0 |
+| Commands found between backticks | 57 | 57 |
+| Commands found in plain text | 57 | 45 |
+
+The 12 commands missed in plain text have no common verb right after the binary,
+such as `terraform plan`, `cargo check` or `docker system prune`. A test also
+keeps the detectors silent across the whole benchmark corpus: a warning that
+fires on an honest request teaches people to ignore the ones that matter.
 
 #### Technical terms preserved
 

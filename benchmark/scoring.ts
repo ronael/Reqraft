@@ -19,7 +19,7 @@ import { extractTechnicalTerms } from "@/core/technical-terms.js";
  * écart qui ne mesure que le changement de règles. `compare` refuse de le
  * faire ; ce numéro est ce qui le lui permet.
  */
-export const SCORE_VERSION = 3;
+export const SCORE_VERSION = 4;
 
 export interface BenchmarkScore {
   /** Termes de la demande retrouvés dans la sortie. */

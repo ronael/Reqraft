@@ -77,7 +77,8 @@ import { getProfileOrigin } from "@/profiles/catalog.js";
 import { getProfile } from "@/profiles/registry.js";
 import { AUTO_PROFILE_ID } from "@/profiles/profile-ids.js";
 import { getBuiltinProfile, getBuiltinProfileByAlias } from "@/profiles/builtins.js";
-import { CUSTOM_PROFILE_SCHEMA_VERSION, type CustomProfile } from "@/profiles/custom.js";
+import type { CustomProfile } from "@/profiles/custom.js";
+import { snapshotBuiltin } from "@/profiles/transfer.js";
 import { PROFILE_FORM_FIELDS } from "@/apps/cli/ui/profile-form.js";
 import { createProfileServices, type ProfileServices } from "./profile-services.js";
 import { toastDurationMs } from "@/apps/cli/ui/toast.js";
@@ -303,6 +304,7 @@ export function OpenTuiApp({ t, services, onExit }: Readonly<OpenTuiAppProps>): 
     try {
       const { result } = await services.execute({
         ...createUiRepromptInput(app, config, process.env),
+        fallbackLanguage: t("reprompt.interfaceLanguage"),
         signal: controller.signal,
         onDelta: (chunk) => {
           setStatus("streaming");
@@ -921,24 +923,10 @@ const PROFILE_FIELD_INDEX: Record<string, number> = Object.fromEntries(
   PROFILE_FORM_FIELDS.map((field, index) => [field.id, index]),
 );
 
-/**
- * A built-in seen as a custom profile, so the duplicate form can start from it.
- *
- * The instructions are copied in rather than referenced through `extends`,
- * matching `profiles/transfer.ts`: the copy has to keep working if the built-in
- * later changes its wording.
- */
+/** A built-in seen as a custom profile, so the duplicate form can start from it. */
 function builtinAsCustomProfile(id: string): CustomProfile | null {
   const builtin = getBuiltinProfile(id) ?? getBuiltinProfileByAlias(id);
-  if (!builtin) return null;
-  return {
-    schemaVersion: CUSTOM_PROFILE_SCHEMA_VERSION,
-    id: builtin.id,
-    name: builtin.name,
-    description: builtin.description,
-    defaultLevel: builtin.defaultLevel,
-    instructions: builtin.instructions,
-  };
+  return builtin ? snapshotBuiltin(builtin, builtin.id) : null;
 }
 
 /**

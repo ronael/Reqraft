@@ -37,12 +37,15 @@ describe("reprompt generation policy", () => {
   });
 
   it("keeps policy values centralized and ordered by level", () => {
-    expect(REPROMPT_POLICY.generation.levels.minimal.structuralReserveTokens).toBeLessThan(
-      REPROMPT_POLICY.generation.levels.standard.structuralReserveTokens,
-    );
-    expect(REPROMPT_POLICY.generation.levels.standard.structuralReserveTokens).toBeLessThan(
-      REPROMPT_POLICY.generation.levels.complete.structuralReserveTokens,
-    );
+    const { levels, developLevels } = REPROMPT_POLICY.generation;
+    for (const reserves of [levels, developLevels]) {
+      expect(reserves.minimal.structuralReserveTokens).toBeLessThan(
+        reserves.standard.structuralReserveTokens,
+      );
+      expect(reserves.standard.structuralReserveTokens).toBeLessThan(
+        reserves.complete.structuralReserveTokens,
+      );
+    }
     expect(REPROMPT_POLICY.runtime.defaultTimeoutMs).toBeGreaterThan(0);
   });
 });

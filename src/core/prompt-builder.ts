@@ -2,15 +2,39 @@ import type { RepromptRequest } from "./types.js";
 import type { PromptProfile } from "@/profiles/types.js";
 import {
   BASE_SYSTEM_PROMPT,
+  DEVELOP_ROLE,
+  DEVELOP_SYSTEM_PROMPT,
   DIRECT_REWRITE_RULE,
   FRAGMENT_PRESERVATION_RULE,
   REWRITE_ROLE,
 } from "@/profiles/base.js";
 import { CLEAN_PROFILE_GUIDANCE } from "@/profiles/clean.js";
+import { AUTO_CANDIDATE_PROFILE_IDS } from "@/profiles/profile-ids.js";
 import { BUILTIN_PROFILES } from "@/profiles/registry.js";
-import { describeLevel } from "./levels.js";
+import { describeDevelopLevel, describeLevel } from "./levels.js";
 
 const USER_TEXT_LABEL = "Texte à reformuler :";
+const USER_IDEA_LABEL = "Idée à développer :";
+const COMMON_RULES_HEADING = "Règles communes :";
+const OUTPUT_HEADING = "Contraintes de sortie :";
+const BARE_JSON_RULE = "Ne mets pas de Markdown autour du JSON.";
+
+/**
+ * Written before the prompt and never shown: the parser drops it, and the live
+ * preview waits for `rewritten`.
+ *
+ * Deciding first is what makes the model follow the profile. Without it, half
+ * of the requests to change an existing project came back as projects to
+ * create, short English ideas were developed in French, and details of a long
+ * request got lost.
+ */
+const DEVELOP_PLAN_FIELD =
+  "plan (string, en style télégraphique : la langue de rewritten, le cas retenu d'après les consignes du profil et ses parties, puis chaque précision donnée dans l'idée)";
+
+/** The profiles the model chooses from when none was asked for. */
+const AUTO_CANDIDATES = BUILTIN_PROFILES.filter((profile) =>
+  (AUTO_CANDIDATE_PROFILE_IDS as readonly string[]).includes(profile.id),
+);
 
 export interface BuiltPrompt {
   systemPrompt: string;
@@ -22,6 +46,8 @@ export interface PromptBuildInput {
   profile: PromptProfile;
   level: RepromptRequest["level"];
   outputLanguage?: string;
+  /** Settles ideas such as « portfolio », whose words belong to several languages. */
+  fallbackLanguage?: string;
   includeChanges: boolean;
 }
 
@@ -52,20 +78,20 @@ export interface AutoDetectPromptInput {
  */
 export function buildAutoDetectPrompt(request: AutoDetectPromptInput): BuiltPrompt {
   const levelDescription = describeLevel(request.level);
-  const menu = BUILTIN_PROFILES.map(
+  const menu = AUTO_CANDIDATES.map(
     (profile) => `- ${profile.id} (${profile.name}) : ${profile.description}`,
   ).join("\n");
   const guidance =
     request.level === "minimal"
       ? "Le niveau minimal est prioritaire sur le profil retenu, quel qu'il soit : conserve uniquement l'action et les termes explicitement présents ; ne crée ni rubriques, ni checklist, ni critères supplémentaires."
-      : BUILTIN_PROFILES.map(
+      : AUTO_CANDIDATES.map(
           (profile) => `${profile.id} : ${levelAwareProfileGuidance(profile, request.level)}`,
         ).join("\n");
 
   const systemPrompt = [
     REWRITE_ROLE,
     "",
-    "Règles communes :",
+    COMMON_RULES_HEADING,
     BASE_SYSTEM_PROMPT,
     "",
     "Aucun profil n'a été précisé. Détermine d'abord, à partir du seul contenu de la demande, quel profil ci-dessous lui correspond le mieux, puis applique ses consignes. N'annonce jamais ce choix dans le texte reformulé : indique-le uniquement dans le champ profile de la réponse. Si la demande ne correspond clairement à aucun profil, choisis clean.",
@@ -78,9 +104,9 @@ export function buildAutoDetectPrompt(request: AutoDetectPromptInput): BuiltProm
     "",
     levelDescription,
     "",
-    "Contraintes de sortie :",
+    OUTPUT_HEADING,
     "- Le champ rewritten doit contenir uniquement le texte final complet, prêt à copier.",
-    `- Le champ profile doit contenir exactement l'un de ces identifiants : ${BUILTIN_PROFILES.map((profile) => profile.id).join(", ")}.`,
+    `- Le champ profile doit contenir exactement l'un de ces identifiants : ${AUTO_CANDIDATE_PROFILE_IDS.join(", ")}.`,
     "- Garde warnings vide sauf ambiguïté critique.",
     "- N'ajoute pas d'analyse, de justification, de résumé ou de variantes hors du champ rewritten.",
     "- Reste concis : chaque token généré doit aider l'utilisateur.",
@@ -88,22 +114,30 @@ export function buildAutoDetectPrompt(request: AutoDetectPromptInput): BuiltProm
     request.includeChanges
       ? "Réponds au format JSON strict avec les champs : rewritten (string), profile (string), changes (string[]), warnings (string[])."
       : "Réponds au format JSON strict avec les champs : rewritten (string), profile (string), warnings (string[]).",
-    "Ne mets pas de Markdown autour du JSON.",
+    BARE_JSON_RULE,
   ].join("\n");
 
-  const userPrompt = [
-    USER_TEXT_LABEL,
+  return { systemPrompt, userPrompt: buildUserPrompt(USER_TEXT_LABEL, request) };
+}
+
+function buildUserPrompt(
+  label: string,
+  request: Pick<PromptBuildInput, "input" | "outputLanguage">,
+): string {
+  return [
+    label,
     "",
     "```",
     request.input,
     "```",
     request.outputLanguage ? `\nLangue attendue : ${request.outputLanguage}` : "",
   ].join("\n");
-
-  return { systemPrompt, userPrompt };
 }
 
 export function buildPrompt(request: PromptBuildInput): BuiltPrompt {
+  if (request.profile.purpose === "develop") {
+    return buildDevelopPrompt(request);
+  }
   if (request.level === "standard" && !request.includeChanges) {
     return buildCompactStandardPrompt(request);
   }
@@ -113,7 +147,7 @@ export function buildPrompt(request: PromptBuildInput): BuiltPrompt {
   const systemPrompt = [
     REWRITE_ROLE,
     "",
-    "Règles communes :",
+    COMMON_RULES_HEADING,
     BASE_SYSTEM_PROMPT,
     "",
     `Profil actif : ${request.profile.name}`,
@@ -124,7 +158,7 @@ export function buildPrompt(request: PromptBuildInput): BuiltPrompt {
     "",
     levelDescription,
     "",
-    "Contraintes de sortie :",
+    OUTPUT_HEADING,
     "- Le champ rewritten doit contenir uniquement le texte final complet, prêt à copier.",
     "- Garde warnings vide sauf ambiguïté critique.",
     "- N'ajoute pas d'analyse, de justification, de résumé ou de variantes hors du champ rewritten.",
@@ -133,19 +167,65 @@ export function buildPrompt(request: PromptBuildInput): BuiltPrompt {
     request.includeChanges
       ? "Réponds au format JSON strict avec les champs : rewritten (string), changes (string[]), warnings (string[])."
       : "Réponds au format JSON strict avec les champs : rewritten (string), warnings (string[]).",
-    "Ne mets pas de Markdown autour du JSON.",
+    BARE_JSON_RULE,
   ].join("\n");
 
-  const userPrompt = [
-    USER_TEXT_LABEL,
+  return { systemPrompt, userPrompt: buildUserPrompt(USER_TEXT_LABEL, request) };
+}
+
+/**
+ * The prompt of a profile that develops an idea instead of rewriting a text.
+ *
+ * None of the rewriting rules are sent, and neither is `describeLevel`: "a
+ * short request stays short" is exactly what such a profile is chosen to get
+ * past. Its `instructions` go out whole, built-in or not. They are what it
+ * does, and only one profile is ever in play here: `auto` never picks one.
+ *
+ * No `warnings` are asked for either. They report what a rewrite cannot settle;
+ * here a missing detail is a question inside the prompt, and the smaller models
+ * wrote each of them twice.
+ */
+function buildDevelopPrompt(request: PromptBuildInput): BuiltPrompt {
+  const systemPrompt = [
+    DEVELOP_ROLE,
     "",
-    "```",
-    request.input,
-    "```",
-    request.outputLanguage ? `\nLangue attendue : ${request.outputLanguage}` : "",
+    COMMON_RULES_HEADING,
+    DEVELOP_SYSTEM_PROMPT,
+    "",
+    `Profil actif : ${request.profile.name}`,
+    request.profile.description,
+    "",
+    "Consignes du profil :",
+    request.profile.instructions,
+    "",
+    OUTPUT_HEADING,
+    "- Le champ rewritten contient uniquement le prompt développé, prêt à copier.",
+    request.outputLanguage
+      ? "- Écris tout rewritten dans la langue attendue, indiquée après l'idée, quelle que soit la langue de l'idée et de ces consignes."
+      : "- Écris tout rewritten dans la langue des mots de l'idée, jusqu'à la dernière phrase. « Traduis cette notice en anglais » est écrit en français : son prompt reste en français. « Fix bug » and « refactor this » are English: an idea in English, even two words long, gets a prompt written entirely in English, although these instructions are in French.",
+    "- Une information qui manque devient une question dans le prompt.",
+    `- ${describeDevelopLevel(request.level)}`,
+    "",
+    `Réponds au format JSON strict avec les champs, dans cet ordre : ${DEVELOP_PLAN_FIELD}, rewritten (string)${
+      request.includeChanges ? ", changes (string[], un seul élément de moins de dix mots)" : ""
+    }.`,
+    BARE_JSON_RULE,
   ].join("\n");
 
-  return { systemPrompt, userPrompt };
+  return {
+    systemPrompt,
+    userPrompt: buildUserPrompt(USER_IDEA_LABEL, {
+      input: request.input,
+      outputLanguage: request.outputLanguage ?? languageOfTheIdea(request.fallbackLanguage),
+    }),
+  };
+}
+
+function languageOfTheIdea(fallbackLanguage: string | undefined): string {
+  const same = "celle de l'idée (the language of the idea)";
+  return fallbackLanguage === undefined
+    ? same
+    : `${same}, et pour des mots communs à plusieurs langues : ${fallbackLanguage}`;
 }
 
 function buildCompactStandardPrompt(request: PromptBuildInput): BuiltPrompt {

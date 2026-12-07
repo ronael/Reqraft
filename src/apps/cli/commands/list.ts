@@ -9,7 +9,7 @@ import {
 } from "@/providers/catalog.js";
 import { printScreen } from "@/shared/terminal/text.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
-import { modelDescription, profileDescription } from "@/apps/cli/presentation/catalog-labels.js";
+import { modelDescription, profileDescription } from "@/i18n/catalog-labels.js";
 
 interface ListOutput {
   log(message: string): void;

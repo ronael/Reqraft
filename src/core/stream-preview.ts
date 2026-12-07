@@ -3,7 +3,8 @@
  *
  * Providers answer with a JSON envelope, not prose, so streaming the raw bytes
  * shows `{"rewritten":"…\n\n– Objectif…"}` with literal escapes. The prompt
- * declares `rewritten` first, so its value can be read out as it arrives.
+ * asks for `rewritten` first, or right after the short `plan` of a profile that
+ * develops an idea, so its value can be read out as it arrives.
  */
 export type StreamPreview =
   /** The provider ignored the JSON instruction; its text is already prose. */

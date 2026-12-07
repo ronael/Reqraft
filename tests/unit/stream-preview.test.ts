@@ -88,4 +88,16 @@ describe("previewRewritten", () => {
   it("waits rather than leaking JSON when the fields arrive out of order", () => {
     expect(previewRewritten('{"changes":["une correction"],"rewri')).toEqual({ kind: "pending" });
   });
+
+  it("never shows the plan a developed prompt starts with", () => {
+    // The plan can name the field it precedes: quoted inside a JSON string, it
+    // must not be taken for the field itself.
+    const steps = previewAtEveryStep(
+      '{"plan":"la langue de \\"rewritten\\" : français","rewritten":"Crée un site"}',
+    );
+    const shown = steps.flatMap((step) => (step.kind === "pending" ? [] : [step.text]));
+
+    expect(shown.at(-1)).toBe("Crée un site");
+    for (const text of shown) expect("Crée un site".startsWith(text)).toBe(true);
+  });
 });

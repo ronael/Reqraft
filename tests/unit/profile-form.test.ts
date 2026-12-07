@@ -193,6 +193,11 @@ describe("duplicateProfileForm", () => {
     const state = setFieldValue(duplicateProfileForm(STORED), "name", "Support bis");
     expect(state.values.id).toBe("support-bis");
   });
+
+  it("gives the copy the purpose of its source", () => {
+    const state = duplicateProfileForm({ ...STORED, purpose: "develop" });
+    expect(profileFromForm(setFieldValue(state, "name", "Support bis")).purpose).toBe("develop");
+  });
 });
 
 describe("the create-profile row", () => {
