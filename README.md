@@ -161,6 +161,26 @@ Use `--profile <name>` to tune the rewriting style:
 | `debug`      | Bugs and errors                          |
 | `review`     | Code audits and reviews                  |
 | `writing`    | Emails, messages, documents              |
+| `expert`     | A few words turned into a full prompt    |
+
+The other profiles keep your request what it is and write it better. `expert`
+starts from an idea and writes the prompt a specialist would give an AI:
+
+```bash
+rp --profile expert "create a coffee website"
+```
+
+That prompt asks for research on the field, then for the questions only you can
+answer, each with a recommendation, then for the foundations of this kind of
+project: web design, SEO and security for a website, game feel and difficulty
+for a game. A change to existing software gets what to read first, the usual
+traps and the proof to expect. Any other topic, from a recipe to a legal
+question, gets the questions that change the answer, and official sources where
+they matter.
+
+Nothing is decided for you: what you did not say becomes a question.
+`--level minimal` and `--level complete` give a shorter or a longer prompt, and
+`auto` never picks this profile.
 
 ### Local profiles
 
@@ -228,6 +248,9 @@ parent's instructions come first, yours follow, and your default level is kept:
   "instructions": "Réponds avec empathie, précision et une action claire."
 }
 ```
+
+A profile based on `expert` develops ideas as it does. So does a copy of it: the
+file then carries `"purpose": "develop"`, a field versions up to 0.6.5 refuse.
 
 Import is strict: an unknown field, a missing one or an id that collides with a
 built-in profile is refused with a message naming the problem, rather than being

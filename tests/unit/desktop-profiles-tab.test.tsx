@@ -318,6 +318,10 @@ describe("ProfilesTab — la liste des profils", () => {
 
     expect(await screen.findByText(broken.detail)).toBeTruthy();
     expect(screen.getByText(shadowed.detail)).toBeTruthy();
+    // Un fichier cassé se corrige à la main : il faut savoir où il est. Un
+    // profil masqué n'attend rien de personne.
+    expect(screen.getByText(broken.path)).toBeTruthy();
+    expect(screen.queryByText(shadowed.path)).toBeNull();
   });
 
   it("dit pourquoi le catalogue n'a pas pu être lu, sans le préfixe d'Electron", async () => {

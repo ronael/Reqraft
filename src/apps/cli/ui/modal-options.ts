@@ -11,7 +11,7 @@ import { AUTO_PROFILE_ID } from "@/profiles/profile-ids.js";
 import { getProfileCatalog } from "@/profiles/catalog.js";
 import { listProviderDefinitions } from "@/providers/catalog.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
-import { profileDescription } from "@/apps/cli/presentation/catalog-labels.js";
+import { profileDescription } from "@/i18n/catalog-labels.js";
 
 const DEFAULT_TRANSLATOR = createTranslator("fr");
 

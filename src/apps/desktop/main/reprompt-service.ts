@@ -201,6 +201,7 @@ export class RepromptService {
         timeoutMs: config.timeoutMs,
         maxOutputTokens: config.maxOutputTokens,
         outputLanguage: config.outputLanguage === "auto" ? undefined : config.outputLanguage,
+        fallbackLanguage: t("reprompt.interfaceLanguage"),
         signal: controller.signal,
         onDelta: (chunk) => {
           raw += chunk;

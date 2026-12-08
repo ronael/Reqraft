@@ -71,6 +71,20 @@ describe("chemins inventés", () => {
 
     expect(found).toEqual(["src/a.ts", "src/b.ts"]);
   });
+
+  it("reconnaît un fichier donné, nommé plus court", () => {
+    const input = "corrige src/components/Cart.tsx";
+
+    expect(detectInventedPaths(input, "corrige le total dans Cart.tsx")).toEqual([]);
+    // La fin du nom ne suffit pas : c'est un autre fichier.
+    expect(detectInventedPaths(input, "corrige le total dans art.tsx")).toEqual(["art.tsx"]);
+  });
+
+  it("ne prend pas le nom d'une technologie pour un fichier", () => {
+    expect(
+      detectInventedPaths("une API", "Crée une API en Node.js, avec Next.js et ses types d.ts."),
+    ).toEqual([]);
+  });
 });
 
 describe("commandes inventées", () => {
@@ -112,6 +126,42 @@ describe("commandes inventées", () => {
   it("reconnaît go et make dans un contexte de commande explicite", () => {
     expect(detectInventedCommands("rien", "exécute `go test ./...`")).toEqual(["go test"]);
     expect(detectInventedCommands("rien", "lance make build")).toEqual(["make build"]);
+  });
+
+  it.each([
+    "Lis d'abord les scripts npm existants.",
+    "Écris un script python pour trier mes photos.",
+    "Teste l'API avec curl ou Postman.",
+    "Vérifie la version de npm, pnpm ou yarn utilisée.",
+    "Garde la configuration docker compose en place.",
+    "Read the git history before you change anything.",
+    "Say whether npx or a global install fits best.",
+    "Héberge le site sur AWS avec un budget limité.",
+    "Utilise Go 1.23 pour le serveur.",
+    "Use make to build the project.",
+    // Entre deux bouts de code, puis derrière un accent grave jamais refermé.
+    "Lis `package.json` et les scripts npm existants avant `README`.",
+    "Corrige l`appli et les scripts npm existants.",
+  ])("ne prend pas un outil nommé dans une phrase pour une commande : %s", (sentence) => {
+    expect(detectInventedCommands("rien", sentence)).toEqual([]);
+  });
+
+  it.each([
+    // Le point final de la phrase n'est pas dans l'argument.
+    ["Termine par npm test.", "npm test"],
+    // L'option est loin du programme, et c'est elle qui efface les volumes.
+    ["Puis docker compose down -v pour repartir de zéro.", "docker compose"],
+    // Une adresse ou un chemin suffit à faire une commande.
+    ["Connecte-toi avec ssh root@serveur.", "ssh root@serveur"],
+    ["Lance python scripts/import.py.", "python scripts/import.py"],
+    // `rm` ne se nomme guère autrement qu'en commande.
+    ["Fais rm dossier.", "rm dossier"],
+    // Dans du code, tout argument compte.
+    ["Regarde `git log` avant.", "git log"],
+    ["```bash\npnpm dev\n```", "pnpm dev"],
+    ["Puis :\n$ npm outdated", "npm outdated"],
+  ])("reconnaît une commande : %s", (sentence, command) => {
+    expect(detectInventedCommands("rien", sentence)).toEqual([command]);
   });
 });
 

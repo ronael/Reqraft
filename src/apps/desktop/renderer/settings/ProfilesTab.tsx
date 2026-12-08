@@ -254,6 +254,9 @@ export function ProfilesTab({
           className={entry.kind === "shadowed" ? "settings-note muted" : "settings-warning"}
         >
           {entry.detail}
+          {/* The file has to be fixed by hand, and this is the only place that
+              says where it is. */}
+          {entry.kind === "invalid" && <span className="settings-warning-path">{entry.path}</span>}
         </p>
       ))}
 

@@ -66,6 +66,7 @@ export const en = {
   "reprompt.positiveInteger": ({ label }) => `${label} must be a strictly positive integer.`,
   "reprompt.outputLimit": () => "The output limit",
   "reprompt.timeout": () => "The timeout",
+  "reprompt.interfaceLanguage": () => "English",
   "stats.title": () => "Stats",
   "stats.duration": () => "Duration",
   "stats.input": () => "Input",
@@ -460,6 +461,8 @@ export const en = {
   "profile.clean.description": () => "Spelling, grammar and light clarification without expansion.",
   "profile.code.description": () => "Optimized for software development agents.",
   "profile.debug.description": () => "Optimized for bug analysis and fixes.",
+  "profile.expert.description": () =>
+    "Turns a few words into the full prompt a specialist would write.",
   "profile.frontend.description": () => "Optimized for frontend implementation requests.",
   "profile.review.description": () => "Optimized for audits and code reviews.",
   "profile.web-design.description": () =>

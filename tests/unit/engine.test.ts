@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { rewrite } from "@/core/engine.js";
 import { cleanProfile } from "@/profiles/clean.js";
+import { expertProfile } from "@/profiles/expert.js";
 import { webDesignProfile } from "@/profiles/web-design.js";
 import { MockProvider } from "@/providers/mock.js";
 import type {
@@ -15,10 +16,12 @@ class CaptureProvider implements ProviderAdapter {
   readonly name = "Capture";
   request?: ProviderRequest;
 
+  constructor(private readonly rewritten = "ok") {}
+
   generate(request: ProviderRequest): Promise<ProviderResponse> {
     this.request = request;
     return Promise.resolve({
-      text: JSON.stringify({ rewritten: "ok", warnings: [] }),
+      text: JSON.stringify({ rewritten: this.rewritten, warnings: [] }),
       usage: { inputTokens: 1, outputTokens: 1 },
       model: request.model,
     });
@@ -72,12 +75,16 @@ class TruncatedProvider implements ProviderAdapter {
   readonly id = "truncated";
   readonly name = "Truncated";
 
+  constructor(
+    private readonly text = JSON.stringify({
+      rewritten: "Voici la partie exploitable de la reformulation.",
+      warnings: [],
+    }),
+  ) {}
+
   generate(): Promise<ProviderResponse> {
     return Promise.resolve({
-      text: JSON.stringify({
-        rewritten: "Voici la partie exploitable de la reformulation.",
-        warnings: [],
-      }),
+      text: this.text,
       usage: { inputTokens: 20, outputTokens: 50, visibleOutputTokens: 50 },
       model: "mock-model",
       finishReason: "length",
@@ -254,6 +261,67 @@ describe("engine", () => {
       errorCode: "request.timeout",
       params: { timeoutMs: 10 },
     });
+  });
+});
+
+/** A profile whose purpose is `develop`: same call, other budget and checks. */
+describe("engine with a profile that develops an idea", () => {
+  const develop = (input: string, provider: ProviderAdapter, profile = expertProfile) =>
+    rewrite({
+      input,
+      profile,
+      level: "standard",
+      provider,
+      model: "mock-model",
+      includeChanges: false,
+      fidelityMode: "strict",
+    });
+
+  it("reports neither the length nor the topics it was chosen to add", async () => {
+    const result = await develop("fais une landing page style apple", new ExpandingProvider());
+
+    expect(result.profile).toBe("expert");
+    expect(result.quality).toEqual({ status: "good", signals: [] });
+  });
+
+  it("still reports what can be checked: invented files and commands, lost terms", async () => {
+    const provider = new CaptureProvider(
+      "Corrige le panier dans src/cart/total.ts, puis lance npm run migrate.",
+    );
+    const result = await develop("corrige le panier dans src/shop/Cart.tsx", provider);
+
+    expect(result.quality.status).toBe("review");
+    expect(result.quality.signals.map((signal) => signal.code)).toEqual([
+      "invented_paths",
+      "invented_commands",
+      "missing_technical_terms",
+    ]);
+  });
+
+  it("keeps the text of an answer cut short, never its plan", async () => {
+    const plan = '{"plan":"français ; cas A';
+    const cut = `${plan}","rewritten":"Crée un site.\\nCommence par`;
+    const result = await develop("site de café", new TruncatedProvider(cut));
+
+    expect(result.rewritten).toBe("Crée un site.\nCommence par");
+    expect(result.quality).toEqual({
+      status: "risky",
+      signals: [{ code: "output_truncated", severity: "critical" }],
+    });
+    await expect(develop("site de café", new TruncatedProvider(plan))).rejects.toMatchObject({
+      errorCode: "result.empty",
+    });
+  });
+
+  it("leaves room for a full prompt, however short the idea", async () => {
+    const developed = new CaptureProvider();
+    const rewritten = new CaptureProvider();
+    await develop("site de café", developed);
+    await develop("site de café", rewritten, cleanProfile);
+
+    expect(developed.request?.maxOutputTokens).toBeGreaterThan(
+      rewritten.request?.maxOutputTokens ?? Number.POSITIVE_INFINITY,
+    );
   });
 });
 

@@ -2,7 +2,39 @@
 
 ## Unreleased
 
+### Profiles
+
+- New built-in profile, `expert`: a few words become the prompt a specialist
+  would give an AI. "Create a coffee website" comes back as a request to
+  research the field, ask you the questions that matter with a recommendation
+  for each, get web design, SEO, security and the other foundations right, then
+  build in steps you can try. Apps, games, APIs and scripts have their own
+  foundations, a change to existing software gets what to read and the usual
+  traps, and any other topic its own questions. What you did not say is asked,
+  never decided. `auto` never picks this profile, and `--level minimal` or
+  `complete` gives a shorter or a longer prompt.
+- A local profile can do the same, with `"extends": "expert"` or as a copy of
+  `expert`. The copy's file carries a new optional field, `purpose`, which
+  earlier versions refuse.
+- A local profile file that has the id of a built-in profile is ignored, as
+  before, but the message now says what to do with it. If you already have a
+  profile called `expert`, rename it to keep it.
+
+### Quality checks
+
+- A tool named in a sentence, such as "the existing npm scripts" or "test it
+  with curl or Postman", is no longer reported as an invented command. Nor is
+  `Node.js` as an invented file, or `Cart.tsx` when the request gives
+  `src/components/Cart.tsx`. Commands between backticks are all still reported;
+  in plain text, one with an unusual verb can now go unnoticed.
+- An answer cut by the output limit shows the text received so far, with the
+  same warning. It used to show raw JSON.
+
 ### Desktop application
+
+- The built-in profiles are described in the language of the interface. They
+  were described in French whatever it was.
+- Settings › Profiles gives the path of a profile file it cannot use.
 
 - Setup no longer ends on the Profiles tab with no word on how to use
   Reqraft. Its last step shows the shortcuts actually registered, offers to

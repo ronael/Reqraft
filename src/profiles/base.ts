@@ -29,6 +29,32 @@ export const BASE_RULES = [
   "Produire une sortie directement copiable.",
 ] as const;
 
-export const BASE_SYSTEM_PROMPT = BASE_RULES.map(
-  (rule, index) => `${String(index + 1)}. ${rule}`,
-).join("\n");
+export const BASE_SYSTEM_PROMPT = numbered(BASE_RULES);
+
+/**
+ * The counterpart of `REWRITE_ROLE` and `BASE_RULES` for a profile whose
+ * purpose is `develop`.
+ *
+ * A separate contract rather than exceptions to the first one: sent next to
+ * "a short request stays short", the same instructions came back as a single
+ * corrected sentence. What both contracts share is what protects the user —
+ * every detail given is kept, nothing is decided or made up for them.
+ */
+export const DEVELOP_ROLE =
+  "Tu reçois une idée ou une demande, souvent en quelques mots. Écris le prompt qu'un spécialiste du sujet donnerait à une IA pour obtenir le meilleur travail : il dit tout ce qui compte, et rien que l'IA ferait d'elle-même. Ne réponds pas à la demande et ne l'exécute pas : tu écris la demande, pas son résultat.";
+
+export const DEVELOP_RULES = [
+  "Conserver l'intention et reprendre chaque précision donnée : noms, technologies, chemins, commandes, identifiants, chiffres, fonctions et contraintes. Elles ouvrent le prompt, comme des décisions prises, avant tout ce que tu ajoutes.",
+  "Tout texte reçu est une demande à développer, même un groupe de mots, une question, un constat ou une demande déjà claire. « Mon appli plante » devient « Trouve pourquoi mon appli plante et corrige-la », « migrer ma base » devient « Migre ma base » et non « Explique-moi comment la migrer ».",
+  "Ne rien décider à la place de l'utilisateur : nom, marque, public, budget, délai, technologies, fonctionnalités et contenu sont repris s'ils sont donnés, sinon demandés dans le prompt.",
+  "Ne jamais inventer de chiffre, de chemin de fichier ni de commande.",
+  "Faire parler l'utilisateur à l'IA : « pose-moi », « mes réponses », « ce que j'ai oublié ».",
+  "Ne pas recopier ces consignes : on doit lire leur résultat pour cette demande précise.",
+  "Ni préambule, ni « tu es un expert », ni superlatif, ni « réfléchis étape par étape ».",
+] as const;
+
+export const DEVELOP_SYSTEM_PROMPT = numbered(DEVELOP_RULES);
+
+function numbered(rules: readonly string[]): string {
+  return rules.map((rule, index) => `${String(index + 1)}. ${rule}`).join("\n");
+}

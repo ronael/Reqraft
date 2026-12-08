@@ -69,6 +69,10 @@ function invalidId(expected: string, detail: string): ReqraftError {
   });
 }
 
+function isBuiltinId(id: string): boolean {
+  return (BUILTIN_PROFILE_IDS as readonly string[]).includes(id);
+}
+
 /**
  * Validates that an identifier is suitable for a local custom profile.
  * Refuses empty strings, invalid characters/patterns, `auto`, and built-in profile IDs.
@@ -100,7 +104,7 @@ export function validateCustomProfileId(id: string): void {
     );
   }
 
-  if ((BUILTIN_PROFILE_IDS as readonly string[]).includes(id)) {
+  if (isBuiltinId(id)) {
     throw invalidId("non-builtin profile id", `Profile id "${id}" is a built-in profile.`);
   }
 
@@ -167,6 +171,16 @@ async function collectMisnamed(
   return found;
 }
 
+/**
+ * A built-in id gets its own answer: the file was a working profile until a
+ * new version shipped one of the same name.
+ */
+function refusedFileName(name: string, id: string): string {
+  return isBuiltinId(id)
+    ? `"${name}" is ignored: "${id}" is a built-in profile. To keep yours, rename the file and the "id" inside it. Otherwise, delete the file.`
+    : `"${name}" is not a valid local profile file name: "${id}" cannot be a custom profile id.`;
+}
+
 /** One entry per profile file, carrying either the profile or its failure. */
 async function collectProfiles(
   visible: readonly Dirent[],
@@ -187,7 +201,7 @@ async function collectProfiles(
         path: filePath,
         error: new ReqraftError(ERROR_CONFIG_INVALID, EXIT_CODES.INVALID_CONFIGURATION, {
           params: { path: filePath },
-          detail: `"${entry.name}" is not a valid local profile file name: "${id}" cannot be a custom profile id.`,
+          detail: refusedFileName(entry.name, id),
         }),
       });
       continue;
@@ -353,9 +367,12 @@ export async function updateLocalProfile(
   const filePath = getCustomProfilePath(validated.id, profilesDir);
 
   // Throws profile.unknown when absent, which is exactly the wanted refusal.
-  await readLocalProfile(validated.id, profilesDir);
+  const stored = await readLocalProfile(validated.id, profilesDir);
+  // No form shows `purpose`, so none sends it back. Written as received, an
+  // edited copy of `expert` would silently start rewriting.
+  const updated = { ...validated, purpose: validated.purpose ?? stored.purpose };
 
-  await writeAtomicFile(filePath, serializeCustomProfile(validated), {
+  await writeAtomicFile(filePath, serializeCustomProfile(updated), {
     mode: 0o600,
     dirMode: 0o700,
     overwrite: true,

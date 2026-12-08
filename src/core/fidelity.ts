@@ -116,6 +116,22 @@ export function assessFidelity(
   return buildQualityAssessment(signals);
 }
 
+/**
+ * What can still be checked once the profile was asked to develop an idea.
+ *
+ * Length, added structure and topics nobody typed are what such a profile is
+ * chosen for: reporting them would put a warning on every result, and on the
+ * good ones first. A path or a command that comes from nowhere is as wrong as
+ * ever, and so is a literal of the request that got lost on the way.
+ */
+export function assessDevelopment(
+  input: string,
+  output: string,
+  mode: FidelityMode,
+): QualityAssessment {
+  return buildQualityAssessment(assessVerifiableTerms(input, output, mode));
+}
+
 /** Chemins, commandes et littéraux ont une présence objectivement vérifiable. */
 function assessVerifiableTerms(input: string, output: string, mode: FidelityMode): QualitySignal[] {
   const signals: QualitySignal[] = [];

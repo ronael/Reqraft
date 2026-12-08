@@ -44,14 +44,16 @@ function unknownProfile(id: string): ReqraftError {
  * duplicate has to keep working if the built-in it came from later changes its
  * wording, and an exported file has to be readable on a machine whose Reqraft
  * ships different built-ins. `extends` would make both depend on the target
- * installation.
+ * installation. `purpose` goes with the instructions: without it, a copy of
+ * `expert` would be sent the rewriting rules its instructions know nothing of.
  */
-function snapshotBuiltin(profile: PromptProfile, targetId: string): CustomProfile {
+export function snapshotBuiltin(profile: PromptProfile, targetId: string): CustomProfile {
   return {
     schemaVersion: CUSTOM_PROFILE_SCHEMA_VERSION,
     id: targetId,
     name: profile.name,
     description: profile.description,
+    ...(profile.purpose === undefined ? {} : { purpose: profile.purpose }),
     defaultLevel: profile.defaultLevel,
     instructions: profile.instructions,
   };

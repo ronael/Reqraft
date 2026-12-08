@@ -740,6 +740,22 @@ describe("rp <text>: options and configuration", () => {
     expect(generate.mock.calls[0]?.[0].maxOutputTokens).toBe(300);
   });
 
+  it.each([
+    { locale: "en", language: "English" },
+    { locale: "fr", language: "français" },
+  ] as const)(
+    "--profile expert falls back to the language of the interface ($locale)",
+    async ({ locale, language }) => {
+      const generate = vi.spyOn(MockProvider.prototype, "generate");
+
+      await run({ text: "portfolio", profile: "expert" }, createTranslator(locale));
+
+      expect(generate.mock.calls[0]?.[0].userPrompt).toContain(
+        `pour des mots communs à plusieurs langues : ${language}`,
+      );
+    },
+  );
+
   it("names a configuration file it cannot parse", async () => {
     const file = await writeUserConfig("{ not json");
 

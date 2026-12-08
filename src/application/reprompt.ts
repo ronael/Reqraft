@@ -30,6 +30,8 @@ export interface ExecuteRepromptInput {
   timeoutMs?: number;
   maxOutputTokens?: number;
   outputLanguage?: string;
+  /** The language of the interface (`EngineOptions.fallbackLanguage`). */
+  fallbackLanguage?: string;
   /** Cancellation owned by the caller, for interactive interrupts. */
   signal?: AbortSignal;
   /** Receives text as it arrives when streaming is enabled. */
@@ -83,6 +85,7 @@ export async function executeReprompt(
       timeoutMs: input.timeoutMs,
       maxOutputTokens: input.maxOutputTokens,
       outputLanguage: input.outputLanguage,
+      fallbackLanguage: input.fallbackLanguage,
       signal: input.signal,
       onDelta: input.onDelta,
     }),

@@ -156,9 +156,10 @@ export async function runReprompt(
       return reportRefusal(secretPolicy.refusal, options, output);
     }
     const { input } = secretPolicy;
-    const { result, detectedProfile } = await executeReprompt(
-      createCliRepromptInput(input, config, options, process.env),
-    );
+    const { result, detectedProfile } = await executeReprompt({
+      ...createCliRepromptInput(input, config, options, process.env),
+      fallbackLanguage: t("reprompt.interfaceLanguage"),
+    });
 
     if (detectedProfile && options.verbose) {
       output.error(t("reprompt.profileDetected", { profile: result.profile }));

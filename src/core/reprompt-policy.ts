@@ -1,3 +1,4 @@
+import type { ProfilePurpose } from "@/profiles/types.js";
 import type { RepromptLevel } from "./types.js";
 
 /**
@@ -34,6 +35,13 @@ export const REPROMPT_POLICY = {
       standard: { structuralReserveTokens: 512 },
       // Allows a detailed brief while retaining the complete source intent.
       complete: { structuralReserveTokens: 1_024 },
+    },
+    // A developed prompt does not follow the length of its source: three words
+    // get the same brief as a paragraph, so the reserve has to hold all of it.
+    developLevels: {
+      minimal: { structuralReserveTokens: 512 },
+      standard: { structuralReserveTokens: 1_024 },
+      complete: { structuralReserveTokens: 2_048 },
     },
   },
   fidelity: {
@@ -119,6 +127,78 @@ export const REPROMPT_POLICY = {
         "gcloud",
         "az",
       ],
+      // Typed more than talked about, and they delete, move or download.
+      shellOnlyBinaries: ["chmod", "chown", "mv", "npx", "redis-cli", "rm"],
+      // What makes any other binary a command rather than a tool named in a
+      // sentence. Words that also read as nouns (« a git branch », « une image
+      // docker ») are left out.
+      commandVerbs: [
+        "add",
+        "apply",
+        "audit",
+        "build",
+        "checkout",
+        "cherry-pick",
+        "ci",
+        "clone",
+        "commit",
+        "create",
+        "delete",
+        "deploy",
+        "destroy",
+        "diff",
+        "disable",
+        "dlx",
+        "enable",
+        "exec",
+        "fetch",
+        "init",
+        "install",
+        "lint",
+        "merge",
+        "migrate",
+        "prune",
+        "publish",
+        "pull",
+        "push",
+        "rebase",
+        "rebuild",
+        "reload",
+        "remove",
+        "reset",
+        "restart",
+        "restore",
+        "revert",
+        "rm",
+        "rollback",
+        "rollout",
+        "run",
+        "start",
+        "stash",
+        "status",
+        "stop",
+        "switch",
+        "test",
+        "uninstall",
+        "update",
+        "upgrade",
+      ],
+      // Names that end like a file and are not one.
+      fileLikeNames: [
+        "alpine.js",
+        "angular.js",
+        "chart.js",
+        "d.ts",
+        "d3.js",
+        "express.js",
+        "nest.js",
+        "next.js",
+        "node.js",
+        "nuxt.js",
+        "react.js",
+        "three.js",
+        "vue.js",
+      ],
     },
     /**
      * Combien de structure une reformulation peut ajouter d'elle-même.
@@ -148,6 +228,8 @@ export const REPROMPT_POLICY = {
 interface OutputTokenBudgetInput {
   input: string;
   level: RepromptLevel;
+  /** What the profile does with the text. Absent means `rewrite`. */
+  purpose?: ProfilePurpose;
   modelMaxOutputTokens?: number;
   requestedMaxOutputTokens?: number;
   reasoningEffort?: "none" | "low" | "medium" | "high";
@@ -158,7 +240,8 @@ export function resolveOutputTokenBudget(input: OutputTokenBudgetInput): number 
   const estimatedInputTokens = Math.ceil(
     input.input.length / generation.estimatedCharactersPerToken,
   );
-  const levelReserve = generation.levels[input.level].structuralReserveTokens;
+  const levels = input.purpose === "develop" ? generation.developLevels : generation.levels;
+  const levelReserve = levels[input.level].structuralReserveTokens;
   const reasoningReserve =
     input.reasoningEffort && input.reasoningEffort !== "none"
       ? generation.reasoningReserveTokens

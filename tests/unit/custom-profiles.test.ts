@@ -293,6 +293,17 @@ describe("extends resolution", () => {
     expect(promptProfile.name).toBe("Support client");
   });
 
+  it("takes the purpose of its parent, unless it states its own", () => {
+    const expert = getBuiltinProfile("expert");
+    const based: CustomProfile = { ...VALID_CUSTOM_PROFILE, extends: "expert" };
+
+    expect(customProfileToPromptProfile(based, expert).purpose).toBe("develop");
+    expect(customProfileToPromptProfile({ ...based, purpose: "rewrite" }, expert).purpose).toBe(
+      "rewrite",
+    );
+    expect(customProfileToPromptProfile(VALID_CUSTOM_PROFILE, parent).purpose).toBeUndefined();
+  });
+
   it("refuses to produce a PromptProfile with an unresolved parent", () => {
     expect(() => customProfileToPromptProfile(VALID_CUSTOM_PROFILE)).toThrow("support-client");
     expect(() =>

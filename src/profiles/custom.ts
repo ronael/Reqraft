@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { RepromptLevelSchema } from "@/core/levels.js";
 import { AUTO_PROFILE_ID, BUILTIN_PROFILE_IDS } from "./profile-ids.js";
-import type { PromptProfile } from "./types.js";
+import { PROFILE_PURPOSES, type PromptProfile } from "./types.js";
 
 export const CUSTOM_PROFILE_SCHEMA_VERSION = 1 as const;
 export const CUSTOM_PROFILE_ID_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -44,6 +44,8 @@ export const CustomProfileSchema = z
     name: z.string().trim().min(1, "Le nom du profil ne peut pas être vide."),
     description: z.string().trim().min(1, "La description du profil ne peut pas être vide."),
     extends: z.enum(BUILTIN_PROFILE_IDS).optional(),
+    /** Absent means the parent's, then `rewrite`. No form asks for it. */
+    purpose: z.enum(PROFILE_PURPOSES).optional(),
     defaultLevel: RepromptLevelSchema,
     instructions: z.string().trim().min(1, "Les instructions du profil ne peuvent pas être vides."),
   })
@@ -83,8 +85,10 @@ export function serializeCustomProfile(profile: CustomProfile): string {
  * `extends` is resolved here and nowhere else: a `PromptProfile` never carries
  * an unresolved parent, so no consumer can forget to apply it. The parent's
  * instructions come first and the child's follow, so the child specialises
- * what it inherits. `defaultLevel` is the child's, always: the field is
- * mandatory on a custom profile, so there is nothing to inherit.
+ * what it inherits. `purpose` follows the instructions it belongs to: a
+ * profile based on `expert` develops ideas too. `defaultLevel` is the child's,
+ * always: the field is mandatory on a custom profile, so there is nothing to
+ * inherit.
  *
  * The caller must hand over the parent named by `extends` — a mismatch is a
  * programming error, not a user error, and fails loudly.
@@ -104,10 +108,12 @@ export function customProfileToPromptProfile(
     );
   }
 
+  const purpose = custom.purpose ?? parent?.purpose;
   return {
     id: custom.id,
     name: custom.name,
     description: custom.description,
+    ...(purpose === undefined ? {} : { purpose }),
     instructions:
       parent === undefined
         ? custom.instructions

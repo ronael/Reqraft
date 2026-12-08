@@ -187,6 +187,26 @@ describe("cycle de vie reprompt via IPC", () => {
     expect(done.result.rewritten).toBe("demande reformulée");
   });
 
+  it("transmet la langue de l'interface, pour une idée dont les mots ne disent pas la leur", async () => {
+    setMainLocale("fr");
+    try {
+      const harness = setup({});
+      await harness.ipcMain.invoke(
+        IPC_CHANNELS.repromptStart,
+        { input: "portfolio", profileId: "expert" },
+        harness.sender,
+      );
+
+      await vi.waitFor(() => {
+        expect(harness.execute).toHaveBeenCalledWith(
+          expect.objectContaining({ fallbackLanguage: "français" }),
+        );
+      });
+    } finally {
+      setMainLocale("en");
+    }
+  });
+
   it("décode l'enveloppe provider : le renderer ne reçoit que du texte affichable", async () => {
     const execute = vi.fn((input: ExecuteRepromptInput): Promise<ExecuteRepromptResult> => {
       input.onDelta?.('{"rewritten":"Bon');

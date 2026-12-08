@@ -59,3 +59,24 @@ export function describeLevel(level: RepromptLevel): string {
 - rendre les contraintes visibles.`;
   }
 }
+
+/**
+ * The same three levels for a profile that develops an idea.
+ *
+ * `describeLevel` says how far a rewrite may move away from its source, and
+ * `minimal` there means "correct, add nothing". Developing has no such scale:
+ * here the level only sets how much of the brief gets written.
+ */
+export function describeDevelopLevel(level: RepromptLevel): string {
+  const check =
+    "Compte les phrases avant de répondre, et coupe ce qui dépasse, jamais une précision donnée dans l'idée.";
+  switch (level) {
+    case "minimal":
+      return `Niveau demandé : minimal, la version courte. Pour un logiciel à créer, rewritten compte sept phrases au plus, 120 mots : une seule de veille, deux questions, les trois piliers sans autre base. Dans tous les autres cas, quatre phrases au plus, 80 mots. ${check}`;
+    case "complete":
+      return `Niveau demandé : complet, la version détaillée, en trois paragraphes séparés par une ligne vide. Pour un logiciel à créer, rewritten compte vingt-cinq phrases au plus, 420 mots : six à huit questions, toutes les bases utiles et, pour chacune, comment vérifier qu'elle est tenue. Dans tous les autres cas, douze phrases au plus, 250 mots : davantage de pièges, et la preuve attendue pour chacun. ${check}`;
+    case "standard":
+    default:
+      return `Niveau demandé : standard. rewritten compte treize phrases au plus, 220 mots, pour un logiciel à créer, et six phrases au plus, 130 mots, dans tous les autres cas. ${check}`;
+  }
+}

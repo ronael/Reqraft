@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AUTO_FALLBACK_PROFILE_ID, BUILTIN_PROFILE_IDS } from "@/profiles/profile-ids.js";
+import { AUTO_CANDIDATE_PROFILE_IDS, AUTO_FALLBACK_PROFILE_ID } from "@/profiles/profile-ids.js";
 
 const ResultSchema = z.object({
   rewritten: z.string().min(1),
@@ -137,13 +137,15 @@ export interface DetectedProfileResolution {
  * The model is a text generator, not a trusted enum source: a missing field,
  * a malformed response, or a hallucinated id must not leak past this into a
  * string every other surface (i18n labels, capability parity, the TUI's
- * context row) assumes is one of `BUILTIN_PROFILE_IDS`. The fallback is a
- * fixed constant, not a guess — see `profiles/profile-ids.ts`.
+ * context row) assumes is one of `BUILTIN_PROFILE_IDS`. Nor may it name a
+ * built-in it was not offered, hence the candidates rather than the whole
+ * list. The fallback is a fixed constant, not a guess — see
+ * `profiles/profile-ids.ts`.
  */
 export function resolveDetectedProfileId(raw: string | undefined): DetectedProfileResolution {
-  const isKnownId = (id: string): id is (typeof BUILTIN_PROFILE_IDS)[number] =>
-    (BUILTIN_PROFILE_IDS as readonly string[]).includes(id);
-  if (raw !== undefined && isKnownId(raw)) {
+  const isCandidate = (id: string): id is (typeof AUTO_CANDIDATE_PROFILE_IDS)[number] =>
+    (AUTO_CANDIDATE_PROFILE_IDS as readonly string[]).includes(id);
+  if (raw !== undefined && isCandidate(raw)) {
     return { profileId: raw, fellBack: false };
   }
   return { profileId: AUTO_FALLBACK_PROFILE_ID, fellBack: true };

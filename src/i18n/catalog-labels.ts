@@ -1,9 +1,10 @@
-import type { Translator } from "@/i18n/translate.js";
+import type { Translator } from "./translate.js";
 
 const PROFILE_DESCRIPTION_KEYS = {
   clean: "profile.clean.description",
   code: "profile.code.description",
   debug: "profile.debug.description",
+  expert: "profile.expert.description",
   frontend: "profile.frontend.description",
   review: "profile.review.description",
   "web-design": "profile.web-design.description",
