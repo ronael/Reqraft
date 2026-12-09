@@ -212,6 +212,7 @@ describe("lecture directe de la sélection, la copie en secours", () => {
     ["ne répond pas", () => Promise.resolve(null)],
     ["répond vide", () => Promise.resolve("")],
     ["répond des blancs", () => Promise.resolve(" \n ")],
+    ["rend un emoji comme une image", () => Promise.resolve("à demain \uFFFC !")],
     ["échoue", () => Promise.reject(new Error("AX indisponible"))],
   ] as const)("copie quand l'accessibilité %s", async (_label, readSelection) => {
     // Certaines applications annoncent une sélection vide alors que du texte

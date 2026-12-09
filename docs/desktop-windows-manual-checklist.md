@@ -65,6 +65,8 @@ sert comme une personne :
 - une sélection réécrite et remise à sa place, avec accents, emoji et retours à
   la ligne, dans un champ standard, dans un champ lent, dans Edge, le Bloc-notes
   (puis annulée) et VS Code ;
+- un message de page web dont l'emoji est une image, comme dans WhatsApp ou
+  Slack ;
 - le bon endroit quand l'application a deux fenêtres, quand la fenêtre a été
   réduite, et un résultat copié quand elle a été fermée ;
 - le presse-papiers rendu tel quel (texte, texte mis en forme, image), et proposé

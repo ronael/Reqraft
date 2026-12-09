@@ -38,6 +38,22 @@ function letterFrom(place: string): string {
   return `Bonjour Léa,\n\nvoici la liste depuis ${place} 🍵 :\n- thé\n- café`;
 }
 
+const WEB_PAGES = [
+  {
+    name: "a field",
+    text: letterFrom("Edge"),
+    field: `<textarea class="field" style="width: 100%; height: 90vh">${letterFrom("Edge")}</textarea>`,
+  },
+  {
+    // As in WhatsApp, Discord or Slack. Only a copy gives the character back.
+    name: "a message whose emoji is an image",
+    text: "à demain 🍵 !",
+    field:
+      `<div class="field" contenteditable>à demain <img alt="🍵" width="20" height="20" ` +
+      `src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"> !</div>`,
+  },
+];
+
 const FREE_INPUT = `document.querySelector("textarea.capsule-input")?.value`;
 
 const run = promisify(execFile);
@@ -372,18 +388,13 @@ describeWindows("a command running in a terminal, which Ctrl+C would stop", () =
 });
 
 describeWindows("the applications people use", () => {
-  it.skipIf(EDGE === undefined)(
-    "get a field of a web page rewritten, in Edge",
-    async () => {
-      const text = letterFrom("Edge");
+  it.skipIf(EDGE === undefined).each(WEB_PAGES)(
+    "get $name rewritten in a web page, in Edge",
+    async ({ name, text, field }) => {
       const folder = await createIsolatedHome();
       const title = `reqraft-${randomUUID()}`;
       const page = path.join(folder, "page.html");
-      await writeFile(
-        page,
-        `<!doctype html><meta charset="utf-8"><title>${title}</title>` +
-          `<textarea style="width: 100%; height: 90vh">${text}</textarea>`,
-      );
+      await writeFile(page, `<!doctype html><meta charset="utf-8"><title>${title}</title>${field}`);
       const edge = spawn(
         EDGE ?? "",
         [
@@ -402,12 +413,16 @@ describeWindows("the applications people use", () => {
         const address = await debuggingAddress(edge.stderr);
         const tab = await DebuggedPage.open(address, (url) => url.protocol === "file:");
         await session.driver.ask("activate", { window: await session.windowTitled(title) });
-        await tab.evaluate(`document.querySelector("textarea").select()`);
+        await tab.evaluate(
+          `document.querySelector(".field").focus(); document.execCommand("selectAll")`,
+        );
 
-        await session.capture("Edge", text);
+        await session.capture(`Edge, ${name}`, text);
         const read = (): Promise<string> =>
-          tab.evaluate(`document.querySelector("textarea").value`);
-        await session.replace("Edge", read, rewritten(text));
+          tab.evaluate(
+            `(({ value, innerText }) => value ?? innerText)(document.querySelector(".field"))`,
+          );
+        await session.replace(`Edge, ${name}`, read, rewritten(text));
         tab.close();
       } finally {
         edge.kill();
