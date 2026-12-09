@@ -80,11 +80,10 @@
   command running there. Reqraft copied with Ctrl+C, which interrupts a command
   when nothing is selected. It now uses Ctrl+Insert and Shift+Insert in the
   classic console, Windows Terminal, Git Bash and PuTTY.
-- On Windows, the capsule opens as soon as the shortcut is released, and the
-  result is pasted without delay. Reqraft started PowerShell again for each step,
-  which took one to two seconds before the capsule and about as long before the
-  paste. It now keeps one open, which uses about 70 MB of memory and stops with
-  Reqraft.
+- On Windows, the capsule and the paste no longer wait for PowerShell to start. It
+  started again for each step, which took one to two seconds before the capsule
+  alone. Reqraft now keeps one open, which uses about 70 MB of memory and stops
+  with the app.
 - On Windows, when the window a text came from has been closed, the result is
   copied and the capsule says so. It could be pasted into another window of the
   same application.
