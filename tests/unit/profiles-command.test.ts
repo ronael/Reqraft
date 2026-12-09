@@ -2,6 +2,7 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { commandName } from "@/i18n/command-name.js";
 import { runProfilesAdd, runProfilesRemove } from "@/apps/cli/commands/profiles.js";
 import { loadProfileCatalog, resetProfileCatalog } from "@/profiles/catalog.js";
 import { getProfile } from "@/profiles/registry.js";
@@ -369,7 +370,7 @@ describe("rp profiles remove", () => {
     const exitCode = await runProfilesRemove(undefined, { output, profilesDir });
 
     expect(exitCode).toBe(EXIT_CODES.INVALID_INPUT);
-    expect(errors.join("\n")).toContain("rp profiles remove");
+    expect(errors.join("\n")).toContain(`${commandName()} profiles remove`);
   });
 
   it("refuses to leave defaultProfile pointing at a deleted profile", async () => {

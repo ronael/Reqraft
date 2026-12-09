@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { supportsSecureCredentialStorage } from "@/auth/credentials.js";
 import { listCredentialProviders, listProviderDefinitions } from "@/providers/catalog.js";
 import { listProfiles } from "@/profiles/registry.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
@@ -196,12 +197,30 @@ describe("CLI e2e", () => {
     expect(stderr).toContain("Valeur invalide pour showStats");
   });
 
-  it("exits with the authentication code when rp auth login gets a rejected key", () => {
-    const { stderr, exitCode } = run("auth login openai", "sk-rejected-key\n", fetchAnswering(401));
+  it.runIf(supportsSecureCredentialStorage())(
+    "exits with the authentication code when rp auth login gets a rejected key",
+    () => {
+      const { stderr, exitCode } = run(
+        "auth login openai",
+        "sk-rejected-key\n",
+        fetchAnswering(401),
+      );
 
-    expect(stderr).toContain("La clé API openai a été refusée.");
-    expect(exitCode).toBe(EXIT_CODES.AUTHENTICATION);
-  });
+      expect(stderr).toContain("La clé API openai a été refusée.");
+      expect(exitCode).toBe(EXIT_CODES.AUTHENTICATION);
+    },
+  );
+
+  it.skipIf(supportsSecureCredentialStorage())(
+    "names the variable to use before asking for a key it could not keep",
+    () => {
+      const { stdout, stderr, exitCode } = run("auth login openai");
+
+      expect(stdout).toBe("");
+      expect(stderr).toContain("OPENAI_API_KEY");
+      expect(exitCode).toBe(EXIT_CODES.INVALID_CONFIGURATION);
+    },
+  );
 
   it("lists providers from the public catalog", () => {
     const { stdout, exitCode } = run("providers");

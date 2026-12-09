@@ -1,3 +1,4 @@
+import { commandName } from "@/i18n/command-name.js";
 import type { MessageCatalogue } from "@/i18n/translate.js";
 
 /** Même intitulé pour l'action, le titre du formulaire et l'assistant CLI :
@@ -60,7 +61,8 @@ export const fr = {
   "reprompt.secretDetected": () => "Un secret potentiel a été détecté dans le texte.",
   "reprompt.secretAdvice": () =>
     "Utilisez --redact-secrets pour masquer automatiquement ou --force pour continuer.",
-  "reprompt.inputMissing": () => "Aucune entrée fournie. Utilisez rp --help pour voir les options.",
+  "reprompt.inputMissing": () =>
+    `Aucune entrée fournie. Utilisez ${commandName()} --help pour voir les options.`,
   "reprompt.profileDetected": ({ profile }) => `Profil détecté : ${profile}`,
   "reprompt.copied": () => "Résultat copié dans le presse-papiers.",
   "reprompt.positiveInteger": ({ label }) => `${label} doit être un entier strictement positif.`,
@@ -87,7 +89,8 @@ export const fr = {
   "list.profiles.auto": () => "Détection automatique",
   "list.profiles.builtin": () => "Profils intégrés",
   "list.profiles.local": () => "Profils locaux",
-  "list.profiles.localNone": () => "  Aucun profil local. Créez-en un avec « rp profiles add ».",
+  "list.profiles.localNone": () =>
+    `  Aucun profil local. Créez-en un avec « ${commandName()} profiles add ».`,
   "list.profiles.invalid": () => "Fichiers locaux illisibles",
   "profiles.invalidFile": ({ path, detail }) => `Profil local ignoré : ${path} — ${detail}`,
   "tui.command.profileSave": () => "enregistrer",
@@ -150,9 +153,9 @@ export const fr = {
   "profiles.add.idSuggested": ({ id }) => `Identifiant (Entrée pour « ${id} »)`,
   "profiles.edit.title": () => "Modifier un profil local",
   "profiles.edit.subtitle": ({ id }) => `Profil « ${id} » — Entrée conserve la valeur actuelle`,
-  "profiles.edit.usage": () => "Usage : rp profiles edit <id>",
+  "profiles.edit.usage": () => `Usage : ${commandName()} profiles edit <id>`,
   "profiles.edit.builtin": ({ id }) =>
-    `« ${id} » est un profil intégré : il n'est pas modifiable. Dupliquez-le avec « rp profiles duplicate ${id} <nouvel-id> ».`,
+    `« ${id} » est un profil intégré : il n'est pas modifiable. Dupliquez-le avec « ${commandName()} profiles duplicate ${id} <nouvel-id> ».`,
   "profiles.edit.project": ({ id }: { id: string }) =>
     `« ${id} » appartient à ce projet (.reqraft/profiles). Modifiez le fichier dans le dépôt, ou dupliquez-le pour en obtenir une copie personnelle.`,
   "profiles.remove.project": ({ id }: { id: string }) =>
@@ -164,13 +167,15 @@ export const fr = {
   "profiles.edit.done": ({ id, path }) => `Profil local « ${id} » mis à jour (${path})`,
   "profiles.edit.abandoned": () => "Modification abandonnée : aucun fichier n'a été touché.",
   "profiles.edit.needsTerminal": () =>
-    "« rp profiles edit » a besoin d'un terminal interactif. Utilisez « rp profiles add --file » pour un remplacement non interactif.",
-  "profiles.duplicate.usage": () => "Usage : rp profiles duplicate <source> <nouvel-id>",
+    `« ${commandName()} profiles edit » a besoin d'un terminal interactif. Utilisez « ${commandName()} profiles add --file » pour un remplacement non interactif.`,
+  "profiles.duplicate.usage": () =>
+    `Usage : ${commandName()} profiles duplicate <source> <nouvel-id>`,
   "profiles.duplicate.done": ({ source, id, path }) =>
     `Profil « ${source} » dupliqué vers le profil local « ${id} » (${path})`,
   "profiles.duplicate.flattened": ({ source }) =>
     `« ${source} » est un profil intégré : ses instructions ont été copiées pour que la copie reste autonome.`,
-  "profiles.export.usage": () => "Usage : rp profiles export <id> [--output <fichier>]",
+  "profiles.export.usage": () =>
+    `Usage : ${commandName()} profiles export <id> [--output <fichier>]`,
   "profiles.export.renamed": ({ source, id }) =>
     `« ${source} » est un profil intégré : le document exporté porte l'identifiant « ${id} » pour rester importable.`,
   "profiles.export.written": ({ id, path }) => `Profil « ${id} » exporté vers ${path}`,
@@ -189,16 +194,16 @@ export const fr = {
   "profiles.add.levelInvalid": ({ allowed }) => `Niveau invalide. Valeurs acceptées : ${allowed}.`,
   "profiles.add.abandoned": () => "Trop de réponses invalides : création abandonnée.",
   "profiles.add.needsTerminal": () =>
-    "« rp profiles add » a besoin d'un terminal interactif. Sans terminal, utilisez « rp profiles add --file <chemin> ».",
+    `« ${commandName()} profiles add » a besoin d'un terminal interactif. Sans terminal, utilisez « ${commandName()} profiles add --file <chemin> ».`,
   "profiles.add.fileUnreadable": ({ path }) => `Fichier de profil illisible : ${path}`,
   "profiles.add.fileInvalid": ({ path, detail }) => `Profil invalide dans ${path} : ${detail}`,
   "profiles.add.created": ({ id, path }) => `Profil local « ${id} » créé dans ${path}`,
-  "profiles.remove.usage": () => "Usage : rp profiles remove <id>",
+  "profiles.remove.usage": () => `Usage : ${commandName()} profiles remove <id>`,
   "profiles.remove.builtin": ({ id }) =>
     `« ${id} » est un profil intégré : seuls les profils locaux peuvent être supprimés.`,
   "profiles.remove.unknown": ({ id }) => `Aucun profil local « ${id} ».`,
   "profiles.remove.isDefault": ({ id }) =>
-    `« ${id} » est le profil par défaut de la configuration. Changez-le d'abord, par exemple avec « rp config set defaultProfile auto », puis relancez la suppression.`,
+    `« ${id} » est le profil par défaut de la configuration. Changez-le d'abord, par exemple avec « ${commandName()} config set defaultProfile auto », puis relancez la suppression.`,
   "profiles.remove.confirm": ({ id }) => `Supprimer le profil local « ${id} » ? (y/N) `,
   "profiles.remove.cancelled": () => "Suppression annulée.",
   "profiles.remove.done": ({ id, path }) => `Profil local « ${id} » supprimé (${path})`,
@@ -206,7 +211,7 @@ export const fr = {
   "list.providers.subtitle": () => "Connexions IA disponibles",
   "list.models.title": () => "Modèles",
   "list.models.subtitle": () => "Modèles recommandés par provider",
-  "config.setUsage": () => "Usage : rp config set <clé> <valeur>",
+  "config.setUsage": () => `Usage : ${commandName()} config set <clé> <valeur>`,
   "config.unknownAction": ({ action }) => `Action inconnue : ${action}. Actions : get, set, path`,
   "config.unknownKey": ({ key }) => `Clé inconnue : ${key}`,
   "doctor.subtitle": () => "État de la configuration et des providers",
@@ -252,9 +257,9 @@ export const fr = {
     `${envName} contient une valeur d’exemple invalide. Corrige-la ou supprime-la avant de relancer Reqraft.`,
   "alias.shellUnknown": () => "Shell non reconnu. Shells supportés : Bash, Zsh, Fish, PowerShell.",
   "alias.configUnknown": () => "Impossible de déterminer le fichier de configuration du shell.",
-  "alias.setUsage": () => "Usage : rp alias set <nom>",
-  "alias.removeUsage": () => "Usage : rp alias remove <nom>",
-  "alias.usage": () => "Usage : rp alias set|remove|list [nom]",
+  "alias.setUsage": () => `Usage : ${commandName()} alias set <nom>`,
+  "alias.removeUsage": () => `Usage : ${commandName()} alias remove <nom>`,
+  "alias.usage": () => `Usage : ${commandName()} alias set|remove|list [nom]`,
   "alias.add": ({ name }) => `Alias à ajouter : ${name}`,
   "alias.remove": ({ name }) => `Alias à supprimer : ${name}`,
   "alias.shell": ({ shell }) => `Shell : ${shell}`,
@@ -269,7 +274,7 @@ export const fr = {
     `Alias '${name}' ajouté. Rechargez votre shell ou exécutez : ${command}`,
   "alias.removed": ({ name, command }) =>
     `Alias '${name}' supprimé. Rechargez votre shell ou exécutez : ${command}`,
-  "alias.none": () => "Aucun alias rp configuré.",
+  "alias.none": () => "Aucun alias configuré.",
   "init.localProvider": () => "Serveur local compatible OpenAI",
   "init.keyNotRequired": () => "Aucune variable de clé API nécessaire.",
   "init.keyDetected": ({ envName }) => `${envName} détectée.`,
@@ -410,9 +415,11 @@ export const fr = {
   "error.apiKeyRejected.title": () => "Clé API refusée",
   "error.apiKeyRejected.message": ({ provider }) => `La clé API ${provider} a été refusée.`,
   "error.apiKeyRejected.action": ({ provider }) =>
-    `Lance « rp auth login ${provider} » ou vérifie la variable d’environnement correspondante.`,
+    `Lance « ${commandName()} auth login ${provider} » ou vérifie la variable d’environnement correspondante.`,
   "error.apiKeyRejected.endpointAction": () =>
     "Vérifie la variable qui contient la clé de cet endpoint : celle que nomme apiKeyEnv dans config.json, ou RP_OPENAI_COMPATIBLE_API_KEY.",
+  "error.apiKey.variableAction": ({ envName }) =>
+    `Mets une clé valide dans la variable d’environnement ${envName}, puis réessaie.`,
   "error.credit.title": () => "Crédit insuffisant",
   "error.credit.message": ({ provider }) => `Le compte ${provider} n’a plus de crédit.`,
   "error.credit.action": () => "Recharge le compte provider avant de réessayer.",
@@ -426,11 +433,11 @@ export const fr = {
   "error.rejected.message": ({ provider, httpStatus }) =>
     `Requête refusée par ${provider} (HTTP ${String(httpStatus)}).`,
   "error.rejected.action": () =>
-    "Vérifie le modèle et la configuration avec « rp doctor », puis réessaie.",
+    `Vérifie le modèle et la configuration avec « ${commandName()} doctor », puis réessaie.`,
   "error.missingKey.title": () => "Clé API absente",
   "error.missingKey.message": ({ provider }) => `Aucune clé API n’est configurée pour ${provider}.`,
   "error.missingKey.action": ({ provider }) =>
-    `Lance « rp auth login ${provider} » pour la configurer.`,
+    `Lance « ${commandName()} auth login ${provider} » pour la configurer.`,
   "error.request.cancelled": () => "Génération interrompue.",
   "error.request.timeout": ({ timeoutMs }) =>
     `Le provider n’a pas répondu dans le délai de ${String(timeoutMs)} ms.`,
@@ -450,6 +457,8 @@ export const fr = {
   "error.alias.nameReserved": ({ name }) => `Le nom d'alias « ${name} » est réservé ou dangereux.`,
   "error.alias.exists": ({ name, path }) => `L'alias « ${name} » existe déjà dans ${path}.`,
   "error.alias.notFound": ({ name, path }) => `L'alias « ${name} » n'existe pas dans ${path}.`,
+  "error.alias.fileEncoding": ({ path }) =>
+    `${path} n'est pas enregistré en UTF-8, et le modifier l'abîmerait. Enregistre-le en UTF-8, puis recommence.`,
   "error.profile.unknown": ({ profile }) => `Profil inconnu : ${profile}.`,
   "error.level.invalid": ({ level }) =>
     `Niveau invalide : ${level}. Choisissez minimal, standard ou complete.`,
@@ -460,8 +469,8 @@ export const fr = {
     "Cette valeur ressemble à un exemple, pas à une véritable clé API.",
   "error.credential.placeholderEnv": ({ envName }) =>
     `${envName} contient une valeur d’exemple invalide. Corrige-la ou supprime-la avant de relancer Reqraft.`,
-  "error.credential.storage": ({ provider }) =>
-    `Le stockage sécurisé n'est pas disponible pour ${provider}. Utilisez plutôt sa variable d'environnement.`,
+  "error.credential.storage": ({ provider, envName }) =>
+    `Le stockage sécurisé n'est pas disponible pour ${provider}. Utilisez plutôt la variable d'environnement ${envName}.`,
   "error.credential.storageTimeout": ({ provider, seconds }) =>
     `Le trousseau macOS n’a pas répondu en ${String(seconds)} secondes pour la clé ${provider}. Déverrouille le trousseau, puis réessaie.`,
   "profile.clean.description": () =>
@@ -492,11 +501,12 @@ export const fr = {
   "model.deepseek-v4-pro.description": () => "Alternative de qualité.",
   "model.mistral-small-2603.description": () =>
     "Efficace pour le code et les reformulations rapides.",
-  "cli.invalidCommand": () => "Commande ou option invalide. Utilisez rp --help pour l'aide.",
+  "cli.invalidCommand": () =>
+    `Commande ou option invalide. Utilisez ${commandName()} --help pour l'aide.`,
   "cli.invalidLocale": () => "uiLocale invalide. Valeurs attendues : auto, en ou fr.",
   "opentui.entryMissing": () => "Entrée OpenTUI introuvable. Lance `pnpm build` puis réessaie.",
   "opentui.bunRequired": () =>
-    'Le mode interactif OpenTUI requiert Bun. Installe Bun ou utilise `rp "ton prompt"` en mode commande.',
+    `Le mode interactif OpenTUI requiert Bun. Installe Bun ou utilise \`${commandName()} "ton prompt"\` en mode commande.`,
   "quality.good": () => "Qualité correcte",
   "quality.review": () => "Qualité à vérifier",
   "quality.risky": () => "Qualité risquée",
@@ -577,7 +587,7 @@ export const fr = {
   "tui.secret.message": ({ kinds }) =>
     `Rien n'a été envoyé : le prompt contient ce qui ressemble à un secret (${kinds}).`,
   "tui.secret.action": () =>
-    "Retirez-le du prompt, ou masquez-le avec une commande rp --redact-secrets ponctuelle.",
+    `Retirez-le du prompt, ou masquez-le avec une commande ${commandName()} --redact-secrets ponctuelle.`,
   "tui.tooSmall.title": () => "Terminal trop petit",
   "tui.tooSmall.body": () =>
     "Reqraft a besoin d'un peu plus d'espace pour afficher l'éditeur de manière fiable.",
