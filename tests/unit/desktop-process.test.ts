@@ -89,5 +89,6 @@ describe("desktop E2E process isolation", () => {
     expect(existsSync(executable)).toBe(true);
     expect(executable).not.toContain(`${path.sep}.bin${path.sep}`);
     expect(executable).not.toMatch(/\.(cmd|bat)$/i);
-  });
+    // After a fresh install, Electron downloads itself the first time it is asked for.
+  }, 300_000);
 });

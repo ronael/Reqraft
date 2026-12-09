@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -10,6 +10,10 @@ import { EXIT_CODES } from "@/utils/exit-codes.js";
 
 const CLI = path.resolve(process.cwd(), "dist/cli.js");
 const TEST_CONFIG_HOME = mkdtempSync(path.join(os.tmpdir(), "rp-e2e-"));
+
+afterAll(() => {
+  rmSync(TEST_CONFIG_HOME, { recursive: true, force: true });
+});
 
 /**
  * Environment for the CLI under test.
@@ -290,8 +294,6 @@ describe("CLI e2e", () => {
     expect(run('"test" --provider mock --profile support-client').exitCode).toBe(
       EXIT_CODES.INVALID_INPUT,
     );
-
-    rmSync(profileFile, { force: true });
   });
 
   it("refuses removing a built-in profile", () => {

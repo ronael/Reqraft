@@ -37,6 +37,12 @@ pnpm test
 pnpm exec electron-builder --win nsis --publish never
 ```
 
+Dans une session de l'application Claude pour Windows, installer avec
+`pnpm install --frozen-lockfile --config.enableGlobalVirtualStore=false`.
+L'application détourne vers un dossier à elle ce que ses sessions écrivent dans
+`%LOCALAPPDATA%` et `%APPDATA%` : les liens vers les dépendances partagées n'y
+mènent nulle part, et tout échoue ensuite sur un « Cannot find package ».
+
 `pnpm test` compile au passage le programme qui tapera et cliquera à l'étape
 suivante (`tests/windows/driver.cs`), et vérifie dans PowerShell qu'un alias
 lance bien Reqraft. La dernière commande produit l'installateur dans
@@ -120,7 +126,8 @@ Une clé créée pour l'occasion, avec une limite de dépense, puis révoquée.
 ## 5. L'installateur
 
 Dans une VM ou une session de test, depuis l'EXE téléchargé de la release ou
-celui de la première étape.
+celui de la première étape. Le lancer depuis l'Explorateur, jamais depuis une
+session de l'application Claude : elle détournerait aussi ce qu'il installe.
 
 - [ ] Noter ce qu'affichent le navigateur et SmartScreen, et vérifier que les
       notes de version décrivent bien ces écrans.
