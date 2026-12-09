@@ -151,6 +151,7 @@ describeWindows("a selection, rewritten and put back", () => {
     "or copied, and the capsule says so, when that window was closed",
     async () => {
       const text = "fermée entre-temps";
+      const other = await session.openField("une autre conversation", { left: 1100 });
       const window = await session.openField(text);
 
       await session.capture("closed window", text);
@@ -162,6 +163,7 @@ describeWindows("a selection, rewritten and put back", () => {
       const capsule = await session.reqraftInFront();
       await session.screenshot(capsule.window, "capsule-closed-window");
       await session.expectClipboard({ text: rewritten(text) });
+      expect(await session.driver.ask("field", { window: other })).toBe("une autre conversation");
     },
     TEST_TIMEOUT_MS,
   );

@@ -44,9 +44,10 @@ import { loadProfileCatalog } from "@/profiles/catalog.js";
 import { buildOnboardingState, registerIpcHandlers, type DesktopIpcDependencies } from "./ipc.js";
 import { createMacosBridge, createOsascriptRunner } from "./macos.js";
 import type { DesktopNativeBridge } from "./native-bridge.js";
-import { createPowershellRunner, createWindowsBridge } from "./windows-bridge.js";
+import { createWindowsBridge } from "./windows-bridge.js";
+import { startWindowsHelper } from "./windows-helper.js";
 import { loginItemSystemSettingsUrl, readLoginItem, writeLoginItem } from "./login-item.js";
-import { readAltGrLetters } from "./windows-keyboard.js";
+import { createPowershellRunner, readAltGrLetters } from "./windows-keyboard.js";
 import { installDesktopMenu } from "./menu.js";
 import {
   createSystemPermissionsProbe,
@@ -789,7 +790,7 @@ function requestSystemAccessibility(): void {
 }
 
 function createCaptureBridge(platform: NodeJS.Platform): DesktopNativeBridge {
-  if (platform === "win32") return createWindowsBridge(createPowershellRunner());
+  if (platform === "win32") return createWindowsBridge(startWindowsHelper());
   return createMacosBridge(createOsascriptRunner());
 }
 
