@@ -76,6 +76,10 @@
   to retrace by hand. A refused paste keeps the capsule open on the copied
   result, so ⏎ tries again once the permission is granted. The French notice
   names « Événements système », as French macOS lists it.
+- The capture shortcut, pressed while the panel of the menu bar or the
+  notification area is open, takes the selection of the application in front.
+  The panel kept the keyboard, so the capsule rewrote the panel's last result
+  as if it were that selection, and Enter would have pasted it there.
 - On Windows, the capture shortcut pressed over a terminal no longer stops the
   command running there. Reqraft copied with Ctrl+C, which interrupts a command
   when nothing is selected. It now uses Ctrl+Insert and Shift+Insert in the

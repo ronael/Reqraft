@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { EventEmitter } from "node:events";
+import { describe, expect, it, vi } from "vitest";
 import {
   CAPTURE_SENTINEL_FOR_TESTS,
   captureSelection,
@@ -8,6 +9,7 @@ import {
   type ClipboardSnapshot,
 } from "@/apps/desktop/main/capture.js";
 import { CaptureService } from "@/apps/desktop/main/capture-service.js";
+import { releaseKeyboard } from "@/apps/desktop/main/focus.js";
 import type { DesktopNativeBridge } from "@/apps/desktop/main/native-bridge.js";
 
 const SENTINEL = CAPTURE_SENTINEL_FOR_TESTS;
@@ -655,5 +657,55 @@ describe("la raison d'un échec remonte jusqu'à la capsule", () => {
 
     expect("reason" in stashed ? stashed.reason : undefined).toContain("Automation");
     expect("permission" in stashed ? stashed.permission : undefined).toBe("automation");
+  });
+});
+
+describe("le panneau rend le clavier avant une capture", () => {
+  /** Un panneau qui tient le clavier, et qui le rend ou non quand on le cache. */
+  function panel(options: { focused: boolean; blursWhenHidden: boolean }) {
+    const events = new EventEmitter();
+    let focused = options.focused;
+    const hide = vi.fn(() => {
+      if (options.blursWhenHidden && focused) {
+        focused = false;
+        events.emit("blur");
+      }
+    });
+    const holder = {
+      isDestroyed: () => false,
+      isFocused: () => focused,
+      hide,
+      once: (event: "blur", listener: () => void) => events.once(event, listener),
+      removeListener: (event: "blur", listener: () => void) =>
+        events.removeListener(event, listener),
+    };
+    return { holder, hide, listeners: () => events.listenerCount("blur") };
+  }
+
+  it("cache le panneau qui tient le clavier, et attend qu'il l'ait rendu", async () => {
+    const { holder, hide, listeners } = panel({ focused: true, blursWhenHidden: true });
+
+    await releaseKeyboard(holder);
+
+    expect(hide).toHaveBeenCalledOnce();
+    expect(holder.isFocused()).toBe(false);
+    expect(listeners()).toBe(0);
+  });
+
+  it("laisse ouvert un panneau qui n'a pas le clavier", async () => {
+    const { holder, hide } = panel({ focused: false, blursWhenHidden: true });
+
+    await releaseKeyboard(holder);
+
+    expect(hide).not.toHaveBeenCalled();
+  });
+
+  it("n'attend pas au-delà de la limite un panneau qui ne dit rien", async () => {
+    const { holder, hide, listeners } = panel({ focused: true, blursWhenHidden: false });
+
+    await releaseKeyboard(holder, 5);
+
+    expect(hide).toHaveBeenCalledOnce();
+    expect(listeners()).toBe(0);
   });
 });

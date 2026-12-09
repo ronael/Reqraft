@@ -46,3 +46,36 @@ export class FocusTracker {
     this.blockedBy = null;
   }
 }
+
+/** What a capture needs of a window that may hold the keyboard. */
+export interface KeyboardHolder {
+  isDestroyed(): boolean;
+  isFocused(): boolean;
+  hide(): void;
+  once(event: "blur", listener: () => void): unknown;
+  removeListener(event: "blur", listener: () => void): unknown;
+}
+
+/**
+ * Gives the keyboard back to the application in front before a capture reads it.
+ *
+ * The panel takes the keyboard without bringing Reqraft to the front: the
+ * application the user selected text in stays in front, its selection still
+ * shown. A capture started then reached the panel instead. Its copy shortcut
+ * made the panel copy its last result, and the capsule rewrote that result as
+ * the selection of the application in front. Hiding the panel first gives the
+ * keyboard back; the wait ends when it has let go, or after `timeoutMs`.
+ */
+export async function releaseKeyboard(holder: KeyboardHolder, timeoutMs = 300): Promise<void> {
+  if (holder.isDestroyed() || !holder.isFocused()) return;
+  await new Promise<void>((resolve) => {
+    const finish = (): void => {
+      clearTimeout(timer);
+      holder.removeListener("blur", finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, timeoutMs);
+    holder.once("blur", finish);
+    holder.hide();
+  });
+}

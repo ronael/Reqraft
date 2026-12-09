@@ -39,6 +39,7 @@ import { login } from "@/auth/credentials.js";
 import type { CaptureClipboard } from "./capture.js";
 import { createCaptureClipboard } from "./capture-clipboard.js";
 import { CaptureService } from "./capture-service.js";
+import { releaseKeyboard } from "./focus.js";
 import { applyCrashReportPolicy } from "./crash-report.js";
 import { loadProfileCatalog } from "@/profiles/catalog.js";
 import { buildOnboardingState, registerIpcHandlers, type DesktopIpcDependencies } from "./ipc.js";
@@ -747,8 +748,11 @@ function createShortcutHandlers(deps: {
       target.show({ kind: "cursor", point: cursor }, "capture");
       deps.ouvertures.annonce(target, "capture", autoApply);
     };
-    void deps.captureService
-      .trigger()
+    // Le panneau peut tenir le clavier sans passer devant l'application où
+    // est la sélection : la capture le lui reprend d'abord, sinon c'est lui
+    // qu'elle lirait (voir `releaseKeyboard`).
+    void releaseKeyboard(deps.popover.window)
+      .then(async () => await deps.captureService.trigger())
       .then(show)
       .catch((error: unknown) => {
         console.error("Reqraft: capture failed:", error);
