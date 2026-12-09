@@ -8,6 +8,7 @@ import {
   type CapsuleUiWindow,
 } from "./e2e-capsule.js";
 import { runPopoverErrorScenario, runPopoverUiScenario } from "./e2e-popover.js";
+import { runReplaceNoticeScenario, type ReplaceNoticeUiTargets } from "./e2e-replace-notice.js";
 import type {
   DiagnosticUiReport,
   E2eScenarioReport,
@@ -68,6 +69,8 @@ export interface E2eScenarioTargets {
   menuAccelerators: () => string[];
   /** Le fichier des clés sous Windows, et de quoi l'ouvrir comme au démarrage. */
   windowsCredentials: { file: () => string; open: () => WindowsCredentialStore };
+  /** Le bandeau du remplacement, sa fenêtre, et une place de capsule où le poser. */
+  replaceNotice: Omit<ReplaceNoticeUiTargets, "shotsDir">;
 }
 
 /**
@@ -133,6 +136,14 @@ export async function runE2eScenario(
         return { name, diagnosticUi: await diagnosticScenario(targets) };
       case "settings-preferences":
         return { name, preferencesUi: await preferencesScenario(targets) };
+      case "replace-notice":
+        return {
+          name,
+          replaceNotice: await runReplaceNoticeScenario({
+            ...targets.replaceNotice,
+            ...shotsDir(),
+          }),
+        };
       default:
         return { name, error: `unknown scenario: ${name}` };
     }

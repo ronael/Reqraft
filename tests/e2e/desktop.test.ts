@@ -9,6 +9,7 @@ import {
   CAPSULE_RESERVED_HEIGHT,
   CAPSULE_WIDTH,
 } from "@/apps/desktop/shared/capsule-geometry.js";
+import { CURRENT_WELCOME_TOUR_VERSION } from "@/apps/desktop/shared/ipc-contract.js";
 import type {
   CapsuleUiReport,
   DesktopE2eReadyPayload,
@@ -793,6 +794,72 @@ describeElectron("popover — géométrie et clavier dans la vraie fenêtre", ()
       // copierait le texte d'un run précédent.
       expect(erreur.resultValue).toBeNull();
       expect(erreur.copy).toBeNull();
+    },
+    ELECTRON_TEST_TIMEOUT_MS,
+  );
+});
+
+/**
+ * Le bandeau du remplacement, dans sa vraie fenêtre.
+ *
+ * Il prend la place de la capsule pendant le collage, puis confirme. Sa
+ * fenêtre ne doit jamais prendre le clavier — la frappe du collage partirait
+ * au mauvais endroit — et il ne sert que s'il se pose là où était la capsule,
+ * près du texte qu'on remplace.
+ */
+describeElectron("bandeau du remplacement — dans la vraie fenêtre", () => {
+  it(
+    "s'annonce puis confirme là où était la capsule, sans prendre le clavier",
+    async () => {
+      const payload = await runDesktopProbe(
+        {
+          REQRAFT_DESKTOP_E2E_SCENARIO: "replace-notice",
+          REQRAFT_DESKTOP_E2E_SHOTS: process.env.REQRAFT_DESKTOP_E2E_SHOTS ?? "",
+        },
+        // Visite d'accueil déjà vue : elle s'ouvrirait au démarrage et prendrait
+        // le clavier, alors qu'au collage aucune fenêtre de Reqraft ne l'a.
+        {
+          ...MOCK_CONFIG,
+          uiLocale: "fr",
+          desktopWelcomeTourVersion: CURRENT_WELCOME_TOUR_VERSION,
+        },
+      );
+
+      expect(payload.scenario?.error).toBeUndefined();
+      const report = payload.scenario?.replaceNotice;
+      if (report === undefined) throw new Error("le scénario n'a rendu aucun relevé");
+      expect(report.focusable).toBe(false);
+      expect(report.focusedBefore, "une fenêtre avait le clavier avant le bandeau").toBe(false);
+
+      const pending = mesure(report.measures, "pending");
+      const done = mesure(report.measures, "done");
+      for (const phase of [pending, done]) {
+        expect(phase.visible, phase.name).toBe(true);
+        expect(phase.focused, phase.name).toBe(false);
+        expect(phase.opacity, phase.name).toBe(1);
+        if (phase.pill === null || phase.viewport === null) {
+          throw new Error(`pastille absente (${phase.name})`);
+        }
+        // Entière dans sa fenêtre : ni le texte ni l'ombre ne sont coupés.
+        expect(phase.pill.x, phase.name).toBeGreaterThan(0);
+        expect(phase.pill.x + phase.pill.width, phase.name).toBeLessThan(phase.viewport.width);
+        // Posée sur le haut de la capsule, qui s'ouvrait sous le curseur.
+        expect(
+          Math.abs(phase.window.y + phase.pill.y - report.capsule.y),
+          phase.name,
+        ).toBeLessThanOrEqual(1);
+      }
+
+      expect(pending.text).toBe("Remplacement…");
+      expect(pending.tone).toBe("info");
+      expect(done.text).toContain("Remplacé dans Notes");
+      expect(done.text).toContain(
+        process.platform === "darwin" ? "⌘Z pour annuler" : "Ctrl+Z pour annuler",
+      );
+      expect(done.tone).toBe("success");
+      // Le libellé s'allonge : la pastille s'élargit au lieu de le couper.
+      expect(done.pill?.width ?? 0).toBeGreaterThan(pending.pill?.width ?? 0);
+      expect(report.hiddenAfterDismiss).toBe(true);
     },
     ELECTRON_TEST_TIMEOUT_MS,
   );
