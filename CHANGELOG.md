@@ -94,6 +94,8 @@
   commands, and Ctrl+W and Ctrl+M no longer act on the capsule.
 - On Windows, the app and its Start menu shortcut now count as one application
   in the taskbar.
+- The icon in the menu bar or the notification area is sharp on high-resolution
+  screens. A single small image was stretched to fit.
 - The Microsoft Store edition leaves updates to the Store: it never asks
   GitHub for a newer version, and Settings › Updates opens its Store page
   instead of offering the GitHub installer.
