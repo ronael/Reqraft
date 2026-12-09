@@ -119,19 +119,53 @@ describe("Windows desktop bridge", () => {
   });
 
   it.each([
+    ["sans PID", '{"id":0,"name":"","window":1,"windowClass":"Notepad","selection":null}'],
+    ["sans fenêtre", '{"id":5,"name":"notepad","windowClass":"Notepad","selection":null}'],
+    ["sans classe de fenêtre", '{"id":5,"name":"notepad","window":1,"selection":null}'],
+    [
+      "avec une sélection qui n'est pas du texte",
+      '{"id":5,"name":"notepad","window":1,"windowClass":"Notepad","selection":3}',
+    ],
+  ])("rejette une réponse de fenêtre native %s", async (_label, output) => {
+    const bridge = createWindowsBridge(() => Promise.resolve(output));
+
+    await expect(bridge.frontmostApp()).rejects.toThrow(
+      "Windows returned an invalid foreground-window response.",
+    );
+  });
+});
+
+describe("les touches envoyées sous Windows", () => {
+  it.each([
     ["c", "^c"],
     ["v", "^v"],
   ] as const)("envoie Ctrl+%s à l'application active", async (letter, keys) => {
     const scripts: string[] = [];
     const bridge = createWindowsBridge((script) => {
       scripts.push(script);
-      return Promise.resolve("");
+      return Promise.resolve(target({ id: 7, name: "WINWORD" }));
     });
 
+    await bridge.frontmostApp();
     await bridge.sendKeystroke(letter);
 
-    expect(scripts).toHaveLength(1);
-    expect(scripts[0]).toContain(`SendWait('${keys}')`);
+    expect(scripts).toHaveLength(2);
+    expect(scripts[1]).toContain(`SendWait('${keys}')`);
+  });
+
+  it("n'envoie pas Ctrl+C à une fenêtre qu'il n'a pas pu lire : c'est peut-être un terminal", async () => {
+    const scripts: string[] = [];
+    const bridge = createWindowsBridge((script) => {
+      scripts.push(script);
+      return script.includes("ConvertTo-Json")
+        ? Promise.reject(new Error("PowerShell a dépassé son délai"))
+        : Promise.resolve("");
+    });
+
+    await expect(bridge.frontmostApp()).rejects.toThrow();
+    await bridge.sendKeystroke("c");
+
+    expect(scripts[1]).toContain("SendWait('^{INSERT}')");
   });
 
   it("laisse Reqraft passer devant après une copie, jamais après un collage", async () => {
@@ -144,7 +178,7 @@ describe("Windows desktop bridge", () => {
     const [copy = "", paste = ""] = run.mock.calls.map(([script]) => script);
     const turn = `AllowSetForegroundWindow(${String(process.pid)})`;
     // Après la touche : c'est elle qui donne à PowerShell son tour à céder.
-    expect(copy.split("SendWait('^c')")[1]).toContain(turn);
+    expect(copy.split("SendWait(")[1]).toContain(turn);
     expect(paste).not.toContain("AllowSetForegroundWindow");
   });
 
@@ -196,23 +230,9 @@ describe("Windows desktop bridge", () => {
 
     expect(scripts.at(-1)).toContain("SendWait('+{INSERT}')");
   });
+});
 
-  it.each([
-    ["sans PID", '{"id":0,"name":"","window":1,"windowClass":"Notepad","selection":null}'],
-    ["sans fenêtre", '{"id":5,"name":"notepad","windowClass":"Notepad","selection":null}'],
-    ["sans classe de fenêtre", '{"id":5,"name":"notepad","window":1,"selection":null}'],
-    [
-      "avec une sélection qui n'est pas du texte",
-      '{"id":5,"name":"notepad","window":1,"windowClass":"Notepad","selection":3}',
-    ],
-  ])("rejette une réponse de fenêtre native %s", async (_label, output) => {
-    const bridge = createWindowsBridge(() => Promise.resolve(output));
-
-    await expect(bridge.frontmostApp()).rejects.toThrow(
-      "Windows returned an invalid foreground-window response.",
-    );
-  });
-
+describe("le PowerShell du bridge Windows", () => {
   it("lance PowerShell caché, sans profil, et relaie sa sortie", async () => {
     const exec = vi.fn(
       (

@@ -79,7 +79,8 @@
 - On Windows, the capture shortcut pressed over a terminal no longer stops the
   command running there. Reqraft copied with Ctrl+C, which interrupts a command
   when nothing is selected. It now uses Ctrl+Insert and Shift+Insert in the
-  classic console, Windows Terminal, Git Bash and PuTTY.
+  classic console, Windows Terminal, Git Bash and PuTTY, and whenever Windows is
+  too busy to say which window is in front.
 - On Windows, the capsule opens with the keyboard even when Reqraft had to copy
   the selection itself, as in many browsers and chat applications. Windows could
   leave the keyboard in the application, where Enter replaced the selection.

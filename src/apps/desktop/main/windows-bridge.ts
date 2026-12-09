@@ -255,8 +255,13 @@ Add-Type -AssemblyName System.Windows.Forms
   };
 }
 
+/**
+ * A window that could not be read may be a terminal: the read runs out of time
+ * on a busy computer, and the command that keeps it busy is often the one in
+ * front. Most applications copy with Ctrl+Insert too.
+ */
 function copyPasteKeys(target: WindowsTarget | null): CopyPasteKeys {
-  return target !== null && TERMINAL_WINDOW_CLASSES.has(target.windowClass)
+  return target === null || TERMINAL_WINDOW_CLASSES.has(target.windowClass)
     ? TERMINAL_KEYS
     : APPLICATION_KEYS;
 }
