@@ -4,6 +4,7 @@ import {
   placeCapsuleOnSide,
   resolveCapsuleSide,
   type CapsuleAnchor,
+  type CapsulePlacement,
   type CapsuleSide,
   type WorkArea,
 } from "./placement.js";
@@ -78,6 +79,12 @@ export interface CapsuleWindow {
    * échoué — la déplacer au curseur, à ce moment-là, la ferait sauter.
    */
   reveal(): void;
+  /**
+   * Où la capsule se tenait à sa dernière ouverture, ou `null` avant la
+   * première. Le bandeau de remplacement prend cette place quand elle se cache
+   * pour coller.
+   */
+  placement(): CapsulePlacement | null;
   hide(): void;
   /**
    * Vrai quand la capsule, visible, a le clavier. Le raccourci de capture est
@@ -218,6 +225,12 @@ export function createCapsuleWindow(options: CapsuleWindowOptions): CapsuleWindo
       }
       window.show();
       window.focus();
+    },
+    placement() {
+      if (window.isDestroyed() || frame === null) {
+        return null;
+      }
+      return { bounds: window.getBounds(), side: frame.side, workArea: frame.workArea };
     },
     hide() {
       if (!window.isDestroyed()) {

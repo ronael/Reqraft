@@ -56,6 +56,7 @@ writeFileSync(
 const {writeFileSync}=require('node:fs');
 const path=require('node:path');
 app.setPath('userData',${JSON.stringify(directory)});
+app.setActivationPolicy?.('prohibited');
 app.on('window-all-closed',()=>{});
 app.whenReady().then(async()=>{
   const icons={};
@@ -63,7 +64,7 @@ app.whenReady().then(async()=>{
     const win=new BrowserWindow({width:job.width,height:job.height,show:false,frame:false,transparent:true,webPreferences:{sandbox:true,contextIsolation:true}});
     await win.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent(job.document));
     const screenshot=await win.webContents.capturePage();
-    const png=screenshot.resize({width:job.state?18:job.width,height:job.state?18:job.height}).toPNG();
+    const png=screenshot.resize({width:job.width,height:job.height}).toPNG();
     if(job.state) icons[job.state]=png.toString('base64');
     else writeFileSync(path.join(${JSON.stringify(root)},job.output),png);
     win.destroy();

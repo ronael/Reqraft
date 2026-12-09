@@ -2,6 +2,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { commandName } from "@/i18n/command-name.js";
 import {
   runProfilesDuplicate,
   runProfilesEdit,
@@ -177,7 +178,7 @@ describe("rp profiles edit", () => {
     expect(await runProfilesEdit(undefined, { output, profilesDir })).toBe(
       EXIT_CODES.INVALID_INPUT,
     );
-    expect(errors.join("\n")).toContain("rp profiles edit");
+    expect(errors.join("\n")).toContain(`${commandName()} profiles edit`);
   });
 });
 

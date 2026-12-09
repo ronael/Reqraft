@@ -127,6 +127,48 @@ export interface PreferencesUiReport {
   shot?: string;
 }
 
+/** Un rectangle entier, position comprise : celui d'une fenêtre à l'écran. */
+export interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Une phase du bandeau de remplacement, relevée dans sa vraie fenêtre. */
+export interface ReplaceNoticeMeasure {
+  name: string;
+  /** La fenêtre du bandeau est-elle à l'écran ? */
+  visible: boolean;
+  /** Une fenêtre de l'application a-t-elle le clavier ? Jamais attendu. */
+  focused: boolean;
+  text: string | null;
+  tone: string | null;
+  opacity: number | null;
+  /** La pastille, dans la fenêtre. */
+  pill: Box | null;
+  viewport: { width: number; height: number } | null;
+  /** La fenêtre, à l'écran. */
+  window: Box;
+  shot?: string;
+}
+
+export interface ReplaceNoticeUiReport {
+  /** La fenêtre peut-elle prendre le clavier ? Elle ne le doit jamais. */
+  focusable: boolean;
+  /** La capsule dont le bandeau prend la place, ouverte sous le curseur. */
+  capsule: Box;
+  /**
+   * Une fenêtre de l'application avait-elle le clavier avant le bandeau ? Au
+   * collage, aucune : la capsule vient de se cacher. Sinon, les relevés
+   * `focused` ne disent plus rien du bandeau.
+   */
+  focusedBefore: boolean;
+  measures: ReplaceNoticeMeasure[];
+  /** La fenêtre cachée une fois le fondu de sortie fini. */
+  hiddenAfterDismiss: boolean;
+}
+
 export interface E2eScenarioReport {
   name: string;
   capsuleVisible?: boolean;
@@ -142,8 +184,11 @@ export interface E2eScenarioReport {
   popoverUi?: PopoverUiReport;
   diagnosticUi?: DiagnosticUiReport;
   preferencesUi?: PreferencesUiReport;
+  replaceNotice?: ReplaceNoticeUiReport;
   /** Les accélérateurs que le menu applicatif détient réellement. */
   menuAccelerators?: string[];
+  /** Une clé d'essai : lisible dans le fichier, rendue telle quelle, effacée. */
+  windowsCredentials?: { readable: boolean; givenBack: boolean; erased: boolean };
   error?: string;
 }
 

@@ -98,6 +98,7 @@ import { registerFirstRunHandlers } from "./ipc-first-run.js";
 import { buildDoctorReport, formatDoctorReport } from "./doctor.js";
 import { failuresAsSentences, rendererFailure } from "./ipc-failures.js";
 import type { CaptureService } from "./capture-service.js";
+import { pasteIntoSource, type PasteHooks } from "./paste.js";
 import type { PermissionsReport } from "./permissions.js";
 import { mainLocale, t } from "./i18n.js";
 import { applySavedPreferences } from "./saved-preferences.js";
@@ -125,7 +126,8 @@ export interface ClipboardLike {
   writeText(text: string): void;
 }
 
-export interface DesktopIpcDependencies {
+/** Les crochets du collage (`hideCapsule`, le bandeau…) : voir `paste.ts`. */
+export interface DesktopIpcDependencies extends PasteHooks {
   ipcMain: IpcMainLike;
   clipboard: ClipboardLike;
   service?: RepromptService;
@@ -195,19 +197,6 @@ export interface DesktopIpcDependencies {
    * borne à la zone de travail.
    */
   resizeCapsule?: (height: number, sender: RunEventSender) => void;
-  /**
-   * Cache la capsule avant de coller, et la ramène si le collage échoue.
-   *
-   * La capsule est un `type: "panel"` : sur macOS, un panneau non activant
-   * garde le focus clavier **sans** rendre l'application frontmost. System
-   * Events répondait donc que l'application source était déjà au premier plan,
-   * `activateApp` confirmait une bascule qui n'avait jamais lieu, et ⌘V
-   * atterrissait dans la capsule — sélection intacte, remplacement déclaré
-   * réussi. Rendre le focus pour de bon est la seule façon de coller au bon
-   * endroit.
-   */
-  hideCapsule?: () => void;
-  showCapsule?: () => void;
   /** Lot 5: structured doctor report (settings Diagnostic tab). */
   runDoctorReport?: () => Promise<DoctorReport>;
   /**
@@ -358,16 +347,7 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
     if (!dependencies.captureService) {
       return { applied: false };
     }
-
-    // Le focus d'abord, la frappe ensuite : voir `hideCapsule`.
-    dependencies.hideCapsule?.();
-    const outcome = await dependencies.captureService.replace(accepted);
-    if (!outcome.applied) {
-      // Le message d'échec s'affiche dans la capsule : la cacher sans la
-      // ramener le rendrait invisible.
-      dependencies.showCapsule?.();
-    }
-    return outcome;
+    return await pasteIntoSource(dependencies, dependencies.captureService, accepted);
   });
 
   ipcMain.handle(IPC_CHANNELS.configRead, async (_event, payload) => {

@@ -1,9 +1,4 @@
-import { spawn } from "node:child_process";
-import type { Readable } from "node:stream";
-import type { ChildProcessByStdio } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -14,18 +9,26 @@ import {
   CAPSULE_RESERVED_HEIGHT,
   CAPSULE_WIDTH,
 } from "@/apps/desktop/shared/capsule-geometry.js";
+import { CURRENT_WELCOME_TOUR_VERSION } from "@/apps/desktop/shared/ipc-contract.js";
 import type {
   CapsuleUiReport,
   DesktopE2eReadyPayload,
   PopoverUiReport,
 } from "@/apps/desktop/shared/e2e-report.js";
+import { setAltGrLetters, shortcutCandidates } from "@/apps/desktop/main/shortcuts.js";
+import { createPowershellRunner, readAltGrLetters } from "@/apps/desktop/main/windows-keyboard.js";
 import {
-  desktopExecutable,
-  desktopTestConfigDirectory,
-  desktopTestEnvironment,
-} from "./desktop-process.js";
+  createIsolatedHome,
+  DESKTOP_MAIN_ENTRY,
+  MOCK_CONFIG,
+  removeIsolatedHomes,
+  spawnDesktop,
+  terminate,
+  waitForExit,
+  waitForReadiness,
+  writeConfig,
+} from "./desktop-launcher.js";
 
-const mainEntry = path.resolve("release/desktop/bundle/main/index.mjs");
 const isCodexSeatbelt = process.env.CODEX_SANDBOX === "seatbelt";
 const hasLinuxDisplay =
   process.env.DISPLAY !== undefined || process.env.WAYLAND_DISPLAY !== undefined;
@@ -40,13 +43,11 @@ const canRunElectron = canRunElectronSuite();
 const describeElectron = canRunElectron ? describe : describe.skip;
 const ELECTRON_TEST_TIMEOUT_MS = 45_000;
 
-/** La configuration minimale qui laisse un run partir, sans clé ni réseau. */
-const MOCK_CONFIG = {
-  defaultProvider: "mock",
-  defaultModel: "mock-model",
-  defaultProfile: "writing",
-  defaultLevel: "standard",
-  telemetry: false,
+/** Un fournisseur sans clé : la génération échoue, et le Diagnostic le signale. */
+const MISSING_KEY_CONFIG = {
+  ...MOCK_CONFIG,
+  defaultProvider: "openai",
+  defaultModel: "gpt-4o-mini",
 };
 
 /** La mesure portant ce nom dans un relevé, ou l'échec explicite. */
@@ -56,159 +57,55 @@ function mesure<T extends { name: string }>(measures: T[], name: string): T {
   return found;
 }
 
-const temporaryHomes: string[] = [];
+afterEach(removeIsolatedHomes);
 
-afterEach(async () => {
-  await Promise.all(
-    temporaryHomes.splice(0).map((directory) => rm(directory, { recursive: true, force: true })),
-  );
-});
-
-async function createIsolatedHome(): Promise<string> {
-  const directory = await mkdtemp(path.join(tmpdir(), "reqraft-desktop-e2e-"));
-  temporaryHomes.push(directory);
-  return directory;
-}
-
-/**
- * Une configuration écrite avant le démarrage.
- *
- * Sans elle, l'application considère l'installation à faire et ouvre
- * l'onboarding : aucun run ne peut partir. Le fournisseur `mock` ne demande ni
- * clé ni réseau, ce qui rend le scénario reproductible partout.
- */
-async function writeConfig(home: string, config: Record<string, unknown>): Promise<void> {
-  const directory = desktopTestConfigDirectory(home);
-  await mkdir(directory, { recursive: true });
-  await writeFile(path.join(directory, "config.json"), JSON.stringify(config), "utf8");
-}
-
-/**
- * Lance le bundle desktop réel dans un profil utilisateur isolé.
- *
- * Deux isolations, pas une : l'environnement déplace la configuration, et
- * `--user-data-dir` déplace le verrou d'instance unique — que `userData` ne
- * suit pas sur macOS. Sans le second, la nouvelle instance partage le verrou,
- * quitte en silence avec le code 0, et le test croit à un crash muet.
- */
-function spawnDesktop(
-  home: string,
-  userDataDir: string,
-  extraEnv: NodeJS.ProcessEnv,
-): ChildProcessByStdio<null, Readable, Readable> {
-  const env = desktopTestEnvironment(home, {
-    ...process.env,
-    ...extraEnv,
-  });
-
-  return spawn(desktopExecutable(), [mainEntry, `--user-data-dir=${userDataDir}`], {
-    env,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-}
-
-function waitForReadiness(
-  child: ChildProcessByStdio<null, Readable, Readable>,
-  timeoutMs = 40_000,
-): Promise<DesktopE2eReadyPayload> {
-  return new Promise((resolve, reject) => {
-    let stdout = "";
-    let stderr = "";
-    let settled = false;
-    const finish = (action: () => void): void => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timeout);
-      action();
-    };
-    const timeout = setTimeout(() => {
-      child.kill("SIGTERM");
-      finish(() => {
-        reject(new Error(`desktop probe timed out\nstdout:\n${stdout}\nstderr:\n${stderr}`));
-      });
-    }, timeoutMs);
-
-    child.stdout.setEncoding("utf8");
-    child.stderr.setEncoding("utf8");
-    child.stdout.on("data", (chunk: string) => {
-      stdout += chunk;
-      const line = stdout
-        .split(/\r?\n/)
-        .find((candidate) => candidate.startsWith("REQRAFT_DESKTOP_E2E_READY "));
-      if (line !== undefined) {
-        finish(() => {
-          resolve(
-            JSON.parse(line.slice("REQRAFT_DESKTOP_E2E_READY ".length)) as DesktopE2eReadyPayload,
-          );
-        });
-      }
-    });
-    child.stderr.on("data", (chunk: string) => {
-      stderr += chunk;
-    });
-    child.on("error", (error) => {
-      finish(() => {
-        reject(error);
-      });
-    });
-    child.on("exit", (code, signal) => {
-      finish(() => {
-        const status = code === null ? (signal ?? "unknown") : String(code);
-        reject(
-          new Error(
-            `desktop probe exited without readiness line (${status})\nstdout:\n${stdout}\nstderr:\n${stderr}`,
-          ),
-        );
-      });
-    });
-  });
-}
-
-function waitForExit(
-  child: ChildProcessByStdio<null, Readable, Readable>,
-  timeoutMs = 15_000,
-): Promise<{ code: number | null; stdout: string }> {
-  if (child.exitCode !== null || child.signalCode !== null) {
-    return Promise.resolve({ code: child.exitCode, stdout: "" });
+/** Toutes les combinaisons que ce système essaie, dans l'ordre. */
+async function attemptedShortcuts(): Promise<string[]> {
+  if (process.platform === "darwin") {
+    return [
+      "Command+Control+R",
+      "Command+Control+N",
+      "Command+Control+O",
+      "Command+Control+Shift+R",
+      "Command+Control+J",
+      "Command+Control+K",
+      "Command+Control+T",
+      "Command+Control+Shift+J",
+    ];
   }
-  return new Promise((resolve, reject) => {
-    let stdout = "";
-    const timeout = setTimeout(() => {
-      child.kill("SIGTERM");
-      reject(new Error("desktop process did not exit"));
-    }, timeoutMs);
-    child.stdout.setEncoding("utf8");
-    child.stdout.on("data", (chunk: string) => {
-      stdout += chunk;
-    });
-    child.on("error", (error) => {
-      clearTimeout(timeout);
-      reject(error);
-    });
-    child.on("exit", (code) => {
-      clearTimeout(timeout);
-      resolve({ code, stdout });
-    });
-  });
+  // Sous Windows, la liste dépend des claviers installés : l'application écarte
+  // les lettres qu'AltGr tape (voir `windows-keyboard.ts`).
+  if (process.platform === "win32") {
+    setAltGrLetters(await readAltGrLetters(createPowershellRunner()));
+  }
+  return shortcutCandidates(process.platform).map((candidate) => candidate.accelerator);
 }
 
-async function terminate(child: ChildProcessByStdio<null, Readable, Readable>): Promise<void> {
-  if (child.exitCode !== null || child.signalCode !== null) return;
-  child.kill("SIGTERM");
-  await new Promise<void>((resolve) => {
-    const timeout = setTimeout(resolve, 5_000);
-    child.once("exit", () => {
-      clearTimeout(timeout);
-      resolve();
-    });
-  });
+/**
+ * La page des Réglages dans une fenêtre de 900 × 640.
+ *
+ * macOS lui donne toute la fenêtre. Ailleurs, la barre de titre et les bords en
+ * prennent une part, et c'est dans ce qui reste que les réglages doivent tenir.
+ */
+function expectSettingsPage(page: { width: number; height: number }): void {
+  if (process.platform === "darwin") {
+    expect(page).toEqual({ width: 900, height: 640 });
+    return;
+  }
+  expect(page.width).toBeGreaterThan(860);
+  expect(page.width).toBeLessThanOrEqual(900);
+  expect(page.height).toBeGreaterThan(560);
+  expect(page.height).toBeLessThanOrEqual(640);
 }
 
 async function runDesktopProbe(
   extraEnv: NodeJS.ProcessEnv = {},
   config?: Record<string, unknown>,
 ): Promise<DesktopE2eReadyPayload> {
-  expect(existsSync(mainEntry), `${mainEntry} is missing; run pnpm build:desktop first`).toBe(true);
+  expect(
+    existsSync(DESKTOP_MAIN_ENTRY),
+    `${DESKTOP_MAIN_ENTRY} is missing; run pnpm build:desktop first`,
+  ).toBe(true);
 
   const home = await createIsolatedHome();
   if (config !== undefined) {
@@ -337,6 +234,21 @@ describeElectron("desktop Electron smoke", () => {
     ELECTRON_TEST_TIMEOUT_MS,
   );
 
+  it.runIf(process.platform === "win32")(
+    "keeps a key encrypted by Windows, gives it back, and erases it",
+    async () => {
+      const payload = await runDesktopProbe({
+        REQRAFT_DESKTOP_E2E_SCENARIO: "windows-credentials",
+      });
+
+      expect(payload.scenario).toEqual({
+        name: "windows-credentials",
+        windowsCredentials: { readable: false, givenBack: true, erased: true },
+      });
+    },
+    ELECTRON_TEST_TIMEOUT_MS,
+  );
+
   it(
     "reports which macOS permission is missing instead of a bare boolean",
     async () => {
@@ -394,16 +306,7 @@ describeElectron("desktop Electron smoke", () => {
 
       expect(payload.ready).toBe(true);
       expect(payload.shortcuts.registered).toEqual([]);
-      expect(payload.shortcuts.rejected).toEqual([
-        "Command+Control+R",
-        "Command+Control+N",
-        "Command+Control+O",
-        "Command+Control+Shift+R",
-        "Command+Control+J",
-        "Command+Control+K",
-        "Command+Control+T",
-        "Command+Control+Shift+J",
-      ]);
+      expect(payload.shortcuts.rejected).toEqual(await attemptedShortcuts());
       expect(payload.shortcuts.conflicts).toEqual([]);
       expect(payload.windowCount).toBeGreaterThanOrEqual(2);
     },
@@ -420,13 +323,14 @@ describeElectron("settings diagnostic — vraie fenêtre", () => {
           REQRAFT_DESKTOP_E2E_SCENARIO: "settings-diagnostic",
           REQRAFT_DESKTOP_E2E_SHOTS: process.env.REQRAFT_DESKTOP_E2E_SHOTS ?? "",
         },
-        MOCK_CONFIG,
+        // Les autorisations qui manquent souvent sur macOS n'existent pas ailleurs.
+        MISSING_KEY_CONFIG,
       );
 
       expect(payload.scenario?.error).toBeUndefined();
       const ui = payload.scenario?.diagnosticUi;
       if (ui === undefined) throw new Error("le Diagnostic n'a rendu aucune mesure");
-      expect(ui.window).toEqual({ width: 900, height: 640 });
+      expectSettingsPage(ui.window);
       expect(ui.failedChecks).toBeGreaterThan(0);
       expect(ui.actions).toBeGreaterThan(0);
       expect(ui.summaryGap).toBeGreaterThanOrEqual(12);
@@ -453,7 +357,7 @@ describeElectron("settings preferences — vraie fenêtre", () => {
       expect(payload.scenario?.error).toBeUndefined();
       const ui = payload.scenario?.preferencesUi;
       if (ui === undefined) throw new Error("les préférences n'ont rendu aucune mesure");
-      expect(ui.window).toEqual({ width: 900, height: 640 });
+      expectSettingsPage(ui.window);
       expect(ui.generationRows).toBe(4);
       expect(ui.generationVisible).toBe(true);
       expect(ui.customLanguageVisible).toBe(true);
@@ -669,6 +573,11 @@ describeElectron("capsule — géométrie et clavier dans la vraie fenêtre", ()
         );
         expect(accelerator.replace("CommandOrControl", "CmdOrCtrl"), entry).not.toBe("CmdOrCtrl+R");
       }
+      if (process.platform !== "darwin") {
+        // Pas de menu dans l'application livrée ; ici, celui du développement.
+        expect(accelerators).toEqual([expect.stringMatching(/^toggledevtools:/i)]);
+        return;
+      }
       // Le menu Édition reste entier : ⌘C, ⌘V et ⌘A des champs en dépendent.
       expect(accelerators).toContain("copy:CommandOrControl+C");
       expect(accelerators).toContain("paste:CommandOrControl+V");
@@ -682,11 +591,7 @@ describeElectron("capsule — géométrie et clavier dans la vraie fenêtre", ()
     async () => {
       const payload = await runDesktopProbe(
         { REQRAFT_DESKTOP_E2E_SCENARIO: "capsule-error" },
-        {
-          ...MOCK_CONFIG,
-          defaultProvider: "openai",
-          defaultModel: "gpt-4o-mini",
-        },
+        MISSING_KEY_CONFIG,
       );
 
       expect(payload.scenario?.error).toBeUndefined();
@@ -875,7 +780,7 @@ describeElectron("popover — géométrie et clavier dans la vraie fenêtre", ()
     async () => {
       const payload = await runDesktopProbe(
         { REQRAFT_DESKTOP_E2E_SCENARIO: "popover-error" },
-        { ...MOCK_CONFIG, defaultProvider: "openai", defaultModel: "gpt-4o-mini" },
+        MISSING_KEY_CONFIG,
       );
 
       expect(payload.scenario?.error).toBeUndefined();
@@ -889,6 +794,72 @@ describeElectron("popover — géométrie et clavier dans la vraie fenêtre", ()
       // copierait le texte d'un run précédent.
       expect(erreur.resultValue).toBeNull();
       expect(erreur.copy).toBeNull();
+    },
+    ELECTRON_TEST_TIMEOUT_MS,
+  );
+});
+
+/**
+ * Le bandeau du remplacement, dans sa vraie fenêtre.
+ *
+ * Il prend la place de la capsule pendant le collage, puis confirme. Sa
+ * fenêtre ne doit jamais prendre le clavier — la frappe du collage partirait
+ * au mauvais endroit — et il ne sert que s'il se pose là où était la capsule,
+ * près du texte qu'on remplace.
+ */
+describeElectron("bandeau du remplacement — dans la vraie fenêtre", () => {
+  it(
+    "s'annonce puis confirme là où était la capsule, sans prendre le clavier",
+    async () => {
+      const payload = await runDesktopProbe(
+        {
+          REQRAFT_DESKTOP_E2E_SCENARIO: "replace-notice",
+          REQRAFT_DESKTOP_E2E_SHOTS: process.env.REQRAFT_DESKTOP_E2E_SHOTS ?? "",
+        },
+        // Visite d'accueil déjà vue : elle s'ouvrirait au démarrage et prendrait
+        // le clavier, alors qu'au collage aucune fenêtre de Reqraft ne l'a.
+        {
+          ...MOCK_CONFIG,
+          uiLocale: "fr",
+          desktopWelcomeTourVersion: CURRENT_WELCOME_TOUR_VERSION,
+        },
+      );
+
+      expect(payload.scenario?.error).toBeUndefined();
+      const report = payload.scenario?.replaceNotice;
+      if (report === undefined) throw new Error("le scénario n'a rendu aucun relevé");
+      expect(report.focusable).toBe(false);
+      expect(report.focusedBefore, "une fenêtre avait le clavier avant le bandeau").toBe(false);
+
+      const pending = mesure(report.measures, "pending");
+      const done = mesure(report.measures, "done");
+      for (const phase of [pending, done]) {
+        expect(phase.visible, phase.name).toBe(true);
+        expect(phase.focused, phase.name).toBe(false);
+        expect(phase.opacity, phase.name).toBe(1);
+        if (phase.pill === null || phase.viewport === null) {
+          throw new Error(`pastille absente (${phase.name})`);
+        }
+        // Entière dans sa fenêtre : ni le texte ni l'ombre ne sont coupés.
+        expect(phase.pill.x, phase.name).toBeGreaterThan(0);
+        expect(phase.pill.x + phase.pill.width, phase.name).toBeLessThan(phase.viewport.width);
+        // Posée sur le haut de la capsule, qui s'ouvrait sous le curseur.
+        expect(
+          Math.abs(phase.window.y + phase.pill.y - report.capsule.y),
+          phase.name,
+        ).toBeLessThanOrEqual(1);
+      }
+
+      expect(pending.text).toBe("Remplacement…");
+      expect(pending.tone).toBe("info");
+      expect(done.text).toContain("Remplacé dans Notes");
+      expect(done.text).toContain(
+        process.platform === "darwin" ? "⌘Z pour annuler" : "Ctrl+Z pour annuler",
+      );
+      expect(done.tone).toBe("success");
+      // Le libellé s'allonge : la pastille s'élargit au lieu de le couper.
+      expect(done.pill?.width ?? 0).toBeGreaterThan(pending.pill?.width ?? 0);
+      expect(report.hiddenAfterDismiss).toBe(true);
     },
     ELECTRON_TEST_TIMEOUT_MS,
   );

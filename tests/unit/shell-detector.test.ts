@@ -114,19 +114,48 @@ describe("getShellConfigPath", () => {
     expect(normalized(getShellConfigPath(shell))).toBe(path.join(home, ...segments));
   });
 
-  it("puts the PowerShell profile in the Windows Documents folder", () => {
-    useProcess("win32", { HOME: home, USERPROFILE: userProfile });
+  const machineModules = [
+    String.raw`C:\Program Files\PowerShell\Modules`,
+    String.raw`C:\Program Files\WindowsPowerShell\Modules`,
+    String.raw`C:\Windows\system32\WindowsPowerShell\v1.0\Modules`,
+  ];
+
+  it.each([
+    {
+      shell: "Windows PowerShell 5.1",
+      folder: String.raw`C:\Users\dev\Documents\WindowsPowerShell`,
+    },
+    { shell: "PowerShell 7", folder: String.raw`C:\Users\dev\Documents\PowerShell` },
+    {
+      shell: "a Documents folder kept by OneDrive",
+      folder: String.raw`C:\Users\dev\OneDrive\Documents\WindowsPowerShell`,
+    },
+  ])("finds the profile of the PowerShell that started Reqraft: $shell", ({ folder }) => {
+    useProcess("win32", {
+      USERPROFILE: userProfile,
+      PSModulePath: [`${folder}\\Modules`, ...machineModules].join(";"),
+    });
+
+    expect(getShellConfigPath("powershell")).toBe([folder, powerShellProfile].join("\\"));
+  });
+
+  it("takes the PowerShell every Windows has when only the machine's modules are known", () => {
+    useProcess("win32", {
+      HOME: home,
+      USERPROFILE: userProfile,
+      PSModulePath: machineModules.join(";"),
+    });
 
     expect(normalized(getShellConfigPath("powershell"))).toBe(
-      path.join(userProfile, "Documents", "PowerShell", powerShellProfile),
+      path.join(userProfile, "Documents", "WindowsPowerShell", powerShellProfile),
     );
   });
 
   it("falls back to HOME for the PowerShell profile when Windows has no USERPROFILE", () => {
-    useProcess("win32", { HOME: home, USERPROFILE: undefined });
+    useProcess("win32", { HOME: home, USERPROFILE: undefined, PSModulePath: undefined });
 
     expect(normalized(getShellConfigPath("powershell"))).toBe(
-      path.join(home, "Documents", "PowerShell", powerShellProfile),
+      path.join(home, "Documents", "WindowsPowerShell", powerShellProfile),
     );
   });
 

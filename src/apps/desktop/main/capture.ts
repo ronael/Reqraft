@@ -1,6 +1,7 @@
 import type { SystemPermissionPane } from "@/apps/desktop/shared/ipc-contract.js";
 import type { DesktopNativeBridge } from "./native-bridge.js";
 import { t } from "./i18n.js";
+import { fromSystemLineBreaks } from "./line-breaks.js";
 import { permissionField, permissionOf } from "./native-permission.js";
 
 /**
@@ -24,6 +25,11 @@ import { permissionField, permissionOf } from "./native-permission.js";
  * escapes to keep this file plain UTF-8 text.
  */
 const SENTINEL = "\u0000reqraft-desktop-sentinel\u0000";
+/**
+ * What an accessibility read gives in place of an image. In a chat application
+ * that image is often an emoji, which the copy gives as a character.
+ */
+const IMAGE_PLACEHOLDER = "\uFFFC";
 /**
  * Long enough for Electron apps such as VS Code or Slack, which answer ⌘C in
  * 100 to 400 ms. At 300 ms a slow copy landed after the restore and replaced
@@ -63,6 +69,7 @@ export interface ClipboardSnapshot {
   restore: () => void;
 }
 
+/** Text goes in and out with `\n`, whatever the system puts on its clipboard. */
 export interface CaptureClipboard {
   readText: () => string;
   writeText: (text: string) => void;
@@ -126,7 +133,8 @@ async function readDirectly(read: CaptureDependencies["readSelection"]): Promise
   if (read === undefined) return null;
   try {
     const text = await read();
-    return text !== null && text.trim() !== "" ? text : null;
+    if (text === null || text.trim() === "" || text.includes(IMAGE_PLACEHOLDER)) return null;
+    return fromSystemLineBreaks(text);
   } catch {
     return null;
   }
@@ -205,11 +213,13 @@ export function describeNativeFailure(
  * themselves.
  */
 export async function replaceSelection(
-  text: string,
+  result: string,
   sourceApp: string,
   deps: CaptureDependencies,
 ): Promise<ReplaceOutcome> {
   const { clipboard } = deps;
+  // As the clipboard gives it back: the check before the restore compares both.
+  const text = fromSystemLineBreaks(result);
   const wait = deps.wait ?? defaultWait;
   const pasteSettleMs = deps.pasteSettleMs ?? PASTE_SETTLE_MS;
   const activateSettleMs = deps.activateSettleMs ?? ACTIVATE_SETTLE_MS;

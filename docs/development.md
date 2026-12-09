@@ -16,6 +16,9 @@ pnpm lint             # run ESLint
 pnpm format           # run Prettier
 pnpm typecheck        # run tsc --noEmit
 pnpm quality          # local gate: typecheck, format check, lint, build, coverage
+pnpm dev:desktop      # build and start the desktop app
+pnpm test:desktop:e2e # drive the real Electron bundle; its windows take the focus
+pnpm test:windows     # use the packaged app on Windows; takes the keyboard and mouse
 pnpm benchmark        # run benchmark
 pnpm release          # push main, wait for green CI, create and push the version tag
 pnpm site:sync        # point the website downloads at a published release
@@ -100,8 +103,16 @@ label or env maps.
 - Unit tests: `tests/unit/`
 - Integration tests: `tests/integration/`
 - E2E tests: `tests/e2e/`
+- On Windows: `tests/windows/`
 
 All tests must pass before a commit.
+
+`tests/windows/system.test.ts` runs with the others, on Windows only.
+`tests/windows/native.test.ts` runs through `pnpm test:windows` alone: for a few
+minutes it types, clicks and copies on the computer it runs on. It leaves its
+screenshots and timings in `release/desktop/windows-report/`. The rest of the
+Windows pass is in the
+[Windows checklist](desktop-windows-manual-checklist.md).
 
 For quality-gated work, run:
 
