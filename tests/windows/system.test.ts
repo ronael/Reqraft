@@ -58,7 +58,7 @@ describe.runIf(process.platform === "win32")("on Windows", () => {
              $env:Path = '${commands};' + $env:Path
              ${script}`,
           ],
-          { env: { ...desktopTestEnvironment(home, process.env), SHELL: "" } },
+          { env: { ...desktopTestEnvironment(home, process.env), SHELL: "" }, windowsHide: true },
         );
         return stdout.trim();
       };

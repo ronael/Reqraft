@@ -157,20 +157,24 @@ async function compile(directory: string): Promise<string> {
   const executable = path.join(directory, "driver.exe");
   await mkdir(directory, { recursive: true });
   try {
-    await run(path.join(framework, "csc.exe"), [
-      "/nologo",
-      "/utf8output",
-      "/target:winexe",
-      `/out:${executable}`,
-      `/lib:${path.join(framework, "WPF")}`,
-      "/reference:System.Drawing.dll",
-      "/reference:System.Web.Extensions.dll",
-      "/reference:System.Windows.Forms.dll",
-      "/reference:UIAutomationClient.dll",
-      "/reference:UIAutomationTypes.dll",
-      "/reference:WindowsBase.dll",
-      fileURLToPath(new URL("driver.cs", import.meta.url)),
-    ]);
+    await run(
+      path.join(framework, "csc.exe"),
+      [
+        "/nologo",
+        "/utf8output",
+        "/target:winexe",
+        `/out:${executable}`,
+        `/lib:${path.join(framework, "WPF")}`,
+        "/reference:System.Drawing.dll",
+        "/reference:System.Web.Extensions.dll",
+        "/reference:System.Windows.Forms.dll",
+        "/reference:UIAutomationClient.dll",
+        "/reference:UIAutomationTypes.dll",
+        "/reference:WindowsBase.dll",
+        fileURLToPath(new URL("driver.cs", import.meta.url)),
+      ],
+      { windowsHide: true },
+    );
   } catch (cause) {
     // The compiler writes its errors on stdout.
     const { stdout } = cause as { stdout?: string };
