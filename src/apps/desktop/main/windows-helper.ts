@@ -10,7 +10,7 @@ import { windowsHelperProgram } from "./windows-helper-program.js";
  *
  * It used to start again for each of these: PowerShell, its modules and a C#
  * compile, one to two seconds between the shortcut and the capsule. Kept open,
- * it takes about 60 MB of memory and answers at once.
+ * it takes about 70 MB of memory and answers in a few milliseconds.
  *
  * One request per line on its input, one answer per line on its output, in
  * JSON. It leaves when its input closes, so never after Reqraft, even a Reqraft
@@ -127,10 +127,11 @@ function follow(child: ChildProcessWithoutNullStreams, onEnd: () => void): Helpe
   let ended = false;
 
   function end(reason: Error): void {
-    if (ended) return;
-    ended = true;
-    onEnd();
-    child.kill();
+    if (!ended) {
+      ended = true;
+      onEnd();
+      child.kill();
+    }
     for (const { reject } of waiting.values()) reject(reason);
     waiting.clear();
   }
@@ -162,7 +163,7 @@ function follow(child: ChildProcessWithoutNullStreams, onEnd: () => void): Helpe
     else asker?.reject(new Error(answer.error));
   }
 
-  child.once("error", end);
+  child.on("error", end);
   child.once("close", () => {
     end(complaint.trim() === "" ? noAnswer() : new Error(complaint.trim()));
   });
