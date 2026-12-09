@@ -134,6 +134,20 @@ describe("Windows desktop bridge", () => {
     expect(scripts[0]).toContain(`SendWait('${keys}')`);
   });
 
+  it("laisse Reqraft passer devant après une copie, jamais après un collage", async () => {
+    const run = vi.fn<PowershellRunner>(() => Promise.resolve(""));
+    const bridge = createWindowsBridge(run);
+
+    await bridge.sendKeystroke("c");
+    await bridge.sendKeystroke("v");
+
+    const [copy = "", paste = ""] = run.mock.calls.map(([script]) => script);
+    const turn = `AllowSetForegroundWindow(${String(process.pid)})`;
+    // Après la touche : c'est elle qui donne à PowerShell son tour à céder.
+    expect(copy.split("SendWait('^c')")[1]).toContain(turn);
+    expect(paste).not.toContain("AllowSetForegroundWindow");
+  });
+
   it.each([
     ["la console classique", "ConsoleWindowClass"],
     ["Windows Terminal", "CASCADIA_HOSTING_WINDOW_CLASS"],
@@ -259,6 +273,16 @@ describe.runIf(process.platform === "win32")("scripts PowerShell réels", () => 
     } else {
       expect(outcome.error).toMatch(/did not report a foreground window/);
     }
+  }, 20_000);
+
+  it("ce qui suit la copie compile", async () => {
+    const run = createPowershellRunner();
+    // Sans la touche : elle irait dans l'application ouverte sur ce poste.
+    const bridge = createWindowsBridge((script, timeoutMs) =>
+      run(script.replace(/^.*SendWait.*$/m, ""), timeoutMs),
+    );
+
+    await expect(bridge.sendKeystroke("c")).resolves.toBeUndefined();
   }, 20_000);
 
   it("l'activation compile, et répond non pour une fenêtre et un processus absents", async () => {

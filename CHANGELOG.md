@@ -80,6 +80,9 @@
   command running there. Reqraft copied with Ctrl+C, which interrupts a command
   when nothing is selected. It now uses Ctrl+Insert and Shift+Insert in the
   classic console, Windows Terminal, Git Bash and PuTTY.
+- On Windows, the capsule opens with the keyboard even when Reqraft had to copy
+  the selection itself, as in many browsers and chat applications. Windows could
+  leave the keyboard in the application, where Enter replaced the selection.
 - On Windows, a rewritten list or paragraph keeps its line breaks in every
   application. Some text fields pasted it as a single line, and a selection read
   directly from the application could be checked as a single line too.

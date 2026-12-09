@@ -31,6 +31,9 @@ interface WindowsTarget {
 /** Compile, key wait and UI Automation take about two seconds on a slow machine. */
 const FOREGROUND_READ_TIMEOUT_MS = 5000;
 
+/** PowerShell, then the C# compile that follows the copy key. */
+const COPY_TIMEOUT_MS = 5000;
+
 /**
  * What an activation script needs before its own wait even starts: PowerShell
  * and the C# compile. A one-second margin was too short on a cold machine, and
@@ -155,6 +158,24 @@ const TERMINAL_WINDOW_CLASSES: ReadonlySet<string> = new Set([
   "PuTTY",
 ]);
 
+/**
+ * Lets Reqraft open its capsule with the keyboard after a simulated copy.
+ *
+ * Windows gives the front to the process that received or sent the last key.
+ * The shortcut made that Reqraft; the copy makes it the source application and
+ * this PowerShell, which can pass its turn. Otherwise the capsule opens without
+ * the keyboard, and Enter goes to the source application, over the selection.
+ *
+ * It comes after the key, to compile while the application copies.
+ */
+const LET_REQRAFT_IN_FRONT = String.raw`
+Add-Type -Namespace Reqraft -Name Front -MemberDefinition @'
+[DllImport("user32.dll")]
+public static extern bool AllowSetForegroundWindow(int processId);
+'@
+[void][Reqraft.Front]::AllowSetForegroundWindow(${String(process.pid)})
+`;
+
 export function createPowershellRunner(exec: typeof execFile = execFile): PowershellRunner {
   return (script, timeoutMs = 3000) =>
     new Promise((resolve, reject) => {
@@ -217,10 +238,12 @@ export function createWindowsBridge(run: PowershellRunner): DesktopNativeBridge 
   async function sendKeystroke(letter: "c" | "v"): Promise<void> {
     // The foreground read already waited for the shortcut's keys to be up.
     const keys = copyPasteKeys(keystrokeTarget)[letter];
-    await run(String.raw`
+    const press = String.raw`
 Add-Type -AssemblyName System.Windows.Forms
 [System.Windows.Forms.SendKeys]::SendWait('${keys}')
-`);
+`;
+    if (letter === "c") await run(press + LET_REQRAFT_IN_FRONT, COPY_TIMEOUT_MS);
+    else await run(press);
   }
 
   return {
