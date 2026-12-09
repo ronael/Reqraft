@@ -492,16 +492,24 @@ describeWindows("the applications people use", () => {
       // The title comes before the editor.
       await delay(3000);
 
-      await driver.ask("activate", { window });
-      await driver.ask("press", { keys: "ctrl+a" });
-      await writeFile(
-        path.join(REPORT, "vscode-focused-element.json"),
-        JSON.stringify(await driver.ask("focusedElement"), null, 2),
-      );
-      await session.capture("VS Code", text);
-      const read = (): Promise<string> => readFile(file, "utf8");
-      await session.replace("VS Code", read, windowsLines(rewritten(text)));
-      await session.screenshot(window, "vscode-after");
+      const selectAll = async (): Promise<void> => {
+        await driver.ask("activate", { window });
+        await driver.ask("press", { keys: "ctrl+a" });
+      };
+      try {
+        await selectAll();
+        await session.capture("VS Code", text);
+        const read = (): Promise<string> => readFile(file, "utf8");
+        await session.replace("VS Code", read, windowsLines(rewritten(text)));
+        await session.screenshot(window, "vscode-after");
+      } finally {
+        // Only now: VS Code answers differently once it has been asked.
+        await selectAll();
+        await writeFile(
+          path.join(REPORT, "vscode-focused-element.json"),
+          JSON.stringify(await driver.ask("focusedElement"), null, 2),
+        );
+      }
     },
     TEST_TIMEOUT_MS,
   );
