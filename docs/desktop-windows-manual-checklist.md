@@ -1,156 +1,159 @@
-# Checklist de test manuel — desktop Windows
+# Passe de test — desktop Windows
 
-À exécuter sur l'installateur **Windows x64 `-experimental.exe`** de la release,
-dans une VM ou une session Windows dédiée. Le lancement du bundle de développement
-ne valide ni l'installation, ni la désinstallation, ni SmartScreen.
+À dérouler sur une vraie session Windows avant une release desktop. Cette page
+suffit à un agent (Claude Code, Codex…) ouvert dans le dépôt sur la machine
+Windows : elle donne l'ordre, ce que les suites vérifient seules, et ce qui se
+regarde à l'œil.
 
-Windows reste **Alpha** : la capture, le remplacement et le stockage sécurisé
-ont désormais des implémentations Windows, mais le parcours complet de
-l'installateur n'est pas encore validé sur une machine propre. Les contrôles
-ci-dessous restent les critères de passage en Beta, pas une déclaration de
-support. Voir [le statut des plateformes](desktop-platform-support.md) et la
+Windows reste **Alpha** tant que la passe entière, installateur compris, n'a pas
+réussi sur une machine propre. Voir
+[le statut des plateformes](desktop-platform-support.md) et la
 [roadmap](roadmap.md).
 
-## Compte rendu reproductible
+## Avant de commencer
 
-Copier ces informations dans le rapport de test, sans clé API ni texte personnel :
+- La deuxième étape prend le clavier, la souris et le presse-papiers. Annoncer
+  sa durée à la personne qui utilise la machine et attendre son accord, à chaque
+  lancement.
+- `%APPDATA%\rp` contient sa vraie configuration : ne pas y toucher. Les suites
+  utilisent un profil temporaire, et aucune des clés API de la machine.
+- Installer, mettre à niveau ou désinstaller remplace la version dont elle se
+  sert : seulement avec son accord, ou dans une VM.
+- Ne désactiver aucune protection de Windows, et ne pas activer le mode
+  développeur, pour obtenir un résultat « réussi ».
+- Le dépôt est public : ni nom de compte, ni chemin de profil, ni texte
+  personnel dans un commit ou une PR.
 
-| Information                                                | Valeur à renseigner |
-| ---------------------------------------------------------- | ------------------- |
-| Date, personne                                             |                     |
-| Version Reqraft, tag/commit, lien de l'artefact            |                     |
-| Windows : édition, version et build (`winver`)             |                     |
-| Architecture, disposition clavier, langue système          |                     |
-| Nombre d'écrans, résolution, mise à l'échelle              |                     |
-| Installation vierge ou mise à niveau depuis quelle version |                     |
-| Signature et avertissement SmartScreen observés            |                     |
-| Applications sources et versions                           |                     |
+## 1. Sans prendre l'écran
 
-Pour chaque contrôle, noter **réussi**, **échoué** ou **non testé**, avec le
-parcours exact, le résultat attendu et le résultat observé. Un blocage connu
-reste un échec ; une capture d'écran accompagne les écarts visuels. Ne jamais
-cocher une ligne simplement parce que le build ou un test injecté passe.
+Une dizaine de minutes, pendant lesquelles la machine reste utilisable.
 
-## 1. Installation et premier lancement
+```powershell
+pnpm install --frozen-lockfile
+pnpm typecheck
+pnpm build
+pnpm build:desktop
+pnpm test
+pnpm exec electron-builder --win nsis --publish never
+```
 
-- [ ] Utiliser un compte de test sans configuration Reqraft, sans clé API dans
-      l'environnement et sans `ELECTRON_RUN_AS_NODE`. Ne pas effacer la
-      configuration d'un compte utilisé au quotidien pour simuler cet état.
-- [ ] Installer depuis l'EXE téléchargé. Relever le chemin d'installation et
-      tout avertissement de signature/SmartScreen. Ne pas désactiver la
-      protection système pour obtenir un résultat « réussi ».
-- [ ] Ouvrir Reqraft depuis le raccourci installé : une icône tray apparaît,
-      le parcours de découverte s'ouvre et aucun processus ne quitte en silence.
-- [ ] Parcourir les six écrans, revenir en arrière et utiliser « Passer » :
-      la configuration initiale reste accessible, sans CLI.
-- [ ] Vérifier la lisibilité à la taille initiale puis avec la mise à l'échelle
-      Windows utilisée : aucun texte superposé ni bouton principal hors fenêtre.
-- [ ] Fermer puis rouvrir : la découverte terminée ne se rejoue pas ; elle
-      reste accessible depuis les réglages.
+`pnpm test` compile au passage le programme qui tapera et cliquera à l'étape
+suivante (`tests/windows/driver.cs`), et vérifie dans PowerShell qu'un alias
+lance bien Reqraft. La dernière commande produit l'installateur dans
+`release/desktop/package/`. Le lint et les tests du terminal, qui demandent Bun,
+sont joués sous Windows par la CI.
 
-## 2. Configuration, providers, modèles et profils
+## 2. Avec le clavier et la souris
 
-- [ ] Compléter l'onboarding avec un provider et un modèle disponibles ; le
-      niveau et le profil choisis sont conservés après redémarrage.
-- [ ] Stockage sécurisé (critère Beta) : ajouter une clé de test depuis le
-      Desktop, quitter, relancer sans variable d'environnement et générer.
-      La clé ne doit pas apparaître dans les réponses IPC, logs ou
-      `%APPDATA%\rp\config.json`. Tester ensuite son remplacement et son retrait.
-- [ ] Si DPAPI est indisponible, vérifier que l'interface propose explicitement
-      la variable d'environnement correspondante, sans laisser saisir une clé
-      qui échouera ensuite. Ce repli ne valide pas la ligne précédente.
-- [ ] Retirer la clé active puis relancer : la réparation est proposée sans
-      rejouer automatiquement la découverte, et l'erreur indique une action utile.
-- [ ] Ajouter, modifier puis supprimer un endpoint compatible OpenAI de test ;
-      vérifier la liste des modèles et une erreur réseau/clé invalide lisible.
-- [ ] Changer provider, modèle, niveau et profil depuis les surfaces qui les
-      proposent. Vérifier recherche et défilement avec plusieurs dizaines de
-      profils, y compris un profil personnel créé depuis le Desktop.
-- [ ] Préférences : modifier fidélité, langue de sortie, délai et tokens maximum,
-      puis relancer et vérifier la persistance. Vider les tokens rétablit le
-      réglage automatique.
-- [ ] Vérifier que la configuration reste sous `%APPDATA%\rp`, y compris pour
-      un compte dont le nom contient espaces et accents.
+Cinq minutes en tout, sans toucher à la machine.
 
-## 3. Tray, raccourcis, fenêtres et diagnostic
+```powershell
+pnpm test:windows
+pnpm test:desktop:e2e
+```
 
-- [ ] Ouvrir le popover depuis le tray, saisir une demande et ouvrir les réglages.
-      La perte de focus ferme le popover ; fermer les réglages ne quitte pas le tray.
-- [ ] Déclencher les trois raccourcis **affichés dans Préférences** : capture,
-      saisie libre et popover. Consigner les combinaisons réellement actives.
-- [ ] Avec une disposition qui utilise AltGr (polonais programmeurs,
-  tchèque, international US) : les lettres de la disposition se tapent
-  toujours (ń, ó, {, ]…) pendant que Reqraft tourne, et Préférences montre
-  les raccourcis retenus à leur place.
-- [ ] Modifier un raccourci : le nouveau fonctionne sans relance. Tester un
-      doublon interne et une combinaison déjà prise ; le conflit et le repli
-      éventuel doivent être explicites. Suspendre, reprendre et réinitialiser.
-- [ ] Ouvrir le Diagnostic : les problèmes ont une explication actionnable et
-      aucun bouton ne tente d'ouvrir un volet de permissions macOS.
-- [ ] La capsule reste accessible au premier plan et entièrement visible près
-      des bords d'écran ; tester le second écran s'il existe.
-- [ ] Changer la langue `fr`/`en` : la relance automatique rouvre les Préférences,
-      et les menus natifs comme les fenêtres utilisent la langue choisie.
-- [ ] Lancer une seconde instance : une fenêtre existante revient au premier
-      plan, sans second tray ni perte des raccourcis.
+`pnpm test:windows` construit l'application telle qu'on l'installe, puis s'en
+sert comme une personne :
 
-## 4. Génération, capture et remplacement
+- les quatre raccourcis, y compris gardés enfoncés ;
+- une sélection réécrite et remise à sa place, avec accents, emoji et retours à
+  la ligne, dans un champ standard, dans un champ lent, dans Edge, le Bloc-notes
+  (puis annulée) et VS Code ;
+- le bon endroit quand l'application a deux fenêtres, quand la fenêtre a été
+  réduite, et un résultat copié quand elle a été fermée ;
+- le presse-papiers rendu tel quel (texte, texte mis en forme, image), et proposé
+  quand rien n'est sélectionné ;
+- une commande qui continue de tourner dans la console classique et dans Windows
+  Terminal, où `Ctrl+C` l'arrêterait ;
+- la saisie libre, la comparaison avec `Alt`, le panneau de la zone de
+  notification, les Réglages et l'ouverture avec la session.
 
-Utiliser uniquement du texte et un presse-papiers de test. Jouer le cycle dans
-au moins trois applications, par exemple Bloc-notes, un champ de navigateur et
-VS Code ; relever leurs versions. Les actions système réelles restent manuelles.
+`pnpm test:desktop:e2e` mesure les fenêtres dans tous leurs états, et confie une
+clé d'essai au chiffrement de Windows.
 
-- [ ] Saisie libre → génération → résultat : verdict de fidélité visible, texte
-      éditable, copie du texte édité puis collage manuel correct dans la source.
-- [ ] Provider indisponible, délai dépassé et annulation : retour lisible,
-      fermeture possible et nouvelle génération fonctionnelle.
-- [ ] Sans adaptateur de capture disponible, la saisie libre et la copie restent
-      utilisables ; aucune action ne prétend avoir remplacé le texte source.
-- [ ] Capture (critère Beta) : sélection active correctement récupérée ; aucune
-      sélection ouvre la saisie libre. Une sélection identique au presse-papiers
-      est bien distinguée de l'absence de sélection.
-- [ ] Bloc-notes ou Word : la sélection est lue par UI Automation, sans entrée
-      dans l'historique du presse-papiers (`Win+V`).
-- [ ] Navigateur ou VS Code : la capture passe par `Ctrl+C` et donne le bon texte.
-- [ ] Dans Word, garder `Ctrl+Alt` enfoncés un instant après le raccourci :
-      aucun `©` n'apparaît à la place de la sélection.
-- [ ] Application à plusieurs fenêtres (deux fenêtres VS Code) : le résultat se
-      colle dans la fenêtre d'où vient la sélection, pas dans l'autre.
-- [ ] Aucune sélection, mais du texte copié : la capsule le propose dans le
-      champ, rien ne part avant `Ctrl+⏎`, et `⏎` colle le résultat dans
-      l'application source.
-- [ ] Remplacement (critère Beta) : le résultat édité remplace uniquement la
-      sélection d'origine, après restitution du focus à la bonne application.
-      Annuler dans cette application restaure le texte initial.
-- [ ] Si la source est fermée ou ne récupère pas le focus, le remplacement est
-      refusé explicitement et la copie reste possible.
-- [ ] Après capture/remplacement, le presse-papiers initial est intact, y compris
-      sur erreur et annulation. Avec une image dans le presse-papiers, la capture
-      évite toute conversion destructive ; vérifier l'image après l'essai.
+Pour rejouer un seul scénario : `pnpm test:windows -t "Notepad"`.
 
-## 5. Redémarrage, mise à niveau et désinstallation
+Un test ignoré n'est pas un test réussi : noter lesquels, et pourquoi (Bloc-notes
+déjà ouvert, VS Code absent). Le presse-papiers est rendu à la fin, mais
+l'historique `Win+V` garde les textes d'essai.
 
-- [ ] Quitter depuis le tray puis relancer : un seul processus principal,
-      réglages et profils conservés, raccourcis actifs.
-- [ ] Redémarrer Windows puis lancer Reqraft depuis son raccourci installé :
-      mêmes réglages, aucun besoin de passer par un terminal.
-- [ ] Installer la nouvelle version sur une précédente dans la session de test :
-      version affichée correcte, configuration et profils conservés.
-- [ ] Désinstaller depuis Windows : aucun processus ni raccourci actif ne reste.
-      Relever les fichiers et credentials conservés ou supprimés, puis
-      réinstaller pour documenter si l'onboarding reprend ou est déjà terminé.
+Ouvrir ensuite chaque image de `release/desktop/windows-report/` : texte net,
+rien de coupé, un bord visible tout autour de la capsule et du panneau, rien de
+la fenêtre du dessous lisible au travers. `durations.json` donne le temps entre
+le raccourci et la capsule, puis entre `Entrée` et le texte collé. Au-delà d'une
+seconde, l'attente se sent : le signaler.
 
-## Validation automatisée et décision
+## 3. À l'œil
 
-Depuis le commit testé, lancer `pnpm quality`, puis `pnpm test:desktop:e2e` sur
-Windows et joindre les résultats **avec le nombre de tests exécutés et ignorés**.
-La suite Electron utilise un binaire direct, un profil temporaire (`HOME`,
-`USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `XDG_CONFIG_HOME`) et un dossier Electron
-séparé. Les fixtures suivent les chemins de `src/config/paths.ts`, vérifiés par
-`tests/unit/desktop-process.test.ts`.
+- [ ] Zone de notification : l'icône est nette à l'échelle de l'écran, sur une
+      barre claire et sur une barre sombre. Son clic ouvre le panneau à côté
+      d'elle, y compris quand elle est rangée dans les icônes masquées ; son clic
+      droit ouvre le menu.
+- [ ] La capsule reste entière près des bords, sur chaque écran et à chaque
+      échelle (100 %, 125 %, 150 %).
+- [ ] Word, Outlook, Teams ou Slack, s'ils sont installés : une sélection est
+      réécrite et remise à sa place, et `Ctrl+Z` rend le texte de départ.
+- [ ] Disposition clavier qui utilise AltGr (polonais programmeurs, tchèque,
+      international US) : ses lettres se tapent toujours (ń, ó, {, ]…) pendant que
+      Reqraft tourne, et Préférences montre les raccourcis retenus à leur place.
+- [ ] Préférences : changer un raccourci, en choisir un déjà pris, suspendre,
+      reprendre et réinitialiser. Le nouveau marche sans relance, et un conflit
+      est dit clairement.
+- [ ] Changer la langue : Reqraft se relance sur les Préférences, et le menu de
+      la zone de notification suit.
+- [ ] Le Diagnostic explique chaque problème et ne parle jamais d'un réglage de
+      macOS.
 
-Ces E2E testent le bundle avec des services injectés ; ils ne prouvent pas la
-capture native, le stockage DPAPI sur une vraie session Windows, la signature ou l'installation.
-Leur exécution Windows et leur branchement en CI restent à valider. Conserver le
-suffixe `-experimental` tant que les critères Windows Beta de la roadmap ne sont
-pas tous atteints.
+## 4. Avec une clé d'essai
+
+Une clé créée pour l'occasion, avec une limite de dépense, puis révoquée.
+
+- [ ] La saisir dans Réglages › Fournisseurs, quitter, relancer, générer. Elle
+      n'apparaît ni dans `config.json` ni dans les journaux. La remplacer, puis la
+      retirer : Reqraft propose de réparer, sans rejouer la découverte.
+- [ ] Une clé fausse, un réseau coupé et une génération interrompue donnent
+      chacun un message clair, et la génération suivante marche.
+- [ ] Ajouter, modifier et supprimer un fournisseur compatible OpenAI.
+- [ ] Profil, niveau, modèle, langue de sortie et délai choisis sont gardés après
+      une relance.
+
+## 5. L'installateur
+
+Dans une VM ou une session de test, depuis l'EXE téléchargé de la release ou
+celui de la première étape.
+
+- [ ] Noter ce qu'affichent le navigateur et SmartScreen, et vérifier que les
+      notes de version décrivent bien ces écrans.
+- [ ] Premier lancement depuis le menu Démarrer : l'icône apparaît, la découverte
+      puis la configuration s'ouvrent, sans terminal. Rouvrir : elles ne se
+      rejouent pas.
+- [ ] Un compte dont le nom contient des espaces et des accents marche aussi.
+- [ ] « Ouvrir Reqraft à l'ouverture de session » : fermer la session, la rouvrir,
+      l'icône est là.
+- [ ] Désactiver Reqraft dans le Gestionnaire des tâches › Démarrage : les
+      Réglages disent alors qu'il ne s'ouvrira pas.
+- [ ] Installer la version suivante par-dessus : réglages, profils, clés et
+      ouverture avec la session sont gardés, et il n'y a qu'un raccourci et qu'une
+      entrée dans les applications installées.
+- [ ] Désinstaller : plus de processus, plus de raccourci, plus d'entrée au
+      démarrage. Noter les fichiers qui restent.
+
+## Compte rendu
+
+Sans clé API ni texte personnel :
+
+| Information                                                 | Valeur |
+| ----------------------------------------------------------- | ------ |
+| Date, personne ou agent                                     |        |
+| Version Reqraft, commit                                     |        |
+| Windows : édition, version et build (`winver`)              |        |
+| Disposition clavier, langue, écrans et mise à l'échelle     |        |
+| Tests réussis, échoués et ignorés, suite par suite          |        |
+| Temps du raccourci à la capsule, de `Entrée` au texte collé |        |
+| Installation vierge, ou mise à niveau depuis quelle version |        |
+
+Puis chaque écart : le parcours exact, ce qui était attendu, ce qui s'est passé,
+avec une capture pour un défaut visuel. Dire ce qui n'a pas été essayé. Ne jamais
+cocher une ligne parce qu'un build ou un test simulé passe.
+
+Le suffixe `-experimental` tombe quand les cinq étapes ont réussi.
