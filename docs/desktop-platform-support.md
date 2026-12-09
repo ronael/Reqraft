@@ -23,12 +23,15 @@ dedicated selection adapter: it records the foreground window through Win32,
 reads the selection through UI Automation when the application exposes it,
 otherwise sends `Ctrl+C` once the shortcut's keys are released, and brings back
 that exact window before pasting with `Ctrl+V`. A terminal gets `Ctrl+Insert`
-and `Shift+Insert` instead: `Ctrl+C` would stop the running command. Its
-controlled native test passes, but the complete installed product path has not
-yet been validated on a clean machine. Linux has not been run and still has no injection adapter. On
-macOS, capture first reads the selection through the Accessibility API and only
-falls back to `⌘C` when the application does not expose it; reinjection goes
-through `osascript`. Both need the Accessibility and Automation permissions.
+and `Shift+Insert` instead: `Ctrl+C` would stop the running command. A hidden
+PowerShell does this work. It starts and stops with Reqraft, because starting it
+for each step took seconds. The complete installed product path has not yet been
+validated on a clean machine.
+
+Linux has not been run and still has no injection adapter. On macOS, capture
+first reads the selection through the Accessibility API and only falls back to
+`⌘C` when the application does not expose it; reinjection goes through
+`osascript`. Both need the Accessibility and Automation permissions.
 
 On every platform, when nothing could be captured but the clipboard holds text,
 the capsule offers that text instead of an empty field. Nothing is sent before

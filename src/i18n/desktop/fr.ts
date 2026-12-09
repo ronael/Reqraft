@@ -428,6 +428,8 @@ export const DESKTOP_FR = {
   "main.captureAutomationDenied":
     "accès Automatisation refusé : autorisez Reqraft à contrôler « System Events » dans Réglages Système › Confidentialité et sécurité › Automatisation",
   "main.captureFailed": "capture impossible : {detail}",
+  "main.windowsNoAnswer": "Windows n'a pas répondu",
+  "main.windowsNoActiveWindow": "aucune fenêtre active",
   "main.replaceSourceInactive": "application source non réactivée",
   "main.replaceSourceUnknown": "application source inconnue",
   "main.replaceFailed": "remplacement impossible : {detail}",

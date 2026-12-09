@@ -80,6 +80,20 @@
   command running there. Reqraft copied with Ctrl+C, which interrupts a command
   when nothing is selected. It now uses Ctrl+Insert and Shift+Insert in the
   classic console, Windows Terminal, Git Bash and PuTTY.
+- On Windows, the capsule opens as soon as the shortcut is released, and the
+  result is pasted without delay. Reqraft started PowerShell again for each step,
+  which took one to two seconds before the capsule and about as long before the
+  paste. It now keeps one open, which uses about 70 MB of memory and stops with
+  Reqraft.
+- On Windows, when the window a text came from has been closed, the result is
+  copied and the capsule says so. It could be pasted into another window of the
+  same application.
+- On Windows, the capsule opens with the keyboard even when Reqraft had to copy
+  the selection itself, as in many browsers and chat applications. Windows could
+  leave the keyboard in the application, where Enter replaced the selection.
+- An emoji that an application draws as an image, as many chats do, stays in the
+  text to rewrite. A selection read directly from the application could hold a
+  blank character in its place.
 - On Windows, a rewritten list or paragraph keeps its line breaks in every
   application. Some text fields pasted it as a single line, and a selection read
   directly from the application could be checked as a single line too.
@@ -90,6 +104,8 @@
   commands, and Ctrl+W and Ctrl+M no longer act on the capsule.
 - On Windows, the app and its Start menu shortcut now count as one application
   in the taskbar.
+- The icon in the menu bar or the notification area is sharp on high-resolution
+  screens. A single small image was stretched to fit.
 - The Microsoft Store edition leaves updates to the Store: it never asks
   GitHub for a newer version, and Settings › Updates opens its Store page
   instead of offering the GitHub installer.

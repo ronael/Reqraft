@@ -8,7 +8,7 @@
 export interface DesktopNativeBridge {
   /** User-facing name of the process that currently owns the foreground window. */
   frontmostApp: () => Promise<string>;
-  /** Brings the exact process remembered for `name` back to the foreground. */
+  /** Brings back what `frontmostApp` saw under `name`: on Windows, that exact window. */
   activateApp: (name: string, timeoutMs?: number) => Promise<boolean>;
   /**
    * The focused element's selected text, read through the accessibility API

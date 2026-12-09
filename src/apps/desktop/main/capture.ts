@@ -26,6 +26,11 @@ import { permissionField, permissionOf } from "./native-permission.js";
  */
 const SENTINEL = "\u0000reqraft-desktop-sentinel\u0000";
 /**
+ * What an accessibility read gives in place of an image. In a chat application
+ * that image is often an emoji, which the copy gives as a character.
+ */
+const IMAGE_PLACEHOLDER = "\uFFFC";
+/**
  * Long enough for Electron apps such as VS Code or Slack, which answer ⌘C in
  * 100 to 400 ms. At 300 ms a slow copy landed after the restore and replaced
  * the user's clipboard with the selection, while the capsule said "no
@@ -128,7 +133,8 @@ async function readDirectly(read: CaptureDependencies["readSelection"]): Promise
   if (read === undefined) return null;
   try {
     const text = await read();
-    return text !== null && text.trim() !== "" ? fromSystemLineBreaks(text) : null;
+    if (text === null || text.trim() === "" || text.includes(IMAGE_PLACEHOLDER)) return null;
+    return fromSystemLineBreaks(text);
   } catch {
     return null;
   }

@@ -15,8 +15,7 @@ import type {
   PopoverUiReport,
 } from "@/apps/desktop/shared/e2e-report.js";
 import { setAltGrLetters, shortcutCandidates } from "@/apps/desktop/main/shortcuts.js";
-import { createPowershellRunner } from "@/apps/desktop/main/windows-bridge.js";
-import { readAltGrLetters } from "@/apps/desktop/main/windows-keyboard.js";
+import { createPowershellRunner, readAltGrLetters } from "@/apps/desktop/main/windows-keyboard.js";
 import {
   createIsolatedHome,
   DESKTOP_MAIN_ENTRY,

@@ -359,11 +359,13 @@ internal static class Hands
     /// <summary>
     /// Starts a program as the desktop would. A process started by a tool often
     /// ignores Ctrl+C, and so do its children: a command would then survive a
-    /// Ctrl+C that stops it in anyone else's terminal.
+    /// Ctrl+C that stops it in anyone else's terminal. And when that tool is made
+    /// with Electron, VS Code can inherit the order to start without a window.
     /// </summary>
     public static object Launch(Request request)
     {
         Native.SetConsoleCtrlHandler(IntPtr.Zero, false);
+        Environment.SetEnvironmentVariable("ELECTRON_RUN_AS_NODE", null);
         using (Process.Start(request.Text("file"), request.Text("arguments"))) { }
         return null;
     }

@@ -37,6 +37,11 @@ const temporaryHomes: string[] = [];
 export async function createIsolatedHome(): Promise<string> {
   const directory = await mkdtemp(path.join(tmpdir(), "reqraft-desktop-e2e-"));
   temporaryHomes.push(directory);
+  // Un profil Windows a toujours ces deux dossiers. Sans eux, PowerShell écrit
+  // son cache dans le dossier courant, donc dans le dépôt.
+  for (const folder of ["Local", "Roaming"]) {
+    await mkdir(path.join(directory, "AppData", folder), { recursive: true });
+  }
   return directory;
 }
 
