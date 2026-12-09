@@ -1,7 +1,7 @@
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { ConfigSchema } from "@/config/schema.js";
 import {
   buildApiKeyStatus,
@@ -258,6 +258,7 @@ describe("config schema and saving", () => {
 
   it("saves config atomically through a temporary file", async () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), "rp-config-"));
+    onTestFinished(() => rm(dir, { recursive: true, force: true }));
     const target = path.join(dir, "config.json");
 
     await saveConfig(

@@ -22,9 +22,10 @@ They build, and they are published so they can be tried. Windows now has a
 dedicated selection adapter: it records the foreground window through Win32,
 reads the selection through UI Automation when the application exposes it,
 otherwise sends `Ctrl+C` once the shortcut's keys are released, and brings back
-that exact window before pasting with `Ctrl+V`. Its controlled native test
-passes, but the complete installed product path has not yet been validated on a
-clean machine. Linux has not been run and still has no injection adapter. On
+that exact window before pasting with `Ctrl+V`. A terminal gets `Ctrl+Insert`
+and `Shift+Insert` instead: `Ctrl+C` would stop the running command. Its
+controlled native test passes, but the complete installed product path has not
+yet been validated on a clean machine. Linux has not been run and still has no injection adapter. On
 macOS, capture first reads the selection through the Accessibility API and only
 falls back to `⌘C` when the application does not expose it; reinjection goes
 through `osascript`. Both need the Accessibility and Automation permissions.
