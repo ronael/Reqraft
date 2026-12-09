@@ -16,6 +16,7 @@ export function platformWords(
 ): Record<string, string> {
   return {
     paste: formatCapsuleShortcut("CommandOrControl+V", platform),
+    undo: formatCapsuleShortcut("CommandOrControl+Z", platform),
     compare: formatCapsuleShortcut(CAPSULE_SHORTCUTS.compare, platform),
     hold: formatCapsuleShortcut("Alt", platform),
     trayArea: messages?.[`platform.trayArea.${platform}`] ?? "",

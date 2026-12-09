@@ -76,6 +76,10 @@
   to retrace by hand. A refused paste keeps the capsule open on the copied
   result, so ⏎ tries again once the permission is granted. The French notice
   names « Événements système », as French macOS lists it.
+- A replacement shows a small notice where the capsule was: “Replacing…”
+  while the text is pasted, then “Replaced in Notes · ⌘Z to undo”. The capsule
+  used to vanish with no sign until the text changed, which took a moment for
+  a long text. The notice never takes the keyboard and lets clicks through.
 - The capture shortcut, pressed while the panel of the menu bar or the
   notification area is open, takes the selection of the application in front.
   The panel kept the keyboard, so the capsule rewrote the panel's last result

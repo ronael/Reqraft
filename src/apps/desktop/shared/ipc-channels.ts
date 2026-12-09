@@ -117,6 +117,9 @@ export const IPC_CHANNELS = {
   // Sent by the main each time the capsule is (re)shown: the window persists
   // between triggers, so the renderer must reset its session on this event.
   capsuleOpened: "capsule:opened",
+  // Les phases du bandeau qui accompagne un remplacement, poussées à sa
+  // propre fenêtre : voir `shared/replace-notice.ts`.
+  replaceNotice: "replace:notice",
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];
@@ -175,4 +178,5 @@ export const PUSH_CHANNELS = [
   IPC_CHANNELS.runError,
   IPC_CHANNELS.runCancelled,
   IPC_CHANNELS.capsuleOpened,
+  IPC_CHANNELS.replaceNotice,
 ] as const;

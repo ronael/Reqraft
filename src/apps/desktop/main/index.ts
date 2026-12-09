@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { existsSync } from "node:fs";
 import {
   app,
+  BrowserWindow,
   clipboard,
   crashReporter,
   dialog,
@@ -63,7 +64,12 @@ import type {
   CapsuleOpenedPayload,
   SystemPermissionPane,
 } from "@/apps/desktop/shared/ipc-contract.js";
-import { registerRendererProtocol, registerSchemePrivileges, rqRendererUrl } from "./protocol.js";
+import {
+  registerRendererProtocol,
+  registerSchemePrivileges,
+  rqRendererUrl,
+  type RendererSurface,
+} from "./protocol.js";
 import {
   replaceShortcuts,
   type PreferredShortcuts,
@@ -86,8 +92,10 @@ import {
 } from "./windows-credential-store.js";
 import { version } from "@/version.js";
 import type { TrayState } from "./tray-icon.js";
-import { createCapsuleWindow, type CapsuleWindow } from "./windows/capsule.js";
+import { CAPSULE_WIDTH, createCapsuleWindow, type CapsuleWindow } from "./windows/capsule.js";
 import { createPopoverWindow, type PopoverWindow } from "./windows/popover.js";
+import { createReplaceNoticeWindow } from "./windows/replace-notice.js";
+import { ReplaceNotice } from "./replace-notice.js";
 import { createSettingsWindow } from "./windows/settings.js";
 import { revealExistingWindow } from "./windows/reveal.js";
 import { createStartupGate, type StartupGate } from "./startup-gate.js";
@@ -231,6 +239,36 @@ function windowScenarioTargets(windows: {
     loseFocus: (surface) => {
       (surface === "capsule" ? windows.liveCapsule().window : windows.popover.window).emit("blur");
     },
+  };
+}
+
+/**
+ * Le bandeau du remplacement, pour son scénario.
+ *
+ * La place est celle d'une capsule plausible, ouverte sous le curseur au tiers
+ * haut de l'écran principal : le scénario n'ouvre pas de capsule, il n'a donc
+ * pas de vraie place à lire.
+ */
+function replaceNoticeScenarioTargets(
+  notice: ReturnType<typeof createReplaceNotice>,
+): E2eScenarioTargets["replaceNotice"] {
+  return {
+    controller: notice.controller,
+    window: notice.window,
+    placement: () => {
+      const { workArea } = screen.getPrimaryDisplay();
+      return {
+        bounds: {
+          x: Math.round(workArea.x + (workArea.width - CAPSULE_WIDTH) / 2),
+          y: Math.round(workArea.y + workArea.height / 3),
+          width: CAPSULE_WIDTH,
+          height: 300,
+        },
+        side: "below",
+        workArea,
+      };
+    },
+    anyWindowFocused: () => BrowserWindow.getFocusedWindow() !== null,
   };
 }
 
@@ -613,7 +651,7 @@ async function initializeDesktopCredentials(config: Config): Promise<{
 function createWindowEnvironment(): {
   windowDefaults: { preloadPath: string };
   withSurface: (
-    surface?: "popover" | "settings" | "onboarding",
+    surface?: RendererSurface,
     params?: Readonly<Record<string, string>>,
   ) => string | undefined;
 } {
@@ -674,7 +712,7 @@ function createDesktopCredentialRuntime(): DesktopCredentialRuntime {
 
 function devServerSurfaceUrl(
   devServerUrl: string | undefined,
-  surface?: "popover" | "settings" | "onboarding",
+  surface?: RendererSurface,
   params: Readonly<Record<string, string>> = {},
 ): string | undefined {
   if (devServerUrl === undefined) {
@@ -712,6 +750,53 @@ async function openStartupWindow(options: {
   }
 }
 
+/** Le bandeau du remplacement, et sa fenêtre créée dès le démarrage. */
+function createReplaceNotice(
+  windowDefaults: { preloadPath: string },
+  withSurface: (surface?: RendererSurface) => string | undefined,
+): { controller: ReplaceNotice; window: () => Electron.BrowserWindow } {
+  const surface = createReplaceNoticeWindow({
+    ...windowDefaults,
+    rendererUrl: rqRendererUrl("replace-notice"),
+    devServerUrl: withSurface("replace-notice"),
+  });
+  return { controller: new ReplaceNotice(surface), window: surface.window };
+}
+
+/**
+ * Ce que le collage d'un remplacement demande aux fenêtres.
+ *
+ * Rendre le focus clavier en cachant la capsule, la ramener si le remplacement
+ * n'a pas eu lieu — c'est elle qui porte le message —, et poser le bandeau à
+ * sa place entre-temps. La place et le nom de la source sont lus avant le
+ * collage : c'est ce que la capsule montrait quand on a validé.
+ */
+function createPasteHooks(
+  capsule: () => CapsuleWindow,
+  captureService: CaptureService,
+  notice: ReplaceNotice,
+): Pick<DesktopIpcDependencies, "hideCapsule" | "showCapsule" | "replaceNotice"> {
+  return {
+    hideCapsule: () => {
+      capsule().hide();
+    },
+    showCapsule: () => {
+      capsule().reveal();
+    },
+    replaceNotice: {
+      pending: () => {
+        notice.pending(capsule().placement(), captureService.sourceApp);
+      },
+      done: () => {
+        notice.done();
+      },
+      dismiss: () => {
+        notice.dismiss();
+      },
+    },
+  };
+}
+
 /**
  * Ce que font les raccourcis globaux.
  *
@@ -725,6 +810,8 @@ function createShortcutHandlers(deps: {
   liveCapsule: () => CapsuleWindow;
   ouvertures: ReturnType<typeof createOuvertureTracker>;
   popover: PopoverWindow;
+  /** Une capsule qui s'ouvre chasse le bandeau du remplacement précédent. */
+  replaceNotice: Pick<ReplaceNotice, "dismiss">;
   trayBounds: () => Electron.Rectangle;
 }): ShortcutHandlers {
   // Record the source app and capture BEFORE the capsule takes the focus
@@ -745,6 +832,7 @@ function createShortcutHandlers(deps: {
       // `liveCapsule()` comme la branche saisie : la capture aussi doit
       // survivre à une fenêtre détruite, et c'est le chemin le plus utilisé.
       const target = deps.liveCapsule();
+      deps.replaceNotice.dismiss();
       target.show({ kind: "cursor", point: cursor }, "capture");
       deps.ouvertures.annonce(target, "capture", autoApply);
     };
@@ -769,6 +857,7 @@ function createShortcutHandlers(deps: {
     onInput: () => {
       deps.captureService.clear();
       const target = deps.liveCapsule();
+      deps.replaceNotice.dismiss();
       target.show({ kind: "centered" }, "input");
       deps.ouvertures.annonce(target, "input");
     },
@@ -988,6 +1077,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     devServerUrl: withSurface("popover"),
     keepOpenOnBlur: keepOpen.read,
   });
+  const replaceNotice = createReplaceNotice(windowDefaults, withSurface);
 
   // Filled by the registration below; read through IPC by the settings
   // Shortcuts tab (§5.5: a taken shortcut is visible, never silent).
@@ -1043,6 +1133,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     liveCapsule,
     ouvertures,
     popover,
+    replaceNotice: replaceNotice.controller,
     trayBounds: () => tray.getBounds(),
   });
 
@@ -1087,14 +1178,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     openInputCapsule: shortcutHandlers.onInput,
     capsulePending: () => ouvertures.pending(),
     resizeCapsule: createCapsuleResizer(() => capsule),
-    // Rendre le focus clavier avant de coller, et ramener la capsule si le
-    // remplacement n'a pas eu lieu — c'est elle qui porte le message.
-    hideCapsule: () => {
-      capsule.hide();
-    },
-    showCapsule: () => {
-      capsule.reveal();
-    },
+    ...createPasteHooks(() => capsule, captureService, replaceNotice.controller),
     // Applique immédiatement un raccourci changé dans les réglages, au lieu
     // d'attendre le prochain lancement.
     onShortcutsChanged: (shortcuts) => {
@@ -1175,6 +1259,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
         openSettings,
         ...systemScenarioTargets,
         ...e2eSuspensionTargets(tray),
+        replaceNotice: replaceNoticeScenarioTargets(replaceNotice),
       },
     });
   }

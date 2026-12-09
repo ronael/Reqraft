@@ -3,6 +3,7 @@ import { IPC_CHANNELS } from "@/apps/desktop/shared/ipc-channels.js";
 import type {
   CapsuleOpenedPayload,
   DesktopPlatform,
+  ReplaceNoticePayload,
   ReqraftBridge,
   RunCancelledPayload,
   RunDeltaPayload,
@@ -118,6 +119,10 @@ const bridge: ReqraftBridge = {
   onCapsuleOpened: (listener) =>
     subscribe(IPC_CHANNELS.capsuleOpened, (payload) => {
       listener(payload as CapsuleOpenedPayload);
+    }),
+  onReplaceNotice: (listener) =>
+    subscribe(IPC_CHANNELS.replaceNotice, (payload) => {
+      listener(payload as ReplaceNoticePayload);
     }),
 };
 
