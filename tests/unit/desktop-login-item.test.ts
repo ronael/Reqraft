@@ -53,6 +53,17 @@ describe("readLoginItem", () => {
     });
   });
 
+  it("dit non quand l'utilisateur a désactivé Reqraft dans le Gestionnaire des tâches", () => {
+    const disabled: LoginItemApi = {
+      getLoginItemSettings: () => ({ openAtLogin: true, executableWillLaunchAtLogin: false }),
+      setLoginItemSettings: () => undefined,
+    };
+
+    expect(readLoginItem(disabled, EXE)).toMatchObject({ enabled: false });
+    // macOS ne remplit pas ce champ : il ne doit rien y décider.
+    expect(readLoginItem(disabled, MAC)).toMatchObject({ enabled: true });
+  });
+
   it("laisse l'édition Store à Windows, et n'offre rien sous Linux", () => {
     expect(readLoginItem(api(false), STORE)).toEqual({ available: true, managedBy: "system" });
     expect(readLoginItem(api(false), LINUX)).toEqual({ available: false });

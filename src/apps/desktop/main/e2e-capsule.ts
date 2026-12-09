@@ -302,6 +302,12 @@ const MULTILINE_EDIT = Array.from(
   (_, index) => `ligne editee ${String(index + 1)}`,
 ).join("\n");
 
+/** La touche des commandes de l'application : ⌘ sur macOS, Ctrl ailleurs. */
+export const COMMAND_MODIFIER = process.platform === "darwin" ? "meta" : "control";
+
+/** Ce que la pastille « copier » affiche sur ce système. */
+const COPY_LABEL = process.platform === "darwin" ? "⌘C" : "Ctrl+C";
+
 export async function runCapsuleUiScenario(targets: CapsuleUiTargets): Promise<CapsuleUiReport> {
   const measures: CapsuleMeasure[] = [];
 
@@ -328,8 +334,9 @@ export async function runCapsuleUiScenario(targets: CapsuleUiTargets): Promise<C
     target,
     `(() => { window.__rqAlive = ${JSON.stringify(marker)}; true })()`,
   );
-  target.webContents.sendInputEvent({ type: "keyDown", keyCode: "r", modifiers: ["meta"] });
-  target.webContents.sendInputEvent({ type: "keyUp", keyCode: "r", modifiers: ["meta"] });
+  const modifiers = [COMMAND_MODIFIER] as ("meta" | "control")[];
+  target.webContents.sendInputEvent({ type: "keyDown", keyCode: "r", modifiers });
+  target.webContents.sendInputEvent({ type: "keyUp", keyCode: "r", modifiers });
   await settle();
   const alive = await evaluate<string | null>(target, `window.__rqAlive ?? null`);
   const textAfterRerunShortcut = await evaluate<string>(target, valueScript(RESULT));
@@ -421,7 +428,7 @@ async function measureToast(
 ): Promise<CapsuleMeasure> {
   const restored = await evaluate<string>(target, valueScript(RESULT));
   await fill(target, RESULT, "");
-  await evaluate<boolean>(target, clickCommandScript("⌘C"));
+  await evaluate<boolean>(target, clickCommandScript(COPY_LABEL));
   await waitForSelector(target, TOAST);
   // Le nœud existe dès le premier rendu, puis son entrée CSS devient visible.
   // Mesurer et capturer après stabilisation prouve l'état peint, pas seulement

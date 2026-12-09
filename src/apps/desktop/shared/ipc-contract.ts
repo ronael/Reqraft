@@ -175,6 +175,66 @@ export const WindowOpenSettingsRequestSchema = z
   .optional();
 
 /**
+ * Le plafond du texte que le panneau confie à la fenêtre Reqraft.
+ *
+ * Le prompt de départ n'a pas d'autre borne que celle du moteur, et le refuser
+ * ici laisserait un texte coincé dans le panneau. Le plafond ne refuse que
+ * l'absurde : un million de caractères dépasse toute saisie.
+ */
+export const APP_WINDOW_DRAFT_MAX_LENGTH = 1_000_000;
+
+/**
+ * Ce que le panneau confie à la fenêtre Reqraft : le texte en cours, le profil,
+ * le niveau, et le résultat tel qu'il a été repris s'il l'a été.
+ *
+ * Le résultat lui-même ne voyage pas : le processus principal le détient déjà,
+ * sous le dernier run du panneau, et il le passe à la fenêtre avec ce run. Un
+ * renderer ne peut donc pas faire passer pour un résultat un texte que le
+ * moteur n'a pas produit.
+ */
+export const AppWindowDraftSchema = z
+  .object({
+    input: z.string().max(APP_WINDOW_DRAFT_MAX_LENGTH),
+    profileId: z.string().min(1),
+    level: RepromptLevelSchema,
+    edited: z.string().max(RESULT_ACCEPT_TEXT_MAX_LENGTH).optional(),
+  })
+  .strict();
+export type AppWindowDraft = z.infer<typeof AppWindowDraftSchema>;
+
+/** `window:open-app` : sans charge utile, la fenêtre s'ouvre telle qu'elle est. */
+export const WindowOpenAppRequestSchema = z
+  .object({ draft: AppWindowDraftSchema })
+  .strict()
+  .optional();
+
+export interface WindowOpenAppResponse {
+  /**
+   * Le brouillon est entré dans la fenêtre, et le panneau peut le laisser.
+   *
+   * Faux quand la fenêtre était déjà ouverte : elle garde alors son propre
+   * texte, et le panneau le sien. Rien ne remplace un texte dans le dos de
+   * celui qui l'écrit.
+   */
+  moved: boolean;
+}
+
+/** Ce que la fenêtre Reqraft reprend en s'ouvrant. */
+export interface AppWindowSession {
+  input: string;
+  profileId: string;
+  level: (typeof REPROMPT_LEVEL_IDS)[number];
+  /**
+   * Le dernier résultat du panneau, avec son run : c'est ce run que la copie
+   * nomme, et le processus principal l'a confié à la fenêtre.
+   */
+  result?: { runId: string; result: RepromptResult; edited?: string };
+}
+
+/** La reprise en attente, ou `null` : une fenêtre ouverte sans brouillon. */
+export type AppWindowPendingResponse = AppWindowSession | null;
+
+/**
  * Lire une autre langue que celle du démarrage.
  *
  * Sans argument, le canal rend la langue en vigueur. Avec, il rend le
@@ -1074,6 +1134,16 @@ export interface CapsuleOpenedPayload {
 }
 
 /**
+ * Une phase du bandeau de remplacement (`shared/replace-notice.ts`).
+ *
+ * `pending` dès que la capsule se cache pour coller, `done` quand la frappe
+ * est partie, `leaving` pour le fondu de sortie. `app` est le nom que la
+ * capsule affichait déjà pour la sélection, ou `null` s'il est inconnu.
+ */
+export type ReplaceNoticePayload =
+  { phase: "pending" } | { phase: "done"; app: string | null } | { phase: "leaving" };
+
+/**
  * La langue de l'interface et ses libellés, résolus côté main.
  *
  * Les libellés voyagent avec : le renderer ne peut pas embarquer les
@@ -1173,6 +1243,14 @@ export interface ReqraftBridge {
   /** Sans onglet, les Réglages s'ouvrent sur leur onglet par défaut. */
   openSettings(tab?: SettingsTabId): Promise<void>;
   openWelcomeTour(): Promise<void>;
+  /**
+   * Ouvre la fenêtre Reqraft, ou la ramène devant. Le brouillon est celui du
+   * panneau : une fenêtre qui s'ouvre le reprend, une fenêtre déjà ouverte
+   * garde le sien.
+   */
+  openAppWindow(draft?: AppWindowDraft): Promise<WindowOpenAppResponse>;
+  /** Ce que la fenêtre Reqraft reprend en s'ouvrant, une seule fois. */
+  appWindowPending(): Promise<AppWindowPendingResponse>;
   /** Ouvre, dans le navigateur, la page où ce fournisseur crée une clé. */
   openProviderKeyPage(provider: ProviderKeyPageRequest["provider"]): Promise<void>;
   loginItemState(): Promise<LoginItemState>;
@@ -1198,4 +1276,5 @@ export interface ReqraftBridge {
   onRunError(listener: (payload: RunErrorPayload) => void): Unsubscribe;
   onRunCancelled(listener: (payload: RunCancelledPayload) => void): Unsubscribe;
   onCapsuleOpened(listener: (payload: CapsuleOpenedPayload) => void): Unsubscribe;
+  onReplaceNotice(listener: (payload: ReplaceNoticePayload) => void): Unsubscribe;
 }

@@ -6,6 +6,8 @@ import { PopoverApp } from "@/apps/desktop/renderer/popover/PopoverApp.js";
 import { TranslationProvider } from "@/apps/desktop/renderer/shared/i18n.js";
 import { DESKTOP_EN } from "@/i18n/desktop/en.js";
 import type {
+  AppWindowDraft,
+  AppWindowPendingResponse,
   ProfileCatalogEntry,
   ProfileCatalogResponse,
   DesktopPlatform,
@@ -16,6 +18,7 @@ import type {
   ResultAcceptMode,
   ResultAcceptResponse,
   RunDeltaPayload,
+  WindowOpenAppResponse,
   RunDonePayload,
   RunErrorPayload,
 } from "@/apps/desktop/shared/ipc-contract.js";
@@ -40,6 +43,8 @@ export interface PopoverBridgeSpies {
     (runId: string, mode: ResultAcceptMode, text?: string) => Promise<ResultAcceptResponse>
   >;
   openSettings: Mock<() => Promise<void>>;
+  openAppWindow: Mock<(draft?: AppWindowDraft) => Promise<WindowOpenAppResponse>>;
+  appWindowPending: Mock<() => Promise<AppWindowPendingResponse>>;
 }
 
 export interface PopoverPush {
@@ -64,6 +69,12 @@ export interface PopoverHarnessOptions {
   accept?: ResultAcceptResponse;
   /** Le système dont le renderer doit présenter et écouter les raccourcis. */
   platform?: DesktopPlatform;
+  /** Le panneau (par défaut), ou la fenêtre Reqraft. */
+  layout?: "panel" | "window";
+  /** Ce que la fenêtre reprend en se montant. */
+  pending?: AppWindowPendingResponse;
+  /** Ce que `window:open-app` répond : la fenêtre a-t-elle pris le texte ? */
+  openWindow?: WindowOpenAppResponse;
 }
 
 const EMPTY_CATALOG: ProfileCatalogResponse = { entries: [], problems: [] };
@@ -119,12 +130,20 @@ export async function monterPopover(options: PopoverHarnessOptions = {}): Promis
     Promise.resolve(options.accept ?? { applied: true }),
   );
   const openSettings: PopoverBridgeSpies["openSettings"] = vi.fn(() => Promise.resolve());
+  const openAppWindow: PopoverBridgeSpies["openAppWindow"] = vi.fn(() =>
+    Promise.resolve(options.openWindow ?? { moved: true }),
+  );
+  const appWindowPending: PopoverBridgeSpies["appWindowPending"] = vi.fn(() =>
+    Promise.resolve(options.pending ?? null),
+  );
 
   const partial = {
     platform: options.platform ?? "darwin",
     startReprompt,
     acceptResult,
     openSettings,
+    openAppWindow,
+    appWindowPending,
     profileCatalog: () =>
       Promise.resolve(
         options.profiles === undefined
@@ -143,13 +162,13 @@ export async function monterPopover(options: PopoverHarnessOptions = {}): Promis
   };
 
   // Le pont réel porte une quarantaine de fonctions ; le popover en touche
-  // neuf. Les autres restent absentes : un appel inattendu doit échouer
+  // onze. Les autres restent absentes : un appel inattendu doit échouer
   // bruyamment, pas rendre `undefined`.
   window.reqraft = partial as unknown as ReqraftBridge;
 
   const view = render(
     <TranslationProvider>
-      <PopoverApp />
+      <PopoverApp {...(options.layout === undefined ? {} : { layout: options.layout })} />
     </TranslationProvider>,
   );
   await screen.findByPlaceholderText(shownLabel("popover.placeholder", partial.platform));
@@ -159,7 +178,7 @@ export async function monterPopover(options: PopoverHarnessOptions = {}): Promis
   };
 
   return {
-    bridge: { startReprompt, acceptResult, openSettings },
+    bridge: { startReprompt, acceptResult, openSettings, openAppWindow, appWindowPending },
     push: {
       delta: (payload) => {
         diffuser(listeners.delta, payload);

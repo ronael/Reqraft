@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { EventEmitter } from "node:events";
+import { describe, expect, it, vi } from "vitest";
 import {
   CAPTURE_SENTINEL_FOR_TESTS,
   captureSelection,
@@ -8,6 +9,7 @@ import {
   type ClipboardSnapshot,
 } from "@/apps/desktop/main/capture.js";
 import { CaptureService } from "@/apps/desktop/main/capture-service.js";
+import { releaseKeyboard } from "@/apps/desktop/main/focus.js";
 import type { DesktopNativeBridge } from "@/apps/desktop/main/native-bridge.js";
 
 const SENTINEL = CAPTURE_SENTINEL_FOR_TESTS;
@@ -199,9 +201,20 @@ describe("lecture directe de la sélection, la copie en secours", () => {
   });
 
   it.each([
+    ["\\r\\n", "un\r\ndeux\r\n"],
+    ["\\r seul", "un\rdeux\r"],
+  ])("rend avec \\n une sélection Windows lue avec %s", async (_label, selection) => {
+    const deps = createDeps(new FakeClipboard());
+    deps.readSelection = () => Promise.resolve(selection);
+
+    await expect(captureSelection(deps)).resolves.toEqual({ text: "un\ndeux\n" });
+  });
+
+  it.each([
     ["ne répond pas", () => Promise.resolve(null)],
     ["répond vide", () => Promise.resolve("")],
     ["répond des blancs", () => Promise.resolve(" \n ")],
+    ["rend un emoji comme une image", () => Promise.resolve("à demain \uFFFC !")],
     ["échoue", () => Promise.reject(new Error("AX indisponible"))],
   ] as const)("copie quand l'accessibilité %s", async (_label, readSelection) => {
     // Certaines applications annoncent une sélection vide alors que du texte
@@ -242,6 +255,16 @@ describe("replaceSelection (DESKTOP.md §5.2)", () => {
 
     expect(outcome).toEqual({ applied: true });
     expect(order).toEqual(["activate:TextEdit", "keystroke:v"]);
+    expect(clipboard.currentText).toBe("presse-papiers utilisateur");
+  });
+
+  it("rend le presse-papiers même après un résultat écrit avec \\r\\n", async () => {
+    const clipboard = new FakeClipboard();
+    clipboard.writeText("presse-papiers utilisateur");
+
+    await replaceSelection("un\r\ndeux", "TextEdit", createDeps(clipboard));
+
+    expect(clipboard.writes.at(-1)).toBe("un\ndeux");
     expect(clipboard.currentText).toBe("presse-papiers utilisateur");
   });
 
@@ -634,5 +657,55 @@ describe("la raison d'un échec remonte jusqu'à la capsule", () => {
 
     expect("reason" in stashed ? stashed.reason : undefined).toContain("Automation");
     expect("permission" in stashed ? stashed.permission : undefined).toBe("automation");
+  });
+});
+
+describe("le panneau rend le clavier avant une capture", () => {
+  /** Un panneau qui tient le clavier, et qui le rend ou non quand on le cache. */
+  function panel(options: { focused: boolean; blursWhenHidden: boolean }) {
+    const events = new EventEmitter();
+    let focused = options.focused;
+    const hide = vi.fn(() => {
+      if (options.blursWhenHidden && focused) {
+        focused = false;
+        events.emit("blur");
+      }
+    });
+    const holder = {
+      isDestroyed: () => false,
+      isFocused: () => focused,
+      hide,
+      once: (event: "blur", listener: () => void) => events.once(event, listener),
+      removeListener: (event: "blur", listener: () => void) =>
+        events.removeListener(event, listener),
+    };
+    return { holder, hide, listeners: () => events.listenerCount("blur") };
+  }
+
+  it("cache le panneau qui tient le clavier, et attend qu'il l'ait rendu", async () => {
+    const { holder, hide, listeners } = panel({ focused: true, blursWhenHidden: true });
+
+    await releaseKeyboard(holder);
+
+    expect(hide).toHaveBeenCalledOnce();
+    expect(holder.isFocused()).toBe(false);
+    expect(listeners()).toBe(0);
+  });
+
+  it("laisse ouvert un panneau qui n'a pas le clavier", async () => {
+    const { holder, hide } = panel({ focused: false, blursWhenHidden: true });
+
+    await releaseKeyboard(holder);
+
+    expect(hide).not.toHaveBeenCalled();
+  });
+
+  it("n'attend pas au-delà de la limite un panneau qui ne dit rien", async () => {
+    const { holder, hide, listeners } = panel({ focused: true, blursWhenHidden: false });
+
+    await releaseKeyboard(holder, 5);
+
+    expect(hide).toHaveBeenCalledOnce();
+    expect(listeners()).toBe(0);
   });
 });

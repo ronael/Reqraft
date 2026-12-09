@@ -22,6 +22,12 @@ rp doctor
 rp
 ```
 
+Sous Windows, tapez `reprompt` partout où cette page écrit `rp`. PowerShell a déjà
+sa propre commande `rp`, qui supprime des valeurs du registre. Pour un nom plus
+court, `reprompt alias set rq` permet de taper `rq` dans le prochain PowerShell
+ouvert. Les clés y passent par les variables d'environnement, `rp auth login`
+étant réservé à macOS et Linux.
+
 La dernière commande ouvre l'interface interactive. Pour une utilisation directe :
 
 ```bash

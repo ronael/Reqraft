@@ -6,14 +6,18 @@ import { App as CapsuleApp } from "./capsule/App.js";
 import { PopoverApp } from "./popover/PopoverApp.js";
 import { SettingsApp } from "./settings/SettingsApp.js";
 import { OnboardingApp } from "./onboarding/OnboardingApp.js";
+import { ReplaceNoticeApp } from "./replace-notice/ReplaceNoticeApp.js";
 import { TranslationProvider } from "./shared/i18n.js";
 import "./shared/desktop.css";
 
 /**
- * Renderer entry point. One bundle, three surfaces: the main process picks
+ * Renderer entry point. One bundle, several surfaces: the main process picks
  * through the `surface` query parameter (capsule by default, popover under
- * the tray icon, settings window, onboarding on a blank installation). Brand colours come from the single source
- * of truth, `ui/theme/palette-values.ts`, injected as CSS custom properties.
+ * the tray icon, the Reqraft window — the popover's content in an ordinary
+ * window —, settings window, onboarding on a blank installation, the notice
+ * shown while a replacement is pasted). Brand colours come from the single
+ * source of truth, `ui/theme/palette-values.ts`, injected as CSS custom
+ * properties.
  */
 const THEME_VARIABLES: Record<string, string> = {
   "--rq-accent": PALETTE_VALUES.accent,
@@ -32,16 +36,23 @@ for (const [name, value] of Object.entries(THEME_VARIABLES)) {
   document.documentElement.style.setProperty(name, value);
 }
 
+// Read by the stylesheet: only macOS blurs what lies behind a panel.
+document.documentElement.dataset.platform = window.reqraft.platform;
+
 const surface = new URLSearchParams(window.location.search).get("surface");
 
 function Surface(): React.JSX.Element {
   switch (surface) {
     case "popover":
       return <PopoverApp />;
+    case "window":
+      return <PopoverApp layout="window" />;
     case "settings":
       return <SettingsApp />;
     case "onboarding":
       return <OnboardingApp />;
+    case "replace-notice":
+      return <ReplaceNoticeApp />;
     default:
       return <CapsuleApp />;
   }

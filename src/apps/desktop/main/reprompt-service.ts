@@ -134,6 +134,44 @@ export class RepromptService {
     return this.results.get(runId)?.rewritten ?? this.partials.get(runId);
   }
 
+  /**
+   * Passes a window's last finished run to another window.
+   *
+   * The panel continues in the Reqraft window, and the result it shows must
+   * stay copyable there: the run now belongs to the window that shows it, and
+   * the panel lets go of it, as it does when it starts another run. Null when
+   * there is no finished result to pass — a run still in flight keeps talking
+   * to the window that started it.
+   */
+  handOver(
+    from: RunEventSender,
+    to: RunEventSender,
+  ): { runId: string; result: RepromptResult } | null {
+    const runId = this.latestRuns.get(from);
+    const result = runId === undefined ? undefined : this.results.get(runId);
+    if (runId === undefined || result === undefined) return null;
+    this.latestRuns.delete(from);
+    this.forgetPreviousRun(to, runId);
+    return { runId, result };
+  }
+
+  /**
+   * A window closed for good: its run stops, and what it held is dropped.
+   *
+   * The Reqraft window is destroyed when it closes, unlike the capsule and the
+   * panel, which hide. A run it left behind would go on spending the provider's
+   * tokens for a window that no longer exists, and its result would stay in
+   * memory until the application quits.
+   */
+  release(sender: RunEventSender): void {
+    const runId = this.latestRuns.get(sender);
+    if (runId === undefined) return;
+    this.latestRuns.delete(sender);
+    this.controllers.get(runId)?.abort();
+    this.results.delete(runId);
+    this.partials.delete(runId);
+  }
+
   /** The window moves on: the result of its previous run can no longer be accepted. */
   private forgetPreviousRun(sender: RunEventSender, runId: string): void {
     const previous = this.latestRuns.get(sender);

@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   runCapsuleCorrectionScenario,
@@ -8,6 +8,12 @@ import {
   type CapsuleUiWindow,
 } from "./e2e-capsule.js";
 import { runPopoverErrorScenario, runPopoverUiScenario } from "./e2e-popover.js";
+import { runReplaceNoticeScenario, type ReplaceNoticeUiTargets } from "./e2e-replace-notice.js";
+import {
+  runAppWindowUiScenario,
+  type AppWindowUiTargets,
+  type AppWindowUiWindow,
+} from "./e2e-app-window.js";
 import type {
   DiagnosticUiReport,
   E2eScenarioReport,
@@ -15,6 +21,7 @@ import type {
 } from "@/apps/desktop/shared/e2e-report.js";
 import type { RepromptService } from "./reprompt-service.js";
 import type { ShortcutHandlers } from "./shortcuts.js";
+import type { WindowsCredentialStore } from "./windows-credential-store.js";
 import type { CapsuleOpenedPayload, RepromptResult } from "@/apps/desktop/shared/ipc-contract.js";
 
 /**
@@ -65,6 +72,14 @@ export interface E2eScenarioTargets {
   loseFocus: (surface: "capsule" | "popover") => void;
   /** Les libellés des accélérateurs du menu applicatif, tels qu'installés. */
   menuAccelerators: () => string[];
+  /** Le fichier des clés sous Windows, et de quoi l'ouvrir comme au démarrage. */
+  windowsCredentials: { file: () => string; open: () => WindowsCredentialStore };
+  /** Le bandeau du remplacement, sa fenêtre, et une place de capsule où le poser. */
+  replaceNotice: Omit<ReplaceNoticeUiTargets, "shotsDir">;
+  /** La fenêtre Reqraft : l'ouvrir vide, la trouver, et son icône du Dock. */
+  openAppWindow: () => void;
+  appWindow: () => AppWindowUiWindow | null;
+  dockVisible: () => boolean | null;
 }
 
 /**
@@ -110,6 +125,8 @@ export async function runE2eScenario(
         return suspensionScenario(name, targets);
       case "run":
         return await runScenario(name, targets);
+      case "windows-credentials":
+        return await windowsCredentialsScenario(name, targets.windowsCredentials);
       case "capsule-ui":
         return {
           name,
@@ -124,10 +141,20 @@ export async function runE2eScenario(
         return { name, popoverUi: await runPopoverUiScenario(popoverTargets(targets)) };
       case "popover-error":
         return { name, popoverUi: await runPopoverErrorScenario(popoverTargets(targets)) };
+      case "app-window-ui":
+        return { name, appWindowUi: await runAppWindowUiScenario(appWindowTargets(targets)) };
       case "settings-diagnostic":
         return { name, diagnosticUi: await diagnosticScenario(targets) };
       case "settings-preferences":
         return { name, preferencesUi: await preferencesScenario(targets) };
+      case "replace-notice":
+        return {
+          name,
+          replaceNotice: await runReplaceNoticeScenario({
+            ...targets.replaceNotice,
+            ...shotsDir(),
+          }),
+        };
       default:
         return { name, error: `unknown scenario: ${name}` };
     }
@@ -280,6 +307,19 @@ function popoverTargets(targets: E2eScenarioTargets): Parameters<typeof runPopov
   };
 }
 
+/** Les mêmes, pour la fenêtre Reqraft et le panneau d'où elle part. */
+function appWindowTargets(targets: E2eScenarioTargets): AppWindowUiTargets {
+  return {
+    openPopover: targets.shortcutHandlers.onPopover,
+    popoverWindow: targets.popoverWindow,
+    popoverVisible: targets.popoverVisible,
+    openAppWindow: targets.openAppWindow,
+    appWindow: targets.appWindow,
+    dockVisible: targets.dockVisible,
+    ...shotsDir(),
+  };
+}
+
 /** Le dossier de captures demandé, ou rien du tout. */
 function shotsDir(): { shotsDir?: string } {
   const directory = process.env[DESKTOP_E2E_SHOTS];
@@ -357,6 +397,34 @@ async function blurScenario(name: string, targets: E2eScenarioTargets): Promise<
     name,
     capsuleVisible: targets.capsuleVisible(),
     popoverVisible: targets.popoverVisible(),
+  };
+}
+
+/**
+ * Une clé confiée à Windows : chiffrée sur le disque, relue, puis effacée.
+ *
+ * Le coffre seul, sans passer par les Réglages : eux vérifient la clé auprès du
+ * fournisseur avant de l'enregistrer, et demanderaient donc une vraie clé. Il
+ * est rouvert à chaque étape, comme après un redémarrage.
+ */
+async function windowsCredentialsScenario(
+  name: string,
+  { file, open }: E2eScenarioTargets["windowsCredentials"],
+): Promise<E2eScenarioReport> {
+  const secret = "cle-de-test-sans-valeur";
+  const readBack = async (): Promise<string | undefined> => {
+    const env: NodeJS.ProcessEnv = {};
+    await open().hydrate(env);
+    return env.OPENAI_API_KEY;
+  };
+
+  await open().set("openai", secret);
+  const readable = (await readFile(file(), "utf8")).includes(secret);
+  const givenBack = (await readBack()) === secret;
+  await open().delete("openai");
+  return {
+    name,
+    windowsCredentials: { readable, givenBack, erased: (await readBack()) === undefined },
   };
 }
 

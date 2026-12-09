@@ -1,4 +1,9 @@
-import { OPENAI_COMPATIBLE_PROVIDER_ID } from "@/providers/catalog.js";
+import { supportsSecureCredentialStorage } from "@/auth/credentials.js";
+import {
+  getProviderEnvName,
+  isCredentialProvider,
+  OPENAI_COMPATIBLE_PROVIDER_ID,
+} from "@/providers/catalog.js";
 import { ProviderError } from "@/providers/errors.js";
 import { ReqraftError, type ReqraftErrorCode } from "@/core/errors.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
@@ -42,11 +47,19 @@ const DEFAULT_TRANSLATOR = createTranslator("fr");
 /** The catalogue's advice, written for the CLI and the TUI. */
 function terminalAdvice(t: Translator): ProviderAdvice {
   return {
-    keyRejected: (provider) => t("error.apiKeyRejected.action", { provider }),
+    keyRejected: (provider) =>
+      variableAdvice(provider, t) ?? t("error.apiKeyRejected.action", { provider }),
     endpointKeyRejected: () => t("error.apiKeyRejected.endpointAction"),
-    keyMissing: (provider) => t("error.missingKey.action", { provider }),
+    keyMissing: (provider) =>
+      variableAdvice(provider, t) ?? t("error.missingKey.action", { provider }),
     requestRejected: () => t("error.rejected.action"),
   };
+}
+
+/** On Windows, `auth login` has nowhere to store a key: only the variable works. */
+function variableAdvice(provider: string, t: Translator): string | undefined {
+  if (supportsSecureCredentialStorage() || !isCredentialProvider(provider)) return undefined;
+  return t("error.apiKey.variableAction", { envName: getProviderEnvName(provider) });
 }
 
 function createBasicError(message: string, t: Translator): UiError {
@@ -90,6 +103,8 @@ const ERROR_MESSAGE_RESOLVERS: Partial<Record<ReqraftErrorCode, ErrorMessageReso
       name: String(error.params?.name ?? ""),
       path: String(error.params?.path ?? ""),
     }),
+  "alias.file_encoding": (error, _provider, t) =>
+    t("error.alias.fileEncoding", { path: String(error.params?.path ?? "") }),
   "profile.unknown": (error, _provider, t) =>
     t("error.profile.unknown", { profile: String(error.params?.profile ?? "") }),
   "level.invalid": (error, _provider, t) =>
@@ -103,7 +118,10 @@ const ERROR_MESSAGE_RESOLVERS: Partial<Record<ReqraftErrorCode, ErrorMessageReso
       : t("error.credential.placeholder");
   },
   "credential.storage_unavailable": (error, provider, t) =>
-    t("error.credential.storage", { provider: String(error.params?.provider ?? provider) }),
+    t("error.credential.storage", {
+      provider: String(error.params?.provider ?? provider),
+      envName: String(error.params?.envName ?? ""),
+    }),
   "credential.storage_timeout": (error, provider, t) =>
     t("error.credential.storageTimeout", {
       provider: String(error.params?.provider ?? provider),
