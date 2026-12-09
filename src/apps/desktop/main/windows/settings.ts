@@ -44,3 +44,44 @@ export function createSettingsWindow(options: SettingsWindowOptions): Electron.B
   void window.loadURL(options.devServerUrl ?? options.rendererUrl);
   return window;
 }
+
+/** The Settings window, one at a time. */
+export interface SettingsOpener {
+  /** Opens it on `tab`, or brings it back as it is when it is already open. */
+  readonly open: (tab?: string) => void;
+  /** The open window, or null. */
+  readonly current: () => Electron.BrowserWindow | null;
+}
+
+/**
+ * One Settings window at a time: a second request brings the open one back.
+ *
+ * A tab only applies to a window this call opens. An open window shows what
+ * someone chose to look at, and moving them to another tab would lose it.
+ */
+export function createSettingsOpener(
+  preloadPath: string,
+  urls: (
+    params: Readonly<Record<string, string>>,
+  ) => Pick<SettingsWindowOptions, "rendererUrl" | "devServerUrl">,
+): SettingsOpener {
+  let window: Electron.BrowserWindow | null = null;
+  return {
+    open: (tab) => {
+      if (window !== null && !window.isDestroyed()) {
+        window.show();
+        window.focus();
+        return;
+      }
+      const opened = createSettingsWindow({
+        preloadPath,
+        ...urls(tab === undefined ? {} : { tab }),
+      });
+      opened.on("closed", () => {
+        if (window === opened) window = null;
+      });
+      window = opened;
+    },
+    current: () => window,
+  };
+}

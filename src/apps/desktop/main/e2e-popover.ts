@@ -21,8 +21,8 @@ interface PopoverUiTargets {
   shotsDir?: string;
 }
 
-const PROMPT_FIELD = "textarea.popover-input";
-const RESULT_FIELD = "textarea.result-editor-input";
+export const PROMPT_FIELD = "textarea.popover-input";
+export const RESULT_FIELD = "textarea.result-editor-input";
 const COPY = ".popover-footer .popover-copy";
 const TOAST = ".toast";
 
@@ -37,12 +37,12 @@ const MULTILINE_EDIT = Array.from(
   (_, index) => `ligne reprise ${String(index + 1)}`,
 ).join("\n");
 
-async function evaluate<T>(target: CapsuleUiWindow, code: string): Promise<T> {
+export async function evaluate<T>(target: CapsuleUiWindow, code: string): Promise<T> {
   return (await target.webContents.executeJavaScript(code, true)) as T;
 }
 
 /** Attend qu'une expression du renderer devienne vraie, sans délai fixe. */
-async function waitFor(
+export async function waitFor(
   target: CapsuleUiWindow,
   expression: string,
   label: string,
@@ -56,7 +56,7 @@ async function waitFor(
   }
 }
 
-async function waitForSelector(target: CapsuleUiWindow, selector: string): Promise<void> {
+export async function waitForSelector(target: CapsuleUiWindow, selector: string): Promise<void> {
   await waitFor(target, `document.querySelector(${JSON.stringify(selector)}) !== null`, selector);
 }
 
@@ -67,7 +67,7 @@ async function waitForSelector(target: CapsuleUiWindow, selector: string): Promi
  * nôtre au rendu suivant. Le setter natif du prototype, suivi d'un événement
  * `input`, est le chemin que React écoute réellement.
  */
-function fillScript(selector: string, text: string): string {
+export function fillScript(selector: string, text: string): string {
   return `(() => {
     const field = document.querySelector(${JSON.stringify(selector)});
     if (field === null) return false;
@@ -79,7 +79,7 @@ function fillScript(selector: string, text: string): string {
   })()`;
 }
 
-function clickScript(selector: string): string {
+export function clickScript(selector: string): string {
   return `(() => {
     const target = document.querySelector(${JSON.stringify(selector)});
     if (target === null) return false;
@@ -88,7 +88,7 @@ function clickScript(selector: string): string {
   })()`;
 }
 
-function valueScript(selector: string): string {
+export function valueScript(selector: string): string {
   return `(() => {
     const field = document.querySelector(${JSON.stringify(selector)});
     return field === null ? "" : field.value;
@@ -187,7 +187,7 @@ async function measure(
  * rend visible : mesurer dans la foulée décrirait un élément encore
  * transparent. Court et borné — aucune attente ici ne dépend du réseau.
  */
-async function settle(): Promise<void> {
+export async function settle(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 200));
 }
 

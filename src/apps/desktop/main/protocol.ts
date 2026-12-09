@@ -34,7 +34,7 @@ export function registerSchemePrivileges(): void {
  * Les surfaces du renderer autres que la capsule, qui est celle par défaut :
  * `renderer/main.tsx` choisit le composant d'après ce paramètre.
  */
-export type RendererSurface = "popover" | "settings" | "onboarding" | "replace-notice";
+export type RendererSurface = "popover" | "window" | "settings" | "onboarding" | "replace-notice";
 
 export function rqRendererUrl(
   surface?: RendererSurface,

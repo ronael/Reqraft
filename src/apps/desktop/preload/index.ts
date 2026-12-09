@@ -79,6 +79,9 @@ const bridge: ReqraftBridge = {
   openSettings: (tab) =>
     ipcRenderer.invoke(IPC_CHANNELS.windowOpenSettings, tab === undefined ? undefined : { tab }),
   openWelcomeTour: () => ipcRenderer.invoke(IPC_CHANNELS.windowOpenWelcomeTour),
+  openAppWindow: (draft) =>
+    ipcRenderer.invoke(IPC_CHANNELS.windowOpenApp, draft === undefined ? undefined : { draft }),
+  appWindowPending: () => ipcRenderer.invoke(IPC_CHANNELS.appWindowPending),
   openProviderKeyPage: (provider) =>
     ipcRenderer.invoke(IPC_CHANNELS.providerOpenKeyPage, { provider }),
   loginItemState: () => ipcRenderer.invoke(IPC_CHANNELS.loginItemState),

@@ -11,6 +11,7 @@ import {
 } from "@/apps/desktop/shared/capsule-geometry.js";
 import { CURRENT_WELCOME_TOUR_VERSION } from "@/apps/desktop/shared/ipc-contract.js";
 import type {
+  AppWindowUiReport,
   CapsuleUiReport,
   DesktopE2eReadyPayload,
   PopoverUiReport,
@@ -860,6 +861,102 @@ describeElectron("bandeau du remplacement — dans la vraie fenêtre", () => {
       // Le libellé s'allonge : la pastille s'élargit au lieu de le couper.
       expect(done.pill?.width ?? 0).toBeGreaterThan(pending.pill?.width ?? 0);
       expect(report.hiddenAfterDismiss).toBe(true);
+    },
+    ELECTRON_TEST_TIMEOUT_MS,
+  );
+});
+
+/**
+ * La fenêtre Reqraft, mesurée dans la vraie fenêtre.
+ *
+ * Le panneau y confie son texte et son résultat ; elle se redimensionne,
+ * retrouve sa taille après fermeture, pose ses deux volets côte à côte ou l'un
+ * sous l'autre selon la place, et sous macOS paraît dans le Dock le temps
+ * qu'elle est ouverte. Une seule campagne pour tous les cas, comme le popover.
+ */
+describeElectron("fenêtre Reqraft — du panneau à une fenêtre ordinaire", () => {
+  let campagne: Promise<AppWindowUiReport> | null = null;
+
+  function releve(): Promise<AppWindowUiReport> {
+    campagne ??= runDesktopProbe(
+      {
+        REQRAFT_DESKTOP_E2E_SCENARIO: "app-window-ui",
+        REQRAFT_DESKTOP_E2E_SHOTS: process.env.REQRAFT_DESKTOP_E2E_SHOTS ?? "",
+      },
+      // Visite d'accueil déjà vue : elle s'ouvrirait au démarrage par-dessus le
+      // panneau et la fenêtre que le scénario pilote.
+      { ...MOCK_CONFIG, desktopWelcomeTourVersion: CURRENT_WELCOME_TOUR_VERSION },
+    ).then((payload) => {
+      expect(payload.scenario?.error).toBeUndefined();
+      const ui = payload.scenario?.appWindowUi;
+      if (ui === undefined) throw new Error("le scénario n'a rendu aucune mesure");
+      return ui;
+    });
+    return campagne;
+  }
+
+  it(
+    "reprend le texte et le résultat du panneau, qui se range et se vide",
+    async () => {
+      const ui = await releve();
+      const reprise = mesure(ui.measures, "handover");
+
+      expect(reprise.promptValue).toContain("le point du lundi passe au jeudi");
+      expect(reprise.resultValue).toContain("le point du lundi passe au jeudi");
+      expect(ui.popoverHiddenOnHandover).toBe(true);
+      expect(ui.panelEmptied).toBe(true);
+    },
+    ELECTRON_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "reste une fenêtre ordinaire : redimensionnable, jamais au-dessus des autres",
+    async () => {
+      const ui = await releve();
+      for (const measure of ui.measures) {
+        expect(measure.resizable, measure.name).toBe(true);
+        expect(measure.alwaysOnTop, measure.name).toBe(false);
+        expect(measure.footerVisible, `${measure.name} : pied hors de la fenêtre`).toBe(true);
+        expect(measure.documentOverflows, `${measure.name} : la page déborde`).toBe(false);
+      }
+    },
+    ELECTRON_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "pose prompt et résultat côte à côte, puis l'un sous l'autre quand elle est étroite",
+    async () => {
+      const ui = await releve();
+      expect(mesure(ui.measures, "handover").sideBySide).toBe(true);
+      expect(mesure(ui.measures, "long").sideBySide).toBe(true);
+      expect(mesure(ui.measures, "reopened").sideBySide).toBe(true);
+      const etroite = mesure(ui.measures, "narrow");
+      expect(etroite.sideBySide).toBe(false);
+      expect(etroite.stacked).toBe(true);
+    },
+    ELECTRON_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "se rouvre vide, à la taille qu'on lui avait laissée",
+    async () => {
+      const ui = await releve();
+      const rouverte = mesure(ui.measures, "reopened");
+
+      expect(ui.sizeFound).toEqual(ui.sizeLeft);
+      expect(rouverte.promptValue).toBe("");
+      expect(rouverte.resultValue).toBeNull();
+      expect(rouverte.placeholder).toBe(true);
+    },
+    ELECTRON_TEST_TIMEOUT_MS,
+  );
+
+  it.runIf(process.platform === "darwin")(
+    "paraît dans le Dock tant qu'elle est ouverte, et le quitte en se fermant",
+    async () => {
+      const ui = await releve();
+      expect(ui.dockWhileOpen).toBe(true);
+      expect(ui.dockAfterClose).toBe(false);
     },
     ELECTRON_TEST_TIMEOUT_MS,
   );

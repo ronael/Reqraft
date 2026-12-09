@@ -9,6 +9,11 @@ import {
 } from "./e2e-capsule.js";
 import { runPopoverErrorScenario, runPopoverUiScenario } from "./e2e-popover.js";
 import { runReplaceNoticeScenario, type ReplaceNoticeUiTargets } from "./e2e-replace-notice.js";
+import {
+  runAppWindowUiScenario,
+  type AppWindowUiTargets,
+  type AppWindowUiWindow,
+} from "./e2e-app-window.js";
 import type {
   DiagnosticUiReport,
   E2eScenarioReport,
@@ -71,6 +76,10 @@ export interface E2eScenarioTargets {
   windowsCredentials: { file: () => string; open: () => WindowsCredentialStore };
   /** Le bandeau du remplacement, sa fenêtre, et une place de capsule où le poser. */
   replaceNotice: Omit<ReplaceNoticeUiTargets, "shotsDir">;
+  /** La fenêtre Reqraft : l'ouvrir vide, la trouver, et son icône du Dock. */
+  openAppWindow: () => void;
+  appWindow: () => AppWindowUiWindow | null;
+  dockVisible: () => boolean | null;
 }
 
 /**
@@ -132,6 +141,8 @@ export async function runE2eScenario(
         return { name, popoverUi: await runPopoverUiScenario(popoverTargets(targets)) };
       case "popover-error":
         return { name, popoverUi: await runPopoverErrorScenario(popoverTargets(targets)) };
+      case "app-window-ui":
+        return { name, appWindowUi: await runAppWindowUiScenario(appWindowTargets(targets)) };
       case "settings-diagnostic":
         return { name, diagnosticUi: await diagnosticScenario(targets) };
       case "settings-preferences":
@@ -292,6 +303,19 @@ function popoverTargets(targets: E2eScenarioTargets): Parameters<typeof runPopov
   return {
     window: targets.popoverWindow,
     open: targets.shortcutHandlers.onPopover,
+    ...shotsDir(),
+  };
+}
+
+/** Les mêmes, pour la fenêtre Reqraft et le panneau d'où elle part. */
+function appWindowTargets(targets: E2eScenarioTargets): AppWindowUiTargets {
+  return {
+    openPopover: targets.shortcutHandlers.onPopover,
+    popoverWindow: targets.popoverWindow,
+    popoverVisible: targets.popoverVisible,
+    openAppWindow: targets.openAppWindow,
+    appWindow: targets.appWindow,
+    dockVisible: targets.dockVisible,
     ...shotsDir(),
   };
 }

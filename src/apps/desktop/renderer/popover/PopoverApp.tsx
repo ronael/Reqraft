@@ -1,8 +1,11 @@
 import {
   REPROMPT_LEVEL_IDS,
+  type AppWindowDraft,
+  type AppWindowSession,
   type ProfileCatalogEntry,
   type RepromptResult,
 } from "@/apps/desktop/shared/ipc-contract.js";
+import { Maximize2 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../shared/i18n.js";
 import { ipcFailureMessage } from "../shared/ipc-failure.js";
@@ -14,8 +17,17 @@ import {
   hasPrimaryModifier,
 } from "../shared/shortcut-labels.js";
 import { Toast, useToast } from "../shared/Toast.js";
+import { WindowTitleBar } from "../shared/WindowTitleBar.js";
 
 type Level = (typeof REPROMPT_LEVEL_IDS)[number];
+
+export interface PopoverAppProps {
+  /**
+   * `panel` : accroché à l'icône, 320 × 260. `window` : la fenêtre Reqraft, le
+   * même contenu dans une fenêtre ordinaire, que l'on agrandit à son gré.
+   */
+  layout?: "panel" | "window";
+}
 
 /**
  * A failed run, as the panel shows it: what went wrong, then what to do.
@@ -62,11 +74,17 @@ function selectionEnCours(): boolean {
  * composition du panneau, déjà sans cadre, sans fond et sans halo — un second
  * composant n'ajouterait qu'une deuxième façon d'écrire la même chose.
  *
- * La géométrie est fixe : 320 × 260, non redimensionnable. Seule la zone
- * centrale défile, le pied ne bouge pas, et rien de ce qui suit ne doit rendre
- * une action inatteignable.
+ * La géométrie du panneau est fixe : 320 × 260, non redimensionnable. Seule la
+ * zone centrale défile, le pied ne bouge pas, et rien de ce qui suit ne doit
+ * rendre une action inatteignable.
+ *
+ * La fenêtre Reqraft monte ce même composant : mêmes champs, mêmes commandes,
+ * mêmes raccourcis. Elle n'ajoute que ce qu'une vraie fenêtre demande — sa
+ * barre de titre sous macOS, et une place pour le résultat avant qu'il
+ * n'existe — et la feuille de style la met en page pour sa taille.
  */
-export function PopoverApp(): React.JSX.Element {
+export function PopoverApp(props: Readonly<PopoverAppProps>): React.JSX.Element {
+  const inWindow = props.layout === "window";
   const t = useT();
   const platform = window.reqraft.platform;
   const [input, setInput] = useState("");
@@ -139,6 +157,34 @@ export function PopoverApp(): React.JSX.Element {
     };
   }, []);
 
+  /**
+   * La fenêtre reprend ce que le panneau lui a confié, une fois, en se montant.
+   *
+   * Sans garde de démontage : la reprise est consommée par la demande elle-même,
+   * et l'abandonner pour un démontage la perdrait pour de bon.
+   */
+  useEffect(() => {
+    if (!inWindow) return;
+    const reprendre = (session: AppWindowSession): void => {
+      setInput(session.input);
+      setProfileId(session.profileId);
+      setLevel(session.level);
+      if (session.result !== undefined) {
+        activeRunId.current = session.result.runId;
+        setLastResult(session.result.result);
+        setEdited(session.result.edited ?? null);
+      }
+    };
+    window.reqraft
+      .appWindowPending()
+      .then((session) => {
+        if (session !== null) reprendre(session);
+      })
+      .catch((reason: unknown) => {
+        setFailed({ message: ipcFailureMessage(reason) });
+      });
+  }, [inWindow]);
+
   const lancer = useCallback(
     (redactSecrets: boolean) => {
       if (running) {
@@ -180,6 +226,40 @@ export function PopoverApp(): React.JSX.Element {
   const run = useCallback(() => {
     lancer(false);
   }, [lancer]);
+
+  /**
+   * Continue dans la fenêtre Reqraft, avec le texte, le profil, le niveau et
+   * le résultat.
+   *
+   * Quand la fenêtre les a pris, le panneau les laisse : deux copies du même
+   * texte divergeraient à la première frappe, et le résultat appartient
+   * désormais au run de la fenêtre. Déjà ouverte, la fenêtre garde le sien, et
+   * le panneau le sien. Pendant une génération le bouton attend : le texte
+   * reçu arrive ici, pas là-bas.
+   */
+  const continuerEnFenetre = useCallback(() => {
+    if (running) return;
+    const draft: AppWindowDraft = {
+      input,
+      profileId,
+      level,
+      ...(edited === null ? {} : { edited }),
+    };
+    window.reqraft
+      .openAppWindow(draft)
+      .then(({ moved }) => {
+        if (!moved) return;
+        activeRunId.current = null;
+        setInput("");
+        setStreamed("");
+        setFailed(null);
+        setLastResult(null);
+        setEdited(null);
+      })
+      .catch((reason: unknown) => {
+        annoncer(ipcFailureMessage(reason), "error");
+      });
+  }, [annoncer, edited, input, level, profileId, running]);
 
   /**
    * Le texte à copier, ou `undefined` s'il n'a pas été repris.
@@ -263,10 +343,15 @@ export function PopoverApp(): React.JSX.Element {
   /** Le texte qui fait foi : celui affiché, repris ou non. */
   const finalText = edited ?? lastResult?.rewritten ?? "";
   const resultatVisible = !running && lastResult !== null;
+  // Dans la fenêtre, la place du résultat existe avant lui : vide, elle dit ce
+  // qui viendra s'y poser, au lieu d'une moitié de fenêtre muette.
+  const attenteVisible = inWindow && !running && failed === null && !resultatVisible;
+  const titleBar = inWindow ? <WindowTitleBar /> : null;
 
   if (picking) {
     return (
-      <main className="popover">
+      <main className={inWindow ? "popover popover-window popover-window-picking" : "popover"}>
+        {titleBar}
         <ProfileSheet
           entries={profiles}
           selectedId={profileId}
@@ -293,7 +378,8 @@ export function PopoverApp(): React.JSX.Element {
   }
 
   return (
-    <main className="popover">
+    <main className={inWindow ? "popover popover-window" : "popover"}>
+      {titleBar}
       <div className="popover-input-zone">
         <textarea
           className="popover-input"
@@ -332,9 +418,30 @@ export function PopoverApp(): React.JSX.Element {
         >
           {level}
         </button>
+        {/* Le panneau reste petit et au-dessus de tout : la fenêtre, elle, se
+            redimensionne, passe derrière les autres, et reprend ce qui est en
+            cours. */}
+        {!inWindow && (
+          <button
+            type="button"
+            className="popover-open-window"
+            title={t("popover.openWindow")}
+            aria-label={t("popover.openWindow")}
+            disabled={running}
+            onClick={continuerEnFenetre}
+          >
+            <Maximize2 size={12} strokeWidth={2} aria-hidden="true" />
+          </button>
+        )}
       </div>
 
       <div className="popover-content" ref={contentRef}>
+        {attenteVisible && (
+          <div className="popover-section">
+            <p className="popover-placeholder">{t("popover.resultPlaceholder")}</p>
+          </div>
+        )}
+
         {running && (
           <div className="popover-section">
             <div className="popover-label">{t("popover.receiving")}</div>

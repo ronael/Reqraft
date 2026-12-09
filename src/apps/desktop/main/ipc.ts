@@ -95,6 +95,7 @@ import {
 } from "@/apps/desktop/shared/ipc-contract.js";
 import { RepromptService, type RunEventSender } from "./reprompt-service.js";
 import { registerFirstRunHandlers } from "./ipc-first-run.js";
+import { registerAppWindowHandlers, type AppWindowIpcDependencies } from "./ipc-app-window.js";
 import { buildDoctorReport, formatDoctorReport } from "./doctor.js";
 import { failuresAsSentences, rendererFailure } from "./ipc-failures.js";
 import type { CaptureService } from "./capture-service.js";
@@ -127,7 +128,7 @@ export interface ClipboardLike {
 }
 
 /** Les crochets du collage (`hideCapsule`, le bandeau…) : voir `paste.ts`. */
-export interface DesktopIpcDependencies extends PasteHooks {
+export interface DesktopIpcDependencies extends PasteHooks, AppWindowIpcDependencies {
   ipcMain: IpcMainLike;
   clipboard: ClipboardLike;
   service?: RepromptService;
@@ -534,6 +535,7 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
   });
 
   registerFirstRunHandlers(dependencies);
+  registerAppWindowHandlers(dependencies);
 
   ipcMain.handle(IPC_CHANNELS.shortcutsState, (_event, payload) => {
     EmptyRequestSchema.parse(payload);
