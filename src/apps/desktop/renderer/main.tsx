@@ -32,6 +32,9 @@ for (const [name, value] of Object.entries(THEME_VARIABLES)) {
   document.documentElement.style.setProperty(name, value);
 }
 
+// Read by the stylesheet: only macOS blurs what lies behind a panel.
+document.documentElement.dataset.platform = window.reqraft.platform;
+
 const surface = new URLSearchParams(window.location.search).get("surface");
 
 function Surface(): React.JSX.Element {

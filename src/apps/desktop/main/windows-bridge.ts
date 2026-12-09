@@ -22,6 +22,8 @@ interface WindowsTarget {
   name: string;
   /** The window handle: a process can own several windows. */
   window: number;
+  /** What kind of window it is, which tells a terminal from the others. */
+  windowClass: string;
   /** UTF-8 selection in base64, or null when UI Automation exposed none. */
   selection: string | null;
 }
@@ -41,10 +43,14 @@ const FOREGROUND_WINDOW_API = String.raw`
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
+using System.Text;
 
 public static class ReqraftForegroundWindow {
     [DllImport("user32.dll")]
     public static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern int GetClassName(IntPtr window, StringBuilder name, int capacity);
 
     [DllImport("user32.dll", SetLastError = true)]
     public static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
@@ -98,6 +104,9 @@ if ($window -eq [IntPtr]::Zero) {
 [void][ReqraftForegroundWindow]::GetWindowThreadProcessId($window, [ref]$processId)
 $process = Get-Process -Id $processId -ErrorAction Stop
 
+$windowClass = New-Object System.Text.StringBuilder 256
+[void][ReqraftForegroundWindow]::GetClassName($window, $windowClass, $windowClass.Capacity)
+
 # The selection, read without touching the clipboard. Chromium and Electron
 # windows usually expose no TextPattern: null, and the capture copies instead.
 # Base64 keeps the text intact through the console's code page.
@@ -117,14 +126,34 @@ try {
     id = [int]$process.Id
     name = [string]$process.ProcessName
     window = [int64]$window.ToInt64()
+    windowClass = $windowClass.ToString()
     selection = $selection
 } | ConvertTo-Json -Compress
 `;
 
-const CONTROL_KEY: Readonly<Record<"c" | "v", string>> = {
-  c: "^c",
-  v: "^v",
-};
+type CopyPasteKeys = Readonly<Record<"c" | "v", string>>;
+
+/** Ctrl+C and Ctrl+V. */
+const APPLICATION_KEYS: CopyPasteKeys = { c: "^c", v: "^v" };
+
+/**
+ * Ctrl+Insert and Shift+Insert, the keys the terminals below copy and paste
+ * with.
+ *
+ * In a terminal, Ctrl+C with nothing selected interrupts the running command:
+ * the capture shortcut pressed over a build would have stopped it.
+ */
+const TERMINAL_KEYS: CopyPasteKeys = { c: "^{INSERT}", v: "+{INSERT}" };
+
+const TERMINAL_WINDOW_CLASSES: ReadonlySet<string> = new Set([
+  // The classic console, which Command Prompt and PowerShell open in.
+  "ConsoleWindowClass",
+  // Windows Terminal.
+  "CASCADIA_HOSTING_WINDOW_CLASS",
+  // Git Bash, MSYS2 and Cygwin.
+  "mintty",
+  "PuTTY",
+]);
 
 export function createPowershellRunner(exec: typeof execFile = execFile): PowershellRunner {
   return (script, timeoutMs = 3000) =>
@@ -148,14 +177,19 @@ export function createWindowsBridge(run: PowershellRunner): DesktopNativeBridge 
   const rememberedTargets = new Map<string, WindowsTarget>();
   /** Read by the last `frontmostApp`, handed out once by `readSelection`. */
   let pendingSelection: string | null = null;
+  /** The window the next keystroke goes to: the last one read or brought back. */
+  let keystrokeTarget: WindowsTarget | null = null;
 
   async function frontmostApp(): Promise<string> {
-    // Cleared first: a failed read must not hand out an older selection.
+    // Cleared first: a failed read must not hand out an older selection, nor
+    // choose the keys from an older window.
     pendingSelection = null;
+    keystrokeTarget = null;
     const target = parseWindowsTarget(
       await run(READ_FOREGROUND_TARGET, FOREGROUND_READ_TIMEOUT_MS),
     );
     rememberedTargets.set(target.name, target);
+    keystrokeTarget = target;
     pendingSelection = target.selection === null ? null : decodeBase64(target.selection);
     return target.name;
   }
@@ -164,6 +198,7 @@ export function createWindowsBridge(run: PowershellRunner): DesktopNativeBridge 
     const target = rememberedTargets.get(name);
     if (target === undefined) return false;
 
+    keystrokeTarget = target;
     const script = activationScript(target, timeoutMs);
     return (await run(script, timeoutMs + ACTIVATION_START_MS)).trim().toLowerCase() === "true";
   }
@@ -181,7 +216,7 @@ export function createWindowsBridge(run: PowershellRunner): DesktopNativeBridge 
 
   async function sendKeystroke(letter: "c" | "v"): Promise<void> {
     // The foreground read already waited for the shortcut's keys to be up.
-    const keys = CONTROL_KEY[letter];
+    const keys = copyPasteKeys(keystrokeTarget)[letter];
     await run(String.raw`
 Add-Type -AssemblyName System.Windows.Forms
 [System.Windows.Forms.SendKeys]::SendWait('${keys}')
@@ -195,6 +230,12 @@ Add-Type -AssemblyName System.Windows.Forms
     sendKeystroke,
     hasAutomation: () => Promise.resolve(true),
   };
+}
+
+function copyPasteKeys(target: WindowsTarget | null): CopyPasteKeys {
+  return target !== null && TERMINAL_WINDOW_CLASSES.has(target.windowClass)
+    ? TERMINAL_KEYS
+    : APPLICATION_KEYS;
 }
 
 function activationScript(target: WindowsTarget, timeoutMs: number): string {
@@ -271,6 +312,7 @@ function isWindowsTarget(
   if (typeof target.window !== "number" || !Number.isInteger(target.window) || target.window <= 0) {
     return false;
   }
+  if (typeof target.windowClass !== "string") return false;
   if (target.selection != null && typeof target.selection !== "string") return false;
   return typeof target.name === "string" && target.name.length > 0;
 }

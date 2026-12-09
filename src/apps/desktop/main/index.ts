@@ -36,6 +36,7 @@ import { ConfigSchema, type Config } from "@/config/schema.js";
  */
 const loadConfig = (): ReturnType<typeof loadLayeredConfig> => loadLayeredConfig(null);
 import { login } from "@/auth/credentials.js";
+import type { CaptureClipboard } from "./capture.js";
 import { createCaptureClipboard } from "./capture-clipboard.js";
 import { CaptureService } from "./capture-service.js";
 import { applyCrashReportPolicy } from "./crash-report.js";
@@ -72,11 +73,15 @@ import { createOnboardingWindow } from "./windows/onboarding.js";
 import { createTray, type TrayController } from "./tray.js";
 import { DesktopUpdateService } from "./update-service.js";
 import { isMicrosoftStorePackage } from "./microsoft-store.js";
+import { identifyWindowsApp } from "./windows-app-id.js";
 import {
   createDesktopCredentialEnvironment,
   hydrateDesktopCredentials,
 } from "./credential-environment.js";
-import { createWindowsCredentialStore } from "./windows-credential-store.js";
+import {
+  createWindowsCredentialStore,
+  type WindowsCredentialStore,
+} from "./windows-credential-store.js";
 import { version } from "@/version.js";
 import type { TrayState } from "./tray-icon.js";
 import { createCapsuleWindow, type CapsuleWindow } from "./windows/capsule.js";
@@ -121,6 +126,7 @@ const DESKTOP_PRODUCT_NAME = "Reqraft";
  *    left running with nothing on screen.
  */
 app.setName(DESKTOP_PRODUCT_NAME);
+identifyWindowsApp(app);
 applyCrashReportPolicy(crashReporter);
 
 // Scheme privileges are startup-only: they must be declared before the app
@@ -226,6 +232,12 @@ function windowScenarioTargets(windows: {
   };
 }
 
+/** The scenario targets that depend on no window. */
+const systemScenarioTargets = {
+  menuAccelerators: applicationMenuAccelerators,
+  windowsCredentials: { file: windowsCredentialFile, open: openWindowsCredentialStore },
+} satisfies Partial<E2eScenarioTargets>;
+
 /**
  * Local profiles are files: the catalogue has to be read before anything can
  * resolve one. Without this the desktop saw the built-in profiles alone, and a
@@ -325,7 +337,13 @@ async function reportDesktopE2eReadiness(options: {
     permissions,
     ...(scenario === undefined ? {} : { scenario }),
   };
-  process.stdout.write(`REQRAFT_DESKTOP_E2E_READY ${JSON.stringify(payload)}\n`);
+  // Quitter une fois la ligne partie : sous Windows, un tube s'écrit de façon
+  // asynchrone, et un long relevé pouvait être coupé par la sortie.
+  await new Promise<void>((resolve) => {
+    process.stdout.write(`REQRAFT_DESKTOP_E2E_READY ${JSON.stringify(payload)}\n`, () => {
+      resolve();
+    });
+  });
   if (process.env[DESKTOP_E2E_HOLD] !== "1") {
     app.quit();
   }
@@ -507,10 +525,10 @@ function installApplicationMenu(): void {
       buildFromTemplate: (template) =>
         Menu.buildFromTemplate(template as Electron.MenuItemConstructorOptions[]),
       setApplicationMenu: (menu) => {
-        Menu.setApplicationMenu(menu as Electron.Menu);
+        Menu.setApplicationMenu(menu as Electron.Menu | null);
       },
     },
-    { devTools: !app.isPackaged },
+    { devTools: !app.isPackaged, platform: process.platform },
   );
 }
 
@@ -606,6 +624,14 @@ function createWindowEnvironment(): {
   };
 }
 
+function windowsCredentialFile(): string {
+  return path.join(app.getPath("userData"), "credentials.v1.json");
+}
+
+function openWindowsCredentialStore(): WindowsCredentialStore {
+  return createWindowsCredentialStore({ filePath: windowsCredentialFile(), safeStorage });
+}
+
 /** Selects the desktop credential backend without leaking platform branches into IPC. */
 function createDesktopCredentialRuntime(): DesktopCredentialRuntime {
   const usesWindowsStore = process.platform === "win32";
@@ -617,10 +643,7 @@ function createDesktopCredentialRuntime(): DesktopCredentialRuntime {
     };
   }
 
-  const windowsStore = createWindowsCredentialStore({
-    filePath: path.join(app.getPath("userData"), "credentials.v1.json"),
-    safeStorage,
-  });
+  const windowsStore = openWindowsCredentialStore();
   const hydrate = async (env: NodeJS.ProcessEnv): Promise<void> => {
     await hydrateDesktopCredentials(env);
     await windowsStore.hydrate(env);
@@ -770,14 +793,22 @@ function createCaptureBridge(platform: NodeJS.Platform): DesktopNativeBridge {
   return createMacosBridge(createOsascriptRunner());
 }
 
-/** Selection capture and the permissions probe, on the same native bridge. */
+/**
+ * Selection capture and the permissions probe, on the same native bridge.
+ *
+ * The clipboard is shared with the windows, which copy through it too: both
+ * must write the line breaks the system's applications expect.
+ */
 function createCaptureRuntime(): {
   captureService: CaptureService;
+  systemClipboard: CaptureClipboard;
   permissionsProbe: ReturnType<typeof createSystemPermissionsProbe>;
 } {
   const bridge = createCaptureBridge(process.platform);
+  const systemClipboard = createCaptureClipboard(clipboard);
   return {
-    captureService: new CaptureService({ bridge, clipboard: createCaptureClipboard(clipboard) }),
+    captureService: new CaptureService({ bridge, clipboard: systemClipboard }),
+    systemClipboard,
     permissionsProbe: createSystemPermissionsProbe(
       systemPreferences,
       bridge,
@@ -915,7 +946,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     await initializeDesktopCredentials(config);
 
   const relaunchApp = createRelauncher();
-  const { captureService, permissionsProbe } = createCaptureRuntime();
+  const { captureService, systemClipboard, permissionsProbe } = createCaptureRuntime();
 
   const { withSurface, windowDefaults } = createWindowEnvironment();
   const keepOpen = createKeepOpenPreference(config);
@@ -1025,7 +1056,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
 
   registerIpcHandlers({
     ipcMain,
-    clipboard,
+    clipboard: systemClipboard,
     env: desktopEnv,
     platform: process.platform,
     secureCredentialStorageAvailable: credentialRuntime.secureStorageAvailable,
@@ -1137,7 +1168,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
         capsulePending: () => ouvertures.pending(),
         settingsWindow: () => requireSettingsWindow(settingsWindow),
         openSettings,
-        menuAccelerators: applicationMenuAccelerators,
+        ...systemScenarioTargets,
         ...e2eSuspensionTargets(tray),
       },
     });

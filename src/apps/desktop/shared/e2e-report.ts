@@ -144,6 +144,8 @@ export interface E2eScenarioReport {
   preferencesUi?: PreferencesUiReport;
   /** Les accélérateurs que le menu applicatif détient réellement. */
   menuAccelerators?: string[];
+  /** Une clé d'essai : lisible dans le fichier, rendue telle quelle, effacée. */
+  windowsCredentials?: { readable: boolean; givenBack: boolean; erased: boolean };
   error?: string;
 }
 

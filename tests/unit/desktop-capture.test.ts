@@ -199,6 +199,16 @@ describe("lecture directe de la sélection, la copie en secours", () => {
   });
 
   it.each([
+    ["\\r\\n", "un\r\ndeux\r\n"],
+    ["\\r seul", "un\rdeux\r"],
+  ])("rend avec \\n une sélection Windows lue avec %s", async (_label, selection) => {
+    const deps = createDeps(new FakeClipboard());
+    deps.readSelection = () => Promise.resolve(selection);
+
+    await expect(captureSelection(deps)).resolves.toEqual({ text: "un\ndeux\n" });
+  });
+
+  it.each([
     ["ne répond pas", () => Promise.resolve(null)],
     ["répond vide", () => Promise.resolve("")],
     ["répond des blancs", () => Promise.resolve(" \n ")],
@@ -242,6 +252,16 @@ describe("replaceSelection (DESKTOP.md §5.2)", () => {
 
     expect(outcome).toEqual({ applied: true });
     expect(order).toEqual(["activate:TextEdit", "keystroke:v"]);
+    expect(clipboard.currentText).toBe("presse-papiers utilisateur");
+  });
+
+  it("rend le presse-papiers même après un résultat écrit avec \\r\\n", async () => {
+    const clipboard = new FakeClipboard();
+    clipboard.writeText("presse-papiers utilisateur");
+
+    await replaceSelection("un\r\ndeux", "TextEdit", createDeps(clipboard));
+
+    expect(clipboard.writes.at(-1)).toBe("un\ndeux");
     expect(clipboard.currentText).toBe("presse-papiers utilisateur");
   });
 

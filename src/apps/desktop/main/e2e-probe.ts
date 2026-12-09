@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   runCapsuleCorrectionScenario,
@@ -15,6 +15,7 @@ import type {
 } from "@/apps/desktop/shared/e2e-report.js";
 import type { RepromptService } from "./reprompt-service.js";
 import type { ShortcutHandlers } from "./shortcuts.js";
+import type { WindowsCredentialStore } from "./windows-credential-store.js";
 import type { CapsuleOpenedPayload, RepromptResult } from "@/apps/desktop/shared/ipc-contract.js";
 
 /**
@@ -65,6 +66,8 @@ export interface E2eScenarioTargets {
   loseFocus: (surface: "capsule" | "popover") => void;
   /** Les libellés des accélérateurs du menu applicatif, tels qu'installés. */
   menuAccelerators: () => string[];
+  /** Le fichier des clés sous Windows, et de quoi l'ouvrir comme au démarrage. */
+  windowsCredentials: { file: () => string; open: () => WindowsCredentialStore };
 }
 
 /**
@@ -110,6 +113,8 @@ export async function runE2eScenario(
         return suspensionScenario(name, targets);
       case "run":
         return await runScenario(name, targets);
+      case "windows-credentials":
+        return await windowsCredentialsScenario(name, targets.windowsCredentials);
       case "capsule-ui":
         return {
           name,
@@ -357,6 +362,34 @@ async function blurScenario(name: string, targets: E2eScenarioTargets): Promise<
     name,
     capsuleVisible: targets.capsuleVisible(),
     popoverVisible: targets.popoverVisible(),
+  };
+}
+
+/**
+ * Une clé confiée à Windows : chiffrée sur le disque, relue, puis effacée.
+ *
+ * Le coffre seul, sans passer par les Réglages : eux vérifient la clé auprès du
+ * fournisseur avant de l'enregistrer, et demanderaient donc une vraie clé. Il
+ * est rouvert à chaque étape, comme après un redémarrage.
+ */
+async function windowsCredentialsScenario(
+  name: string,
+  { file, open }: E2eScenarioTargets["windowsCredentials"],
+): Promise<E2eScenarioReport> {
+  const secret = "cle-de-test-sans-valeur";
+  const readBack = async (): Promise<string | undefined> => {
+    const env: NodeJS.ProcessEnv = {};
+    await open().hydrate(env);
+    return env.OPENAI_API_KEY;
+  };
+
+  await open().set("openai", secret);
+  const readable = (await readFile(file(), "utf8")).includes(secret);
+  const givenBack = (await readBack()) === secret;
+  await open().delete("openai");
+  return {
+    name,
+    windowsCredentials: { readable, givenBack, erased: (await readBack()) === undefined },
   };
 }
 

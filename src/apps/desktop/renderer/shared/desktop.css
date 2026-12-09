@@ -100,6 +100,21 @@ body {
     0 0 60px rgba(139, 92, 246, 0.1);
 }
 
+/*
+ * Seul macOS floute ce qui se trouve derrière la fenêtre et en dessine l'ombre.
+ * Ailleurs, le texte de l'application du dessous se lirait au travers, et le
+ * panneau n'aurait aucun bord sur un fond sombre : la fenêtre s'arrête au ras de
+ * lui et coupe tout ce qu'il peint au-dehors. Il devient donc opaque, et porte
+ * son contour à l'intérieur. `outline` ne prend pas de place : la géométrie de
+ * la capsule, calculée au pixel, ne bouge pas.
+ */
+:root:not([data-platform="darwin"]) :is(.capsule, .popover) {
+  background: rgb(16, 16, 23);
+  box-shadow: none;
+  outline: 1px solid rgba(255, 255, 255, 0.14);
+  outline-offset: -1px;
+}
+
 .capsule-bottom {
   position: relative;
   flex-shrink: 0;

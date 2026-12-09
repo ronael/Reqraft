@@ -6,8 +6,14 @@ import {
   type PowershellRunner,
 } from "@/apps/desktop/main/windows-bridge.js";
 
-function target(fields: { id: number; name: string; window?: number; selection?: string | null }) {
-  return JSON.stringify({ window: 1234, selection: null, ...fields });
+function target(fields: {
+  id: number;
+  name: string;
+  window?: number;
+  windowClass?: string;
+  selection?: string | null;
+}) {
+  return JSON.stringify({ window: 1234, windowClass: "Notepad", selection: null, ...fields });
 }
 
 function base64(text: string): string {
@@ -129,11 +135,61 @@ describe("Windows desktop bridge", () => {
   });
 
   it.each([
-    ["sans PID", '{"id":0,"name":"","window":1,"selection":null}'],
-    ["sans fenêtre", '{"id":5,"name":"notepad","selection":null}'],
+    ["la console classique", "ConsoleWindowClass"],
+    ["Windows Terminal", "CASCADIA_HOSTING_WINDOW_CLASS"],
+    ["Git Bash", "mintty"],
+    ["PuTTY", "PuTTY"],
+  ])(
+    "n'envoie jamais Ctrl+C dans %s, qui interromprait la commande",
+    async (_name, windowClass) => {
+      const scripts: string[] = [];
+      const bridge = createWindowsBridge((script) => {
+        scripts.push(script);
+        return Promise.resolve(
+          script.includes("ConvertTo-Json")
+            ? target({ id: 8, name: "shell", windowClass })
+            : "true",
+        );
+      });
+
+      await bridge.frontmostApp();
+      await bridge.sendKeystroke("c");
+      await bridge.activateApp("shell");
+      await bridge.sendKeystroke("v");
+
+      expect(scripts[1]).toContain("SendWait('^{INSERT}')");
+      expect(scripts[3]).toContain("SendWait('+{INSERT}')");
+    },
+  );
+
+  it("choisit les touches selon la fenêtre ramenée, pas selon la dernière lue", async () => {
+    const outputs = [
+      target({ id: 8, name: "WindowsTerminal", windowClass: "CASCADIA_HOSTING_WINDOW_CLASS" }),
+      target({ id: 9, name: "notepad" }),
+      "true",
+      "",
+    ];
+    const scripts: string[] = [];
+    const bridge = createWindowsBridge((script) => {
+      scripts.push(script);
+      return Promise.resolve(outputs.shift() ?? "");
+    });
+
+    await bridge.frontmostApp();
+    await bridge.frontmostApp();
+    await bridge.activateApp("WindowsTerminal");
+    await bridge.sendKeystroke("v");
+
+    expect(scripts.at(-1)).toContain("SendWait('+{INSERT}')");
+  });
+
+  it.each([
+    ["sans PID", '{"id":0,"name":"","window":1,"windowClass":"Notepad","selection":null}'],
+    ["sans fenêtre", '{"id":5,"name":"notepad","windowClass":"Notepad","selection":null}'],
+    ["sans classe de fenêtre", '{"id":5,"name":"notepad","window":1,"selection":null}'],
     [
       "avec une sélection qui n'est pas du texte",
-      '{"id":5,"name":"notepad","window":1,"selection":3}',
+      '{"id":5,"name":"notepad","window":1,"windowClass":"Notepad","selection":3}',
     ],
   ])("rejette une réponse de fenêtre native %s", async (_label, output) => {
     const bridge = createWindowsBridge(() => Promise.resolve(output));
