@@ -36,9 +36,12 @@ The default budget is adaptive:
 estimated source tokens + structural reserve + optional reasoning reserve
 ```
 
-Source tokens are estimated from characters because Reqraft supports providers
-with different tokenizers. The estimate is deliberately conservative and does
-not claim billing precision.
+Source tokens are estimated without a tokenizer because Reqraft supports
+providers with different ones: a quarter of a token for an ASCII character, and
+half a token for each UTF-8 byte of any other. An accented letter counts for one
+token, a Chinese, Japanese or Korean character for one and a half. The estimate
+is deliberately conservative and does not claim billing precision: the budget is
+a ceiling, and only the tokens actually generated are billed.
 
 Structural reserves:
 
@@ -63,15 +66,16 @@ the other levels. A run took 5.5 seconds at `standard` and 8.6 at `complete`
 (medians); the slowest, at `complete`, took 25 of the 30 seconds allowed.
 
 Reasoning models receive an additional 1,024-token reserve because some APIs
-count hidden reasoning against the output budget. OpenAI reasoning models get
-it in the engine's budget. Claude models that cannot turn thinking off, and
-Claude ids Reqraft does not know, get it from the Anthropic adapter, on top of
-the budget, so `rp init`'s connection check has it too.
+count hidden reasoning against the output budget. OpenAI reasoning models (the
+GPT-5 family and the o series) get it in the engine's budget, with or without a
+preset, unless the effort asked for is `none`. Claude models that cannot turn
+thinking off, and Claude ids Reqraft does not know, get it from the Anthropic
+adapter, on top of the budget, so `rp init`'s connection check has it too.
 
-When the registry knows a model output limit, it is the hard ceiling. Unknown
-models use an 8,192-token safety ceiling to prevent unbounded cost. Users may
-replace the adaptive budget with an explicit limit, either higher or lower,
-without exceeding the model ceiling:
+When the registry knows a model output limit, it is the hard ceiling. Otherwise
+the adaptive budget stops at an 8,192-token safety ceiling, to prevent unbounded
+cost. Users may replace the adaptive budget with an explicit limit, either higher
+or lower, which only the known limit of the model can reduce:
 
 ```bash
 rp config set maxOutputTokens 2000
@@ -88,6 +92,11 @@ request through `AbortSignal`. Credential and setup checks use a shorter
 rp config set timeoutMs 45000
 rp "..." --timeout 45000
 ```
+
+`rp init`'s connection check is a real generation of a few tokens, which tests
+the key, the model and the credit at once. An empty answer passes: a model that
+thinks first can spend all of them before writing, yet the provider was reached,
+the key accepted and the model found.
 
 ### Fidelity
 

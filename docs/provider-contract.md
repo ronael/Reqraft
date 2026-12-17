@@ -66,9 +66,9 @@ Current payload decisions:
 - Chat Completions endpoint.
 - `max_completion_tokens`, not `max_tokens`.
 - The common engine computes an adaptive output budget from source size,
-  reprompt level and optional reasoning reserve, then caps it with the model
-  registry limit or the user override.
-- `response_format: { type: "json_object" }` because the common engine currently expects structured `rewritten` and `warnings` fields from all providers.
+  reprompt level and optional reasoning reserve. A user override replaces it,
+  and a limit the model registry knows caps either.
+- `response_format: { type: "json_object" }` because the common engine currently expects structured `rewritten` and `warnings` fields from all providers. OpenAI answers HTTP 400 in this mode when no message mentions JSON, so every request asks for it, `rp init`'s connection check included.
 - `temperature` omitted for `gpt-5*` models.
 - `reasoning_effort` sent only for supported model families.
 - The request timeout is propagated with `AbortSignal`; adapters do not own
