@@ -174,12 +174,39 @@ describeWindows("a selection, rewritten and put back", () => {
       await session.driver.ask("close", { window });
       await session.driver.ask("press", { keys: "enter" });
 
-      const announced = `document.querySelector(".toast") !== null`;
-      await expect.poll(() => session.reqraft.capsule.evaluate(announced), SOON).toBe(true);
-      const capsule = await session.reqraftInFront();
-      await session.screenshot(capsule.window, "capsule-closed-window");
-      await session.expectClipboard({ text: rewritten(text) });
+      await session.expectCopiedInstead(text, "capsule-closed-window");
       expect(await session.driver.ask("field", { window: other })).toBe("une autre conversation");
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "or copied, and the capsule says so, when the text cannot be changed",
+    async () => {
+      const text = "en lecture seule";
+      const window = await session.openField(text, { readOnly: true });
+
+      await session.capture("read-only text", text);
+      await session.driver.ask("press", { keys: "enter" });
+
+      await session.expectCopiedInstead(text, "capsule-read-only");
+      expect(await session.driver.ask("field", { window })).toBe(text);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "while Alt, held for the comparison, is still down",
+    async () => {
+      const text = "comparer, puis remplacer";
+      const window = await session.openField(text);
+
+      await session.capture("Alt still down", text);
+      // It would turn the Ctrl+V of the replacement into another shortcut.
+      await session.driver.ask("press", { keys: "alt+enter", hold: 300 });
+
+      const read = (): Promise<string> => session.driver.ask("field", { window });
+      await expect.poll(read, SOON).toBe(rewritten(text));
     },
     TEST_TIMEOUT_MS,
   );

@@ -38,7 +38,7 @@ export function joindreProcessusPrincipal(dependances: DependancesPrincipal): Ca
         handlers.set(canal, handler);
       },
     },
-    clipboard: { writeText: () => undefined },
+    clipboard: { writeText: () => undefined, readText: () => "" },
   });
   return async (canal, charge) => {
     const handler = handlers.get(canal);

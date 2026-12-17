@@ -1078,10 +1078,13 @@ export interface CapsuleOpenedPayload {
  *
  * `pending` dès que la capsule se cache pour coller, `done` quand la frappe
  * est partie, `leaving` pour le fondu de sortie. `app` est le nom que la
- * capsule affichait déjà pour la sélection, ou `null` s'il est inconnu.
+ * capsule affichait déjà pour la sélection, ou `null` s'il est inconnu. Dans un
+ * `terminal`, le texte s'ajoute à l'invite : rien n'est remplacé ni à annuler.
  */
 export type ReplaceNoticePayload =
-  { phase: "pending" } | { phase: "done"; app: string | null } | { phase: "leaving" };
+  | { phase: "pending" }
+  | { phase: "done"; app: string | null; terminal: boolean }
+  | { phase: "leaving" };
 
 /**
  * La langue de l'interface et ses libellés, résolus côté main.

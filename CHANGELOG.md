@@ -79,7 +79,21 @@
 - A replacement shows a small notice where the capsule was: “Replacing…”
   while the text is pasted, then “Replaced in Notes · ⌘Z to undo”. The capsule
   used to vanish with no sign until the text changed, which took a moment for
-  a long text. The notice never takes the keyboard and lets clicks through.
+  a long text. The notice never takes the keyboard and lets clicks through. In
+  a terminal, where nothing is replaced, it says “Pasted in Terminal”.
+- A text that cannot be changed, such as a web page or a received message, is no
+  longer taken for replaced: the capsule comes back, says so, and the result is
+  copied. An application that does not say what is selected, as Chrome on macOS,
+  cannot be checked this way.
+- The direct replacement no longer pastes a result wherever you went while it
+  was being written. Switch windows before the end, and the capsule keeps the
+  result and says so; ⏎ then replaces the current selection.
+- A capsule opened again while the previous replacement was finishing stays
+  open. It was closed, or given the message of the previous one. A second press
+  of the capture shortcut no longer starts a second, billed rewrite.
+- A copy that does not go through, because another program holds the clipboard,
+  is tried again, then reported. It was announced as done, and during a capture
+  or a replacement the text copied earlier could take its place.
 - The capture shortcut, pressed while the panel of the menu bar or the
   notification area is open, takes the selection of the application in front.
   The panel kept the keyboard, so the capsule rewrote the panel's last result
@@ -100,7 +114,10 @@
   leave the keyboard in the application, where Enter replaced the selection.
 - An emoji that an application draws as an image, as many chats do, stays in the
   text to rewrite. A selection read directly from the application could hold a
-  blank character in its place.
+  blank character in its place. When the copy gives nothing, the text is kept
+  without its image: the capsule used to find no selection at all.
+- On Windows, Enter pressed while Alt still holds the comparison replaces the
+  text. The paste reached the application as another shortcut.
 - On Windows, a rewritten list or paragraph keeps its line breaks in every
   application. Some text fields pasted it as a single line, and a selection read
   directly from the application could be checked as a single line too.
@@ -148,6 +165,11 @@
   an earlier alias again to repair it.
 - Changing an alias refuses a shell file that is not saved as UTF-8, instead of
   garbling it.
+- On Windows, `reprompt alias set` says how to let PowerShell run its profile.
+  The default policy refuses every script, so each new window opened on an error
+  about the file the command had just written.
+- On Windows, the help of each sub-command starts with `reprompt`, the command to
+  type there.
 - On Windows, `reprompt init` gives the PowerShell commands that set a key, and a
   missing or refused key names the environment variable to fill. Both used to
   suggest `rp auth login`, which has nowhere to store a key on Windows and only

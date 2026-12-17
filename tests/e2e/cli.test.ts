@@ -79,7 +79,11 @@ function parseArgs(args: string): string[] {
 
 /** Invocations that must succeed and print an identifying marker on stdout. */
 const stdoutCases: { name: string; args: string; expected: string | RegExp }[] = [
-  { name: "shows help", args: "--help", expected: "rp|reprompt" },
+  {
+    name: "shows help",
+    args: "--help",
+    expected: process.platform === "win32" ? "reprompt|rp" : "rp|reprompt",
+  },
   { name: "shows version", args: "--version", expected: /^\d+\.\d+\.\d+/ },
   { name: "shows init in help", args: "--help", expected: "init" },
   {

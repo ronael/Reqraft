@@ -98,6 +98,7 @@ import { registerFirstRunHandlers } from "./ipc-first-run.js";
 import { buildDoctorReport, formatDoctorReport } from "./doctor.js";
 import { failuresAsSentences, rendererFailure } from "./ipc-failures.js";
 import type { CaptureService } from "./capture-service.js";
+import { writeClipboard, type WritableClipboard } from "./clipboard-write.js";
 import { pasteIntoSource, type PasteHooks } from "./paste.js";
 import type { PermissionsReport } from "./permissions.js";
 import { mainLocale, t } from "./i18n.js";
@@ -122,14 +123,10 @@ export interface IpcMainLike {
   handle(channel: string, listener: (event: IpcEventLike, payload: unknown) => unknown): void;
 }
 
-export interface ClipboardLike {
-  writeText(text: string): void;
-}
-
 /** Les crochets du collage (`hideCapsule`, le bandeau…) : voir `paste.ts`. */
 export interface DesktopIpcDependencies extends PasteHooks {
   ipcMain: IpcMainLike;
-  clipboard: ClipboardLike;
+  clipboard: WritableClipboard;
   service?: RepromptService;
   loadConfig?: () => Promise<Config>;
   /**
@@ -339,8 +336,7 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
     // pas d'instant où le texte appliqué pourrait différer de celui affiché.
     const accepted = text ?? stored;
     if (mode === "copy") {
-      clipboard.writeText(accepted);
-      return { applied: true };
+      return { applied: await writeClipboard(clipboard, accepted) };
     }
     // "replace" reinjects into the recorded source app — never into whatever
     // is frontmost now, which would be the capsule itself (§5.2).
@@ -951,13 +947,12 @@ function registerDoctorHandlers(
     // choisit jamais son contenu, et aucune chaîne venue de lui n'atteint le
     // presse-papiers par ce chemin.
     EmptyRequestSchema.parse(payload);
-    clipboard.writeText(
-      formatDoctorReport(await doctorReport(), {
-        version,
-        platform: process.platform,
-        homeDir: dependencies.homeDir?.() ?? homedir(),
-      }),
-    );
+    const report = formatDoctorReport(await doctorReport(), {
+      version,
+      platform: process.platform,
+      homeDir: dependencies.homeDir?.() ?? homedir(),
+    });
+    if (!(await writeClipboard(clipboard, report))) throw new Error(t("main.clipboardBusy"));
     return { copied: true };
   });
 }

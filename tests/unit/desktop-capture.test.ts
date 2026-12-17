@@ -20,15 +20,26 @@ class FakeClipboard implements CaptureClipboard {
   private content = "";
   private formats: string[] = [];
   readonly writes: string[] = [];
+  /** Writes that will be ignored: another program holds the clipboard. */
+  heldFor = 0;
+  /** Windows gives back what comes before the first NUL: nothing, for the sentinel. */
+  stopsAtNul = false;
 
   readText(): string {
-    return this.content;
+    return this.stopsAtNul ? (this.content.split("\u0000")[0] ?? "") : this.content;
   }
 
   writeText(text: string): void {
+    if (this.isHeld()) return;
     this.writes.push(text);
     this.content = text;
     this.formats = [PLAIN_TEXT];
+  }
+
+  private isHeld(): boolean {
+    if (this.heldFor === 0) return false;
+    this.heldFor -= 1;
+    return true;
   }
 
   availableFormats(): string[] {
@@ -41,6 +52,7 @@ class FakeClipboard implements CaptureClipboard {
     return {
       text: content,
       restore: () => {
+        if (this.isHeld()) return;
         this.content = content;
         this.formats = formats;
       },
@@ -233,6 +245,111 @@ describe("lecture directe de la sélection, la copie en secours", () => {
     expect(outcome).toEqual({ text: "sélection copiée" });
     expect(deps.sentKeystrokes).toEqual(["c"]);
   });
+
+  it.each([
+    [
+      "une image occupe le presse-papiers",
+      (clipboard: FakeClipboard): void => {
+        clipboard.seedImage();
+      },
+    ],
+    ["l'application ne répond pas à la copie", () => undefined],
+  ])("garde le texte autour d'une image quand %s", async (_label, prepare) => {
+    // Sans la copie, le texte lu reste la bonne sélection : la refuser ouvrait
+    // une capsule vide, avec l'ancien presse-papiers dans le champ.
+    const clipboard = new FakeClipboard();
+    prepare(clipboard);
+    const deps = createDeps(clipboard);
+    deps.readSelection = () => Promise.resolve("à demain \uFFFC!");
+
+    await expect(captureSelection(deps)).resolves.toEqual({ text: "à demain !" });
+  });
+
+  it("ne rend pas une image seule comme du texte", async () => {
+    const deps = createDeps(new FakeClipboard());
+    deps.readSelection = () => Promise.resolve("\uFFFC");
+
+    await expect(captureSelection(deps)).resolves.toEqual({ empty: true, reason: "no selection" });
+  });
+});
+
+describe("un presse-papiers qu'un autre programme tient", () => {
+  /** L'application source répond à ⌘C par sa sélection. */
+  function copies(deps: ReturnType<typeof createDeps>, clipboard: FakeClipboard): void {
+    deps.sendKeystroke = (letter) => {
+      deps.sentKeystrokes.push(letter);
+      clipboard.appCopy("sélection");
+      return Promise.resolve();
+    };
+  }
+
+  it("réessaie, et ne prend pas l'ancien contenu pour la sélection", async () => {
+    const clipboard = new FakeClipboard();
+    clipboard.writeText("copié ce matin");
+    const deps = createDeps(clipboard);
+    copies(deps, clipboard);
+    clipboard.heldFor = 2;
+
+    await expect(captureSelection(deps)).resolves.toEqual({ text: "sélection" });
+    expect(clipboard.currentText).toBe("copié ce matin");
+  });
+
+  it("renonce sans frapper quand il n'est jamais rendu", async () => {
+    const clipboard = new FakeClipboard();
+    clipboard.writeText("copié ce matin");
+    const deps = createDeps(clipboard);
+    copies(deps, clipboard);
+    clipboard.heldFor = Infinity;
+
+    await expect(captureSelection(deps)).resolves.toEqual({
+      empty: true,
+      reason: "another program is using the clipboard",
+      clipboardText: "copié ce matin",
+    });
+    expect(deps.sentKeystrokes).toEqual([]);
+  });
+
+  it("rend le contenu d'origine dès qu'il le peut", async () => {
+    const clipboard = new FakeClipboard();
+    clipboard.writeText("copié ce matin");
+    const deps = createDeps(clipboard);
+    deps.sendKeystroke = () => {
+      clipboard.appCopy("sélection");
+      clipboard.heldFor = 2;
+      return Promise.resolve();
+    };
+
+    await captureSelection(deps);
+
+    expect(clipboard.currentText).toBe("copié ce matin");
+  });
+
+  it.each(["copié ce matin", ""])(
+    "capture sur Windows, où la sentinelle se relit vide (avant : « %s »)",
+    async (before) => {
+      const clipboard = new FakeClipboard();
+      if (before !== "") clipboard.writeText(before);
+      clipboard.stopsAtNul = true;
+      const deps = createDeps(clipboard);
+      copies(deps, clipboard);
+
+      await expect(captureSelection(deps)).resolves.toEqual({ text: "sélection" });
+      expect(clipboard.currentText).toBe(before);
+    },
+  );
+
+  it("ne colle jamais l'ancien contenu à la place du résultat", async () => {
+    const clipboard = new FakeClipboard();
+    clipboard.writeText("copié ce matin");
+    const deps = createDeps(clipboard);
+    clipboard.heldFor = Infinity;
+
+    await expect(replaceSelection("résultat", "Word", deps)).resolves.toEqual({
+      applied: false,
+      reason: "another program is using the clipboard",
+    });
+    expect(deps.sentKeystrokes).toEqual([]);
+  });
 });
 
 describe("replaceSelection (DESKTOP.md §5.2)", () => {
@@ -340,24 +457,80 @@ describe("replaceSelection (DESKTOP.md §5.2)", () => {
     // Fallback gracieux : le texte reste disponible pour un collage manuel.
     expect(clipboard.currentText).toBe("résultat");
   });
+
+  describe("quand l'application laisse lire la sélection après le collage", () => {
+    async function replaceReading(
+      reads: (string | null)[],
+      { captured = "texte d'origine", result = "résultat" } = {},
+    ): Promise<{ outcome: unknown; reads: number; clipboard: string }> {
+      const clipboard = new FakeClipboard();
+      clipboard.writeText("presse-papiers utilisateur");
+      const deps = createDeps(clipboard);
+      let done = 0;
+      deps.readSelection = () => {
+        expect(deps.sentKeystrokes).toEqual(["v"]);
+        done += 1;
+        return Promise.resolve(reads[done - 1] ?? null);
+      };
+      const outcome = await replaceSelection(result, "Safari", deps, captured);
+      return { outcome, reads: done, clipboard: clipboard.currentText };
+    }
+
+    it("dit que rien n'a changé dans un texte qu'on ne peut pas modifier", async () => {
+      // Une page web, un PDF ou un message reçu ignorent ⌘V sans le dire : le
+      // résultat était perdu et le remplacement annoncé comme fait.
+      const { outcome, clipboard } = await replaceReading(["texte d'origine", "texte d'origine"]);
+
+      expect(outcome).toEqual({ applied: false, reason: "this text cannot be edited" });
+      expect(clipboard).toBe("presse-papiers utilisateur");
+    });
+
+    it("laisse le temps d'insérer un long texte avant de conclure", async () => {
+      const { outcome, reads } = await replaceReading(["texte d'origine", ""]);
+
+      expect(outcome).toEqual({ applied: true });
+      expect(reads).toBe(2);
+    });
+
+    it.each([
+      ["le curseur suit le texte collé", ""],
+      ["l'application ne donne pas sa sélection", null],
+      ["autre chose est sélectionné", "résultat"],
+    ])("confirme quand %s", async (_label, read) => {
+      const { outcome, reads } = await replaceReading([read]);
+
+      expect(outcome).toEqual({ applied: true });
+      expect(reads).toBe(1);
+    });
+
+    it("confirme sans relire un résultat identique au texte d'origine", async () => {
+      const { outcome, reads } = await replaceReading(["pareil"], {
+        captured: "pareil",
+        result: "pareil",
+      });
+
+      expect(outcome).toEqual({ applied: true });
+      expect(reads).toBe(0);
+    });
+  });
 });
 
-describe("CaptureService", () => {
-  function createBridge(clipboard: FakeClipboard): DesktopNativeBridge {
-    return {
-      frontmostApp: () => Promise.resolve("TextEdit"),
-      activateApp: () => Promise.resolve(true),
-      readSelection: () => Promise.resolve(null),
-      sendKeystroke: (letter) => {
-        if (letter === "c") {
-          clipboard.appCopy("sélection");
-        }
-        return Promise.resolve();
-      },
-      hasAutomation: () => Promise.resolve(true),
-    };
-  }
+function createBridge(clipboard: FakeClipboard): DesktopNativeBridge {
+  return {
+    frontmostApp: () => Promise.resolve("TextEdit"),
+    activateApp: () => Promise.resolve(true),
+    readSelection: () => Promise.resolve(null),
+    sendKeystroke: (letter) => {
+      if (letter === "c") {
+        clipboard.appCopy("sélection");
+      }
+      return Promise.resolve();
+    },
+    hasAutomation: () => Promise.resolve(true),
+  };
+}
 
+describe("CaptureService", () => {
   it("trigger mémorise l'app source AVANT la capture, puis conserve le résultat", async () => {
     const clipboard = new FakeClipboard();
     const service = new CaptureService({ bridge: createBridge(clipboard), clipboard });
@@ -396,32 +569,6 @@ describe("CaptureService", () => {
     const service = new CaptureService({ bridge, clipboard });
 
     await expect(service.trigger()).resolves.toEqual({ text: "sélection", sourceApp: null });
-  });
-
-  it("deux appuis rapprochés ne lancent qu'une capture", async () => {
-    // Deux captures simultanées sauvegardaient et restauraient le presse-papiers
-    // l'une par-dessus l'autre : il pouvait finir par contenir la sentinelle.
-    const clipboard = new FakeClipboard();
-    clipboard.writeText("contenu utilisateur");
-    const bridge = createBridge(clipboard);
-    let copies = 0;
-    bridge.sendKeystroke = (letter) => {
-      if (letter === "c") {
-        copies += 1;
-        clipboard.appCopy("sélection");
-      }
-      return Promise.resolve();
-    };
-    const service = new CaptureService({ bridge, clipboard });
-
-    const [first, second] = await Promise.all([service.trigger(), service.trigger()]);
-
-    expect(copies).toBe(1);
-    expect(first).toEqual(second);
-    expect(clipboard.currentText).toBe("contenu utilisateur");
-
-    await service.trigger();
-    expect(copies).toBe(2);
   });
 
   it("garde le texte copié à proposer quand rien n'est sélectionné", async () => {
@@ -539,6 +686,117 @@ describe("CaptureService", () => {
   });
 });
 
+describe("CaptureService : une capture et un collage ne se mêlent pas", () => {
+  it("deux appuis rapprochés ne lancent qu'une capture", async () => {
+    // Deux captures simultanées sauvegardaient et restauraient le presse-papiers
+    // l'une par-dessus l'autre : il pouvait finir par contenir la sentinelle.
+    const clipboard = new FakeClipboard();
+    clipboard.writeText("contenu utilisateur");
+    const bridge = createBridge(clipboard);
+    let copies = 0;
+    bridge.sendKeystroke = (letter) => {
+      if (letter === "c") {
+        copies += 1;
+        clipboard.appCopy("sélection");
+      }
+      return Promise.resolve();
+    };
+    const service = new CaptureService({ bridge, clipboard });
+
+    const [first, second] = await Promise.all([service.trigger(), service.trigger()]);
+
+    expect(copies).toBe(1);
+    expect(first).toEqual({ text: "sélection", sourceApp: "TextEdit" });
+    // Rien à ouvrir pour le second : deux capsules lançaient deux
+    // reformulations, payées toutes les deux.
+    expect(second).toBeNull();
+    expect(clipboard.currentText).toBe("contenu utilisateur");
+
+    await service.trigger();
+    expect(copies).toBe(2);
+  });
+
+  /** Un collage que le test termine lui-même. */
+  function heldPaste(bridge: DesktopNativeBridge, keystrokes: string[]): { finish(): void } {
+    const paste = { finish: (): void => undefined };
+    const send = bridge.sendKeystroke;
+    bridge.sendKeystroke = async (letter) => {
+      keystrokes.push(letter);
+      if (letter === "v") {
+        await new Promise<void>((resolve) => {
+          paste.finish = resolve;
+        });
+      }
+      await send(letter);
+    };
+    return paste;
+  }
+
+  it("attend la fin d'un collage avant de capturer", async () => {
+    // Les deux empruntent le presse-papiers : mêlés, ils le rendaient dans le
+    // désordre, et la sentinelle pouvait être collée sur la sélection.
+    const clipboard = new FakeClipboard();
+    clipboard.writeText("contenu utilisateur");
+    const bridge = createBridge(clipboard);
+    const keystrokes: string[] = [];
+    const service = new CaptureService({ bridge, clipboard });
+    await service.trigger();
+    const paste = heldPaste(bridge, keystrokes);
+
+    const replacing = service.replace("résultat");
+    await vi.waitFor(() => {
+      expect(keystrokes).toEqual(["v"]);
+    });
+    const capturing = service.trigger();
+    const settled = service.settled().then(() => keystrokes.push("settled"));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(keystrokes).toEqual(["v"]);
+
+    paste.finish();
+    await expect(replacing).resolves.toEqual({ applied: true });
+    await expect(capturing).resolves.toEqual({ text: "sélection", sourceApp: "TextEdit" });
+    await settled;
+    expect(keystrokes[0]).toBe("v");
+    expect(keystrokes).toContain("c");
+    expect(clipboard.currentText).toBe("contenu utilisateur");
+  });
+
+  it("laisse à l'écran la capsule qu'un collage manqué ramène", async () => {
+    // Elle porte le message et le résultat : la capture demandée entre-temps
+    // les aurait remplacés.
+    const clipboard = new FakeClipboard();
+    const bridge = createBridge(clipboard);
+    const service = new CaptureService({ bridge, clipboard });
+    await service.trigger();
+    bridge.activateApp = () => Promise.resolve(false);
+
+    const replacing = service.replace("résultat");
+    const capturing = service.trigger();
+
+    await expect(replacing).resolves.toMatchObject({ applied: false });
+    await expect(capturing).resolves.toBeNull();
+    await expect(service.trigger()).resolves.toMatchObject({ text: "sélection" });
+  });
+
+  it("vérifie le remplacement avec la sélection capturée, sauf dans un terminal", async () => {
+    // Un terminal ajoute le texte collé à l'invite et garde sa sélection.
+    for (const [app, applied] of [
+      ["Safari", false],
+      ["Terminal", true],
+      ["WindowsTerminal", true],
+    ] as const) {
+      const clipboard = new FakeClipboard();
+      const bridge = createBridge(clipboard);
+      bridge.frontmostApp = () => Promise.resolve(app);
+      bridge.readSelection = () => Promise.resolve("toujours sélectionné");
+      const service = new CaptureService({ bridge, clipboard });
+      await service.trigger();
+
+      expect(await service.replace("résultat"), app).toMatchObject({ applied });
+    }
+  });
+});
+
 describe("permission manquante : dégradation, jamais de rejet nu", () => {
   const PERMISSION_ERROR = new Error(
     "36:68: execution error: Erreur dans System Events : osascript n’est pas autorisé à envoyer de saisies. (1002)",
@@ -653,10 +911,11 @@ describe("la raison d'un échec remonte jusqu'à la capsule", () => {
       clipboard: new FakeClipboard(),
     });
 
-    const stashed = await service.trigger();
-
-    expect("reason" in stashed ? stashed.reason : undefined).toContain("Automation");
-    expect("permission" in stashed ? stashed.permission : undefined).toBe("automation");
+    await expect(service.trigger()).resolves.toMatchObject({
+      empty: true,
+      reason: expect.stringContaining("Automation") as string,
+      permission: "automation",
+    });
   });
 });
 

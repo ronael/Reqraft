@@ -270,6 +270,8 @@ export const en = {
     `Alias '${name}' added. Reload your shell or run: ${command}`,
   "alias.removed": ({ name, command }) =>
     `Alias '${name}' removed. Reload your shell or run: ${command}`,
+  "alias.powershellPolicy": () =>
+    "If PowerShell answers that running scripts is disabled, allow your own scripts: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned",
   "alias.none": () => "No alias configured.",
   "init.localProvider": () => "Local OpenAI-compatible server",
   "init.keyNotRequired": () => "No API key environment variable is required.",

@@ -60,6 +60,8 @@ export const DESKTOP_FR = {
   "capsule.editPromptLabel": "Prompt de départ — modifiable avant de relancer",
   "capsule.promptEmpty": "Le prompt de départ est vide : écris quelque chose avant de relancer.",
   "capsule.replaceUnavailable": "Remplacement indisponible — résultat copié, {paste} pour coller.",
+  "capsule.autoApplyLeft":
+    "Pas de remplacement automatique : vous avez changé de fenêtre. ⏎ remplace la sélection actuelle.",
   "capsule.autoApplyReview":
     "Pas de remplacement automatique : ce résultat est à relire. ⏎ le remplace.",
   "capsule.replaceFailed": "Le remplacement a échoué — le résultat reste affiché.",
@@ -386,6 +388,7 @@ export const DESKTOP_FR = {
   "replaceNotice.pending": "Remplacement…",
   "replaceNotice.doneIn": "Remplacé dans {app}",
   "replaceNotice.done": "Texte remplacé",
+  "replaceNotice.pastedIn": "Collé dans {app}",
   "replaceNotice.undo": "{undo} pour annuler",
   "picker.title": "Profils",
   "picker.available": "{count} disponibles",
@@ -434,6 +437,8 @@ export const DESKTOP_FR = {
   "main.captureFailed": "capture impossible : {detail}",
   "main.windowsNoAnswer": "Windows n'a pas répondu",
   "main.windowsNoActiveWindow": "aucune fenêtre active",
+  "main.clipboardBusy": "presse-papiers occupé par un autre programme",
+  "main.replaceNotEditable": "ce texte n'est pas modifiable",
   "main.replaceSourceInactive": "application source non réactivée",
   "main.replaceSourceUnknown": "application source inconnue",
   "main.replaceFailed": "remplacement impossible : {detail}",

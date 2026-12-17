@@ -773,6 +773,19 @@ describe("doctor:copy", () => {
     expect(copied).not.toContain("prenom.nom");
   });
 
+  it("échoue quand un autre programme garde le presse-papiers", async () => {
+    const harness = setup({});
+    registerIpcHandlers({
+      ipcMain: harness.ipcMain,
+      clipboard: { ...harness.clipboard, readText: () => "copié par un autre programme" },
+      runDoctorReport: () => Promise.resolve({ checks: [] }),
+    });
+
+    await expect(
+      harness.ipcMain.invoke(IPC_CHANNELS.doctorCopy, undefined, harness.sender),
+    ).rejects.toThrow("another program is using the clipboard");
+  });
+
   it("refuse toute charge utile : le renderer ne dicte jamais ce qui est copié", async () => {
     const harness = setup({});
     registerIpcHandlers({

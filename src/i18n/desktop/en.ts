@@ -65,6 +65,8 @@ export const DESKTOP_EN = {
   "capsule.editPromptLabel": "Starting prompt — editable before running again",
   "capsule.promptEmpty": "The starting prompt is empty: write something before running again.",
   "capsule.replaceUnavailable": "Replacement unavailable — result copied, {paste} to paste.",
+  "capsule.autoApplyLeft":
+    "Not replaced automatically: you switched windows. ⏎ replaces the current selection.",
   "capsule.autoApplyReview":
     "Not replaced automatically: this result needs a second look. ⏎ replaces it.",
   "capsule.replaceFailed": "Replacement failed — the result is still shown.",
@@ -388,6 +390,7 @@ export const DESKTOP_EN = {
   "replaceNotice.pending": "Replacing…",
   "replaceNotice.doneIn": "Replaced in {app}",
   "replaceNotice.done": "Text replaced",
+  "replaceNotice.pastedIn": "Pasted in {app}",
   "replaceNotice.undo": "{undo} to undo",
   "picker.title": "Profiles",
   "picker.available": "{count} available",
@@ -436,6 +439,8 @@ export const DESKTOP_EN = {
   "main.captureFailed": "capture failed: {detail}",
   "main.windowsNoAnswer": "Windows did not answer",
   "main.windowsNoActiveWindow": "no active window",
+  "main.clipboardBusy": "another program is using the clipboard",
+  "main.replaceNotEditable": "this text cannot be edited",
   "main.replaceSourceInactive": "source app did not come back to the front",
   "main.replaceSourceUnknown": "source app unknown",
   "main.replaceFailed": "replacement failed: {detail}",
