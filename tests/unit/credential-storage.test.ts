@@ -551,6 +551,24 @@ describe("saving a key in the macOS keychain", () => {
     expect(printed(failure)).not.toContain("sk-ant-typed");
   });
 
+  it("never sends a line longer than the keychain command reads", async () => {
+    runOn("darwin");
+
+    await expect(
+      login(
+        "anthropic",
+        {
+          env: {},
+          output: recordingOutput(),
+          readSecret: typed("k".repeat(4_096)),
+          validateCredential: acceptKey,
+        },
+        en,
+      ),
+    ).rejects.toMatchObject(storageUnavailable("anthropic"));
+    expect(system.execFile).not.toHaveBeenCalled();
+  });
+
   it("survives a keychain command that stops before reading the key", async () => {
     runOn("darwin");
     system.brokenPipe = Object.assign(new Error("write EPIPE"), { code: "EPIPE" });

@@ -29,6 +29,12 @@ const SECRET_TOOL_KEYS = ["service", "reqraft", "provider"] as const;
  */
 const KEYCHAIN_TIMEOUT_MS = 10_000;
 
+/**
+ * The longest line `security -i` reads, in bytes. It would store the beginning
+ * of a longer key, then run the rest of it as another command.
+ */
+const SECURITY_LINE_BYTES = 4_095;
+
 /** Refuses a value that cannot be a key; the error's params say why. */
 const NOT_A_KEY = "credential.placeholder";
 
@@ -340,11 +346,11 @@ async function setCredential(provider: CredentialProvider, secret: string): Prom
     // Not in the arguments: any account can read those with `ps` while the
     // command runs. With `-i`, `security` reads its commands on its standard
     // input, one per line.
-    await runSecurity(
-      provider,
-      ["-i"],
-      `add-generic-password -U -s ${service(provider)} -a reqraft -w ${quoted(secret)}\n`,
-    );
+    const line = `add-generic-password -U -s ${service(provider)} -a reqraft -w ${quoted(secret)}`;
+    if (Buffer.byteLength(line) > SECURITY_LINE_BYTES) {
+      throw new Error("key too long for the macOS keychain command");
+    }
+    await runSecurity(provider, ["-i"], `${line}\n`);
     return;
   }
   if (process.platform === "linux") {
