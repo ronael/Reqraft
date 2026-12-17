@@ -14,10 +14,12 @@ Blocking failures are limited to cases where no usable result exists:
 - empty response;
 - unrecoverable provider payload.
 
-Responses that hit a provider output limit remain available and are marked
-`risky`. When the cut leaves unreadable JSON, the result is the text received up
-to there, and the response counts as empty if there was none. Raw, non-JSON
-responses also remain available and are marked for review.
+Responses cut short remain available and are marked `risky`: by an output or
+context limit, a content filter, a refusal, or a stream that stops without an
+end signal (unless its JSON envelope is complete). When the cut leaves
+unreadable JSON, the result is the text received up to there, and the response
+counts as empty if there was none. Raw, non-JSON responses also remain available
+and are marked for review.
 
 Only `rewritten` decides whether the JSON is usable. A malformed `changes`,
 `warnings` or `profile` is dropped, never the answer.
