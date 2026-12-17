@@ -145,6 +145,10 @@
 
 ### Reliability and distribution
 
+- Dependencies with published security advisories were updated. Two of them,
+  `cross-spawn` and `ws`, come with `rp`, which gives neither any outside input.
+  `npm install -g @reqraft/cli` brings the corrected versions even without a new
+  release; the others only build and test Reqraft.
 - Releases publish the desktop installers again while no signing certificate
   is configured, as the 0.6.4 release did. The release notes open with a
   warning that the macOS installer is unsigned and how to open it; a partial
