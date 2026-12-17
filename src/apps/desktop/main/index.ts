@@ -328,7 +328,7 @@ async function reportDesktopE2eReadiness(options: {
     ...(scenario === undefined ? {} : { scenario }),
   };
   process.stdout.write(`REQRAFT_DESKTOP_E2E_READY ${JSON.stringify(payload)}\n`);
-  if (developmentVariable(DESKTOP_E2E_HOLD) !== "1") {
+  if (process.env[DESKTOP_E2E_HOLD] !== "1") {
     app.quit();
   }
 }
@@ -597,8 +597,8 @@ async function initializeDesktopCredentials(config: Config): Promise<{
  *
  * The installed app ignores it: a program that sets one for the whole session
  * must not choose the page Reqraft's windows load, nor play a scenario in
- * them. The readiness probe alone stays readable, for the smoke test of the
- * packaged app.
+ * them. Only the readiness probe, and holding the app open after it, stay
+ * readable: the tests that launch the packaged app need them.
  */
 function developmentVariable(name: string): string | undefined {
   return app.isPackaged ? undefined : process.env[name];
