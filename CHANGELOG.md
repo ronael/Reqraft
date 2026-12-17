@@ -103,6 +103,10 @@
 
 - `rp` stops waiting for the macOS keychain after 10 seconds, when it is locked
   and nobody answers its prompt, and says to unlock it instead of hanging.
+- On macOS, saving a key, with `rp auth login` or in the app, no longer puts it
+  on another program's command line, where any account on the Mac could read it
+  for a moment, nor in the error when saving fails. A key with a line break or
+  another control character inside is refused, with the reason.
 
 ### Secret detection
 

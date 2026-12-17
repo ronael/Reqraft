@@ -1,5 +1,6 @@
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
+import { inspect } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   credentialStatus,
@@ -28,16 +29,32 @@ const system = vi.hoisted(() => ({
         options?: { timeout?: number },
       ) => Promise<CommandOutput>
     >(),
+  /** What the commands run through execFile received on their standard input. */
+  stdin: [] as string[],
+  /** Set when a command stops before reading it: writing then fails. */
+  brokenPipe: undefined as Error | undefined,
   spawn: vi.fn<(command: string, args: readonly string[]) => EventEmitter>(),
 }));
 
 vi.mock("node:child_process", async (importOriginal) => {
   const { promisify } = await import("node:util");
+  const { Writable } = await import("node:stream");
   return {
     ...(await importOriginal<Record<string, unknown>>()),
     // Like the real execFile, the fake exposes its promise form through
-    // promisify.custom, which is what the module ends up calling.
-    execFile: Object.assign(vi.fn(), { [promisify.custom]: system.execFile }),
+    // promisify.custom, which is what the module ends up calling, and that
+    // promise carries the running process.
+    execFile: Object.assign(vi.fn(), {
+      [promisify.custom]: (...command: Parameters<typeof system.execFile>) => {
+        const stdin = new Writable({
+          write(chunk: Buffer, _encoding, done) {
+            system.stdin.push(chunk.toString("utf8"));
+            done(system.brokenPipe);
+          },
+        });
+        return Object.assign(system.execFile(...command), { child: { stdin } });
+      },
+    }),
     spawn: system.spawn,
   };
 });
@@ -87,6 +104,11 @@ function commandTimedOut(): Error {
     killed: true,
     signal: "SIGTERM",
   });
+}
+
+/** All that the desktop's console prints of an error: its causes and their fields too. */
+function printed(error: unknown): string {
+  return inspect(error, { depth: null });
 }
 
 /** What every `security` command is started with: a locked keychain waits forever. */
@@ -143,9 +165,18 @@ function keychainTimeout(provider: string): object {
   };
 }
 
+/** A key no provider issues: it holds a line break or another control character. */
+const MALFORMED_KEY = {
+  errorCode: "credential.placeholder",
+  exitCode: EXIT_CODES.INVALID_CONFIGURATION,
+  params: { reason: "control-character" },
+};
+
 beforeEach(() => {
   system.execFile.mockReset();
   system.spawn.mockReset();
+  system.stdin.length = 0;
+  system.brokenPipe = undefined;
 });
 
 afterEach(() => {
@@ -300,34 +331,6 @@ describe("reporting where each key comes from", () => {
 });
 
 describe("saving a key at login", () => {
-  it("saves a validated key in the macOS keychain", async () => {
-    runOn("darwin");
-    system.execFile.mockResolvedValue({ stdout: "", stderr: "" });
-    const output = recordingOutput();
-
-    await login(
-      "anthropic",
-      { env: {}, output, readSecret: typed("sk-ant-typed"), validateCredential: acceptKey },
-      en,
-    );
-
-    expect(system.execFile).toHaveBeenCalledExactlyOnceWith(
-      "security",
-      [
-        "add-generic-password",
-        "-U",
-        "-s",
-        "reqraft:anthropic",
-        "-a",
-        "reqraft",
-        "-w",
-        "sk-ant-typed",
-      ],
-      KEYCHAIN_LIMIT,
-    );
-    expect(output.lines).toContain("anthropic key saved in secure system storage.");
-  });
-
   it("hands the key to secret-tool on stdin, never on its command line", async () => {
     runOn("linux");
     const secretTool = new SecretToolStoreProcess({ exitCode: 0 });
@@ -409,23 +412,24 @@ describe("saving a key at login", () => {
     ).rejects.toMatchObject({ ...storageUnavailable("deepseek"), cause: missingTool });
   });
 
-  it("reports unavailable storage when the keychain refuses the key", async () => {
-    runOn("darwin");
-    const refusal = commandFailure(1);
-    system.execFile.mockRejectedValue(refusal);
+  it("saves a pasted key without the spaces and the line break around it", async () => {
+    const validateCredential = vi.fn(acceptKey);
+    const setCredential = vi.fn(acceptKey);
 
-    await expect(
-      login(
-        "anthropic",
-        {
-          env: {},
-          output: recordingOutput(),
-          readSecret: typed("sk-ant-typed"),
-          validateCredential: acceptKey,
-        },
-        en,
-      ),
-    ).rejects.toMatchObject({ ...storageUnavailable("anthropic"), cause: refusal });
+    await login(
+      "openai",
+      {
+        env: {},
+        output: recordingOutput(),
+        readSecret: typed("\tsk-proj-typed \n"),
+        validateCredential,
+        setCredential,
+      },
+      en,
+    );
+
+    expect(validateCredential).toHaveBeenCalledExactlyOnceWith("openai", "sk-proj-typed");
+    expect(setCredential).toHaveBeenCalledExactlyOnceWith("openai", "sk-proj-typed");
   });
 
   it("refuses to store a key on Windows", async () => {
@@ -457,6 +461,17 @@ describe("saving a key at login", () => {
         exitCode: EXIT_CODES.INVALID_CONFIGURATION,
       },
     },
+    // `security -i` would run what follows the line break as another command.
+    {
+      input: "a key broken over two lines",
+      secret: "sk-proj-\ntyped",
+      refusal: MALFORMED_KEY,
+    },
+    {
+      input: "a key holding a control character",
+      secret: "sk-proj\u0000-typed",
+      refusal: MALFORMED_KEY,
+    },
   ])("checks and saves nothing when $input is typed", async ({ secret, refusal }) => {
     const validateCredential = vi.fn(acceptKey);
     const setCredential = vi.fn(acceptKey);
@@ -476,6 +491,83 @@ describe("saving a key at login", () => {
     ).rejects.toMatchObject(refusal);
     expect(validateCredential).not.toHaveBeenCalled();
     expect(setCredential).not.toHaveBeenCalled();
+  });
+});
+
+describe("saving a key in the macOS keychain", () => {
+  // Any account can read a command's arguments with `ps` while it runs.
+  it.each([
+    { kind: "an ordinary key", key: "sk-ant-typed", quoted: '"sk-ant-typed"' },
+    {
+      kind: "a key holding quotes and backslashes",
+      key: String.raw`sk "ant" \typed\ $HOME`,
+      quoted: String.raw`"sk \"ant\" \\typed\\ $HOME"`,
+    },
+  ])("hands $kind to the macOS keychain on stdin, never in the arguments", async (example) => {
+    runOn("darwin");
+    system.execFile.mockResolvedValue({ stdout: "", stderr: "" });
+    const output = recordingOutput();
+
+    await login(
+      "anthropic",
+      { env: {}, output, readSecret: typed(example.key), validateCredential: acceptKey },
+      en,
+    );
+
+    expect(system.execFile).toHaveBeenCalledExactlyOnceWith("security", ["-i"], KEYCHAIN_LIMIT);
+    expect(system.stdin).toEqual([
+      `add-generic-password -U -s reqraft:anthropic -a reqraft -w ${example.quoted}\n`,
+    ]);
+    expect(output.lines).toContain("anthropic key saved in secure system storage.");
+  });
+
+  it.each([
+    { outcome: "refuses it", killed: false, expected: storageUnavailable("anthropic") },
+    { outcome: "does not answer", killed: true, expected: keychainTimeout("anthropic") },
+  ])("keeps the key out of the error when the keychain $outcome", async ({ killed, expected }) => {
+    runOn("darwin");
+    // As execFile reports it: the message quotes the whole command line, then
+    // what the command printed, which may quote the line it was given.
+    system.execFile.mockImplementation((file, args) => {
+      const cmd = [file, ...args].join(" ");
+      const stderr = 'security: bad line: add-generic-password -w "sk-ant-typed"';
+      return Promise.reject(
+        Object.assign(new Error(`Command failed: ${cmd}\n${stderr}`), { cmd, killed, stderr }),
+      );
+    });
+
+    const failure = await login(
+      "anthropic",
+      {
+        env: {},
+        output: recordingOutput(),
+        readSecret: typed("sk-ant-typed"),
+        validateCredential: acceptKey,
+      },
+      en,
+    ).catch((error: unknown) => error);
+
+    expect(failure).toMatchObject(expected);
+    expect(printed(failure)).not.toContain("sk-ant-typed");
+  });
+
+  it("survives a keychain command that stops before reading the key", async () => {
+    runOn("darwin");
+    system.brokenPipe = Object.assign(new Error("write EPIPE"), { code: "EPIPE" });
+    system.execFile.mockRejectedValue(commandFailure(1));
+
+    await expect(
+      login(
+        "anthropic",
+        {
+          env: {},
+          output: recordingOutput(),
+          readSecret: typed("sk-ant-typed"),
+          validateCredential: acceptKey,
+        },
+        en,
+      ),
+    ).rejects.toMatchObject(storageUnavailable("anthropic"));
   });
 });
 
@@ -599,7 +691,8 @@ describe("a macOS keychain that does not answer", () => {
   /**
    * The keychain as a locked one behaves: `security` waits on its unlock
    * prompt for `timedOut` until execFile stops it, and answers at once for
-   * the other providers.
+   * the other providers. A save always waits: its provider is on its standard
+   * input, not in its arguments.
    */
   function keychainWaitingOn(
     timedOut: string,
@@ -607,7 +700,7 @@ describe("a macOS keychain that does not answer", () => {
   ): void {
     system.execFile.mockImplementation((_file, args) => {
       const provider = args.find((arg) => arg.startsWith("reqraft:"))?.slice("reqraft:".length);
-      if (provider === timedOut) return Promise.reject(commandTimedOut());
+      if (provider === timedOut || args[0] === "-i") return Promise.reject(commandTimedOut());
       const secret = provider === undefined ? undefined : stored[provider];
       return secret === undefined
         ? Promise.reject(commandFailure(44))
@@ -638,7 +731,7 @@ describe("a macOS keychain that does not answer", () => {
       return args[0];
     });
     expect(new Set(subcommands)).toEqual(
-      new Set(["find-generic-password", "add-generic-password", "delete-generic-password"]),
+      new Set(["find-generic-password", "-i", "delete-generic-password"]),
     );
   });
 

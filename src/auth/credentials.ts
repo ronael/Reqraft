@@ -29,6 +29,9 @@ const SECRET_TOOL_KEYS = ["service", "reqraft", "provider"] as const;
  */
 const KEYCHAIN_TIMEOUT_MS = 10_000;
 
+/** Refuses a value that cannot be a key; the error's params say why. */
+const NOT_A_KEY = "credential.placeholder";
+
 const PLACEHOLDER_CREDENTIALS = new Set([
   "ta-cle",
   "ta-clé",
@@ -118,11 +121,14 @@ export async function login(
   const env = dependencies.env ?? process.env;
   printScreen(t("auth.login.title", { provider }), t("auth.login.subtitle"), output);
   output.log(t("auth.login.configNote"));
-  const secret = await (dependencies.readSecret ?? readSecret)(
+  const answer = await (dependencies.readSecret ?? readSecret)(
     t("auth.login.prompt", { provider }),
   );
+  // A pasted key often comes with a space or a line break around it.
+  const secret = answer.trim();
   if (!secret) throw new Error(t("auth.login.missing"));
   assertCredentialIsNotPlaceholder(secret);
+  assertCredentialHasNoControlCharacter(secret);
   output.write(t("auth.login.checking"));
   await (dependencies.validateCredential ?? validateCredential)(provider, secret);
   output.log(t("auth.login.valid"));
@@ -210,7 +216,22 @@ export async function credentialStatus(
 
 export function assertCredentialIsNotPlaceholder(secret: string): void {
   if (isPlaceholderCredential(secret)) {
-    throw new ReqraftError("credential.placeholder", EXIT_CODES.INVALID_CONFIGURATION);
+    throw new ReqraftError(NOT_A_KEY, EXIT_CODES.INVALID_CONFIGURATION);
+  }
+}
+
+/**
+ * Refuses a key holding a line break or any other control character.
+ *
+ * No real key does, and `security -i` would run what follows a line break as
+ * another command. Asked before the provider is: an HTTP client that rejects a
+ * header quotes it in its error, key included.
+ */
+function assertCredentialHasNoControlCharacter(secret: string): void {
+  if (/\p{Cc}/u.test(secret)) {
+    throw new ReqraftError(NOT_A_KEY, EXIT_CODES.INVALID_CONFIGURATION, {
+      params: { reason: "control-character" },
+    });
   }
 }
 
@@ -219,7 +240,7 @@ export function assertEnvironmentCredentials(env: NodeJS.ProcessEnv): void {
     const envName = getProviderEnvName(provider);
     const secret = env[envName];
     if (secret && isPlaceholderCredential(secret)) {
-      throw new ReqraftError("credential.placeholder", EXIT_CODES.INVALID_CONFIGURATION, {
+      throw new ReqraftError(NOT_A_KEY, EXIT_CODES.INVALID_CONFIGURATION, {
         params: { envName },
       });
     }
@@ -250,21 +271,44 @@ function service(provider: CredentialProvider): string {
  * A stopped command becomes `credential.storage_timeout`: the keychain may
  * well hold the key, behind a prompt nobody answered, so it must not read as
  * "nothing stored". Any other failure is left to the caller.
+ *
+ * `input`, given on the standard input, holds a key: no error repeats it.
  */
-async function runSecurity(provider: CredentialProvider, args: readonly string[]): Promise<string> {
+async function runSecurity(
+  provider: CredentialProvider,
+  args: readonly string[],
+  input?: string,
+): Promise<string> {
+  const running = execFileAsync("security", args, { timeout: KEYCHAIN_TIMEOUT_MS });
+  if (input !== undefined) {
+    // A command that stops before reading it all breaks the pipe. Unheard,
+    // that error would stop the whole process; the exit code says what failed.
+    running.child.stdin?.on("error", () => undefined);
+    running.child.stdin?.end(input);
+  }
   try {
-    return (await execFileAsync("security", args, { timeout: KEYCHAIN_TIMEOUT_MS })).stdout;
+    return (await running).stdout;
   } catch (error) {
+    const { killed, code, signal } = error as ExecFileException;
+    // Node's error quotes what the command printed, which may quote its input.
+    const cause =
+      input === undefined ? error : new Error(`security failed (${String(code ?? signal)})`);
     // `killed` is set when execFile itself stopped the command, which here
     // only its timeout does.
-    if (error instanceof Error && (error as ExecFileException).killed === true) {
+    if (killed === true) {
       throw new ReqraftError("credential.storage_timeout", EXIT_CODES.INVALID_CONFIGURATION, {
         params: { provider, seconds: KEYCHAIN_TIMEOUT_MS / 1000 },
-        cause: error,
+        cause,
       });
     }
-    throw error;
+    throw cause;
   }
+}
+
+/** A value between double quotes, as `security -i` reads it. */
+function quoted(value: string): string {
+  const escaped = value.replace(/["\\]/g, String.raw`\$&`);
+  return `"${escaped}"`;
 }
 
 /** A keychain that did not answer in time, as `runSecurity` reports it. */
@@ -293,16 +337,14 @@ async function getCredential(provider: CredentialProvider): Promise<string | und
 
 async function setCredential(provider: CredentialProvider, secret: string): Promise<void> {
   if (process.platform === "darwin") {
-    await runSecurity(provider, [
-      "add-generic-password",
-      "-U",
-      "-s",
-      service(provider),
-      "-a",
-      "reqraft",
-      "-w",
-      secret,
-    ]);
+    // Not in the arguments: any account can read those with `ps` while the
+    // command runs. With `-i`, `security` reads its commands on its standard
+    // input, one per line.
+    await runSecurity(
+      provider,
+      ["-i"],
+      `add-generic-password -U -s ${service(provider)} -a reqraft -w ${quoted(secret)}\n`,
+    );
     return;
   }
   if (process.platform === "linux") {
@@ -372,5 +414,5 @@ async function readSecret(question: string): Promise<string> {
   (rl as unknown as { _writeToOutput: (value: string) => void })._writeToOutput = original;
   rl.close();
   process.stdout.write("\n");
-  return answer.trim();
+  return answer;
 }

@@ -458,6 +458,8 @@ export const fr = {
     `${provider} est inaccessible. Vérifie la connexion réseau et la base URL du provider, puis réessaie.`,
   "error.credential.placeholder": () =>
     "Cette valeur ressemble à un exemple, pas à une véritable clé API.",
+  "error.credential.controlCharacter": () =>
+    "Cette clé contient un retour à la ligne ou un autre caractère invisible. Copie-la de nouveau, puis réessaie.",
   "error.credential.placeholderEnv": ({ envName }) =>
     `${envName} contient une valeur d’exemple invalide. Corrige-la ou supprime-la avant de relancer Reqraft.`,
   "error.credential.storage": ({ provider }) =>
