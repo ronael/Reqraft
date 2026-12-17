@@ -306,6 +306,12 @@ describe("engine on an answer that stopped early", () => {
     expect(result.quality.signals).toContainEqual(OUTPUT_TRUNCATED);
   });
 
+  it("reports an envelope without text as an empty answer, never as the JSON itself", async () => {
+    await expect(
+      run('{"rewritten":"","warnings":[]}', { finishReason: "stop" }),
+    ).rejects.toMatchObject({ errorCode: "result.empty" });
+  });
+
   it("trusts a whole envelope from a server that never says it is done", async () => {
     const result = await run(WHOLE_ENVELOPE, { interrupted: true });
 

@@ -10,10 +10,14 @@ function textList(value: unknown): string[] {
 /**
  * Only `rewritten` decides whether the answer is usable. A side field the model
  * got wrong is dropped: refusing the envelope over it would hand the whole JSON
- * back as the rewritten prompt.
+ * back as the rewritten prompt. An empty `rewritten` is kept for the same
+ * reason: the engine reports an answer without text.
  */
 const ResultSchema = z.object({
-  rewritten: z.string().min(1),
+  rewritten: z
+    .string()
+    .nullable()
+    .transform((text) => text ?? ""),
   /** Only present when the request used the `auto` profile (prompt-builder.ts#buildAutoDetectPrompt). */
   profile: z.string().optional().catch(undefined),
   changes: z.unknown().optional().transform(textList),

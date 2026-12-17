@@ -22,7 +22,8 @@ counts as empty if there was none. Raw, non-JSON responses also remain available
 and are marked for review.
 
 Only `rewritten` decides whether the JSON is usable. A malformed `changes`,
-`warnings` or `profile` is dropped, never the answer.
+`warnings` or `profile` is dropped, never the answer. An empty `rewritten` is an
+empty response: the JSON around it is never shown in its place.
 
 `permissive`, `balanced` and `strict` control the severity of fidelity findings,
 not whether the result is returned. Automation can opt into a non-zero exit code

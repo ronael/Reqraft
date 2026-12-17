@@ -111,12 +111,17 @@ describe("parseResult on malformed side fields", () => {
     expect(result.profile).toBeUndefined();
   });
 
-  it.each(['{"changes":["a"]}', '{"rewritten":null}', '{"rewritten":""}', '{"rewritten":["a"]}'])(
-    "still falls back to raw when %s holds no rewritten text",
+  it.each(['{"rewritten":""}', '{"rewritten":null,"warnings":["a"]}'])(
+    "finds nothing to show in %s",
     (text) => {
-      expect(parseResult(text)).toMatchObject({ rewritten: text, format: "raw" });
+      expect(parseResult(text)).toMatchObject({ rewritten: "", format: "structured" });
     },
   );
+
+  // Not the envelope that was asked for: it may be the rewritten text itself.
+  it.each(['{"changes":["a"]}', '{"rewritten":["a"]}'])("keeps %s as it came", (text) => {
+    expect(parseResult(text)).toMatchObject({ rewritten: text, format: "raw" });
+  });
 });
 
 describe("resolveDetectedProfileId", () => {

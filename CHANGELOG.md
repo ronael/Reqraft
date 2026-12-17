@@ -23,7 +23,8 @@
 ### Rewriting
 
 - A model that gets its list of changes or warnings wrong no longer costs the
-  rewrite. The raw JSON of its answer used to be pasted as the prompt.
+  rewrite, and one that returns an empty rewrite gets a clear message. The raw
+  JSON of its answer used to be pasted as the prompt.
 
 ### Quality checks
 
