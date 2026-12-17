@@ -98,6 +98,13 @@
 - When the macOS keychain does not answer within 10 seconds, for instance
   because it is locked and nobody answers its prompt, the app no longer waits
   for it: that provider shows as not configured.
+- On macOS, the result goes back to the application it came from even when
+  another one has the same name, as two Electron apps in development do. It
+  went to the first of them. An application with a quotation mark in its name
+  works too: the name no longer enters the script macOS runs.
+- The installed app ignores the variables meant for development, one of which
+  could make its windows load another page. Its windows stay on Reqraft's own
+  pages, and the main process answers no other.
 
 ### Command line
 

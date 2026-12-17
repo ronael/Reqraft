@@ -14,7 +14,7 @@ const TIMEOUT_MS = 30_000;
 interface ReadinessPayload {
   ready: boolean;
   appName: string;
-  windows: { surface: string; destroyed: boolean }[];
+  windows: { surface: string; destroyed: boolean; url: string }[];
   shortcuts: { registered: { intent: string }[] };
 }
 
@@ -27,6 +27,8 @@ function spawnPackagedApp(home: string): DesktopProcess {
     HOME: home,
     XDG_CONFIG_HOME: path.join(home, ".config"),
     REQRAFT_DESKTOP_E2E_PROBE: "1",
+    // Where nothing listens: the installed app must load its own pages anyway.
+    REQRAFT_DESKTOP_DEV_SERVER: "http://127.0.0.1:9/",
   };
   return spawn(APP_EXECUTABLE, [`--user-data-dir=${path.join(home, "electron")}`], {
     env,
@@ -119,6 +121,9 @@ function validate(payload: ReadinessPayload): void {
     const window = payload.windows.find((candidate) => candidate.surface === surface);
     if (window === undefined || window.destroyed) {
       throw new Error(`Packaged desktop is missing its ${surface} window.`);
+    }
+    if (!window.url.startsWith("rq://renderer/")) {
+      throw new Error(`The packaged ${surface} window is not on Reqraft's page: "${window.url}"`);
     }
   }
   const intents = new Set(payload.shortcuts.registered.map(({ intent }) => intent));
