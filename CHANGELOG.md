@@ -91,6 +91,9 @@
   Explorer, then quits; Quit leaves it as it is.
 - A placeholder key such as `your-api-key` in the environment no longer stops
   the app: that provider shows as not configured. `rp` still refuses it.
+- On Windows, a damaged key file no longer hides every key and blocks new ones.
+  It is renamed `credentials.v1.invalid-<date>-<time>.json` in the same folder,
+  and a key can be saved again right away.
 - A global shortcut Electron cannot read, such as a hand-edited
   `desktopShortcuts` entry, is listed as unavailable in Settings and
   Diagnostics like a taken one, and the next combination is used, at start-up

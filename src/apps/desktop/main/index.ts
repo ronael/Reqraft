@@ -88,7 +88,7 @@ import {
   invalidConfigChoice,
   invalidConfigDialog,
   isInvalidConfigError,
-  setInvalidConfigAside,
+  setInvalidFileAside,
   startupFailureBox,
 } from "./startup-failures.js";
 import { resolveMainLocale, setMainLocale, t } from "./i18n.js";
@@ -830,7 +830,7 @@ async function readStartupConfig(): Promise<Config | null> {
     const choice = invalidConfigChoice(response);
     if (choice === "show-file") shell.showItemInFolder(file);
     if (choice !== "start-over") return null;
-    const backup = await setInvalidConfigAside(file);
+    const backup = await setInvalidFileAside(file);
     console.error(`Reqraft: the unreadable settings file was set aside as ${backup}`);
     return await loadConfig();
   }
