@@ -147,6 +147,12 @@
   also from OpenAI-compatible endpoints) used to read as a rate limit to wait
   out, and Anthropic's "credit balance is too low" (HTTP 400) as a request
   rejected for its model. The provider's answer is still never shown.
+- An error the provider sends in the middle of its answer is reported for what
+  it is: an overload, a rate limit, missing credit. The beginning of the answer
+  used to come back as the result, or the error to read as a network problem.
+- A connection lost while the answer arrives, or a Wi-Fi sign-in page in its
+  place, now says the provider is unreachable and what to check. It used to end
+  in "An unexpected error occurred", or to blame the output limit.
 
 ### Reliability and distribution
 

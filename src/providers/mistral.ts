@@ -26,10 +26,18 @@ export class MistralProvider implements ProviderAdapter {
   }
 
   async generate(request: ProviderRequest): Promise<ProviderResponse> {
+    const live = { begun: false };
+    const onDelta = (chunk: string): void => {
+      live.begun = true;
+      request.onDelta?.(chunk);
+    };
+
     try {
-      return await this.adapter.generate(request);
+      return await this.adapter.generate({ ...request, onDelta });
     } catch (error) {
-      if (isTransientMistralError(error)) {
+      // The overload can come in the middle of a stream. What it has already
+      // shown cannot be taken back: a second answer would follow the first.
+      if (isTransientMistralError(error) && !live.begun) {
         return this.adapter.generate(request);
       }
       throw error;
