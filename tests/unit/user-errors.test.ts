@@ -318,6 +318,20 @@ const ERROR_KINDS: readonly ErrorKind[] = [
     },
   },
   {
+    kind: "a key holding a line break, typed at login",
+    error: failure("credential.placeholder", { reason: "control-character" }),
+    en: {
+      title: "Error",
+      message:
+        "This key contains a line break or another invisible character. Copy it again, then retry.",
+    },
+    fr: {
+      title: "Erreur",
+      message:
+        "Cette clé contient un retour à la ligne ou un autre caractère invisible. Copie-la de nouveau, puis réessaie.",
+    },
+  },
+  {
     kind: "an unavailable secure storage",
     error: failure("credential.storage_unavailable", { provider: "mistral" }),
     en: {

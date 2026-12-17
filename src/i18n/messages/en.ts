@@ -452,6 +452,8 @@ export const en = {
   "error.provider.network": ({ provider }) =>
     `${provider} is unreachable. Check the network connection and provider base URL, then retry.`,
   "error.credential.placeholder": () => "This value looks like a placeholder, not a real API key.",
+  "error.credential.controlCharacter": () =>
+    "This key contains a line break or another invisible character. Copy it again, then retry.",
   "error.credential.placeholderEnv": ({ envName }) =>
     `${envName} contains an invalid placeholder. Correct or remove it before restarting Reqraft.`,
   "error.credential.storage": ({ provider }) =>
