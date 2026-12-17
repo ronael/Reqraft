@@ -274,6 +274,8 @@ export const fr = {
     `Alias '${name}' ajouté. Rechargez votre shell ou exécutez : ${command}`,
   "alias.removed": ({ name, command }) =>
     `Alias '${name}' supprimé. Rechargez votre shell ou exécutez : ${command}`,
+  "alias.powershellPolicy": () =>
+    "Si PowerShell répond que l'exécution de scripts est désactivée, autorisez vos propres scripts : Set-ExecutionPolicy -Scope CurrentUser RemoteSigned",
   "alias.none": () => "Aucun alias configuré.",
   "init.localProvider": () => "Serveur local compatible OpenAI",
   "init.keyNotRequired": () => "Aucune variable de clé API nécessaire.",

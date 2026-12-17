@@ -148,6 +148,11 @@
   an earlier alias again to repair it.
 - Changing an alias refuses a shell file that is not saved as UTF-8, instead of
   garbling it.
+- On Windows, `reprompt alias set` says how to let PowerShell run its profile.
+  The default policy refuses every script, so each new window opened on an error
+  about the file the command had just written.
+- On Windows, the help of each sub-command starts with `reprompt`, the command to
+  type there.
 - On Windows, `reprompt init` gives the PowerShell commands that set a key, and a
   missing or refused key names the environment variable to fill. Both used to
   suggest `rp auth login`, which has nowhere to store a key on Windows and only

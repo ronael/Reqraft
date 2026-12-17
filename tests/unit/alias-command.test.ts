@@ -57,6 +57,29 @@ afterEach(async () => {
   await rm(workDir, { recursive: true, force: true });
 });
 
+describe("an alias in PowerShell on Windows", () => {
+  const RESTRICTED = /Set-ExecutionPolicy -Scope CurrentUser RemoteSigned/;
+
+  async function addAlias(platform: NodeJS.Platform): Promise<string[]> {
+    vi.spyOn(process, "platform", "get").mockReturnValue(platform);
+    confirm.mockResolvedValue("y");
+    const { output, logs } = captureOutput();
+    const configPath = path.join(workDir, "profile.ps1");
+    await runAlias("set", "rq", { shell: "powershell", configPath, output, confirm });
+    return logs;
+  }
+
+  it("says what to do when PowerShell refuses to run its profile", async () => {
+    // Its default policy runs no script at all: every new window then starts
+    // with an error about the file this command has just created.
+    expect((await addAlias("win32")).at(-1)).toMatch(RESTRICTED);
+  });
+
+  it("says nothing elsewhere, where PowerShell has no such policy", async () => {
+    expect((await addAlias("darwin")).join("\n")).not.toMatch(RESTRICTED);
+  });
+});
+
 describe("rp alias --dry-run", () => {
   it("previews an added alias next to the user's own lines without writing anything", async () => {
     const original = `${USER_LINES}\n`;
