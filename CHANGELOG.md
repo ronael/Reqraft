@@ -20,6 +20,12 @@
   before, but the message now says what to do with it. If you already have a
   profile called `expert`, rename it to keep it.
 
+### Rewriting
+
+- A model that gets its list of changes or warnings wrong no longer costs the
+  rewrite, and one that returns an empty rewrite gets a clear message. The raw
+  JSON of its answer used to be pasted as the prompt.
+
 ### Quality checks
 
 - A tool named in a sentence, such as "the existing npm scripts" or "test it
@@ -142,6 +148,18 @@
   also from OpenAI-compatible endpoints) used to read as a rate limit to wait
   out, and Anthropic's "credit balance is too low" (HTTP 400) as a request
   rejected for its model. The provider's answer is still never shown.
+- An error the provider sends in the middle of its answer is reported for what
+  it is: an overload, a rate limit, missing credit. The beginning of the answer
+  used to come back as the result, or the error to read as a network problem.
+- A connection lost while the answer arrives, or a Wi-Fi sign-in page in its
+  place, now says the provider is unreachable and what to check. It used to end
+  in "An unexpected error occurred", or to blame the output limit.
+- `rp auth login mistral` and `deepseek` name the provider whose key is refused.
+  They blamed "openai-compatible" and a variable that has nothing to do with it.
+- An answer stopped by a content filter, a refusal, a full context window or a
+  connection closed early shows the text received so far, marked as incomplete,
+  like one cut by the output limit. It used to show raw JSON. When no text came
+  at all, the message no longer blames the output limit.
 
 ### Reliability and distribution
 
