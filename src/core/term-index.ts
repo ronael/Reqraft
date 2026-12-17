@@ -3,9 +3,34 @@ const UNIT = /[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]/gu;
 const ENDS_IN_A_WORD = /[\p{L}\p{N}_]$/u;
 const STARTS_WITH_A_WORD = /^[\p{L}\p{N}_]/u;
 
-/** La forme sous laquelle deux écritures d'un même terme se comparent. */
+/** Un signe seul entre deux mots, ou le « h » de « 18h30 ». */
+const SEPARATOR = /(?<=\d)(?:h|\sh\s)(?=\d)|(?<=[\p{L}\p{N}_])[\s.,:/\\-](?=[\p{L}\p{N}_])/gu;
+/** Ce qui n'ajoute rien au nom : `v2.0`, `./src`, `https://exemple.fr/docs/`. */
+const ORNAMENT =
+  /(?<![\p{L}\p{N}_])v(?=\d)|(?<![\p{L}\p{N}_.])\.\/|(?<=[\p{L}\p{N}_])\/(?![\p{L}\p{N}_-])/gu;
+
+/** Le texte, sans ce qu'un correcteur ou un clavier change à sa typographie. */
+export function plain(text: string): string {
+  return text
+    .normalize("NFC")
+    .replaceAll(/[\u2010\u2011]/g, "-")
+    .replaceAll(/[‘’]/g, "'")
+    .replaceAll(/«\s?|\s?»|[“”]/g, '"');
+}
+
+/**
+ * La forme sous laquelle deux écritures d'un même terme se comparent.
+ *
+ * Ce qui sépare deux mots change d'une écriture à l'autre, pas les mots :
+ * « 3.5 » et « 3,5 », « 10.000 » et « 10 000 », `src\auth` et `src/auth`,
+ * `package json` et `package.json`.
+ */
 export function canonical(term: string): string {
-  return term.normalize("NFKC").toLocaleLowerCase("en-US");
+  return plain(term)
+    .normalize("NFKC")
+    .toLocaleLowerCase("en-US")
+    .replaceAll(SEPARATOR, " ")
+    .replaceAll(ORNAMENT, "");
 }
 
 /**

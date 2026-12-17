@@ -20,12 +20,6 @@
   before, but the message now says what to do with it. If you already have a
   profile called `expert`, rename it to keep it.
 
-### Rewriting
-
-- Checking a rewrite no longer freezes the app on a long text. A 100 KB stack
-  trace took several seconds, and a single link or token of more than 32,767
-  characters made the rewrite fail once the answer had arrived.
-
 ### Quality checks
 
 - A tool named in a sentence, such as "the existing npm scripts" or "test it
@@ -33,6 +27,13 @@
   `Node.js` as an invented file, or `Cart.tsx` when the request gives
   `src/components/Cart.tsx`. Commands between backticks are all still reported;
   in plain text, one with an unusual verb can now go unnoticed.
+- Fewer good rewrites are sent to review. "HTML/CSS/JS" or "React/Next.js" is
+  no longer taken for an invented path, "3,5 jours" for a loss of "3.5 jours",
+  nor `pnpm test` for an invented command when the request says to run the tests
+  with pnpm. A version that changes, 3.11 to 3.12, is still reported.
+- Checking a rewrite no longer freezes the app on a long text. A 100 KB stack
+  trace took several seconds, and a single link or token of more than 32,767
+  characters made the rewrite fail once the answer had arrived.
 - An answer cut by the output limit shows the text received so far, with the
   same warning. It used to show raw JSON.
 
