@@ -91,6 +91,12 @@
   Explorer, then quits; Quit leaves it as it is.
 - A placeholder key such as `your-api-key` in the environment no longer stops
   the app: that provider shows as not configured. `rp` still refuses it.
+- Removing a saved key puts the provider's environment variable back in use, at
+  once and after a restart. The app went on ignoring the variable for good, and
+  showed the provider as not configured.
+- A key saved with `rp auth login` shows as stored by the system, and Settings
+  can remove it. It showed as read from an environment variable. A key entered
+  in place of a saved one is used at once: the old one stayed until a restart.
 - On Windows, a damaged key file no longer hides every key and blocks new ones.
   It is renamed `credentials.v1.invalid-<date>-<time>.json` in the same folder,
   and a key can be saved again right away.
