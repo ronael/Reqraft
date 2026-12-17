@@ -1,17 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   ALTGR_LETTERS_SCRIPT,
+  createPowershellRunner,
   NO_ALTGR_LETTERS,
   parseAltGrLetters,
   readAltGrLetters,
 } from "@/apps/desktop/main/windows-keyboard.js";
 
 /**
- * La lecture des claviers Windows.
- *
- * Le script lui-même ne tourne que sous Windows ; ici on vérifie ce qui
- * l'entoure : la lecture de sa réponse, sous ses deux formes, et le repli
- * quand il échoue.
+ * La lecture des claviers Windows : celle de la réponse du script, sous ses
+ * deux formes, le repli quand il échoue, et le script lui-même sous Windows.
  */
 
 describe("parseAltGrLetters", () => {
@@ -54,5 +52,43 @@ describe("readAltGrLetters", () => {
 
   it("laisse aussi les défauts sur une réponse illisible", async () => {
     expect(await readAltGrLetters(() => Promise.resolve("pas du json"))).toBe(NO_ALTGR_LETTERS);
+  });
+});
+
+describe("createPowershellRunner", () => {
+  type Callback = (error: Error | null, stdout: string, stderr: string) => void;
+
+  function runnerOver(...result: Parameters<Callback>) {
+    const exec = vi.fn((_file: string, _args: string[], _options: object, done: Callback) => {
+      done(...result);
+    });
+    return { exec, run: createPowershellRunner(exec as never) };
+  }
+
+  it("lance PowerShell caché, sans profil, et relaie sa sortie", async () => {
+    const { exec, run } = runnerOver(null, "  résultat  \r\n", "");
+
+    await expect(run("Write-Output 'résultat'", 987)).resolves.toBe("résultat");
+
+    expect(exec).toHaveBeenCalledWith(
+      "powershell.exe",
+      ["-NoLogo", "-NoProfile", "-NonInteractive", "-Sta", "-Command", "Write-Output 'résultat'"],
+      { timeout: 987, windowsHide: true },
+      expect.any(Function),
+    );
+  });
+
+  it("relaie stderr quand PowerShell échoue", async () => {
+    const { run } = runnerOver(new Error("spawn failed"), "", "échec natif\r\n");
+
+    await expect(run("throw 'échec'", 987)).rejects.toThrow("échec natif");
+  });
+});
+
+describe.runIf(process.platform === "win32")("le script réel", () => {
+  it("compile et rend les lettres des claviers de ce poste", async () => {
+    const output = await createPowershellRunner()(ALTGR_LETTERS_SCRIPT, 20_000);
+
+    expect(parseAltGrLetters(output)).not.toBe(NO_ALTGR_LETTERS);
   });
 });

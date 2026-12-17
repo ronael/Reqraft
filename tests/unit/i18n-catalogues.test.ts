@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { commandName } from "@/i18n/command-name.js";
 import { en } from "@/i18n/messages/en.js";
 import { fr } from "@/i18n/messages/fr.js";
 import type { MessageCatalogue } from "@/i18n/translate.js";
@@ -35,6 +37,34 @@ function render(message: MessageCatalogue[keyof MessageCatalogue]): {
   const text = (message as Message)(params);
   return { text, read: [...read].sort((a, b) => a.localeCompare(b)) };
 }
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("the command the messages name", () => {
+  it.each([
+    ["win32", "reprompt"],
+    ["darwin", "rp"],
+    ["linux", "rp"],
+  ] as const)("on %s is %s, which the package installs", (platform, name) => {
+    const { bin } = JSON.parse(readFileSync("package.json", "utf8")) as { bin: object };
+
+    expect(commandName(platform)).toBe(name);
+    expect(bin).toHaveProperty(name);
+  });
+
+  it.each(Object.entries(CATALOGUES))(
+    "is never `rp` on Windows, where PowerShell has its own: %s",
+    (_locale, catalogue) => {
+      vi.spyOn(process, "platform", "get").mockReturnValue("win32");
+
+      for (const key of KEYS) {
+        expect(render(catalogue[key]).text, key).not.toMatch(/\brp\b/);
+      }
+    },
+  );
+});
 
 describe("CLI message catalogues", () => {
   it.each(Object.entries(CATALOGUES))(

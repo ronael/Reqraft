@@ -13,7 +13,9 @@ import {
 import { configPath, loadUserConfig, saveConfig, DEFAULT_CONFIG } from "@/config/loader.js";
 import { getPresetModels } from "@/models/presets.js";
 import { createProvider } from "@/providers/registry.js";
-import { hydrateCredentials } from "@/auth/credentials.js";
+import { hydrateCredentials, supportsSecureCredentialStorage } from "@/auth/credentials.js";
+import { detectShell } from "@/apps/cli/aliases/detector.js";
+import { commandName } from "@/i18n/command-name.js";
 import { formatUiError } from "@/shared/errors.js";
 import type { AnsiStyleOptions } from "@/apps/cli/ui/ansi.js";
 import { detectCapabilities } from "@/shared/terminal/capabilities.js";
@@ -99,7 +101,7 @@ function formatApiKeyStatus(status: ApiKeyStatus, t: Translator): string {
 
 export function buildShellInstructions(
   envName: string,
-  shell = process.env.SHELL ?? "",
+  shell: string = detectShell(),
   visual: AnsiStyleOptions = {},
   t: Translator = DEFAULT_TRANSLATOR,
 ): string {
@@ -231,7 +233,7 @@ export function buildSummary(
 
 export function buildPostInitSecurityNote(
   keyStatus: ApiKeyStatus,
-  shell = process.env.SHELL ?? "",
+  shell: string = detectShell(),
   visual: AnsiStyleOptions = {},
   t: Translator = DEFAULT_TRANSLATOR,
 ): string {
@@ -239,14 +241,17 @@ export function buildPostInitSecurityNote(
     return "";
   }
   const credentialProvider = credentialProviderFromEnvName(keyStatus.envName);
-  const secureStorageLines = credentialProvider
-    ? [
-        t("init.secureMethod"),
-        "",
-        formatInitCommand(`rp auth login ${credentialProvider}`, visual),
-        "",
-      ]
-    : [];
+  // Not on Windows: the terminal version has no secure storage there, and the
+  // command would ask for the key only to refuse it.
+  const secureStorageLines =
+    credentialProvider && supportsSecureCredentialStorage()
+      ? [
+          t("init.secureMethod"),
+          "",
+          formatInitCommand(`${commandName()} auth login ${credentialProvider}`, visual),
+          "",
+        ]
+      : [];
 
   return [
     formatInitSection(t("init.keySetup"), visual),
@@ -381,7 +386,7 @@ export async function runFirstRunSetup(
   // an interface reading the input after the setup has given up.
   await hydrateCredentials(env);
   const io = createIo(options.input ?? process.stdin, options.output ?? process.stdout, env, t);
-  const shell = options.shell ?? process.env.SHELL ?? "";
+  const shell = options.shell ?? detectShell();
 
   try {
     const baseConfig = await resolveBaseConfig(io, options.reset ?? false);

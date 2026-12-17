@@ -81,4 +81,34 @@ describe("presse-papiers de capture sur Electron", () => {
     expect(saved.text).toBe("");
     expect(calls).toEqual(["writeText", "clear"]);
   });
+
+  it("écrit les retours à la ligne que Windows attend, et les relit avec \\n", () => {
+    const { clipboard, state } = fakeElectronClipboard({});
+    const capture = createCaptureClipboard(clipboard, "win32");
+
+    capture.writeText("un\ndeux\r\ntrois");
+
+    expect(state.text).toBe("un\r\ndeux\r\ntrois");
+    expect(capture.readText()).toBe("un\ndeux\ntrois");
+  });
+
+  it("garde \\n ailleurs", () => {
+    const { clipboard, state } = fakeElectronClipboard({});
+
+    createCaptureClipboard(clipboard, "darwin").writeText("un\ndeux");
+
+    expect(state.text).toBe("un\ndeux");
+  });
+
+  it("propose le texte copié avec \\n, et le rend tel qu'il était", () => {
+    const { clipboard, state } = fakeElectronClipboard({ text: "un\r\ndeux" });
+    const capture = createCaptureClipboard(clipboard, "win32");
+
+    const saved = capture.snapshot();
+    capture.writeText("sentinelle");
+    saved.restore();
+
+    expect(saved.text).toBe("un\ndeux");
+    expect(state.text).toBe("un\r\ndeux");
+  });
 });

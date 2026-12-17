@@ -127,6 +127,54 @@ export function placeCapsule(anchor: CapsuleAnchor, capsule: Size, workArea: Wor
   );
 }
 
+/** Un rectangle d'écran, tel que `BrowserWindow.getBounds()` le rend. */
+export interface Rect extends Point, Size {}
+
+/** Où la capsule se tenait : son rectangle, le côté de son ancre, son écran. */
+export interface CapsulePlacement {
+  bounds: Rect;
+  side: CapsuleSide;
+  workArea: WorkArea;
+}
+
+/**
+ * Où va la fenêtre du bandeau de remplacement : là où était la capsule.
+ *
+ * La pastille se pose sur le bord de la capsule qui touchait l'ancre — le haut
+ * quand elle s'ouvrait sous le curseur, le bas quand elle s'ouvrait au-dessus —,
+ * donc au plus près du texte remplacé, sans en couvrir plus que la capsule.
+ * Horizontalement, elle reste centrée sur la capsule. La fenêtre déborde de la
+ * pastille pour porter son ombre : on place la pastille, puis la fenêtre autour
+ * d'elle, calée dans la zone de travail.
+ */
+export function placeReplaceNotice(
+  capsule: CapsulePlacement,
+  pillHeight: number,
+  notice: Size,
+): Point {
+  const { bounds, workArea } = capsule;
+  const centerX = bounds.x + bounds.width / 2;
+  const centerY = noticeCenterY(capsule, pillHeight);
+  return {
+    x: clamp(
+      Math.round(centerX - notice.width / 2),
+      workArea.x,
+      workArea.x + workArea.width - notice.width,
+    ),
+    y: clamp(
+      Math.round(centerY - notice.height / 2),
+      workArea.y,
+      workArea.y + workArea.height - notice.height,
+    ),
+  };
+}
+
+function noticeCenterY({ bounds, side }: CapsulePlacement, pillHeight: number): number {
+  if (side === "below") return bounds.y + pillHeight / 2;
+  if (side === "above") return bounds.y + bounds.height - pillHeight / 2;
+  return bounds.y + bounds.height / 2;
+}
+
 /** Under the tray icon, horizontally centred on it, clamped to the screen. */
 export function placePopover(
   trayBounds: { x: number; y: number; width: number; height: number },
