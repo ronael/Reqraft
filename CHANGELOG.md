@@ -20,6 +20,11 @@
   before, but the message now says what to do with it. If you already have a
   profile called `expert`, rename it to keep it.
 
+### Rewriting
+
+- A model that gets its list of changes or warnings wrong no longer costs the
+  rewrite. The raw JSON of its answer used to be pasted as the prompt.
+
 ### Quality checks
 
 - A tool named in a sentence, such as "the existing npm scripts" or "test it

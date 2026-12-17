@@ -19,6 +19,9 @@ Responses that hit a provider output limit remain available and are marked
 to there, and the response counts as empty if there was none. Raw, non-JSON
 responses also remain available and are marked for review.
 
+Only `rewritten` decides whether the JSON is usable. A malformed `changes`,
+`warnings` or `profile` is dropped, never the answer.
+
 `permissive`, `balanced` and `strict` control the severity of fidelity findings,
 not whether the result is returned. Automation can opt into a non-zero exit code
 with `--fail-on-quality`; the rewritten prompt is still written to stdout.

@@ -85,6 +85,40 @@ describe("parseResult", () => {
   });
 });
 
+describe("parseResult on malformed side fields", () => {
+  it.each([
+    ["null", []],
+    ["42", []],
+    ['{"note":"a"}', []],
+    ['"  "', []],
+    ['"une note"', ["une note"]],
+    ['["une note", 3, null, "", " ", ["b"], "une autre"]', ["une note", "une autre"]],
+  ])("keeps the answer and the usable strings when a list is %s", (list, expected) => {
+    const result = parseResult(`{"rewritten":"Bonjour","changes":${list},"warnings":${list}}`);
+
+    expect(result).toMatchObject({
+      rewritten: "Bonjour",
+      changes: expected,
+      modelWarnings: expected,
+      format: "structured",
+    });
+  });
+
+  it.each(["3", "null", '["frontend"]'])("counts a profile written %s as absent", (profile) => {
+    const result = parseResult(`{"rewritten":"Bonjour","profile":${profile}}`);
+
+    expect(result.format).toBe("structured");
+    expect(result.profile).toBeUndefined();
+  });
+
+  it.each(['{"changes":["a"]}', '{"rewritten":null}', '{"rewritten":""}', '{"rewritten":["a"]}'])(
+    "still falls back to raw when %s holds no rewritten text",
+    (text) => {
+      expect(parseResult(text)).toMatchObject({ rewritten: text, format: "raw" });
+    },
+  );
+});
+
 describe("resolveDetectedProfileId", () => {
   it("accepts any profile offered to the model, and reports no fallback", () => {
     for (const id of ["clean", "code", "frontend", "web-design", "debug", "review", "writing"]) {

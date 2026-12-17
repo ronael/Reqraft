@@ -1,12 +1,23 @@
 import { z } from "zod";
 import { AUTO_CANDIDATE_PROFILE_IDS, AUTO_FALLBACK_PROFILE_ID } from "@/profiles/profile-ids.js";
 
+/** The usable strings of a list; a lone string counts as a list of one. */
+function textList(value: unknown): string[] {
+  const items: unknown[] = Array.isArray(value) ? value : [value];
+  return items.filter((item): item is string => typeof item === "string" && item.trim() !== "");
+}
+
+/**
+ * Only `rewritten` decides whether the answer is usable. A side field the model
+ * got wrong is dropped: refusing the envelope over it would hand the whole JSON
+ * back as the rewritten prompt.
+ */
 const ResultSchema = z.object({
   rewritten: z.string().min(1),
   /** Only present when the request used the `auto` profile (prompt-builder.ts#buildAutoDetectPrompt). */
-  profile: z.string().optional(),
-  changes: z.array(z.string()).default([]),
-  warnings: z.array(z.string()).default([]),
+  profile: z.string().optional().catch(undefined),
+  changes: z.unknown().optional().transform(textList),
+  warnings: z.unknown().optional().transform(textList),
 });
 
 export interface ParsedResult {
