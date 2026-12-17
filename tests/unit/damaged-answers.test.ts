@@ -114,6 +114,17 @@ describe.each([
     await expect(adapter.listModels()).rejects.toMatchObject(unreachable);
   });
 
+  it("is a refusal, which names the provider to sign in to", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(new Response("{}", { status: 401 })));
+    const refusal = {
+      errorCode: "provider.authentication_failed",
+      params: { provider: adapter.id },
+    };
+
+    await expect(adapter.listModels()).rejects.toMatchObject(refusal);
+    await expect(adapter.generate(REQUEST)).rejects.toMatchObject(refusal);
+  });
+
   it.each([true, false])("says it failed after a 200 (stream: %s)", async (stream) => {
     const failure = { type: "error", error: { type: "overloaded_error", message: "Overloaded" } };
     fetchMock.mockResolvedValue(

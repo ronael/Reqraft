@@ -18,7 +18,8 @@ export class MistralProvider implements ProviderAdapter {
     baseUrl = "https://api.mistral.ai/v1",
     private readonly missingConfiguration = ["apiKey"],
   ) {
-    this.adapter = new OpenAICompatibleProvider("Mistral", {
+    this.adapter = new OpenAICompatibleProvider(this.name, {
+      id: this.id,
       baseUrl,
       apiKey,
       responseFormat: { type: "json_object" },

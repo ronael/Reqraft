@@ -26,10 +26,12 @@ export interface OpenAICompatibleOptions {
   customHeaders?: Record<string, string>;
   responseFormat?: { type: "json_object" };
   extraBody?: Record<string, unknown>;
+  /** The provider this adapter serves, which its errors name. A custom endpoint has none. */
+  id?: string;
 }
 
 export class OpenAICompatibleProvider implements ProviderAdapter {
-  readonly id = "openai-compatible";
+  readonly id: string;
   readonly name: string;
   /** The base URL as configured, without trailing slashes: paths are joined to it. */
   private readonly baseUrl: string;
@@ -38,6 +40,7 @@ export class OpenAICompatibleProvider implements ProviderAdapter {
     name: string,
     private readonly options: OpenAICompatibleOptions,
   ) {
+    this.id = options.id ?? "openai-compatible";
     this.name = name;
     this.baseUrl = withoutTrailingSlashes(options.baseUrl);
   }

@@ -154,6 +154,8 @@
 - A connection lost while the answer arrives, or a Wi-Fi sign-in page in its
   place, now says the provider is unreachable and what to check. It used to end
   in "An unexpected error occurred", or to blame the output limit.
+- `rp auth login mistral` and `deepseek` name the provider whose key is refused.
+  They blamed "openai-compatible" and a variable that has nothing to do with it.
 - An answer stopped by a content filter, a refusal, a full context window or a
   connection closed early shows the text received so far, marked as incomplete,
   like one cut by the output limit. It used to show raw JSON. When no text came
