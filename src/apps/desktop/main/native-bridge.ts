@@ -21,8 +21,8 @@ export interface DesktopNativeBridge {
    * Types ⌘C / ⌘V (Ctrl on Windows), never while the shortcut's modifier keys
    * are still down. Typed then, ⌘C arrives as ⌘⌃C, which most apps ignore, and
    * Ctrl+C as Ctrl+Alt+C, which types a character on many keyboard layouts.
-   * macOS waits here; Windows waits in `frontmostApp`, which the capture always
-   * runs first.
+   * Both systems wait here. Windows also waits in `frontmostApp`, which the
+   * capture always runs first.
    */
   sendKeystroke: (letter: "c" | "v") => Promise<void>;
   /** macOS Automation probe; other adapters return true. */

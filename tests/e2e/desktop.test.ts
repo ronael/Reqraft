@@ -208,6 +208,8 @@ describeElectron("desktop Electron smoke", () => {
       expect(payload.scenario?.error).toBeUndefined();
       expect(payload.scenario?.capsuleVisible).toBe(true);
       expect(payload.scenario?.capsuleMode).toBe("input");
+      // Le remplacement direct ne part pas d'une capsule qui perd le focus.
+      expect(payload.scenario?.capsuleBlurs).toBe(0);
     },
     ELECTRON_TEST_TIMEOUT_MS,
   );

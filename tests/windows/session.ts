@@ -69,6 +69,8 @@ export class WindowsSession {
       kind?: "classic" | "slow";
       selection?: "all" | "nothing";
       left?: number;
+      /** As in a web page or a received message: Ctrl+V does nothing there. */
+      readOnly?: boolean;
     } = {},
   ): Promise<number> {
     const window = await this.driver.ask("open", {
@@ -79,6 +81,7 @@ export class WindowsSession {
       top: 120,
       copyDelay: 250,
       pasteDelay: 250,
+      readOnly: options.readOnly ?? false,
     });
     this.openWindows.push(window);
     await this.driver.ask("activate", { window });
@@ -163,6 +166,15 @@ export class WindowsSession {
       await this.driver.ask("press", { keys: "enter" });
       await expect.poll(read, SOON).toBe(expected);
     });
+  }
+
+  /** The capsule is back with a message, and the result is on the clipboard. */
+  async expectCopiedInstead(text: string, screenshot: string): Promise<void> {
+    const announced = `document.querySelector(".toast") !== null`;
+    await expect.poll(() => this.reqraft.capsule.evaluate(announced), SOON).toBe(true);
+    const capsule = await this.reqraftInFront();
+    await this.screenshot(capsule.window, screenshot);
+    await this.expectClipboard({ text: rewritten(text) });
   }
 
   async timed<T>(step: string, action: () => Promise<T>): Promise<T> {

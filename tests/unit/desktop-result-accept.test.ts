@@ -39,6 +39,20 @@ describe("result:accept", () => {
     expect(harness.clipboard.writeText).toHaveBeenCalledWith("demande reformulée");
   });
 
+  it("mode copy : le dit quand un autre programme garde le presse-papiers", async () => {
+    const harness = setup({});
+    await finishRun(harness);
+    harness.clipboard.readText = () => "copié par un autre programme";
+
+    await expect(
+      harness.ipcMain.invoke(
+        IPC_CHANNELS.resultAccept,
+        { runId: "run-1", mode: "copy" },
+        harness.sender,
+      ),
+    ).resolves.toEqual({ applied: false });
+  });
+
   it("mode replace : dégradé explicite tant que le lot 2 n'est pas livré", async () => {
     const harness = setup({});
     await finishRun(harness);

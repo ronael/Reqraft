@@ -52,6 +52,7 @@ interface Commands {
       top: number;
       copyDelay?: number;
       pasteDelay?: number;
+      readOnly?: boolean;
     };
     result: number;
   };

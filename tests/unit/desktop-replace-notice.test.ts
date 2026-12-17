@@ -90,6 +90,22 @@ describe("ReplaceNotice : le déroulé", () => {
     expect(events.at(-1)).toBe("hide");
   });
 
+  it("sait qu'un terminal ajoute le texte au lieu de le remplacer", () => {
+    const sent: ReplaceNoticePayload[] = [];
+    surface.send = (payload) => sent.push(payload);
+    const notice = new ReplaceNotice(surface);
+
+    for (const app of ["Notes", "WindowsTerminal"]) {
+      notice.pending(CAPSULE, app);
+      notice.done();
+    }
+
+    expect(sent.filter(({ phase }) => phase === "done")).toEqual([
+      { phase: "done", app: "Notes", terminal: false },
+      { phase: "done", app: "WindowsTerminal", terminal: true },
+    ]);
+  });
+
   it("s'efface sans confirmer quand le collage échoue", () => {
     const notice = new ReplaceNotice(surface);
 

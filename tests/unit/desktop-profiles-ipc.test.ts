@@ -74,7 +74,7 @@ function harness(
   ipcMain = new FakeIpcMain();
   registerIpcHandlers({
     ipcMain,
-    clipboard: { writeText: vi.fn() },
+    clipboard: { writeText: vi.fn(), readText: () => "" },
     loadConfig: () => Promise.resolve(savedConfig),
     saveConfig: () => Promise.resolve(),
     hydrateCredentials: () => Promise.resolve(),
@@ -431,7 +431,7 @@ describe("profiles:export", () => {
     ipcMain = new FakeIpcMain();
     registerIpcHandlers({
       ipcMain,
-      clipboard: { writeText: vi.fn() },
+      clipboard: { writeText: vi.fn(), readText: () => "" },
       loadConfig: () => Promise.resolve({ ...DEFAULT_CONFIG }),
       profilesDir,
       showSaveDialog: () => Promise.resolve(undefined),

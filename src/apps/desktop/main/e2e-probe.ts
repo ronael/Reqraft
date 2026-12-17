@@ -307,13 +307,20 @@ async function capsuleScenario(
   name: string,
   targets: E2eScenarioTargets,
 ): Promise<E2eScenarioReport> {
+  // Un `blur` de trop à l'ouverture empêcherait tout remplacement direct.
+  const { webContents } = targets.capsuleWindow();
+  await webContents.executeJavaScript(
+    `window.blurs = 0; window.addEventListener("blur", () => { window.blurs += 1; });`,
+  );
   targets.shortcutHandlers.onInput();
   await waitUntil(() => capsuleOpened(targets));
+  await new Promise((resolve) => setTimeout(resolve, 500));
 
   return {
     name,
     capsuleVisible: targets.capsuleVisible(),
     capsuleMode: targets.capsulePending()?.mode,
+    capsuleBlurs: Number(await webContents.executeJavaScript("window.blurs")),
   };
 }
 

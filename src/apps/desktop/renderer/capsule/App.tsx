@@ -487,10 +487,15 @@ export function App(): React.JSX.Element {
     if (!texte.ok) {
       return;
     }
+    // La même fenêtre sert à toutes les ouvertures : rouverte avant la fin de
+    // ce remplacement, la capsule ne doit ni se fermer ni parler pour lui.
+    const ouverture = derniereOuverture.current;
+    const encoreCelleCi = (): boolean => derniereOuverture.current === ouverture;
     dispatch("accept");
     window.reqraft
       .acceptResult(runId, "replace", texte.text)
       .then(async ({ applied, reason, permission }) => {
+        if (!encoreCelleCi()) return;
         if (applied) {
           dispatch("applied");
           window.close();
@@ -501,6 +506,7 @@ export function App(): React.JSX.Element {
         // main process when it has one — « indisponible » alone leaves the
         // user with nothing to act on.
         const copy = await window.reqraft.acceptResult(runId, "copy", texte.text);
+        if (!encoreCelleCi()) return;
         if (!copy.applied) {
           // Ni remplacé, ni copié : le résultat est perdu de vue si on ne le
           // dit pas, et la capsule resterait figée sur `applying`.
@@ -520,10 +526,11 @@ export function App(): React.JSX.Element {
         annoncer(message, "warning");
         dispatch("applied");
         window.setTimeout(() => {
-          window.close();
+          if (encoreCelleCi()) window.close();
         }, toastDurationMs(message));
       })
       .catch((cause: unknown) => {
+        if (!encoreCelleCi()) return;
         echecDuRemplacement(cause instanceof Error ? ipcFailureMessage(cause) : undefined);
       });
   }, [annoncer, dispatch, echecDuRemplacement, t, texteAAppliquer]);
@@ -553,13 +560,22 @@ export function App(): React.JSX.Element {
     const disarm = (): void => {
       autoApplyArmed.current = false;
     };
+    // Un clic ailleurs déplace le curseur, ou fait passer une autre application
+    // devant : collé tout seul, le résultat n'irait plus sur la sélection.
+    const disarmOnLeave = (): void => {
+      if (!autoApplyArmed.current) return;
+      disarm();
+      annoncer(t("capsule.autoApplyLeft"), "warning");
+    };
     window.addEventListener("keydown", disarmOnKey, true);
     window.addEventListener("pointerdown", disarm, true);
+    window.addEventListener("blur", disarmOnLeave);
     return () => {
       window.removeEventListener("keydown", disarmOnKey, true);
       window.removeEventListener("pointerdown", disarm, true);
+      window.removeEventListener("blur", disarmOnLeave);
     };
-  }, []);
+  }, [annoncer, t]);
 
   const cancelRun = useCallback(() => {
     const runId = activeRunId.current;

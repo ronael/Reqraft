@@ -841,11 +841,17 @@ function createShortcutHandlers(deps: {
     // qu'elle lirait (voir `releaseKeyboard`).
     void releaseKeyboard(deps.popover.window)
       .then(async () => await deps.captureService.trigger())
-      .then(show)
+      .then((captured) => {
+        if (captured !== null) show();
+      })
       .catch((error: unknown) => {
         console.error("Reqraft: capture failed:", error);
         show();
       });
+  };
+  // Ouverte pendant un collage, une fenêtre en recevrait la frappe.
+  const afterPaste = (open: () => void) => (): void => {
+    void deps.captureService.settled().then(open);
   };
   return {
     onCapture: () => {
@@ -854,20 +860,20 @@ function createShortcutHandlers(deps: {
     onReplace: () => {
       captureThenOpen(true);
     },
-    onInput: () => {
+    onInput: afterPaste(() => {
       deps.captureService.clear();
       const target = deps.liveCapsule();
       deps.replaceNotice.dismiss();
       target.show({ kind: "centered" }, "input");
       deps.ouvertures.annonce(target, "input");
-    },
+    }),
     // La vraie fenêtre popover, la même que celle du clic sur l'icône : deux
     // chemins vers deux fenêtres se seraient répondu en double, et le panneau
     // n'a qu'un état visible à tenir. Bascule et non ouverture, pour que le
     // même raccourci referme ce qu'il vient d'ouvrir.
-    onPopover: () => {
+    onPopover: afterPaste(() => {
       deps.popover.toggle(deps.trayBounds());
-    },
+    }),
   };
 }
 

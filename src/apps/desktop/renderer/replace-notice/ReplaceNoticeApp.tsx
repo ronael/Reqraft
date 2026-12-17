@@ -91,18 +91,31 @@ function NoticeContent({ shown }: Readonly<{ shown: Shown }>): React.JSX.Element
       </>
     );
   }
+  if (shown.terminal && shown.app !== null) {
+    return <Confirmation label={t("replaceNotice.pastedIn", { app: shown.app })} />;
+  }
   return (
     <>
-      <CircleCheck size={14} className="replace-notice-icon" aria-hidden />
-      <span className="replace-notice-text">
-        {shown.app === null
-          ? t("replaceNotice.done")
-          : t("replaceNotice.doneIn", { app: shown.app })}
-      </span>
+      <Confirmation
+        label={
+          shown.app === null
+            ? t("replaceNotice.done")
+            : t("replaceNotice.doneIn", { app: shown.app })
+        }
+      />
       <span className="replace-notice-hint" aria-hidden>
         ·
       </span>
       <span className="replace-notice-hint">{t("replaceNotice.undo")}</span>
+    </>
+  );
+}
+
+function Confirmation({ label }: Readonly<{ label: string }>): React.JSX.Element {
+  return (
+    <>
+      <CircleCheck size={14} className="replace-notice-icon" aria-hidden />
+      <span className="replace-notice-text">{label}</span>
     </>
   );
 }
