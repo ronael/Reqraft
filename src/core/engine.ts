@@ -131,6 +131,7 @@ export async function rewrite(options: EngineOptions): Promise<RepromptResult> {
       level: options.level,
       purpose,
       reasoningEffort: options.reasoningEffort,
+      modelReasons: modelCapabilities.reasoningEfforts.length > 0,
       requestedMaxOutputTokens: options.maxOutputTokens,
       modelMaxOutputTokens: modelCapabilities.maxOutputTokens,
     }),

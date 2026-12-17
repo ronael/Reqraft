@@ -22,9 +22,14 @@ export const REPROMPT_POLICY = {
   },
   generation: {
     defaultTemperature: 0.2,
-    // Conservative tokenizer-independent estimate used before the provider call.
-    estimatedCharactersPerToken: 4,
+    // Tokenizer-independent estimate used before the provider call. Four ASCII
+    // characters make about one token, but a Chinese, Japanese or Korean one takes
+    // a token or more by itself: outside ASCII, the size in UTF-8 is what counts.
+    // Better too high than too low: the budget is a ceiling, not what gets billed.
+    estimatedAsciiCharactersPerToken: 4,
+    estimatedNonAsciiBytesPerToken: 2,
     // Protects users from unbounded cost when a model does not publish a limit.
+    // It caps the automatic estimate only, never a limit somebody chose.
     fallbackModelMaxOutputTokens: 8_192,
     // Reasoning models consume part of their output budget before visible text.
     reasoningReserveTokens: 1_024,
@@ -233,21 +238,41 @@ interface OutputTokenBudgetInput {
   modelMaxOutputTokens?: number;
   requestedMaxOutputTokens?: number;
   reasoningEffort?: "none" | "low" | "medium" | "high";
+  /** Whether the model can reason, which it then does unless the effort is `none`. */
+  modelReasons?: boolean;
+}
+
+/**
+ * How many tokens a text may take, in any script and for any tokenizer.
+ *
+ * In UTF-8, each ASCII character is a single byte below 0x80, and no other
+ * character has any.
+ */
+function estimateTokens(text: string): number {
+  const { estimatedAsciiCharactersPerToken, estimatedNonAsciiBytesPerToken } =
+    REPROMPT_POLICY.generation;
+  const bytes = new TextEncoder().encode(text);
+  const asciiCharacters = bytes.filter((byte) => byte < 0x80).length;
+  return Math.ceil(
+    asciiCharacters / estimatedAsciiCharactersPerToken +
+      (bytes.length - asciiCharacters) / estimatedNonAsciiBytesPerToken,
+  );
 }
 
 export function resolveOutputTokenBudget(input: OutputTokenBudgetInput): number {
+  const { requestedMaxOutputTokens: requested, modelMaxOutputTokens: modelLimit } = input;
+  if (requested !== undefined) {
+    return Math.min(requested, modelLimit ?? requested);
+  }
+
   const generation = REPROMPT_POLICY.generation;
-  const estimatedInputTokens = Math.ceil(
-    input.input.length / generation.estimatedCharactersPerToken,
-  );
   const levels = input.purpose === "develop" ? generation.developLevels : generation.levels;
   const levelReserve = levels[input.level].structuralReserveTokens;
-  const reasoningReserve =
-    input.reasoningEffort && input.reasoningEffort !== "none"
-      ? generation.reasoningReserveTokens
-      : 0;
-  const requestedBudget = estimatedInputTokens + levelReserve + reasoningReserve;
-  const modelLimit = input.modelMaxOutputTokens ?? generation.fallbackModelMaxOutputTokens;
+  const reasons = input.reasoningEffort ? input.reasoningEffort !== "none" : input.modelReasons;
+  const reasoningReserve = reasons ? generation.reasoningReserveTokens : 0;
 
-  return Math.min(input.requestedMaxOutputTokens ?? requestedBudget, modelLimit);
+  return Math.min(
+    estimateTokens(input.input) + levelReserve + reasoningReserve,
+    modelLimit ?? generation.fallbackModelMaxOutputTokens,
+  );
 }
