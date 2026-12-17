@@ -217,7 +217,8 @@ describe("rp alias set|remove with confirmation", () => {
     expect([setCode, removeCode]).toEqual([EXIT_CODES.SUCCESS, EXIT_CODES.SUCCESS]);
     // `rp` would lead to PowerShell's own alias, which removes a registry value.
     expect(written).toBe(`${managedBlock("Set-Alias -Name gpt -Value reprompt")}\n`);
-    expect(added.logs.at(-1)).toBe(
+    // On Windows, a word about PowerShell's policy follows.
+    expect(added.logs).toContain(
       `Alias 'gpt' ajouté. Rechargez votre shell ou exécutez : ${reload}`,
     );
     expect(removed.logs.at(-1)).toBe(
