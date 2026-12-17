@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { detectUnsupportedAdditions, isDisproportionateExpansion } from "@/core/fidelity.js";
+import {
+  assessFidelity,
+  detectUnsupportedAdditions,
+  isDisproportionateExpansion,
+} from "@/core/fidelity.js";
 
 describe("fidelity checks", () => {
   it("detects common unsupported additions absent from the input", () => {
@@ -65,5 +69,31 @@ describe("fidelity checks", () => {
 
     expect(isDisproportionateExpansion(input, output, "minimal")).toBe(true);
     expect(isDisproportionateExpansion(input, output, "complete")).toBe(false);
+  });
+});
+
+describe("checks on a long text", () => {
+  const lines = (count: number, line: string): string =>
+    Array.from({ length: count }, (_, n) => line.replaceAll("#", String(n))).join("\n");
+
+  // The checks run in the process that draws every window: each of these froze
+  // it for more than eight seconds, and the first one then made them throw.
+  it.each([
+    { shape: "one endless token", text: "aB3".repeat(15_000) },
+    {
+      shape: "a stack trace",
+      text: lines(1_000, "\tat com.acme.Order#Job.saveOrder(Order#Job.java:#)"),
+    },
+    {
+      shape: "prose full of paths and versions",
+      text: lines(2_000, "Corrige src/orders/order-#/save-#.ts depuis la 2.#.1."),
+    },
+  ])("reads $shape without freezing", ({ text }) => {
+    const start = performance.now();
+    const { signals } = assessFidelity(text, text, "balanced", "standard");
+    const elapsed = performance.now() - start;
+
+    expect(signals).toEqual([]);
+    expect(elapsed).toBeLessThan(2_000);
   });
 });

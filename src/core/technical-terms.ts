@@ -1,4 +1,5 @@
 import { detectInventedCommands, detectInventedPaths } from "./invention.js";
+import { canonical, indexTerms } from "./term-index.js";
 
 /**
  * Littéraux techniques qu'une reformulation doit recopier, pas interpréter.
@@ -14,10 +15,6 @@ const HTTP_ENDPOINT = /\b(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+(\/[\w./:@%+
 const INLINE_CODE = /`([^`\n]{1,120})`/g;
 const TOKEN = /[\p{L}\p{N}_][\p{L}\p{N}_.-]*/gu;
 const TRAILING_PUNCTUATION = new Set(["!", ")", ",", ".", ";", ":", "?", "]", "}"]);
-
-function canonical(term: string): string {
-  return term.normalize("NFKC").toLocaleLowerCase("en-US");
-}
 
 function trimTerm(value: string): string {
   const trimmed = value.trim();
@@ -87,14 +84,10 @@ function addInlineCode(found: Map<string, string>, text: string): void {
 }
 
 function removeContainedTerms(terms: string[]): string[] {
-  const specificFirst = [...terms];
-  specificFirst.sort((a, b) => b.length - a.length);
-  return specificFirst.filter(
-    (term, index) =>
-      !specificFirst.some((candidate, candidateIndex) => {
-        return candidateIndex < index && containsTerm(candidate, term);
-      }),
-  );
+  // Un par ligne, chacun y figure une fois pour lui-même ; une fois de plus, et
+  // c'est qu'un autre le contient.
+  const occurrences = indexTerms(terms.join("\n"));
+  return terms.filter((term) => occurrences(term) === 1);
 }
 
 /** Extrait uniquement des formes dont la conservation peut être vérifiée. */
@@ -115,14 +108,8 @@ export function extractTechnicalTerms(text: string): string[] {
   return terms;
 }
 
-function containsTerm(text: string, term: string): boolean {
-  const escaped = canonical(term).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(?:^|[^\\p{L}\\p{N}_])${escaped}(?=$|[^\\p{L}\\p{N}_])`, "u").test(
-    canonical(text),
-  );
-}
-
 /** Termes techniques fournis dans la demande puis absents de la sortie. */
 export function detectMissingTechnicalTerms(input: string, output: string): string[] {
-  return extractTechnicalTerms(input).filter((term) => !containsTerm(output, term));
+  const occurrences = indexTerms(output);
+  return extractTechnicalTerms(input).filter((term) => occurrences(term) === 0);
 }

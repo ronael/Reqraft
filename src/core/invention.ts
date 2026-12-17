@@ -21,12 +21,14 @@ const { fileExtensions, fileLikeNames, commandBinaries, shellOnlyBinaries, comma
 const PATH_SEGMENT = String.raw`[\w.@~-]+`;
 const EXTENSIONS = fileExtensions.join("|");
 
+// Une seule tentative par mot, à son début. Reprise à chaque caractère, la
+// recherche relisait un long jeton jusqu'au bout autant de fois qu'il en compte.
 function slashedPaths(): RegExp {
-  return new RegExp(String.raw`${PATH_SEGMENT}(?:/${PATH_SEGMENT})+`, "g");
+  return new RegExp(String.raw`(?<![\w.@~-])${PATH_SEGMENT}(?:/${PATH_SEGMENT})+`, "g");
 }
 
 function filenames(): RegExp {
-  return new RegExp(String.raw`\b[\w.@-]+\.(?:${EXTENSIONS})\b`, "gi");
+  return new RegExp(String.raw`(?<![\w.@-])[.@-]*(\w[\w.@-]*\.(?:${EXTENSIONS}))\b`, "gi");
 }
 
 /** Les URL sont des références, pas des fichiers du projet : on les retire d'abord. */
@@ -78,27 +80,18 @@ function looksLikePath(candidate: string): boolean {
 
 function collectPaths(text: string): Set<string> {
   const found = new Set<string>();
-  let rest = withoutUrls(text);
 
-  for (const match of rest.matchAll(slashedPaths())) {
-    const candidate = trimPunctuation(match[0]);
-    if (!looksLikePath(candidate)) continue;
-    found.add(candidate.toLowerCase());
-  }
-
-  // Ce qui a déjà été reconnu comme chemin est retiré : sans cela
+  // Ce qui est reconnu comme chemin est retiré au passage : sans cela
   // `src/auth/session.ts` serait aussi signalé sous `session.ts`, deux fois la
   // même invention.
-  for (const path of found) {
-    // Échappé : un chemin est du texte, pas une expression — un `.` y est un
-    // point, et une parenthèse dans un nom de dossier ferait lever le RegExp.
-    rest = rest
-      .split(new RegExp(path.replaceAll(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`), "gi"))
-      .join(" ");
-  }
+  const rest = withoutUrls(text).replaceAll(slashedPaths(), (match) => {
+    const candidate = trimPunctuation(match);
+    if (!looksLikePath(candidate)) return match;
+    found.add(candidate.toLowerCase());
+    return " ";
+  });
 
-  for (const match of rest.matchAll(filenames())) {
-    const candidate = trimPunctuation(match[0]);
+  for (const [, candidate = ""] of rest.matchAll(filenames())) {
     if (looksLikePath(candidate)) found.add(candidate.toLowerCase());
   }
   return found;

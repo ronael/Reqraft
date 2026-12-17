@@ -20,6 +20,12 @@
   before, but the message now says what to do with it. If you already have a
   profile called `expert`, rename it to keep it.
 
+### Rewriting
+
+- Checking a rewrite no longer freezes the app on a long text. A 100 KB stack
+  trace took several seconds, and a single link or token of more than 32,767
+  characters made the rewrite fail once the answer had arrived.
+
 ### Quality checks
 
 - A tool named in a sentence, such as "the existing npm scripts" or "test it
