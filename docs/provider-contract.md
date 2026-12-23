@@ -49,8 +49,27 @@ interface ProviderResponse {
   };
   model?: string;
   finishReason?: string;
+  /** The stream stopped without any end signal. */
+  interrupted?: boolean;
 }
 ```
+
+## Damaged Answers
+
+An answer can go wrong after its HTTP 200. Streamed or not, every adapter:
+
+- reads the body through `readBody` or `streamLines`, so a connection lost on
+  the way raises the same `ProviderError` as one that never opened;
+- parses it through `parseProviderJson`, so a page that is not the provider's
+  (a captive portal, a proxy) and an unreadable event raise that error too;
+- raises an error sent inside the answer through `raiseAnswerError`, which
+  classifies it like the HTTP error of the same type;
+- sets `interrupted` on a stream that stops without a closing event or a finish
+  reason. The engine then takes the answer as cut, unless its JSON envelope is
+  complete: some servers never send an end signal.
+
+Cancellation and the generation timeout stay with the engine, which reads its
+own signals.
 
 ## OpenAI Reference Behavior
 
@@ -140,7 +159,7 @@ The Anthropic adapter uses the Messages endpoint with these provider-only decisi
 - `stream` is propagated from the common request;
 - SSE `text_delta` events are collected into the same final `text` field as non-streaming responses;
 - Message input and output usage map to common token fields; output tokens are visible tokens because Anthropic does not expose a separate reasoning-token field here;
-- error events emitted inside a successful SSE HTTP response become `ProviderError` instances.
+- error events emitted inside a successful SSE HTTP response become `ProviderError` instances, with the status of the same HTTP error.
 
 Anthropic validation must use `benchmark/fidelity-cases.ts` unchanged:
 
