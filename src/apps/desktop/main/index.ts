@@ -39,6 +39,7 @@ import { login } from "@/auth/credentials.js";
 import { createCaptureClipboard } from "./capture-clipboard.js";
 import { CaptureService } from "./capture-service.js";
 import { applyCrashReportPolicy } from "./crash-report.js";
+import { preferPostQuantumKeyExchange } from "./post-quantum-tls.js";
 import { loadProfileCatalog } from "@/profiles/catalog.js";
 import { buildOnboardingState, registerIpcHandlers, type DesktopIpcDependencies } from "./ipc.js";
 import { createMacosBridge, createOsascriptRunner } from "./macos.js";
@@ -128,6 +129,10 @@ applyCrashReportPolicy(crashReporter);
 // Scheme privileges are startup-only: they must be declared before the app
 // is ready, so they live at module top level next to the crash policy.
 registerSchemePrivileges();
+
+// Provider calls leave from this process: from the first one on, they offer
+// the post-quantum key exchange (post-quantum-tls.ts).
+preferPostQuantumKeyExchange();
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
