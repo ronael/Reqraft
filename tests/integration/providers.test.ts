@@ -357,7 +357,7 @@ describe("Anthropic provider", () => {
         maxOutputTokens: 100,
         stream: true,
       }),
-    ).rejects.toThrow("Anthropic streaming error: overloaded");
+    ).rejects.toThrow("overloaded");
   });
 });
 

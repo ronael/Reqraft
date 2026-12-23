@@ -178,12 +178,12 @@ const ERROR_KINDS: readonly ErrorKind[] = [
     en: {
       title: "Error",
       message:
-        "The model reached its output limit without producing visible text. Try a higher limit or a faster model.",
+        "The model returned no usable text. Try again, with a higher output limit or another model if needed.",
     },
     fr: {
       title: "Erreur",
       message:
-        "Le modèle a consommé la limite de sortie sans produire de texte visible. Réessaie avec une limite supérieure ou un modèle plus rapide.",
+        "Le modèle n’a renvoyé aucun texte exploitable. Réessaie, avec une limite de sortie supérieure ou un autre modèle si besoin.",
     },
   },
   {
