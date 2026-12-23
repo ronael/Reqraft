@@ -76,6 +76,7 @@ import { isMicrosoftStorePackage } from "./microsoft-store.js";
 import {
   createDesktopCredentialEnvironment,
   hydrateDesktopCredentials,
+  type LaunchKeys,
 } from "./credential-environment.js";
 import { createWindowsCredentialStore } from "./windows-credential-store.js";
 import { version } from "@/version.js";
@@ -89,7 +90,7 @@ import {
   invalidConfigChoice,
   invalidConfigDialog,
   isInvalidConfigError,
-  setInvalidConfigAside,
+  setInvalidFileAside,
   startupFailureBox,
 } from "./startup-failures.js";
 import { resolveMainLocale, setMainLocale, t } from "./i18n.js";
@@ -585,11 +586,11 @@ interface DesktopCredentialRuntime {
 
 async function initializeDesktopCredentials(config: Config): Promise<{
   runtime: DesktopCredentialRuntime;
-  env: NodeJS.ProcessEnv;
+  launchKeys: LaunchKeys;
 }> {
   const runtime = createDesktopCredentialRuntime();
-  const env = await createDesktopCredentialEnvironment(process.env, config, runtime.hydrate);
-  return { runtime, env };
+  const launchKeys = await createDesktopCredentialEnvironment(process.env, config, runtime.hydrate);
+  return { runtime, launchKeys };
 }
 
 /**
@@ -682,14 +683,14 @@ function devServerSurfaceUrl(
 }
 
 async function openStartupWindow(options: {
-  env: NodeJS.ProcessEnv;
+  launchKeys: LaunchKeys;
   hydrateCredentials: (env: NodeJS.ProcessEnv) => Promise<void>;
   secureCredentialStorageAvailable: boolean;
   openOnboarding: () => void;
   openSettings: (tab?: string) => void;
 }): Promise<void> {
   const onboarding = await buildOnboardingState(
-    options.env,
+    options.launchKeys,
     options.hydrateCredentials,
     loadConfig,
     () => existsSync(configPath()),
@@ -848,7 +849,7 @@ async function readStartupConfig(): Promise<Config | null> {
     const choice = invalidConfigChoice(response);
     if (choice === "show-file") shell.showItemInFolder(file);
     if (choice !== "start-over") return null;
-    const backup = await setInvalidConfigAside(file);
+    const backup = await setInvalidFileAside(file);
     console.error(`Reqraft: the unreadable settings file was set aside as ${backup}`);
     return await loadConfig();
   }
@@ -929,8 +930,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
   tray.relabel();
   await preloadProfileCatalog();
 
-  const { runtime: credentialRuntime, env: desktopEnv } =
-    await initializeDesktopCredentials(config);
+  const { runtime: credentialRuntime, launchKeys } = await initializeDesktopCredentials(config);
 
   const relaunchApp = createRelauncher();
   const { captureService, permissionsProbe } = createCaptureRuntime();
@@ -1035,7 +1035,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     executeReprompt: (input) =>
       executeReprompt(input, { hydrateCredentials: hydrateDesktopCredentials }),
     loadConfig,
-    env: desktopEnv,
+    env: launchKeys.env,
     onRunEvent: (event) => {
       tray.setState(trayStateFor(event));
     },
@@ -1044,7 +1044,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
   registerIpcHandlers({
     ipcMain: answerOwnPages(ipcMain, isOwnPage),
     clipboard,
-    env: desktopEnv,
+    launchKeys,
     platform: process.platform,
     secureCredentialStorageAvailable: credentialRuntime.secureStorageAvailable,
     hydrateCredentials: credentialRuntime.hydrate,
@@ -1113,7 +1113,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
 
   try {
     await openStartupWindow({
-      env: desktopEnv,
+      launchKeys,
       hydrateCredentials: credentialRuntime.hydrate,
       secureCredentialStorageAvailable: credentialRuntime.secureStorageAvailable,
       openOnboarding,
