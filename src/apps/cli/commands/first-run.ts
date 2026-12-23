@@ -27,6 +27,7 @@ import {
   formatInitSection,
   formatInitStatus,
 } from "@/apps/cli/ui/init-format.js";
+import { ReqraftError } from "@/core/errors.js";
 import { DEFAULT_REPROMPT_LEVEL, REPROMPT_LEVELS } from "@/core/levels.js";
 import { REPROMPT_POLICY } from "@/core/reprompt-policy.js";
 import { listProfiles } from "@/profiles/registry.js";
@@ -712,18 +713,7 @@ async function maybeRunConnectionTest(
 
   const startedAt = Date.now();
   try {
-    const provider = createProvider(config.defaultProvider, env, config);
-    await provider.generate({
-      systemPrompt: "Réponds brièvement.",
-      userPrompt: "Test de connexion Reqraft.",
-      model: config.defaultModel,
-      temperature: REPROMPT_POLICY.runtime.connectionCheckTemperature,
-      maxOutputTokens: REPROMPT_POLICY.runtime.connectionCheckMaxOutputTokens,
-      stream: false,
-      signal: AbortSignal.timeout(
-        Math.min(config.timeoutMs, REPROMPT_POLICY.runtime.connectionCheckTimeoutMs),
-      ),
-    });
+    await checkConnection(config, env);
     io.write(
       `${formatInitStatus(
         io.t("init.connectionSuccess", { durationMs: Date.now() - startedAt }),
@@ -741,6 +731,35 @@ async function maybeRunConnectionTest(
         io.visual,
       )}\n`,
     );
+  }
+}
+
+/**
+ * One small generation: it checks the key, the model and the credit at once.
+ *
+ * An empty answer passes: a model that thinks first can spend the whole budget
+ * before writing, yet the provider was reached, the key accepted and the model
+ * found.
+ */
+async function checkConnection(config: Config, env: NodeJS.ProcessEnv): Promise<void> {
+  const provider = createProvider(config.defaultProvider, env, config);
+  try {
+    await provider.generate({
+      // Several adapters always ask for JSON output, which OpenAI refuses when
+      // no message mentions JSON.
+      systemPrompt: 'Réponds uniquement avec cet objet JSON : {"ok":true}',
+      userPrompt: "Test de connexion Reqraft.",
+      model: config.defaultModel,
+      temperature: REPROMPT_POLICY.runtime.connectionCheckTemperature,
+      maxOutputTokens: REPROMPT_POLICY.runtime.connectionCheckMaxOutputTokens,
+      stream: false,
+      signal: AbortSignal.timeout(
+        Math.min(config.timeoutMs, REPROMPT_POLICY.runtime.connectionCheckTimeoutMs),
+      ),
+    });
+  } catch (error) {
+    if (error instanceof ReqraftError && error.errorCode === "result.empty") return;
+    throw error;
   }
 }
 
