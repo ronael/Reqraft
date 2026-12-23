@@ -14,10 +14,16 @@ Blocking failures are limited to cases where no usable result exists:
 - empty response;
 - unrecoverable provider payload.
 
-Responses that hit a provider output limit remain available and are marked
-`risky`. When the cut leaves unreadable JSON, the result is the text received up
-to there, and the response counts as empty if there was none. Raw, non-JSON
-responses also remain available and are marked for review.
+Responses cut short remain available and are marked `risky`: by an output or
+context limit, a content filter, a refusal, or a stream that stops without an
+end signal (unless its JSON envelope is complete). When the cut leaves
+unreadable JSON, the result is the text received up to there, and the response
+counts as empty if there was none. Raw, non-JSON responses also remain available
+and are marked for review.
+
+Only `rewritten` decides whether the JSON is usable. A malformed `changes`,
+`warnings` or `profile` is dropped, never the answer. An empty `rewritten` is an
+empty response: the JSON around it is never shown in its place.
 
 `permissive`, `balanced` and `strict` control the severity of fidelity findings,
 not whether the result is returned. Automation can opt into a non-zero exit code
@@ -36,9 +42,12 @@ The default budget is adaptive:
 estimated source tokens + structural reserve + optional reasoning reserve
 ```
 
-Source tokens are estimated from characters because Reqraft supports providers
-with different tokenizers. The estimate is deliberately conservative and does
-not claim billing precision.
+Source tokens are estimated without a tokenizer because Reqraft supports
+providers with different ones: a quarter of a token for an ASCII character, and
+half a token for each UTF-8 byte of any other. An accented letter counts for one
+token, a Chinese, Japanese or Korean character for one and a half. The estimate
+is deliberately conservative and does not claim billing precision: the budget is
+a ceiling, and only the tokens actually generated are billed.
 
 Structural reserves:
 
@@ -63,15 +72,16 @@ the other levels. A run took 5.5 seconds at `standard` and 8.6 at `complete`
 (medians); the slowest, at `complete`, took 25 of the 30 seconds allowed.
 
 Reasoning models receive an additional 1,024-token reserve because some APIs
-count hidden reasoning against the output budget. OpenAI reasoning models get
-it in the engine's budget. Claude models that cannot turn thinking off, and
-Claude ids Reqraft does not know, get it from the Anthropic adapter, on top of
-the budget, so `rp init`'s connection check has it too.
+count hidden reasoning against the output budget. OpenAI reasoning models (the
+GPT-5 family and the o series) get it in the engine's budget, with or without a
+preset, unless the effort asked for is `none`. Claude models that cannot turn
+thinking off, and Claude ids Reqraft does not know, get it from the Anthropic
+adapter, on top of the budget, so `rp init`'s connection check has it too.
 
-When the registry knows a model output limit, it is the hard ceiling. Unknown
-models use an 8,192-token safety ceiling to prevent unbounded cost. Users may
-replace the adaptive budget with an explicit limit, either higher or lower,
-without exceeding the model ceiling:
+When the registry knows a model output limit, it is the hard ceiling. Otherwise
+the adaptive budget stops at an 8,192-token safety ceiling, to prevent unbounded
+cost. Users may replace the adaptive budget with an explicit limit, either higher
+or lower, which only the known limit of the model can reduce:
 
 ```bash
 rp config set maxOutputTokens 2000
@@ -88,6 +98,11 @@ request through `AbortSignal`. Credential and setup checks use a shorter
 rp config set timeoutMs 45000
 rp "..." --timeout 45000
 ```
+
+`rp init`'s connection check is a real generation of a few tokens, which tests
+the key, the model and the credit at once. An empty answer passes: a model that
+thinks first can spend all of them before writing, yet the provider was reached,
+the key accepted and the model found.
 
 ### Fidelity
 

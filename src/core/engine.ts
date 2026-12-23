@@ -11,6 +11,7 @@ import type {
   ProviderAdapter,
   FidelityMode,
   ProviderRequest,
+  ProviderResponse,
   QualitySignal,
   RepromptLevel,
   RepromptResult,
@@ -75,23 +76,45 @@ function resolveResultProfile(
   };
 }
 
+/** Why a provider stops before the end of the text: a limit, a filter or a refusal. */
+const CUT_FINISH_REASONS: ReadonlySet<string | undefined> = new Set([
+  "length",
+  "max_tokens",
+  "content_filter",
+  "refusal",
+  "model_context_window_exceeded",
+  // Mistral's context limit, and DeepSeek running out of capacity halfway.
+  "model_length",
+  "insufficient_system_resource",
+]);
+
 /**
  * The parsed answer or, once cut, what it holds of the text.
+ *
+ * Some servers never say that a stream is over. An envelope that parsed is
+ * whole, so only an answer without one is taken as cut for that alone.
  *
  * Cut JSON does not parse. Shown as received, it would put the envelope in
  * front of the user, down to the plan of a profile that develops an idea. The
  * result is what the live preview had reached, and nothing if it was waiting.
  */
-function readAnswer(text: string, truncated: boolean): ParsedResult {
+function readAnswer(response: ProviderResponse): { parsed: ParsedResult; truncated: boolean } {
+  const text = assertNonEmptyResult(response.text);
   const parsed = parseResult(text);
-  if (!truncated || parsed.format === "structured") return parsed;
+  const whole = parsed.format === "structured";
+  const truncated =
+    CUT_FINISH_REASONS.has(response.finishReason) || (response.interrupted === true && !whole);
+  if (!truncated || whole) return { parsed, truncated };
 
   const preview = previewRewritten(text);
-  if (preview.kind === "prose") return parsed;
+  if (preview.kind === "prose") return { parsed, truncated };
   return {
-    ...parsed,
-    rewritten: preview.kind === "envelope" ? preview.text : "",
-    format: "structured",
+    parsed: {
+      ...parsed,
+      rewritten: preview.kind === "envelope" ? preview.text : "",
+      format: "structured",
+    },
+    truncated,
   };
 }
 
@@ -131,6 +154,7 @@ export async function rewrite(options: EngineOptions): Promise<RepromptResult> {
       level: options.level,
       purpose,
       reasoningEffort: options.reasoningEffort,
+      modelReasons: modelCapabilities.reasoningEfforts.length > 0,
       requestedMaxOutputTokens: options.maxOutputTokens,
       modelMaxOutputTokens: modelCapabilities.maxOutputTokens,
     }),
@@ -140,7 +164,7 @@ export async function rewrite(options: EngineOptions): Promise<RepromptResult> {
     onDelta: options.onDelta,
   };
 
-  let response: Awaited<ReturnType<ProviderAdapter["generate"]>>;
+  let response: ProviderResponse;
   try {
     response = await options.provider.generate(providerRequest);
   } catch (error) {
@@ -154,8 +178,7 @@ export async function rewrite(options: EngineOptions): Promise<RepromptResult> {
     }
     throw error;
   }
-  const truncated = response.finishReason === "length" || response.finishReason === "max_tokens";
-  const parsed = readAnswer(assertNonEmptyResult(response.text), truncated);
+  const { parsed, truncated } = readAnswer(response);
   const rewritten = assertNonEmptyResult(parsed.rewritten);
   const { profileId, fallbackSignal } = resolveResultProfile(options.profile, parsed.profile);
 
