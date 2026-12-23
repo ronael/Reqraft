@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Readable } from "node:stream";
 import type { DesktopE2eReadyPayload } from "@/apps/desktop/shared/e2e-report.js";
+import { CURRENT_WELCOME_TOUR_VERSION } from "@/apps/desktop/shared/ipc-contract.js";
 import {
   desktopExecutable,
   desktopTestConfigDirectory,
@@ -21,13 +22,19 @@ const PACKAGED_APPS: Partial<Record<NodeJS.Platform, string>> = {
   win32: "release/desktop/package/win-unpacked/Reqraft.exe",
 };
 
-/** La configuration minimale qui laisse un run partir, sans clé ni réseau. */
+/**
+ * La configuration minimale qui laisse un run partir, sans clé ni réseau.
+ *
+ * Visite d'accueil déjà vue : elle s'ouvrirait à chaque démarrage, prendrait le
+ * clavier et passerait devant la fenêtre qu'un scénario pilote.
+ */
 export const MOCK_CONFIG = {
   defaultProvider: "mock",
   defaultModel: "mock-model",
   defaultProfile: "writing",
   defaultLevel: "standard",
   telemetry: false,
+  desktopWelcomeTourVersion: CURRENT_WELCOME_TOUR_VERSION,
 };
 
 export type DesktopProcess = ChildProcessByStdio<null, Readable, Readable>;
