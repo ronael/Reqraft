@@ -173,16 +173,27 @@ is reported by name. These are the costliest inventions — they look like a
 verified fact, and somebody will run them — and the only ones that can be
 checked without ambiguity: the path is in the request, or it is not.
 
-Detection is deliberately conservative. URLs, dates, fractions and two words
-separated by a slash are not paths, and neither are names such as `Node.js`. A
-request that gives `src/components/Cart.tsx` also covers `Cart.tsx`.
+Detection is deliberately conservative. URLs, dates, fractions and words joined
+by slashes ("HTML/CSS/JS", "dev/staging/prod") are not paths, and neither are
+names such as `Node.js`, except in a folder (`src/lib/chart.js`). A path has a
+file name (`Cart.tsx`), starts like one (`./gradlew`, `~/.zshrc`,
+`.github/workflows`), or is at least three levels deep and written as one: under
+a usual project root or an npm scope (`src/auth/session`, `@acme/ui/testing`),
+after a leading slash, or in code.
+
+A request covers what it names, whole or in pieces. One that gives
+`src/components/Cart.tsx` also covers `Cart.tsx`, "the file session.ts in
+src/auth" covers `src/auth/session.ts`, and "run the tests with pnpm" covers
+`pnpm test`. The cost: a folder and a file that the request names separately are
+not reported when the rewrite joins them.
 
 A command is a known binary *with its first argument*, so a request mentioning
 `git status` does not license an invented `git push`. The word after the binary
 has to be an argument: an address, a path, a common verb (`install`, `push`,
 `run`…), an option close by, or anything at all in code, between backticks or
 after a `$` prompt. "The existing npm scripts" and "test it with curl or Postman"
-name a tool, they do not run it. `rm`, `mv`, `chmod`, `chown`, `npx` and
+name a tool, they do not run it. Neither does a capitalised name: in "the Docker
+build is slow", the verb is a noun. `rm`, `mv`, `chmod`, `chown`, `npx` and
 `redis-cli` are rarely named for anything else, so any word after them counts.
 `go` and `make` are ordinary words too: in plain text, `go` needs one of its
 subcommands and `make` a verb such as "run" before it.
@@ -208,9 +219,19 @@ request: paths, commands, URLs, long flags, environment-style variables,
 camel/snake-case identifiers, versions, inline code and HTTP method/route
 pairs. A missing literal is reported by name.
 
-Matching is case-insensitive and accepts formatting around the literal. Common
-prose and business vocabulary are deliberately excluded; deciding whether a
-synonym preserves those would require a semantic judge and would make a local
+Matching is case-insensitive and accepts formatting around the literal. It also
+ignores what separates two words, which changes with the language and the
+keyboard: "3.5" and "3,5", "10.000" and "10 000", "18.30" and "18h30",
+`src\auth` and `src/auth`. `WiFi` and "Wi-Fi", `NodeJS` and "Node.js" are the
+same name, and `user.getName` may become "the `getName` method", but not
+`account.getName`.
+
+A version that changes is still a loss: 3.12 does not keep 3.11, nor 3.1 keep
+3.10. The reverse passes, since nothing tells 3.1 and 3.10 from 12.5 € and
+12,50 €.
+
+Common prose and business vocabulary are deliberately excluded; deciding whether
+a synonym preserves those would require a semantic judge and would make a local
 warning overconfident. The same extractor contributes to the benchmark's term
 preservation score, whose version is incremented when that rule changes.
 

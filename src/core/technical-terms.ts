@@ -1,4 +1,5 @@
-import { detectInventedCommands, detectInventedPaths } from "./invention.js";
+import { detectInventedCommands, detectInventedPaths, namedIn } from "./invention.js";
+import { canonical, indexTerms, plain } from "./term-index.js";
 
 /**
  * Littéraux techniques qu'une reformulation doit recopier, pas interpréter.
@@ -8,16 +9,21 @@ import { detectInventedCommands, detectInventedPaths } from "./invention.js";
  * décider qu'un synonyme les a préservés demanderait un juge sémantique.
  */
 
-const TECHNICAL_PATTERNS = [/\bhttps?:\/\/[^\s<>"'`]+/giu, /--\p{L}[\p{L}\p{N}-]*/gu] as const;
+const TECHNICAL_PATTERNS = [
+  /\bhttps?:\/\/[^\s<>"'`]+/giu,
+  // « Je ne sais pas--peut-être » n'est pas une option.
+  /(?<![\p{L}\p{N}_-])--\p{Ll}[\p{L}\p{N}_-]*/gu,
+] as const;
 
-const HTTP_ENDPOINT = /\b(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+(\/[\w./:@%+~-]+)/giu;
-const INLINE_CODE = /`([^`\n]{1,120})`/g;
-const TOKEN = /[\p{L}\p{N}_][\p{L}\p{N}_.-]*/gu;
-const TRAILING_PUNCTUATION = new Set(["!", ")", ",", ".", ";", ":", "?", "]", "}"]);
-
-function canonical(term: string): string {
-  return term.normalize("NFKC").toLocaleLowerCase("en-US");
-}
+const HTTP_ENDPOINT = /\b(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+(\/[\p{L}\p{N}_./:@%+~-]+)/giu;
+/** Derrière une lettre, l'accent grave est une apostrophe : « l`écran ». */
+const INLINE_CODE = /(?<!\p{L})`([^`\n]+)`/gu;
+const INLINE_CODE_LIMIT = 120;
+/** Entre deux chiffres, un tiret sépare : « 1.5-2 jours ». */
+const TOKEN = /[\p{L}\p{N}_](?:[\p{L}\p{N}_.]|(?<!\d)-|-(?!\d))*/gu;
+const VERSION = /^v?\d+(?:\.\d+)+(?:-[a-z][\da-z.]*)?$/i;
+const DATE = /^\d{1,2}\.\d{1,2}\.\d{4}$/;
+const TRAILING_PUNCTUATION = new Set(["!", "(", ")", ",", ".", ";", ":", "?", "]", "}"]);
 
 function trimTerm(value: string): string {
   const trimmed = value.trim();
@@ -31,33 +37,14 @@ function add(found: Map<string, string>, value: string): void {
   if (term !== "") found.set(canonical(term), term);
 }
 
-function isVersion(token: string): boolean {
-  const candidate = token.toLowerCase().startsWith("v") ? token.slice(1) : token;
-  const [core, suffix, ...extra] = candidate.split("-");
-  if (extra.length > 0 || core === undefined) return false;
-  const numbers = core.split(".");
-  if (numbers.length < 2 || numbers.some((part) => part === "" || !/^\d+$/.test(part))) {
-    return false;
-  }
-  return suffix === undefined || (suffix !== "" && /^[0-9A-Za-z.]+$/.test(suffix));
-}
-
 function isIdentifier(token: string): boolean {
-  if (token.includes("_")) {
-    const parts = token.split("_");
-    return (
-      parts.length > 1 && parts.every((part) => part !== "" && /^\p{L}[\p{L}\p{N}]*$/u.test(part))
-    );
-  }
-
-  let sawLower = false;
-  let index = 0;
-  for (const character of token) {
-    if (/\p{Ll}/u.test(character)) sawLower = true;
-    if (index > 0 && sawLower && /\p{Lu}/u.test(character)) return true;
-    index += 1;
-  }
-  return false;
+  // Nom par nom : « fini.Merci » n'a de majuscule qu'après son point.
+  return token.split(".").some((name) =>
+    name.includes("_")
+      ? name.split("_").every((part) => /^\p{L}[\p{L}\p{N}]*$/u.test(part))
+      : // Une lettre d'abord : « 20kW » est une mesure.
+        /^(?=\p{L})\P{Ll}*\p{Ll}.*\p{Lu}/u.test(name),
+  );
 }
 
 function addPatternMatches(found: Map<string, string>, text: string): void {
@@ -69,60 +56,78 @@ function addPatternMatches(found: Map<string, string>, text: string): void {
 function addTokenMatches(found: Map<string, string>, text: string): void {
   for (const match of text.matchAll(TOKEN)) {
     const token = trimTerm(match[0]);
-    if (isIdentifier(token) || isVersion(token)) add(found, token);
+    const isVersion = VERSION.test(token) && !DATE.test(token);
+    if (isVersion || isIdentifier(token)) add(found, token);
   }
 }
 
 function addHttpMatches(found: Map<string, string>, text: string): void {
-  for (const match of text.matchAll(HTTP_ENDPOINT)) {
-    if (match[1] !== undefined) add(found, match[1]);
-    if (match[2] !== undefined) add(found, match[2]);
+  for (const [, method = "", route = ""] of text.matchAll(HTTP_ENDPOINT)) {
+    // « Delete /tmp/cache » : un verbe, pas une méthode.
+    if (method === method.toUpperCase()) add(found, method);
+    add(found, route);
   }
 }
 
 function addInlineCode(found: Map<string, string>, text: string): void {
-  for (const match of text.matchAll(INLINE_CODE)) {
-    if (match[1] !== undefined) add(found, match[1]);
+  for (const [, code = ""] of text.matchAll(INLINE_CODE)) {
+    // Trop long, c'est un passage et non un littéral. Il est lu quand même, sans
+    // quoi l'accent qui le ferme ouvrirait le suivant.
+    if (code.length <= INLINE_CODE_LIMIT) add(found, code);
   }
 }
 
 function removeContainedTerms(terms: string[]): string[] {
-  const specificFirst = [...terms];
-  specificFirst.sort((a, b) => b.length - a.length);
-  return specificFirst.filter(
-    (term, index) =>
-      !specificFirst.some((candidate, candidateIndex) => {
-        return candidateIndex < index && containsTerm(candidate, term);
-      }),
-  );
+  // Deux sauts de ligne, car un seul ne ferait que séparer deux mots d'un terme.
+  // Chacun y figure une fois pour lui-même ; une de plus, et un autre le contient.
+  const occurrences = indexTerms(terms.join("\n\n"));
+  return terms.filter((term) => occurrences(term) === 1);
 }
 
 /** Extrait uniquement des formes dont la conservation peut être vérifiée. */
 export function extractTechnicalTerms(text: string): string[] {
+  const content = plain(text);
   const found = new Map<string, string>();
 
-  const knownSyntax = [...detectInventedPaths("", text), ...detectInventedCommands("", text)];
+  const knownSyntax = [...detectInventedPaths("", content), ...detectInventedCommands("", content)];
   for (const value of knownSyntax) {
     add(found, value);
   }
-  addPatternMatches(found, text);
-  addTokenMatches(found, text);
-  addHttpMatches(found, text);
-  addInlineCode(found, text);
+  addPatternMatches(found, content);
+  addTokenMatches(found, content);
+  addHttpMatches(found, content);
+  addInlineCode(found, content);
 
   const terms = removeContainedTerms([...found.values()]);
   terms.sort((a, b) => a.localeCompare(b));
   return terms;
 }
 
-function containsTerm(text: string, term: string): boolean {
-  const escaped = canonical(term).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(?:^|[^\\p{L}\\p{N}_])${escaped}(?=$|[^\\p{L}\\p{N}_])`, "u").test(
-    canonical(text),
-  );
+/** Les façons d'écrire un terme que la comparaison ne ramène pas à une seule. */
+function writings(term: string): string[] {
+  // 12.5 € s'écrit 12,50 €. Mais Python 3.10 n'est pas 3.1.
+  if (/^\d+\.\d+$/.test(term)) return [term, `${term}0`];
+  // Sans son tiret, « 13.3-inch » se met au pluriel : 13.3 inches.
+  if (VERSION.test(term)) return [term, `${term}s`, `${term}es`];
+  if (!isIdentifier(term)) return [term];
+  // `WiFi`, `Wi-Fi` et `wifi`, `NodeJS` et `Node.js`, `ReactJS` et `React`.
+  const words = term.split(/(?<=\p{Ll})(?=\p{Lu})|-/u);
+  return [term, words.join(" "), words.join(""), term.replace(/JS$/, "")];
 }
 
 /** Termes techniques fournis dans la demande puis absents de la sortie. */
 export function detectMissingTechnicalTerms(input: string, output: string): string[] {
-  return extractTechnicalTerms(input).filter((term) => !containsTerm(output, term));
+  const isNamed = namedIn(output);
+  // `user.getName` peut devenir « la méthode getName », si ce qui reste est encore
+  // un identifiant (pas le `tsx` de `CartItem.tsx`) et n'a pas changé d'objet
+  // (`account.getName`).
+  const alone = new Set(output.match(/(?<![\p{L}\p{N}_.])[\p{L}\p{N}_]+/gu));
+  const isShortened = (term: string): boolean => {
+    const last = term.slice(term.lastIndexOf(".") + 1);
+    return isIdentifier(last) && alone.has(last);
+  };
+
+  return extractTechnicalTerms(input).filter(
+    (term) => !writings(term).some(isNamed) && !isShortened(term),
+  );
 }
