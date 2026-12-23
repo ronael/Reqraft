@@ -104,6 +104,52 @@ export interface PopoverUiReport {
   promptAfterRerun: string;
 }
 
+/** Un volet de la fenêtre Reqraft : sa boîte, bords gauche et droit compris. */
+export interface PaneRect extends Rect {
+  left: number;
+  right: number;
+}
+
+/** Ce qu'un état de la fenêtre Reqraft occupe réellement à l'écran. */
+export interface AppWindowMeasure {
+  name: string;
+  /** La taille que le système donne à la fenêtre, cadre compris. */
+  window: { width: number; height: number };
+  viewport: { width: number; height: number };
+  resizable: boolean;
+  alwaysOnTop: boolean;
+  prompt: PaneRect | null;
+  content: PaneRect | null;
+  footer: PaneRect | null;
+  /** Le prompt à gauche, le résultat à droite, leurs textes à la même hauteur. */
+  sideBySide: boolean;
+  /** Le prompt au-dessus du résultat, dans une fenêtre étroite. */
+  stacked: boolean;
+  footerVisible: boolean;
+  documentOverflows: boolean;
+  promptValue: string;
+  /** Le texte du résultat, ou `null` tant qu'il n'existe pas. */
+  resultValue: string | null;
+  /** La place du résultat, annoncée tant qu'il n'existe pas. */
+  placeholder: boolean;
+  /** Le fichier PNG écrit pour cet état, quand les captures sont demandées. */
+  shot?: string;
+}
+
+export interface AppWindowUiReport {
+  measures: AppWindowMeasure[];
+  /** Le panneau s'est rangé quand la fenêtre a pris son texte. */
+  popoverHiddenOnHandover: boolean;
+  /** Le panneau a laissé son texte à la fenêtre. */
+  panelEmptied: boolean;
+  /** macOS : l'icône du Dock, fenêtre ouverte puis fermée ; `null` ailleurs. */
+  dockWhileOpen: boolean | null;
+  dockAfterClose: boolean | null;
+  /** La taille laissée en fermant, puis celle retrouvée à la réouverture. */
+  sizeLeft: { width: number; height: number };
+  sizeFound: { width: number; height: number };
+}
+
 export interface DiagnosticUiReport {
   window: { width: number; height: number };
   failedChecks: number;
@@ -127,6 +173,48 @@ export interface PreferencesUiReport {
   shot?: string;
 }
 
+/** Un rectangle entier, position comprise : celui d'une fenêtre à l'écran. */
+export interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Une phase du bandeau de remplacement, relevée dans sa vraie fenêtre. */
+export interface ReplaceNoticeMeasure {
+  name: string;
+  /** La fenêtre du bandeau est-elle à l'écran ? */
+  visible: boolean;
+  /** Une fenêtre de l'application a-t-elle le clavier ? Jamais attendu. */
+  focused: boolean;
+  text: string | null;
+  tone: string | null;
+  opacity: number | null;
+  /** La pastille, dans la fenêtre. */
+  pill: Box | null;
+  viewport: { width: number; height: number } | null;
+  /** La fenêtre, à l'écran. */
+  window: Box;
+  shot?: string;
+}
+
+export interface ReplaceNoticeUiReport {
+  /** La fenêtre peut-elle prendre le clavier ? Elle ne le doit jamais. */
+  focusable: boolean;
+  /** La capsule dont le bandeau prend la place, ouverte sous le curseur. */
+  capsule: Box;
+  /**
+   * Une fenêtre de l'application avait-elle le clavier avant le bandeau ? Au
+   * collage, aucune : la capsule vient de se cacher. Sinon, les relevés
+   * `focused` ne disent plus rien du bandeau.
+   */
+  focusedBefore: boolean;
+  measures: ReplaceNoticeMeasure[];
+  /** La fenêtre cachée une fois le fondu de sortie fini. */
+  hiddenAfterDismiss: boolean;
+}
+
 export interface E2eScenarioReport {
   name: string;
   capsuleVisible?: boolean;
@@ -140,10 +228,14 @@ export interface E2eScenarioReport {
   /** Les mesures prises dans le vrai renderer (scénarios `capsule-ui*`). */
   ui?: CapsuleUiReport;
   popoverUi?: PopoverUiReport;
+  appWindowUi?: AppWindowUiReport;
   diagnosticUi?: DiagnosticUiReport;
   preferencesUi?: PreferencesUiReport;
+  replaceNotice?: ReplaceNoticeUiReport;
   /** Les accélérateurs que le menu applicatif détient réellement. */
   menuAccelerators?: string[];
+  /** Une clé d'essai : lisible dans le fichier, rendue telle quelle, effacée. */
+  windowsCredentials?: { readable: boolean; givenBack: boolean; erased: boolean };
   error?: string;
 }
 

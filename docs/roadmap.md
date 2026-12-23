@@ -16,10 +16,14 @@ livraison.
   presse-papiers image restent des tests d'intégration injectés : les jouer sur
   l'OS modifierait les permissions, les frappes ou le presse-papiers de la
   machine qui lance la suite.
-- `pnpm test:desktop:packaged` construit le vrai paquet macOS et vérifie son
-  démarrage, son nom produit, ses fenêtres persistantes et ses raccourcis dans
-  un environnement isolé. La revue visuelle et les interactions OS restent
-  manuelles.
+- `pnpm test:desktop:packaged` construit le vrai paquet, sur macOS ou Windows, et
+  vérifie son démarrage, son nom produit, ses fenêtres persistantes et ses
+  raccourcis dans un environnement isolé. La revue visuelle et les interactions
+  OS restent manuelles sur macOS.
+- `pnpm test:windows` joue ces interactions sur une vraie session Windows : le
+  paquet construit, de vraies touches, le vrai presse-papiers, et de vraies
+  applications (Bloc-notes, Edge, VS Code, deux terminaux). Voir
+  [la checklist Windows](desktop-windows-manual-checklist.md).
 - Valider manuellement le cycle macOS réel : permissions Accessibilité et
   Automatisation, capture, remplacement, relance après changement de langue,
   popover et raccourcis configurés — couvert par la

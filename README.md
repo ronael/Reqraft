@@ -51,6 +51,10 @@ rp "your request"
 reprompt "your request"
 ```
 
+On Windows, type `reprompt` wherever this page says `rp`. PowerShell already has
+an `rp` of its own, which deletes registry values. For something shorter,
+`reprompt alias set rq` lets you type `rq` in the next PowerShell you open.
+
 Then run the guided setup and verify the resulting configuration:
 
 ```bash
@@ -337,9 +341,9 @@ rp config set outputLanguage auto
 Changing `uiLocale` never changes the machine-readable JSON contract or the
 requested output language.
 
-`rp init` never stores API keys in `config.json`. When a key is missing, it recommends
-`rp auth login <provider>` for secure system storage and also prints shell-specific
-environment-variable instructions.
+`rp init` never stores API keys in `config.json`. When a key is missing, it prints the
+environment-variable instructions for your shell. On macOS and Linux it first recommends
+`rp auth login <provider>`, which uses the system's secure storage.
 
 ## Shell aliases
 

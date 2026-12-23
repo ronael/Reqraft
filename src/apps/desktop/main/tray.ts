@@ -9,10 +9,13 @@ import { createShortcutSuspensionMenuItem } from "./tray-menu.js";
  * product. Three states — repos, busy, error — surfaced through the icon and
  * the tooltip; no notifications, no focus theft.
  *
- * The click toggles the popover; the menu stays for Quit and Settings.
+ * The click toggles the popover; the menu opens the Reqraft window and the
+ * settings, and quits.
  */
 export interface TrayActions {
   onTogglePopover: (anchorBounds: Electron.Rectangle) => void;
+  /** The popover's content in an ordinary window: see `windows/app-window.ts`. */
+  onOpenAppWindow: () => void;
   onOpenSettings: () => void;
   onShortcutsSuspendedChange: (suspended: boolean) => void;
   /**
@@ -70,6 +73,7 @@ export function createTray(actions: TrayActions): TrayController {
             },
             { type: "separator" as const },
           ]),
+      { label: t("main.trayOpenWindow"), click: actions.onOpenAppWindow },
       { label: t("main.traySettings"), click: actions.onOpenSettings },
       createShortcutSuspensionMenuItem(shortcutsSuspended, setShortcutsSuspended),
       { type: "separator" },

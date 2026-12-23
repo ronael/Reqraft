@@ -3,6 +3,7 @@ import { IPC_CHANNELS } from "@/apps/desktop/shared/ipc-channels.js";
 import type {
   CapsuleOpenedPayload,
   DesktopPlatform,
+  ReplaceNoticePayload,
   ReqraftBridge,
   RunCancelledPayload,
   RunDeltaPayload,
@@ -78,6 +79,9 @@ const bridge: ReqraftBridge = {
   openSettings: (tab) =>
     ipcRenderer.invoke(IPC_CHANNELS.windowOpenSettings, tab === undefined ? undefined : { tab }),
   openWelcomeTour: () => ipcRenderer.invoke(IPC_CHANNELS.windowOpenWelcomeTour),
+  openAppWindow: (draft) =>
+    ipcRenderer.invoke(IPC_CHANNELS.windowOpenApp, draft === undefined ? undefined : { draft }),
+  appWindowPending: () => ipcRenderer.invoke(IPC_CHANNELS.appWindowPending),
   openProviderKeyPage: (provider) =>
     ipcRenderer.invoke(IPC_CHANNELS.providerOpenKeyPage, { provider }),
   loginItemState: () => ipcRenderer.invoke(IPC_CHANNELS.loginItemState),
@@ -118,6 +122,10 @@ const bridge: ReqraftBridge = {
   onCapsuleOpened: (listener) =>
     subscribe(IPC_CHANNELS.capsuleOpened, (payload) => {
       listener(payload as CapsuleOpenedPayload);
+    }),
+  onReplaceNotice: (listener) =>
+    subscribe(IPC_CHANNELS.replaceNotice, (payload) => {
+      listener(payload as ReplaceNoticePayload);
     }),
 };
 

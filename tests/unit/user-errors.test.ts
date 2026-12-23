@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { supportsSecureCredentialStorage } from "@/auth/credentials.js";
+import { commandName } from "@/i18n/command-name.js";
 import {
   ReqraftError,
   RequestCancelledError,
@@ -33,6 +35,25 @@ function failure(code: ReqraftErrorCode, params?: ReqraftErrorParams): ReqraftEr
   return new ReqraftError(code, EXIT_CODES.INVALID_INPUT, { params });
 }
 
+const VARIABLE_ADVICE = {
+  en: "Put a valid key in the OPENAI_API_KEY environment variable, then try again.",
+  fr: "Mets une clé valide dans la variable d’environnement OPENAI_API_KEY, puis réessaie.",
+};
+
+/** `auth login` where the system can keep a key, the variable on Windows. */
+const KEY_ADVICE = supportsSecureCredentialStorage()
+  ? {
+      rejected: {
+        en: "Run “rp auth login openai” or check the corresponding environment variable.",
+        fr: "Lance « rp auth login openai » ou vérifie la variable d’environnement correspondante.",
+      },
+      missing: {
+        en: "Run “rp auth login openai” to configure it.",
+        fr: "Lance « rp auth login openai » pour la configurer.",
+      },
+    }
+  : { rejected: VARIABLE_ADVICE, missing: VARIABLE_ADVICE };
+
 interface ErrorKind {
   readonly kind: string;
   readonly error: unknown;
@@ -47,13 +68,12 @@ const ERROR_KINDS: readonly ErrorKind[] = [
     en: {
       title: "API key rejected",
       message: "The openai API key was rejected.",
-      nextAction: "Run “rp auth login openai” or check the corresponding environment variable.",
+      nextAction: KEY_ADVICE.rejected.en,
     },
     fr: {
       title: "Clé API refusée",
       message: "La clé API openai a été refusée.",
-      nextAction:
-        "Lance « rp auth login openai » ou vérifie la variable d’environnement correspondante.",
+      nextAction: KEY_ADVICE.rejected.fr,
     },
   },
   {
@@ -62,13 +82,12 @@ const ERROR_KINDS: readonly ErrorKind[] = [
     en: {
       title: "API key rejected",
       message: "The openai API key was rejected.",
-      nextAction: "Run “rp auth login openai” or check the corresponding environment variable.",
+      nextAction: KEY_ADVICE.rejected.en,
     },
     fr: {
       title: "Clé API refusée",
       message: "La clé API openai a été refusée.",
-      nextAction:
-        "Lance « rp auth login openai » ou vérifie la variable d’environnement correspondante.",
+      nextAction: KEY_ADVICE.rejected.fr,
     },
   },
   {
@@ -119,12 +138,12 @@ const ERROR_KINDS: readonly ErrorKind[] = [
     en: {
       title: "Request rejected",
       message: "Request rejected by openai (HTTP 404).",
-      nextAction: "Check the model and configuration with “rp doctor”, then retry.",
+      nextAction: `Check the model and configuration with “${commandName()} doctor”, then retry.`,
     },
     fr: {
       title: "Requête refusée",
       message: "Requête refusée par openai (HTTP 404).",
-      nextAction: "Vérifie le modèle et la configuration avec « rp doctor », puis réessaie.",
+      nextAction: `Vérifie le modèle et la configuration avec « ${commandName()} doctor », puis réessaie.`,
     },
   },
   {
@@ -133,12 +152,12 @@ const ERROR_KINDS: readonly ErrorKind[] = [
     en: {
       title: "API key missing",
       message: "No API key is configured for openai.",
-      nextAction: "Run “rp auth login openai” to configure it.",
+      nextAction: KEY_ADVICE.missing.en,
     },
     fr: {
       title: "Clé API absente",
       message: "Aucune clé API n’est configurée pour openai.",
-      nextAction: "Lance « rp auth login openai » pour la configurer.",
+      nextAction: KEY_ADVICE.missing.fr,
     },
   },
   {
@@ -274,6 +293,20 @@ const ERROR_KINDS: readonly ErrorKind[] = [
     fr: { title: "Erreur", message: "L'alias « rr » n'existe pas dans ~/.zshrc." },
   },
   {
+    kind: "a shell file that is not UTF-8",
+    error: failure("alias.file_encoding", { path: "profile.ps1" }),
+    en: {
+      title: "Error",
+      message:
+        "profile.ps1 is not saved as UTF-8, and changing it would garble it. Save it as UTF-8, then try again.",
+    },
+    fr: {
+      title: "Erreur",
+      message:
+        "profile.ps1 n'est pas enregistré en UTF-8, et le modifier l'abîmerait. Enregistre-le en UTF-8, puis recommence.",
+    },
+  },
+  {
     kind: "an unknown profile",
     error: failure("profile.unknown", { profile: "poetry" }),
     en: { title: "Error", message: "Unknown profile: poetry." },
@@ -319,16 +352,19 @@ const ERROR_KINDS: readonly ErrorKind[] = [
   },
   {
     kind: "an unavailable secure storage",
-    error: failure("credential.storage_unavailable", { provider: "mistral" }),
+    error: failure("credential.storage_unavailable", {
+      provider: "mistral",
+      envName: "MISTRAL_API_KEY",
+    }),
     en: {
       title: "Error",
       message:
-        "Secure credential storage is unavailable for mistral. Use its environment variable instead.",
+        "Secure credential storage is unavailable for mistral. Use the MISTRAL_API_KEY environment variable instead.",
     },
     fr: {
       title: "Erreur",
       message:
-        "Le stockage sécurisé n'est pas disponible pour mistral. Utilisez plutôt sa variable d'environnement.",
+        "Le stockage sécurisé n'est pas disponible pour mistral. Utilisez plutôt la variable d'environnement MISTRAL_API_KEY.",
     },
   },
   {
@@ -514,7 +550,7 @@ describe("an account out of credit, whatever its status says", () => {
     expect(describeUiError(rejected, "anthropic", en)).toEqual({
       title: "Request rejected",
       message: "Request rejected by anthropic (HTTP 400).",
-      nextAction: "Check the model and configuration with “rp doctor”, then retry.",
+      nextAction: `Check the model and configuration with “${commandName()} doctor”, then retry.`,
     });
   });
 
@@ -563,7 +599,7 @@ describe("errors that reach the top of the CLI", () => {
 
     expect(providerNamedBy(rejected)).toBe("openai");
     expect(formatUiError(rejected, providerNamedBy(rejected) ?? "provider", fr)).toBe(
-      "La clé API openai a été refusée. Lance « rp auth login openai » ou vérifie la variable d’environnement correspondante.",
+      `La clé API openai a été refusée. ${KEY_ADVICE.rejected.fr}`,
     );
   });
 

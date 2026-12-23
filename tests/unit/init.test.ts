@@ -1,7 +1,7 @@
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { ConfigSchema } from "@/config/schema.js";
 import {
   buildApiKeyStatus,
@@ -15,6 +15,10 @@ import {
 import { saveConfig } from "@/config/loader.js";
 import { AUTO_PROFILE_ID } from "@/profiles/profile-ids.js";
 import { listProfiles } from "@/profiles/registry.js";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("init assistant helpers", () => {
   it("does not expose the mock provider to users", () => {
@@ -173,6 +177,8 @@ describe("init assistant helpers", () => {
   });
 
   it("recommends secure credential storage after init", () => {
+    vi.spyOn(process, "platform", "get").mockReturnValue("darwin");
+
     const note = buildPostInitSecurityNote(
       {
         envName: "OPENAI_API_KEY",
@@ -185,6 +191,18 @@ describe("init assistant helpers", () => {
     expect(note).toContain("OPENAI_API_KEY");
     expect(note).toContain("export OPENAI_API_KEY");
     expect(note).not.toContain("secret-value");
+  });
+
+  it("gives Windows the PowerShell commands only: it has no secure storage for the terminal", () => {
+    vi.spyOn(process, "platform", "get").mockReturnValue("win32");
+
+    const note = buildPostInitSecurityNote(
+      { envName: "OPENAI_API_KEY", detected: false },
+      "powershell",
+    );
+
+    expect(note).toContain('$env:OPENAI_API_KEY="votre-clé"');
+    expect(note).not.toContain("auth login");
   });
 
   it("does not recommend secure auth for unknown custom API key variables", () => {
@@ -240,6 +258,7 @@ describe("config schema and saving", () => {
 
   it("saves config atomically through a temporary file", async () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), "rp-config-"));
+    onTestFinished(() => rm(dir, { recursive: true, force: true }));
     const target = path.join(dir, "config.json");
 
     await saveConfig(

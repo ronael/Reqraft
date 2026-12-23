@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Desktop application
+
+- A Reqraft window, besides the panel and the capsule: the panel's text,
+  profile, level and result in an ordinary window, which you can resize and
+  leave behind other windows. While it is open it is in the Dock and ⌘Tab on
+  macOS, and in the taskbar on Windows, and it opens again at the size you
+  left it. Open it from the menu-bar or tray menu, or with the panel's new
+  "Open in a window" button, which takes the panel's text and result along.
+
+## 0.7.0 (2026-12-09)
+
 ### Profiles
 
 - New built-in profile, `expert`: a few words become the prompt a specialist
@@ -35,7 +46,6 @@
 - The built-in profiles are described in the language of the interface. They
   were described in French whatever it was.
 - Settings › Profiles gives the path of a profile file it cannot use.
-
 - Setup no longer ends on the Profiles tab with no word on how to use
   Reqraft. Its last step shows the shortcuts actually registered, offers to
   open Reqraft at login (checked), and can open the capsule to try it.
@@ -44,9 +54,10 @@
   subscription. The OpenAI-compatible choice now says it also covers a model
   running on this computer, with no key. Its help texts are easier to read.
 - Settings › Settings can open Reqraft at login on macOS and with the Windows
-  installer. The Microsoft Store edition declares a startup task that Windows
-  manages, and the row leads to it. Without this, shortcuts stopped answering
-  after a restart until someone relaunched the app.
+  installer, where it follows the Task Manager and goes away with the app. The
+  Microsoft Store edition declares a startup task that Windows manages, and the
+  row leads to it. Without this, shortcuts stopped answering after a restart
+  until someone relaunched the app.
 - The welcome tour shows the capture shortcut actually registered: on macOS
   it showed ⌘⌥R, while the default is ⌘⌃R.
 - The menu-bar or tray menu recalls the capture shortcut.
@@ -76,6 +87,43 @@
   to retrace by hand. A refused paste keeps the capsule open on the copied
   result, so ⏎ tries again once the permission is granted. The French notice
   names « Événements système », as French macOS lists it.
+- A replacement shows a small notice where the capsule was: “Replacing…”
+  while the text is pasted, then “Replaced in Notes · ⌘Z to undo”. The capsule
+  used to vanish with no sign until the text changed, which took a moment for
+  a long text. The notice never takes the keyboard and lets clicks through.
+- The capture shortcut, pressed while the panel of the menu bar or the
+  notification area is open, takes the selection of the application in front.
+  The panel kept the keyboard, so the capsule rewrote the panel's last result
+  as if it were that selection, and Enter would have pasted it there.
+- On Windows, the capture shortcut pressed over a terminal no longer stops the
+  command running there. Reqraft copied with Ctrl+C, which interrupts a command
+  when nothing is selected. It now uses Ctrl+Insert and Shift+Insert in the
+  classic console, Windows Terminal, Git Bash and PuTTY.
+- On Windows, the capsule and the paste no longer wait for PowerShell to start. It
+  started again for each step, which took one to two seconds before the capsule
+  alone. Reqraft now keeps one open, which uses about 70 MB of memory and stops
+  with the app.
+- On Windows, when the window a text came from has been closed, the result is
+  copied and the capsule says so. It could be pasted into another window of the
+  same application.
+- On Windows, the capsule opens with the keyboard even when Reqraft had to copy
+  the selection itself, as in many browsers and chat applications. Windows could
+  leave the keyboard in the application, where Enter replaced the selection.
+- An emoji that an application draws as an image, as many chats do, stays in the
+  text to rewrite. A selection read directly from the application could hold a
+  blank character in its place.
+- On Windows, a rewritten list or paragraph keeps its line breaks in every
+  application. Some text fields pasted it as a single line, and a selection read
+  directly from the application could be checked as a single line too.
+- On Windows and Linux, the capsule and the panel are opaque, with a visible
+  edge. Only macOS blurs what lies behind them: elsewhere, the text of the window
+  below showed through.
+- On Windows and Linux, pressing Alt in Settings no longer opens a menu of macOS
+  commands, and Ctrl+W and Ctrl+M no longer act on the capsule.
+- On Windows, the app and its Start menu shortcut now count as one application
+  in the taskbar.
+- The icon in the menu bar or the notification area is sharp on high-resolution
+  screens. A single small image was stretched to fit.
 - The Microsoft Store edition leaves updates to the Store: it never asks
   GitHub for a newer version, and Settings › Updates opens its Store page
   instead of offering the GitHub installer.
@@ -103,6 +151,18 @@
 
 - `rp` stops waiting for the macOS keychain after 10 seconds, when it is locked
   and nobody answers its prompt, and says to unlock it instead of hanging.
+- On Windows, messages name the `reprompt` command instead of `rp`. Both are
+  installed, but PowerShell has its own `rp`, which deletes registry values, and
+  typing `rp init` there never reached Reqraft.
+- `reprompt alias set` works in PowerShell. The alias led to PowerShell's own
+  `rp`, and was written to a file that Windows PowerShell 5.1 does not read. Set
+  an earlier alias again to repair it.
+- Changing an alias refuses a shell file that is not saved as UTF-8, instead of
+  garbling it.
+- On Windows, `reprompt init` gives the PowerShell commands that set a key, and a
+  missing or refused key names the environment variable to fill. Both used to
+  suggest `rp auth login`, which has nowhere to store a key on Windows and only
+  said so after asking for it.
 
 ### Secret detection
 

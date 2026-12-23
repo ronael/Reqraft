@@ -21,6 +21,12 @@
  * macOS, `⌘C`, `⌘V`, `⌘A` et l'annulation dans un champ de texte passent par
  * les rôles de ce menu. Le supprimer casserait la saisie dans les réglages,
  * l'onboarding et la capsule elle-même.
+ *
+ * Ailleurs, l'application n'a pas de menu. Chromium y traite lui-même Ctrl+C,
+ * Ctrl+V, Ctrl+A et l'annulation dans les champs. Un menu n'y servirait qu'à
+ * montrer, sur un appui d'Alt dans les réglages, des commandes propres à macOS
+ * (Services, Masquer les autres), et à donner à Ctrl+M et Ctrl+W, pris par
+ * « Fenêtre », le pouvoir de réduire ou de fermer la capsule.
  */
 
 export interface MenuTemplateItem {
@@ -34,6 +40,11 @@ export interface MenuFactory {
   setApplicationMenu(menu: unknown): void;
 }
 
+export interface DesktopMenuOptions {
+  devTools: boolean;
+  platform: NodeJS.Platform;
+}
+
 /**
  * Le gabarit du menu, testable sans Electron.
  *
@@ -41,13 +52,12 @@ export interface MenuFactory {
  * développement : il n'a pas d'accélérateur qui entre en conflit avec une
  * commande de la capsule, mais il n'a rien à faire dans un produit livré.
  */
-export function desktopMenuTemplate(options: { devTools: boolean }): MenuTemplateItem[] {
-  return [
-    { role: "appMenu" },
-    { role: "editMenu" },
-    ...(options.devTools ? [{ label: "Developer", submenu: [{ role: "toggleDevTools" }] }] : []),
-    { role: "windowMenu" },
-  ];
+export function desktopMenuTemplate(options: DesktopMenuOptions): MenuTemplateItem[] {
+  const developer = options.devTools
+    ? [{ label: "Developer", submenu: [{ role: "toggleDevTools" }] }]
+    : [];
+  if (options.platform !== "darwin") return developer;
+  return [{ role: "appMenu" }, { role: "editMenu" }, ...developer, { role: "windowMenu" }];
 }
 
 /** Les rôles qu'aucun menu Reqraft ne doit porter, quelle que soit la plateforme. */
@@ -59,6 +69,8 @@ export const FORBIDDEN_MENU_ROLES: readonly string[] = [
   "zoomOut",
 ];
 
-export function installDesktopMenu(menu: MenuFactory, options: { devTools: boolean }): void {
-  menu.setApplicationMenu(menu.buildFromTemplate(desktopMenuTemplate(options)));
+/** Sans entrée à montrer, `null` : c'est ce qui retire aussi le menu par défaut d'Electron. */
+export function installDesktopMenu(menu: MenuFactory, options: DesktopMenuOptions): void {
+  const template = desktopMenuTemplate(options);
+  menu.setApplicationMenu(template.length === 0 ? null : menu.buildFromTemplate(template));
 }

@@ -67,6 +67,12 @@ export const IPC_CHANNELS = {
   capsuleResize: "capsule:resize",
   windowOpenSettings: "window:open-settings",
   windowOpenWelcomeTour: "window:open-welcome-tour",
+  // La fenêtre Reqraft, le contenu du panneau dans une fenêtre ordinaire. Le
+  // panneau l'ouvre en lui confiant son texte ; la fenêtre le reprend en se
+  // montant, par une demande et non par un message poussé, qui se perdrait
+  // tant que son renderer n'écoute pas encore — la leçon de `capsule:pending`.
+  windowOpenApp: "window:open-app",
+  appWindowPending: "app-window:pending",
   shortcutsState: "shortcuts:state",
   // Reprend les raccourcis globaux suspendus depuis le menu de la barre. La
   // suspension est visible dans le Diagnostic ; sans ce canal, la seule façon
@@ -117,6 +123,9 @@ export const IPC_CHANNELS = {
   // Sent by the main each time the capsule is (re)shown: the window persists
   // between triggers, so the renderer must reset its session on this event.
   capsuleOpened: "capsule:opened",
+  // Les phases du bandeau qui accompagne un remplacement, poussées à sa
+  // propre fenêtre : voir `shared/replace-notice.ts`.
+  replaceNotice: "replace:notice",
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];
@@ -150,6 +159,8 @@ export const REQUEST_CHANNELS = [
   IPC_CHANNELS.capsuleResize,
   IPC_CHANNELS.windowOpenSettings,
   IPC_CHANNELS.windowOpenWelcomeTour,
+  IPC_CHANNELS.windowOpenApp,
+  IPC_CHANNELS.appWindowPending,
   IPC_CHANNELS.shortcutsState,
   IPC_CHANNELS.shortcutsResume,
   IPC_CHANNELS.onboardingState,
@@ -175,4 +186,5 @@ export const PUSH_CHANNELS = [
   IPC_CHANNELS.runError,
   IPC_CHANNELS.runCancelled,
   IPC_CHANNELS.capsuleOpened,
+  IPC_CHANNELS.replaceNotice,
 ] as const;

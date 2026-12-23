@@ -53,6 +53,8 @@ describe("contrat IPC desktop (DESKTOP.md §8.1)", () => {
       capsuleResize: "capsule:resize",
       windowOpenSettings: "window:open-settings",
       windowOpenWelcomeTour: "window:open-welcome-tour",
+      windowOpenApp: "window:open-app",
+      appWindowPending: "app-window:pending",
       shortcutsState: "shortcuts:state",
       shortcutsResume: "shortcuts:resume",
       onboardingState: "onboarding:state",
@@ -74,9 +76,10 @@ describe("contrat IPC desktop (DESKTOP.md §8.1)", () => {
       runError: "run:error",
       runCancelled: "run:cancelled",
       capsuleOpened: "capsule:opened",
+      replaceNotice: "replace:notice",
     });
-    expect(REQUEST_CHANNELS).toHaveLength(43);
-    expect(PUSH_CHANNELS).toHaveLength(5);
+    expect(REQUEST_CHANNELS).toHaveLength(45);
+    expect(PUSH_CHANNELS).toHaveLength(6);
   });
 
   it("enregistre un handler pour chaque canal requête du contrat", () => {
