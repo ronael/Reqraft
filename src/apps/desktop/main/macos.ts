@@ -95,21 +95,51 @@ function run() {
 `;
 }
 
+/** Prints `<process id>, <name>`: `osascript` separates list items with a comma. */
+export const FRONTMOST_PROCESS_SCRIPT =
+  'tell application "System Events" to get {unix id, name} of first application process whose frontmost is true';
+
+/**
+ * Designates the process by its id, never by its name. Two running apps can
+ * share a name — every Electron app in development is "Electron" — and
+ * System Events would take the first. A name is also the application's own
+ * text: written into a script, its quotation marks would end the string and
+ * the rest would run with Reqraft's permissions.
+ */
+export function bringToFrontScript(processId: number): string {
+  return `tell application "System Events" to set frontmost of (first application process whose unix id is ${String(processId)}) to true`;
+}
+
 export function createMacosBridge(
   run: OsascriptRunner,
   wait: (ms: number) => Promise<void> = delay,
 ): DesktopNativeBridge {
+  /** The process behind each name `frontmostApp` returned, for `activateApp`. */
+  const rememberedProcesses = new Map<string, number>();
+
+  async function frontmostProcess(): Promise<{ id: number; name: string }> {
+    const output = await run(FRONTMOST_PROCESS_SCRIPT);
+    const [, id, name] = /^(\d+), (.+)$/s.exec(output) ?? [];
+    if (id === undefined || name === undefined) {
+      throw new Error("System Events did not name the frontmost application.");
+    }
+    return { id: Number(id), name };
+  }
+
   async function frontmostApp(): Promise<string> {
-    return await run(
-      'tell application "System Events" to get name of first application process whose frontmost is true',
-    );
+    const { id, name } = await frontmostProcess();
+    rememberedProcesses.set(name, id);
+    return name;
   }
 
   async function activateApp(name: string, timeoutMs = 1500): Promise<boolean> {
-    await run(`tell application "System Events" to set frontmost of process "${name}" to true`);
+    const processId = rememberedProcesses.get(name);
+    if (processId === undefined) return false;
+
+    await run(bringToFrontScript(processId));
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
-      if ((await frontmostApp()) === name) {
+      if ((await frontmostProcess()).id === processId) {
         return true;
       }
       await wait(20);

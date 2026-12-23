@@ -47,6 +47,7 @@ import { createPowershellRunner, createWindowsBridge } from "./windows-bridge.js
 import { loginItemSystemSettingsUrl, readLoginItem, writeLoginItem } from "./login-item.js";
 import { readAltGrLetters } from "./windows-keyboard.js";
 import { installDesktopMenu } from "./menu.js";
+import { answerOwnPages, keepOnOwnPages, ownPages, type OwnPages } from "./own-pages.js";
 import {
   createSystemPermissionsProbe,
   openPermissionSettings,
@@ -289,7 +290,7 @@ async function reportDesktopE2eReadiness(options: {
 }): Promise<void> {
   // Le scénario d'abord : il ouvre des fenêtres et lance des runs, donc
   // l'inventaire doit être pris après lui, pas avant.
-  const scenarioName = process.env[DESKTOP_E2E_SCENARIO];
+  const scenarioName = developmentVariable(DESKTOP_E2E_SCENARIO);
   const scenario: E2eScenarioReport | undefined =
     scenarioName === undefined
       ? undefined
@@ -309,6 +310,7 @@ async function reportDesktopE2eReadiness(options: {
       surface: entry.surface,
       destroyed: entry.window.isDestroyed(),
       visible: entry.window.isVisible(),
+      url: entry.window.webContents.getURL(),
     }));
 
   const permissions = await probePermissions(options.permissionsProbe);
@@ -333,7 +335,7 @@ async function reportDesktopE2eReadiness(options: {
 }
 
 function createShortcutRegistrar(): (accelerator: string, handler: () => void) => boolean {
-  if (process.env[DESKTOP_E2E_REJECT_SHORTCUTS] === "1") {
+  if (developmentVariable(DESKTOP_E2E_REJECT_SHORTCUTS) === "1") {
     return () => false;
   }
   return (accelerator, handler) => globalShortcut.register(accelerator, handler);
@@ -591,7 +593,20 @@ async function initializeDesktopCredentials(config: Config): Promise<{
   return { runtime, launchKeys };
 }
 
+/**
+ * A variable only development and the end-to-end tests set.
+ *
+ * The installed app ignores it: a program that sets one for the whole session
+ * must not choose the page Reqraft's windows load, nor play a scenario in
+ * them. Only the readiness probe, and holding the app open after it, stay
+ * readable: the tests that launch the packaged app need them.
+ */
+function developmentVariable(name: string): string | undefined {
+  return app.isPackaged ? undefined : process.env[name];
+}
+
 function createWindowEnvironment(): {
+  isOwnPage: OwnPages;
   windowDefaults: { preloadPath: string };
   withSurface: (
     surface?: "popover" | "settings" | "onboarding",
@@ -600,8 +615,11 @@ function createWindowEnvironment(): {
 } {
   const mainDir = path.dirname(fileURLToPath(import.meta.url));
   registerRendererProtocol(path.join(mainDir, "../renderer"));
-  const devServerUrl = process.env.REQRAFT_DESKTOP_DEV_SERVER;
+  const devServerUrl = developmentVariable("REQRAFT_DESKTOP_DEV_SERVER");
+  const isOwnPage = ownPages(devServerUrl);
+  keepOnOwnPages(app, isOwnPage);
   return {
+    isOwnPage,
     windowDefaults: { preloadPath: path.join(mainDir, "../preload/index.cjs") },
     withSurface: (surface, params) => devServerSurfaceUrl(devServerUrl, surface, params),
   };
@@ -917,7 +935,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
   const relaunchApp = createRelauncher();
   const { captureService, permissionsProbe } = createCaptureRuntime();
 
-  const { withSurface, windowDefaults } = createWindowEnvironment();
+  const { withSurface, windowDefaults, isOwnPage } = createWindowEnvironment();
   const keepOpen = createKeepOpenPreference(config);
 
   const capsuleOptions = {
@@ -1024,7 +1042,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
   });
 
   registerIpcHandlers({
-    ipcMain,
+    ipcMain: answerOwnPages(ipcMain, isOwnPage),
     clipboard,
     launchKeys,
     platform: process.platform,
