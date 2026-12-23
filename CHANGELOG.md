@@ -107,6 +107,13 @@
 
 ### Command line
 
+- `rp init`'s connection check passes for a correct OpenAI setup. OpenAI refused
+  the check's own request (HTTP 400), so every setup was reported as failed. It
+  also passes when a model that thinks first had no room left to answer: the key
+  and the model were accepted.
+- `--max-output-tokens` goes above 8,192, and so does the same setting in the
+  configuration file and the desktop app. A higher value was lowered to 8,192
+  without a word.
 - `rp` stops waiting for the macOS keychain after 10 seconds, when it is locked
   and nobody answers its prompt, and says to unlock it instead of hanging.
 
@@ -134,6 +141,13 @@
 
 ### Providers
 
+- The automatic output limit leaves enough room for text in Chinese, Japanese,
+  Korean, Cyrillic or any other script. It counted four characters for one token,
+  as in English, so a long text could come back cut.
+- OpenAI models that always think (the GPT-5 family, the o series) get room for
+  it in the automatic output limit, whatever their name. Only the models offered
+  in the list did, so `gpt-5` or `o4-mini` could think until the limit and come
+  back empty.
 - Anthropic requests follow what each Claude model accepts. Reqraft no longer
   sends a temperature to the models that refuse one (Opus 4.7 and later, the
   Claude 5 family, Fable and Mythos), which answered HTTP 400. Models that
@@ -163,6 +177,10 @@
 
 ### Reliability and distribution
 
+- Dependencies with published security advisories were updated. Two of them,
+  `cross-spawn` and `ws`, come with `rp`, which gives neither any outside input.
+  `npm install -g @reqraft/cli` brings the corrected versions even without a new
+  release; the others only build and test Reqraft.
 - Releases publish the desktop installers again while no signing certificate
   is configured, as the 0.6.4 release did. The release notes open with a
   warning that the macOS installer is unsigned and how to open it; a partial
