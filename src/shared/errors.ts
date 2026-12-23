@@ -97,6 +97,9 @@ const ERROR_MESSAGE_RESOLVERS: Partial<Record<ReqraftErrorCode, ErrorMessageReso
   "provider.unsupported": (error, _provider, t) =>
     t("error.provider.unsupported", { provider: String(error.params?.provider ?? "") }),
   "credential.placeholder": (error, _provider, t) => {
+    if (error.params?.reason === "control-character") {
+      return t("error.credential.controlCharacter");
+    }
     const envName = error.params?.envName;
     return typeof envName === "string"
       ? t("error.credential.placeholderEnv", { envName })

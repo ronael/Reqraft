@@ -104,6 +104,15 @@
   Explorer, then quits; Quit leaves it as it is.
 - A placeholder key such as `your-api-key` in the environment no longer stops
   the app: that provider shows as not configured. `rp` still refuses it.
+- Removing a saved key puts the provider's environment variable back in use, at
+  once and after a restart. The app went on ignoring the variable for good, and
+  showed the provider as not configured.
+- A key saved with `rp auth login` shows as stored by the system, and Settings
+  can remove it. It showed as read from an environment variable. A key entered
+  in place of a saved one is used at once: the old one stayed until a restart.
+- On Windows, a damaged key file no longer hides every key and blocks new ones.
+  It is renamed `credentials.v1.invalid-<date>-<time>.json` in the same folder,
+  and a key can be saved again right away.
 - A global shortcut Electron cannot read, such as a hand-edited
   `desktopShortcuts` entry, is listed as unavailable in Settings and
   Diagnostics like a taken one, and the next combination is used, at start-up
@@ -123,6 +132,10 @@
   without a word.
 - `rp` stops waiting for the macOS keychain after 10 seconds, when it is locked
   and nobody answers its prompt, and says to unlock it instead of hanging.
+- On macOS, saving a key, with `rp auth login` or in the app, no longer puts it
+  on another program's command line, where any account on the Mac could read it
+  for a moment, nor in the error when saving fails. A key with a line break or
+  another control character inside is refused, with the reason.
 
 ### Secret detection
 

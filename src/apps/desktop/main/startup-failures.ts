@@ -74,22 +74,27 @@ export function invalidConfigChoice(response: number): InvalidConfigChoice {
 }
 
 /**
- * The name an unreadable settings file is set aside under, in its folder.
+ * The name an unreadable file is set aside under, in its folder.
  *
- * `config.invalid-<YYYYMMDD-HHMMSS>.json`, in local time since the person
- * reads it in Finder or Explorer, then `-2`, `-3`… while the name is `taken`:
- * an earlier copy is never written over.
+ * `config.json` becomes `config.invalid-<YYYYMMDD-HHMMSS>.json`, in local time
+ * since the person reads it in Finder or Explorer, then `-2`, `-3`… while the
+ * name is `taken`: an earlier copy is never written over.
  */
-export function invalidConfigBackupName(now: Date, taken: (name: string) => boolean): string {
+export function invalidFileBackupName(
+  file: string,
+  now: Date,
+  taken: (name: string) => boolean,
+): string {
   const pad = (value: number): string => String(value).padStart(2, "0");
   const day = `${String(now.getFullYear())}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
   const time = `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
-  const stem = `config.invalid-${day}-${time}`;
-  let name = `${stem}.json`;
+  const { name: original, ext } = path.parse(file);
+  const stem = `${original}.invalid-${day}-${time}`;
+  let name = `${stem}${ext}`;
   let copy = 1;
   while (taken(name)) {
     copy += 1;
-    name = `${stem}-${String(copy)}.json`;
+    name = `${stem}-${String(copy)}${ext}`;
   }
   return name;
 }
@@ -97,17 +102,17 @@ export function invalidConfigBackupName(now: Date, taken: (name: string) => bool
 /**
  * Renames the unreadable file in place, and returns its new path.
  *
- * The name is one no file holds yet. Nothing else writes `config.invalid-*`
- * names, and this instance holds the single-instance lock, so none appears
- * between the check and the rename.
+ * The name is one no file holds yet. Nothing else writes `*.invalid-*` names,
+ * and this instance holds the single-instance lock, so none appears between
+ * the check and the rename.
  */
-export async function setInvalidConfigAside(configPath: string, now = new Date()): Promise<string> {
-  const directory = path.dirname(configPath);
+export async function setInvalidFileAside(file: string, now = new Date()): Promise<string> {
+  const { dir, base } = path.parse(file);
   const backup = path.join(
-    directory,
-    invalidConfigBackupName(now, (name) => existsSync(path.join(directory, name))),
+    dir,
+    invalidFileBackupName(base, now, (name) => existsSync(path.join(dir, name))),
   );
-  await rename(configPath, backup);
+  await rename(file, backup);
   return backup;
 }
 

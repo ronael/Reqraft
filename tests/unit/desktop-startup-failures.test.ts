@@ -2,11 +2,11 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  invalidConfigBackupName,
   invalidConfigChoice,
   invalidConfigDialog,
+  invalidFileBackupName,
   isInvalidConfigError,
-  setInvalidConfigAside,
+  setInvalidFileAside,
   startupFailureBox,
 } from "@/apps/desktop/main/startup-failures.js";
 import { DEFAULT_CONFIG, loadUserConfig } from "@/config/loader.js";
@@ -63,10 +63,13 @@ describe("an unreadable settings file at start-up", () => {
     expect(invalidConfigChoice(3)).toBe("quit");
   });
 
-  it("names the file it sets aside after the local date and time", () => {
-    const name = invalidConfigBackupName(new Date(2026, 11, 2, 9, 5, 7), () => false);
+  it.each([
+    ["config.json", "config.invalid-20261202-090507.json"],
+    ["credentials.v1.json", "credentials.v1.invalid-20261202-090507.json"],
+  ])("names %s after the local date and time when it sets it aside", (file, backup) => {
+    const name = invalidFileBackupName(file, new Date(2026, 11, 2, 9, 5, 7), () => false);
 
-    expect(name).toBe("config.invalid-20261202-090507.json");
+    expect(name).toBe(backup);
   });
 
   it("never takes the name of an earlier copy", () => {
@@ -75,7 +78,7 @@ describe("an unreadable settings file at start-up", () => {
       "config.invalid-20261202-090507-2.json",
     ]);
 
-    const name = invalidConfigBackupName(new Date(2026, 11, 2, 9, 5, 7), (candidate) =>
+    const name = invalidFileBackupName("config.json", new Date(2026, 11, 2, 9, 5, 7), (candidate) =>
       taken.has(candidate),
     );
 
@@ -102,7 +105,7 @@ describe("an unreadable settings file at start-up", () => {
     const earlier = path.join(directory, "config.invalid-20261202-090507.json");
     await writeFile(earlier, "an earlier copy", "utf8");
 
-    const backup = await setInvalidConfigAside(file, now);
+    const backup = await setInvalidFileAside(file, now);
 
     expect(backup).toBe(path.join(directory, "config.invalid-20261202-090507-2.json"));
     expect(await readFile(backup, "utf8")).toBe("{ pas du JSON");
