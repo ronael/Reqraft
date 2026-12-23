@@ -17,7 +17,8 @@ export class DeepSeekProvider implements ProviderAdapter {
     baseUrl = "https://api.deepseek.com/v1",
     private readonly missingConfiguration = ["apiKey"],
   ) {
-    this.adapter = new OpenAICompatibleProvider("DeepSeek", {
+    this.adapter = new OpenAICompatibleProvider(this.name, {
+      id: this.id,
       baseUrl,
       apiKey,
       responseFormat: { type: "json_object" },

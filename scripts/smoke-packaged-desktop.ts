@@ -22,6 +22,9 @@ function validate(payload: DesktopE2eReadyPayload): void {
     if (window === undefined || window.destroyed) {
       throw new Error(`Packaged desktop is missing its ${surface} window.`);
     }
+    if (!window.url.startsWith("rq://renderer/")) {
+      throw new Error(`The packaged ${surface} window is not on Reqraft's page: "${window.url}"`);
+    }
   }
   const intents = new Set(payload.shortcuts.registered.map(({ intent }) => intent));
   if (!intents.has("capture") || !intents.has("input")) {
@@ -37,7 +40,11 @@ async function main(): Promise<void> {
   const child = spawnDesktop(
     home,
     path.join(home, "electron"),
-    { REQRAFT_DESKTOP_E2E_PROBE: "1" },
+    {
+      REQRAFT_DESKTOP_E2E_PROBE: "1",
+      // Where nothing listens: the installed app must load its own pages anyway.
+      REQRAFT_DESKTOP_DEV_SERVER: "http://127.0.0.1:9/",
+    },
     { executable },
   );
   try {

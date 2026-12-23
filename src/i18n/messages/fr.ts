@@ -444,7 +444,7 @@ export const fr = {
   "error.request.timeout": ({ timeoutMs }) =>
     `Le provider n’a pas répondu dans le délai de ${String(timeoutMs)} ms.`,
   "error.result.empty": () =>
-    "Le modèle a consommé la limite de sortie sans produire de texte visible. Réessaie avec une limite supérieure ou un modèle plus rapide.",
+    "Le modèle n’a renvoyé aucun texte exploitable. Réessaie, avec une limite de sortie supérieure ou un autre modèle si besoin.",
   "error.internal.unexpected": () => "Une erreur inattendue est survenue.",
   "error.clipboard.read": () => "Impossible de lire le presse-papiers.",
   "error.clipboard.write": () => "Impossible d'écrire dans le presse-papiers.",
@@ -469,6 +469,8 @@ export const fr = {
     `${provider} est inaccessible. Vérifie la connexion réseau et la base URL du provider, puis réessaie.`,
   "error.credential.placeholder": () =>
     "Cette valeur ressemble à un exemple, pas à une véritable clé API.",
+  "error.credential.controlCharacter": () =>
+    "Cette clé contient un retour à la ligne ou un autre caractère invisible. Copie-la de nouveau, puis réessaie.",
   "error.credential.placeholderEnv": ({ envName }) =>
     `${envName} contient une valeur d’exemple invalide. Corrige-la ou supprime-la avant de relancer Reqraft.`,
   "error.credential.storage": ({ provider, envName }) =>
@@ -528,7 +530,7 @@ export const fr = {
     "Votre demande est revenue sous forme de plan structuré ; vérifiez que rien n'a été ajouté.",
   "quality.rewriteInstruction": () =>
     "Le modèle demande de reformuler votre texte au lieu de le reformuler directement.",
-  "quality.outputTruncated": () => "Le provider a tronqué la sortie générée.",
+  "quality.outputTruncated": () => "La réponse a été coupée ; le texte est peut-être incomplet.",
   "quality.unstructuredResponse": () =>
     "Le provider a renvoyé une réponse non structurée ; le texte a été conservé.",
   "quality.modelWarning": ({ detail }) => detail,

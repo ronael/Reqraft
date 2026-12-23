@@ -51,6 +51,7 @@ import { startWindowsHelper } from "./windows-helper.js";
 import { loginItemSystemSettingsUrl, readLoginItem, writeLoginItem } from "./login-item.js";
 import { createPowershellRunner, readAltGrLetters } from "./windows-keyboard.js";
 import { installDesktopMenu } from "./menu.js";
+import { answerOwnPages, keepOnOwnPages, ownPages, type OwnPages } from "./own-pages.js";
 import {
   createSystemPermissionsProbe,
   openPermissionSettings,
@@ -85,6 +86,7 @@ import { identifyWindowsApp } from "./windows-app-id.js";
 import {
   createDesktopCredentialEnvironment,
   hydrateDesktopCredentials,
+  type LaunchKeys,
 } from "./credential-environment.js";
 import {
   createWindowsCredentialStore,
@@ -103,7 +105,7 @@ import {
   invalidConfigChoice,
   invalidConfigDialog,
   isInvalidConfigError,
-  setInvalidConfigAside,
+  setInvalidFileAside,
   startupFailureBox,
 } from "./startup-failures.js";
 import { resolveMainLocale, setMainLocale, t } from "./i18n.js";
@@ -340,7 +342,7 @@ async function reportDesktopE2eReadiness(options: {
 }): Promise<void> {
   // Le scénario d'abord : il ouvre des fenêtres et lance des runs, donc
   // l'inventaire doit être pris après lui, pas avant.
-  const scenarioName = process.env[DESKTOP_E2E_SCENARIO];
+  const scenarioName = developmentVariable(DESKTOP_E2E_SCENARIO);
   const scenario: E2eScenarioReport | undefined =
     scenarioName === undefined
       ? undefined
@@ -360,6 +362,7 @@ async function reportDesktopE2eReadiness(options: {
       surface: entry.surface,
       destroyed: entry.window.isDestroyed(),
       visible: entry.window.isVisible(),
+      url: entry.window.webContents.getURL(),
     }));
 
   const permissions = await probePermissions(options.permissionsProbe);
@@ -390,7 +393,7 @@ async function reportDesktopE2eReadiness(options: {
 }
 
 function createShortcutRegistrar(): (accelerator: string, handler: () => void) => boolean {
-  if (process.env[DESKTOP_E2E_REJECT_SHORTCUTS] === "1") {
+  if (developmentVariable(DESKTOP_E2E_REJECT_SHORTCUTS) === "1") {
     return () => false;
   }
   return (accelerator, handler) => globalShortcut.register(accelerator, handler);
@@ -641,14 +644,27 @@ interface DesktopCredentialRuntime {
 
 async function initializeDesktopCredentials(config: Config): Promise<{
   runtime: DesktopCredentialRuntime;
-  env: NodeJS.ProcessEnv;
+  launchKeys: LaunchKeys;
 }> {
   const runtime = createDesktopCredentialRuntime();
-  const env = await createDesktopCredentialEnvironment(process.env, config, runtime.hydrate);
-  return { runtime, env };
+  const launchKeys = await createDesktopCredentialEnvironment(process.env, config, runtime.hydrate);
+  return { runtime, launchKeys };
+}
+
+/**
+ * A variable only development and the end-to-end tests set.
+ *
+ * The installed app ignores it: a program that sets one for the whole session
+ * must not choose the page Reqraft's windows load, nor play a scenario in
+ * them. Only the readiness probe, and holding the app open after it, stay
+ * readable: the tests that launch the packaged app need them.
+ */
+function developmentVariable(name: string): string | undefined {
+  return app.isPackaged ? undefined : process.env[name];
 }
 
 function createWindowEnvironment(): {
+  isOwnPage: OwnPages;
   windowDefaults: { preloadPath: string };
   withSurface: (
     surface?: RendererSurface,
@@ -657,8 +673,11 @@ function createWindowEnvironment(): {
 } {
   const mainDir = path.dirname(fileURLToPath(import.meta.url));
   registerRendererProtocol(path.join(mainDir, "../renderer"));
-  const devServerUrl = process.env.REQRAFT_DESKTOP_DEV_SERVER;
+  const devServerUrl = developmentVariable("REQRAFT_DESKTOP_DEV_SERVER");
+  const isOwnPage = ownPages(devServerUrl);
+  keepOnOwnPages(app, isOwnPage);
   return {
+    isOwnPage,
     windowDefaults: { preloadPath: path.join(mainDir, "../preload/index.cjs") },
     withSurface: (surface, params) => devServerSurfaceUrl(devServerUrl, surface, params),
   };
@@ -727,14 +746,14 @@ function devServerSurfaceUrl(
 }
 
 async function openStartupWindow(options: {
-  env: NodeJS.ProcessEnv;
+  launchKeys: LaunchKeys;
   hydrateCredentials: (env: NodeJS.ProcessEnv) => Promise<void>;
   secureCredentialStorageAvailable: boolean;
   openOnboarding: () => void;
   openSettings: (tab?: string) => void;
 }): Promise<void> {
   const onboarding = await buildOnboardingState(
-    options.env,
+    options.launchKeys,
     options.hydrateCredentials,
     loadConfig,
     () => existsSync(configPath()),
@@ -961,7 +980,7 @@ async function readStartupConfig(): Promise<Config | null> {
     const choice = invalidConfigChoice(response);
     if (choice === "show-file") shell.showItemInFolder(file);
     if (choice !== "start-over") return null;
-    const backup = await setInvalidConfigAside(file);
+    const backup = await setInvalidFileAside(file);
     console.error(`Reqraft: the unreadable settings file was set aside as ${backup}`);
     return await loadConfig();
   }
@@ -1042,13 +1061,12 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
   tray.relabel();
   await preloadProfileCatalog();
 
-  const { runtime: credentialRuntime, env: desktopEnv } =
-    await initializeDesktopCredentials(config);
+  const { runtime: credentialRuntime, launchKeys } = await initializeDesktopCredentials(config);
 
   const relaunchApp = createRelauncher();
   const { captureService, systemClipboard, permissionsProbe } = createCaptureRuntime();
 
-  const { withSurface, windowDefaults } = createWindowEnvironment();
+  const { withSurface, windowDefaults, isOwnPage } = createWindowEnvironment();
   const keepOpen = createKeepOpenPreference(config);
 
   const capsuleOptions = {
@@ -1150,16 +1168,16 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     executeReprompt: (input) =>
       executeReprompt(input, { hydrateCredentials: hydrateDesktopCredentials }),
     loadConfig,
-    env: desktopEnv,
+    env: launchKeys.env,
     onRunEvent: (event) => {
       tray.setState(trayStateFor(event));
     },
   });
 
   registerIpcHandlers({
-    ipcMain,
+    ipcMain: answerOwnPages(ipcMain, isOwnPage),
     clipboard: systemClipboard,
-    env: desktopEnv,
+    launchKeys,
     platform: process.platform,
     secureCredentialStorageAvailable: credentialRuntime.secureStorageAvailable,
     hydrateCredentials: credentialRuntime.hydrate,
@@ -1221,7 +1239,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
 
   try {
     await openStartupWindow({
-      env: desktopEnv,
+      launchKeys,
       hydrateCredentials: credentialRuntime.hydrate,
       secureCredentialStorageAvailable: credentialRuntime.secureStorageAvailable,
       openOnboarding,

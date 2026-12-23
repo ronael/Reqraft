@@ -20,6 +20,12 @@
   before, but the message now says what to do with it. If you already have a
   profile called `expert`, rename it to keep it.
 
+### Rewriting
+
+- A model that gets its list of changes or warnings wrong no longer costs the
+  rewrite, and one that returns an empty rewrite gets a clear message. The raw
+  JSON of its answer used to be pasted as the prompt.
+
 ### Quality checks
 
 - A tool named in a sentence, such as "the existing npm scripts" or "test it
@@ -27,6 +33,13 @@
   `Node.js` as an invented file, or `Cart.tsx` when the request gives
   `src/components/Cart.tsx`. Commands between backticks are all still reported;
   in plain text, one with an unusual verb can now go unnoticed.
+- Fewer good rewrites are sent to review. "HTML/CSS/JS" or "React/Next.js" is
+  no longer taken for an invented path, "3,5 jours" for a loss of "3.5 jours",
+  nor `pnpm test` for an invented command when the request says to run the tests
+  with pnpm. A version that changes, 3.11 to 3.12, is still reported.
+- Checking a rewrite no longer freezes the app on a long text. A 100 KB stack
+  trace took several seconds, and a single link or token of more than 32,767
+  characters made the rewrite fail once the answer had arrived.
 - An answer cut by the output limit shows the text received so far, with the
   same warning. It used to show raw JSON.
 
@@ -145,6 +158,15 @@
   Explorer, then quits; Quit leaves it as it is.
 - A placeholder key such as `your-api-key` in the environment no longer stops
   the app: that provider shows as not configured. `rp` still refuses it.
+- Removing a saved key puts the provider's environment variable back in use, at
+  once and after a restart. The app went on ignoring the variable for good, and
+  showed the provider as not configured.
+- A key saved with `rp auth login` shows as stored by the system, and Settings
+  can remove it. It showed as read from an environment variable. A key entered
+  in place of a saved one is used at once: the old one stayed until a restart.
+- On Windows, a damaged key file no longer hides every key and blocks new ones.
+  It is renamed `credentials.v1.invalid-<date>-<time>.json` in the same folder,
+  and a key can be saved again right away.
 - A global shortcut Electron cannot read, such as a hand-edited
   `desktopShortcuts` entry, is listed as unavailable in Settings and
   Diagnostics like a taken one, and the next combination is used, at start-up
@@ -152,11 +174,29 @@
 - When the macOS keychain does not answer within 10 seconds, for instance
   because it is locked and nobody answers its prompt, the app no longer waits
   for it: that provider shows as not configured.
+- On macOS, the result goes back to the application it came from even when
+  another one has the same name, as two Electron apps in development do. It
+  went to the first of them. An application with a quotation mark in its name
+  works too: the name no longer enters the script macOS runs.
+- The installed app ignores the variables meant for development, one of which
+  could make its windows load another page. Its windows stay on Reqraft's own
+  pages, and the main process answers no other.
 
 ### Command line
 
+- `rp init`'s connection check passes for a correct OpenAI setup. OpenAI refused
+  the check's own request (HTTP 400), so every setup was reported as failed. It
+  also passes when a model that thinks first had no room left to answer: the key
+  and the model were accepted.
+- `--max-output-tokens` goes above 8,192, and so does the same setting in the
+  configuration file and the desktop app. A higher value was lowered to 8,192
+  without a word.
 - `rp` stops waiting for the macOS keychain after 10 seconds, when it is locked
   and nobody answers its prompt, and says to unlock it instead of hanging.
+- On macOS, saving a key, with `rp auth login` or in the app, no longer puts it
+  on another program's command line, where any account on the Mac could read it
+  for a moment, nor in the error when saving fails. A key with a line break or
+  another control character inside is refused, with the reason.
 - On Windows, messages name the `reprompt` command instead of `rp`. Both are
   installed, but PowerShell has its own `rp`, which deletes registry values, and
   typing `rp init` there never reached Reqraft.
@@ -199,6 +239,13 @@
 
 ### Providers
 
+- The automatic output limit leaves enough room for text in Chinese, Japanese,
+  Korean, Cyrillic or any other script. It counted four characters for one token,
+  as in English, so a long text could come back cut.
+- OpenAI models that always think (the GPT-5 family, the o series) get room for
+  it in the automatic output limit, whatever their name. Only the models offered
+  in the list did, so `gpt-5` or `o4-mini` could think until the limit and come
+  back empty.
 - Anthropic requests follow what each Claude model accepts. Reqraft no longer
   sends a temperature to the models that refuse one (Opus 4.7 and later, the
   Claude 5 family, Fable and Mythos), which answered HTTP 400. Models that
@@ -213,9 +260,25 @@
   also from OpenAI-compatible endpoints) used to read as a rate limit to wait
   out, and Anthropic's "credit balance is too low" (HTTP 400) as a request
   rejected for its model. The provider's answer is still never shown.
+- An error the provider sends in the middle of its answer is reported for what
+  it is: an overload, a rate limit, missing credit. The beginning of the answer
+  used to come back as the result, or the error to read as a network problem.
+- A connection lost while the answer arrives, or a Wi-Fi sign-in page in its
+  place, now says the provider is unreachable and what to check. It used to end
+  in "An unexpected error occurred", or to blame the output limit.
+- `rp auth login mistral` and `deepseek` name the provider whose key is refused.
+  They blamed "openai-compatible" and a variable that has nothing to do with it.
+- An answer stopped by a content filter, a refusal, a full context window or a
+  connection closed early shows the text received so far, marked as incomplete,
+  like one cut by the output limit. It used to show raw JSON. When no text came
+  at all, the message no longer blames the output limit.
 
 ### Reliability and distribution
 
+- Dependencies with published security advisories were updated. Two of them,
+  `cross-spawn` and `ws`, come with `rp`, which gives neither any outside input.
+  `npm install -g @reqraft/cli` brings the corrected versions even without a new
+  release; the others only build and test Reqraft.
 - Releases publish the desktop installers again while no signing certificate
   is configured, as the 0.6.4 release did. The release notes open with a
   warning that the macOS installer is unsigned and how to open it; a partial

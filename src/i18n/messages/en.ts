@@ -440,7 +440,7 @@ export const en = {
   "error.request.timeout": ({ timeoutMs }) =>
     `The provider did not respond within ${String(timeoutMs)} ms.`,
   "error.result.empty": () =>
-    "The model reached its output limit without producing visible text. Try a higher limit or a faster model.",
+    "The model returned no usable text. Try again, with a higher output limit or another model if needed.",
   "error.internal.unexpected": () => "An unexpected error occurred.",
   "error.clipboard.read": () => "Unable to read the clipboard.",
   "error.clipboard.write": () => "Unable to write to the clipboard.",
@@ -463,6 +463,8 @@ export const en = {
   "error.provider.network": ({ provider }) =>
     `${provider} is unreachable. Check the network connection and provider base URL, then retry.`,
   "error.credential.placeholder": () => "This value looks like a placeholder, not a real API key.",
+  "error.credential.controlCharacter": () =>
+    "This key contains a line break or another invisible character. Copy it again, then retry.",
   "error.credential.placeholderEnv": ({ envName }) =>
     `${envName} contains an invalid placeholder. Correct or remove it before restarting Reqraft.`,
   "error.credential.storage": ({ provider, envName }) =>
@@ -517,7 +519,7 @@ export const en = {
     "Your request came back as a structured plan; check that nothing was added.",
   "quality.rewriteInstruction": () =>
     "The model asks for a rewrite instead of rewriting your text directly.",
-  "quality.outputTruncated": () => "The provider truncated the generated output.",
+  "quality.outputTruncated": () => "The answer was cut short; the text may be incomplete.",
   "quality.unstructuredResponse": () =>
     "The provider returned an unstructured response; the text was preserved.",
   "quality.modelWarning": ({ detail }) => detail,

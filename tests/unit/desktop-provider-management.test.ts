@@ -261,8 +261,9 @@ describe("credential:delete", () => {
   });
 
   it("retire aussi la clé hydratée de l'environnement desktop", async () => {
-    const env = { ANTHROPIC_API_KEY: "hydrated-key" };
+    const env: NodeJS.ProcessEnv = {};
     harness({ desktopKeychainProviders: ["anthropic"] }, "darwin", env);
+    env.ANTHROPIC_API_KEY = "hydrated-key";
 
     const response = (await ipcMain.invoke(IPC_CHANNELS.credentialDelete, {
       provider: "anthropic",

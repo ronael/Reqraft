@@ -199,6 +199,8 @@ export interface DesktopE2eWindowInfo {
   surface: string;
   destroyed: boolean;
   visible: boolean;
+  /** La page chargée : celle de l'app, ou celle du serveur de dev. */
+  url: string;
 }
 
 /**
