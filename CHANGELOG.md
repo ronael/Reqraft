@@ -127,6 +127,10 @@
 - The installed app ignores the variables meant for development, one of which
   could make its windows load another page. Its windows stay on Reqraft's own
   pages, and the main process answers no other.
+- The desktop app offers AI providers a post-quantum key exchange
+  (X25519MLKEM768), as browsers do. Its requests used only a classical one,
+  which a large enough quantum computer could break, even on traffic recorded
+  today. A provider that does not support it is reached as before.
 
 ### Command line
 
