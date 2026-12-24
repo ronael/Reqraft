@@ -125,6 +125,10 @@ export async function login(
     write: process.stdout.write.bind(process.stdout),
   };
   const env = dependencies.env ?? process.env;
+  // Said before the key is typed, not after it was checked online.
+  if (dependencies.setCredential === undefined && !supportsSecureCredentialStorage()) {
+    throw storageFailure(provider, undefined);
+  }
   printScreen(t("auth.login.title", { provider }), t("auth.login.subtitle"), output);
   output.log(t("auth.login.configNote"));
   const answer = await (dependencies.readSecret ?? readSecret)(
@@ -174,7 +178,7 @@ export async function logout(
 function storageFailure(provider: CredentialProvider, error: unknown): ReqraftError {
   if (isKeychainTimeout(error)) return error;
   return new ReqraftError("credential.storage_unavailable", EXIT_CODES.INVALID_CONFIGURATION, {
-    params: { provider },
+    params: { provider, envName: getProviderEnvName(provider) },
     cause: error,
   });
 }

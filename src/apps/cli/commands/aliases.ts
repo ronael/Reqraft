@@ -110,6 +110,9 @@ async function runSet(
 
     await setAlias(configPath, shell, name, false);
     output.log(t("alias.added", { name, command: operation.reloadCommand }));
+    if (shell === "powershell" && process.platform === "win32") {
+      output.log(t("alias.powershellPolicy"));
+    }
     return EXIT_CODES.SUCCESS;
   } catch (error) {
     reportAliasError(error, output, t);

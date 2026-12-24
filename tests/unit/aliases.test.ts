@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, beforeEach } from "vitest";
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { commandName } from "@/i18n/command-name.js";
 import { listAliases, removeAlias, setAlias } from "@/apps/cli/aliases/manager.js";
 import { runAlias } from "@/apps/cli/commands/aliases.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
@@ -82,6 +83,27 @@ describe("alias manager on temporary files", () => {
     expect(content).toContain('alias p="rp"');
   });
 
+  it("leaves alone a file that is not UTF-8, as Windows PowerShell writes it", async () => {
+    const utf16 = Buffer.from("\uFEFFSet-Location 'D:\\Été'\r\n", "utf16le");
+    writeFileSync(configPath, utf16);
+
+    await expect(setAlias(configPath, "powershell", "p", false)).rejects.toMatchObject({
+      errorCode: "alias.file_encoding",
+      params: { path: configPath },
+    });
+    expect(readFileSync(configPath)).toEqual(utf16);
+  });
+
+  it("keeps the mark Windows PowerShell needs to read accents", async () => {
+    writeFileSync(configPath, "\uFEFF# Réglages\r\n", "utf8");
+
+    await setAlias(configPath, "powershell", "p", false);
+    expect(readFileSync(configPath, "utf8")).toMatch(/^\uFEFF# Réglages\n\n# >>> rp aliases >>>/);
+
+    await removeAlias(configPath, "powershell", "p", false);
+    expect(readFileSync(configPath, "utf8")).toMatch(/^\uFEFF# Réglages\n/);
+  });
+
   it("supports dry-run", async () => {
     const operation = await setAlias(configPath, "bash", "p", true);
     expect(operation.added).toContain("p");
@@ -130,7 +152,7 @@ describe("alias command", () => {
     await expect(runAlias("set", undefined, { output, shell: "bash", configPath })).resolves.toBe(
       EXIT_CODES.INVALID_INPUT,
     );
-    expect(errors).toEqual(["Usage : rp alias set <nom>"]);
+    expect(errors).toEqual([`Usage : ${commandName()} alias set <nom>`]);
   });
 
   it("returns invalid configuration when no supported shell is detected", async () => {

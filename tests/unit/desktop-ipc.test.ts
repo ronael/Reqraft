@@ -74,9 +74,10 @@ describe("contrat IPC desktop (DESKTOP.md §8.1)", () => {
       runError: "run:error",
       runCancelled: "run:cancelled",
       capsuleOpened: "capsule:opened",
+      replaceNotice: "replace:notice",
     });
     expect(REQUEST_CHANNELS).toHaveLength(43);
-    expect(PUSH_CHANNELS).toHaveLength(5);
+    expect(PUSH_CHANNELS).toHaveLength(6);
   });
 
   it("enregistre un handler pour chaque canal requête du contrat", () => {
@@ -770,6 +771,19 @@ describe("doctor:copy", () => {
     expect(copied).toContain("- [fail] provider:openai: OPENAI_API_KEY");
     // Le dossier personnel ne part pas dans une issue publique.
     expect(copied).not.toContain("prenom.nom");
+  });
+
+  it("échoue quand un autre programme garde le presse-papiers", async () => {
+    const harness = setup({});
+    registerIpcHandlers({
+      ipcMain: harness.ipcMain,
+      clipboard: { ...harness.clipboard, readText: () => "copié par un autre programme" },
+      runDoctorReport: () => Promise.resolve({ checks: [] }),
+    });
+
+    await expect(
+      harness.ipcMain.invoke(IPC_CHANNELS.doctorCopy, undefined, harness.sender),
+    ).rejects.toThrow("another program is using the clipboard");
   });
 
   it("refuse toute charge utile : le renderer ne dicte jamais ce qui est copié", async () => {

@@ -38,8 +38,9 @@ Référence normative : `docs/internal/DESKTOP.md`. Journal : `docs/internal/WOR
 - **Remplacement direct (`⌘⌃⇧R`)** — la capture habituelle, dont le résultat
   remplace la sélection dès qu'il est prêt, sans `⏎`. Il ne part tout seul que
   s'il est complet, jugé bon par les contrôles de fidélité, et que personne n'a
-  repris la main pendant la génération (une frappe ou un clic suffit). Sinon la
-  capsule reste sur le résultat, dit pourquoi, et `⏎` remplace comme d'habitude.
+  repris la main pendant la génération (une frappe, un clic ou un changement de
+  fenêtre suffit). Sinon la capsule reste sur le résultat, dit pourquoi, et `⏎`
+  remplace comme d'habitude.
   La règle vit dans `renderer/capsule/auto-apply.ts`, un module pur.
 
 - **Fenêtres gardées ouvertes** — la capsule et le popover ne disparaissent

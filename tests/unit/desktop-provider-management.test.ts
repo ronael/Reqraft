@@ -73,7 +73,7 @@ function harness(
 
   registerIpcHandlers({
     ipcMain,
-    clipboard: { writeText: vi.fn() },
+    clipboard: { writeText: vi.fn(), readText: () => "" },
     env,
     platform,
     ...(secureCredentialStorage === undefined ? {} : { secureCredentialStorageAvailable: true }),
@@ -287,7 +287,7 @@ describe("credential:save from the Desktop", () => {
     });
     registerIpcHandlers({
       ipcMain: localIpc,
-      clipboard: { writeText: vi.fn() },
+      clipboard: { writeText: vi.fn(), readText: () => "" },
       env,
       platform: "win32",
       secureCredentialStorageAvailable: true,
@@ -324,7 +324,7 @@ describe("credential:save from the Desktop", () => {
     });
     registerIpcHandlers({
       ipcMain: localIpc,
-      clipboard: { writeText: vi.fn() },
+      clipboard: { writeText: vi.fn(), readText: () => "" },
       env,
       secureCredentialStorageAvailable: true,
       loadConfig: () => Promise.resolve(current),
@@ -618,7 +618,7 @@ function testHarness(options: {
 
   registerIpcHandlers({
     ipcMain: localIpc,
-    clipboard: { writeText: vi.fn() },
+    clipboard: { writeText: vi.fn(), readText: () => "" },
     env: options.env ?? {},
     loadConfig: () => Promise.resolve(current),
     saveConfig: () => Promise.resolve(),

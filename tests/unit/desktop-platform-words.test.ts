@@ -16,6 +16,7 @@ describe("platformWords", () => {
   it("donne les touches et les mots de macOS", () => {
     expect(platformWords("darwin", DESKTOP_EN)).toEqual({
       paste: "⌘V",
+      undo: "⌘Z",
       compare: "⌘D",
       hold: "⌥",
       trayArea: "menu bar",
@@ -26,6 +27,7 @@ describe("platformWords", () => {
   it("donne ceux de Windows, en français comme en anglais", () => {
     expect(platformWords("win32", DESKTOP_EN)).toMatchObject({
       paste: "Ctrl+V",
+      undo: "Ctrl+Z",
       compare: "Ctrl+D",
       hold: "Alt",
       trayArea: "notification area",

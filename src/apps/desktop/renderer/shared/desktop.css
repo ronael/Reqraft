@@ -100,6 +100,21 @@ body {
     0 0 60px rgba(139, 92, 246, 0.1);
 }
 
+/*
+ * Seul macOS floute ce qui se trouve derrière la fenêtre et en dessine l'ombre.
+ * Ailleurs, le texte de l'application du dessous se lirait au travers, et le
+ * panneau n'aurait aucun bord sur un fond sombre : la fenêtre s'arrête au ras de
+ * lui et coupe tout ce qu'il peint au-dehors. Il devient donc opaque, et porte
+ * son contour à l'intérieur. `outline` ne prend pas de place : la géométrie de
+ * la capsule, calculée au pixel, ne bouge pas.
+ */
+:root:not([data-platform="darwin"]) :is(.capsule, .popover) {
+  background: rgb(16, 16, 23);
+  box-shadow: none;
+  outline: 1px solid rgba(255, 255, 255, 0.14);
+  outline-offset: -1px;
+}
+
 .capsule-bottom {
   position: relative;
   flex-shrink: 0;
@@ -4377,6 +4392,135 @@ kbd {
   /* `both` conserve l'état final : le message reste visible, il n'arrive plus. */
   .toast {
     animation-duration: 1ms;
+  }
+}
+
+/*
+ * Le bandeau du remplacement (`renderer/replace-notice/`), seul dans une
+ * fenêtre transparente que les clics traversent. La fenêtre est plus grande
+ * que la pastille : sa marge porte l'ombre.
+ *
+ * Opaque comme les autres annonces : il recouvre une autre application, que
+ * seul le système saurait flouter, et un fond translucide sans flou laisserait
+ * lire le texte du dessous au travers de la confirmation.
+ *
+ * Entrée et sortie sur la même courbe symétrique et la même durée : une sortie
+ * plus brève, ou qui ralentit en finissant, se lit comme une coupure.
+ */
+.replace-notice {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.replace-notice-pill {
+  --rq-notice-curve: cubic-bezier(0.45, 0, 0.55, 1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* `REPLACE_NOTICE_PILL_HEIGHT` : le placement aligne ce bord sur la capsule. */
+  height: 30px;
+  /* Le contenu mesuré, plus le rembourrage et le bord. Sans mesure : `auto`. */
+  width: calc(var(--rq-notice-content) + 28px);
+  max-width: calc(100% - 24px);
+  padding: 0 13px;
+  overflow: hidden;
+  /*
+   * Plus franc que le trait des messages : la pastille se pose sur n'importe
+   * quelle application, et sur un éditeur sombre ce trait-là disparaissait.
+   */
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: var(--rq-toast-surface);
+  /* Le voile du ton passe par une ombre intérieure : un dégradé ne se fond pas. */
+  box-shadow:
+    inset 0 0 0 999px transparent,
+    0 8px 22px rgba(0, 0, 0, 0.42);
+  color: var(--rq-msg-info-text);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translate3d(0, 4px, 0);
+  transition-property: opacity, transform, border-color, box-shadow, color;
+  transition-duration: var(--rq-notice-fade);
+  transition-timing-function: var(--rq-notice-curve);
+}
+
+.replace-notice-pill[data-visible="true"] {
+  opacity: 1;
+  transform: none;
+}
+
+/*
+ * D'un libellé visible au suivant, la pastille s'élargit au lieu de sauter, et
+ * le nouveau libellé entre en fondu : sinon le début de l'élargissement en
+ * montrait un fragment coupé aux deux bouts.
+ */
+.replace-notice-pill[data-morph="true"] {
+  transition-property: opacity, transform, border-color, box-shadow, color, width;
+}
+
+.replace-notice-pill[data-morph="true"] .replace-notice-content {
+  animation: rq-notice-content-in var(--rq-notice-fade) var(--rq-notice-curve) both;
+}
+
+@keyframes rq-notice-content-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.replace-notice-pill[data-tone="success"] {
+  border-color: var(--rq-msg-success-line);
+  box-shadow:
+    inset 0 0 0 999px var(--rq-msg-success-fill),
+    0 8px 22px rgba(0, 0, 0, 0.42);
+  color: var(--rq-msg-success-text);
+}
+
+/* Jamais rétréci : c'est sa largeur naturelle que l'on mesure. */
+.replace-notice-content {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 7px;
+}
+
+.replace-notice-icon {
+  flex-shrink: 0;
+}
+
+/* Un nom d'application très long se tronque ; le raccourci reste lisible. */
+.replace-notice-text {
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.replace-notice-hint {
+  color: var(--rq-msg-info-text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Plus de glissement ni d'élargissement, et un fondu plus bref, jamais une coupure. */
+  .replace-notice-pill {
+    transform: none;
+    transition-duration: 140ms;
+  }
+
+  .replace-notice-pill[data-morph="true"] {
+    transition-property: opacity, border-color, box-shadow, color;
+  }
+
+  .replace-notice-pill[data-morph="true"] .replace-notice-content {
+    animation-duration: 140ms;
   }
 }
 

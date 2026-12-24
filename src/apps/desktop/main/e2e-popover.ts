@@ -12,7 +12,7 @@
 
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { CapsuleUiWindow } from "./e2e-capsule.js";
+import { COMMAND_MODIFIER, type CapsuleUiWindow } from "./e2e-capsule.js";
 import type { PopoverMeasure, PopoverUiReport } from "@/apps/desktop/shared/e2e-report.js";
 
 interface PopoverUiTargets {
@@ -246,8 +246,9 @@ export async function runPopoverUiScenario(targets: PopoverUiTargets): Promise<P
     target,
     `(() => { window.__rqAlive = ${JSON.stringify(marker)}; document.querySelector(${JSON.stringify(RESULT_FIELD)})?.focus(); return true })()`,
   );
-  target.webContents.sendInputEvent({ type: "keyDown", keyCode: "Return", modifiers: ["meta"] });
-  target.webContents.sendInputEvent({ type: "keyUp", keyCode: "Return", modifiers: ["meta"] });
+  const modifiers = [COMMAND_MODIFIER] as ("meta" | "control")[];
+  target.webContents.sendInputEvent({ type: "keyDown", keyCode: "Return", modifiers });
+  target.webContents.sendInputEvent({ type: "keyUp", keyCode: "Return", modifiers });
   await waitFor(
     target,
     `(() => {

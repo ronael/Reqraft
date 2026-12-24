@@ -22,7 +22,12 @@ import type { LoginItemState } from "@/apps/desktop/shared/ipc-contract.js";
 
 /** Ce qu'Electron expose de `app` pour les éléments d'ouverture. */
 export interface LoginItemApi {
-  getLoginItemSettings(): { openAtLogin: boolean; status?: string };
+  getLoginItemSettings(): {
+    openAtLogin: boolean;
+    status?: string;
+    /** Windows : faux quand l'entrée existe mais que Windows ne la lancera pas. */
+    executableWillLaunchAtLogin?: boolean;
+  };
   setLoginItemSettings(settings: { openAtLogin: boolean }): void;
 }
 
@@ -49,9 +54,21 @@ export function readLoginItem(
   return {
     available: true,
     managedBy: "app",
-    enabled: settings.openAtLogin,
+    enabled: settings.openAtLogin && !disabledInWindows(settings, environment),
     needsApproval: settings.status === REQUIRES_APPROVAL,
   };
+}
+
+/**
+ * Désactiver Reqraft dans le Gestionnaire des tâches laisse l'entrée de
+ * démarrage en place : `openAtLogin` reste vrai, et l'interrupteur annonçait
+ * une ouverture qui n'aurait pas lieu. La réactiver ici efface ce refus.
+ */
+function disabledInWindows(
+  settings: ReturnType<LoginItemApi["getLoginItemSettings"]>,
+  environment: LoginItemEnvironment,
+): boolean {
+  return environment.platform === "win32" && settings.executableWillLaunchAtLogin === false;
 }
 
 /**

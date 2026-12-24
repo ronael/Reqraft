@@ -99,6 +99,8 @@ import { buildDoctorReport, formatDoctorReport } from "./doctor.js";
 import { trackLaunchKeys, type LaunchKeys } from "./credential-environment.js";
 import { failuresAsSentences, rendererFailure } from "./ipc-failures.js";
 import type { CaptureService } from "./capture-service.js";
+import { writeClipboard, type WritableClipboard } from "./clipboard-write.js";
+import { pasteIntoSource, type PasteHooks } from "./paste.js";
 import type { PermissionsReport } from "./permissions.js";
 import { mainLocale, t } from "./i18n.js";
 import { applySavedPreferences } from "./saved-preferences.js";
@@ -122,13 +124,10 @@ export interface IpcMainLike {
   handle(channel: string, listener: (event: IpcEventLike, payload: unknown) => unknown): void;
 }
 
-export interface ClipboardLike {
-  writeText(text: string): void;
-}
-
-export interface DesktopIpcDependencies {
+/** Les crochets du collage (`hideCapsule`, le bandeau…) : voir `paste.ts`. */
+export interface DesktopIpcDependencies extends PasteHooks {
   ipcMain: IpcMainLike;
-  clipboard: ClipboardLike;
+  clipboard: WritableClipboard;
   service?: RepromptService;
   loadConfig?: () => Promise<Config>;
   /**
@@ -198,19 +197,6 @@ export interface DesktopIpcDependencies {
    * borne à la zone de travail.
    */
   resizeCapsule?: (height: number, sender: RunEventSender) => void;
-  /**
-   * Cache la capsule avant de coller, et la ramène si le collage échoue.
-   *
-   * La capsule est un `type: "panel"` : sur macOS, un panneau non activant
-   * garde le focus clavier **sans** rendre l'application frontmost. System
-   * Events répondait donc que l'application source était déjà au premier plan,
-   * `activateApp` confirmait une bascule qui n'avait jamais lieu, et ⌘V
-   * atterrissait dans la capsule — sélection intacte, remplacement déclaré
-   * réussi. Rendre le focus pour de bon est la seule façon de coller au bon
-   * endroit.
-   */
-  hideCapsule?: () => void;
-  showCapsule?: () => void;
   /** Lot 5: structured doctor report (settings Diagnostic tab). */
   runDoctorReport?: () => Promise<DoctorReport>;
   /**
@@ -354,24 +340,14 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
     // pas d'instant où le texte appliqué pourrait différer de celui affiché.
     const accepted = text ?? stored;
     if (mode === "copy") {
-      clipboard.writeText(accepted);
-      return { applied: true };
+      return { applied: await writeClipboard(clipboard, accepted) };
     }
     // "replace" reinjects into the recorded source app — never into whatever
     // is frontmost now, which would be the capsule itself (§5.2).
     if (!dependencies.captureService) {
       return { applied: false };
     }
-
-    // Le focus d'abord, la frappe ensuite : voir `hideCapsule`.
-    dependencies.hideCapsule?.();
-    const outcome = await dependencies.captureService.replace(accepted);
-    if (!outcome.applied) {
-      // Le message d'échec s'affiche dans la capsule : la cacher sans la
-      // ramener le rendrait invisible.
-      dependencies.showCapsule?.();
-    }
-    return outcome;
+    return await pasteIntoSource(dependencies, dependencies.captureService, accepted);
   });
 
   ipcMain.handle(IPC_CHANNELS.configRead, async (_event, payload) => {
@@ -980,13 +956,12 @@ function registerDoctorHandlers(
     // choisit jamais son contenu, et aucune chaîne venue de lui n'atteint le
     // presse-papiers par ce chemin.
     EmptyRequestSchema.parse(payload);
-    clipboard.writeText(
-      formatDoctorReport(await doctorReport(), {
-        version,
-        platform: process.platform,
-        homeDir: dependencies.homeDir?.() ?? homedir(),
-      }),
-    );
+    const report = formatDoctorReport(await doctorReport(), {
+      version,
+      platform: process.platform,
+      homeDir: dependencies.homeDir?.() ?? homedir(),
+    });
+    if (!(await writeClipboard(clipboard, report))) throw new Error(t("main.clipboardBusy"));
     return { copied: true };
   });
 }
