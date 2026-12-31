@@ -16,6 +16,7 @@ export type ReqraftErrorCode =
   | "alias.name_reserved"
   | "alias.exists"
   | "alias.not_found"
+  | "alias.file_encoding"
   | "profile.unknown"
   | "level.invalid"
   | "provider.unsupported"

@@ -39,6 +39,20 @@ describe("result:accept", () => {
     expect(harness.clipboard.writeText).toHaveBeenCalledWith("demande reformulée");
   });
 
+  it("mode copy : le dit quand un autre programme garde le presse-papiers", async () => {
+    const harness = setup({});
+    await finishRun(harness);
+    harness.clipboard.readText = () => "copié par un autre programme";
+
+    await expect(
+      harness.ipcMain.invoke(
+        IPC_CHANNELS.resultAccept,
+        { runId: "run-1", mode: "copy" },
+        harness.sender,
+      ),
+    ).resolves.toEqual({ applied: false });
+  });
+
   it("mode replace : dégradé explicite tant que le lot 2 n'est pas livré", async () => {
     const harness = setup({});
     await finishRun(harness);
@@ -275,6 +289,17 @@ describe("result:accept en mode replace", () => {
       showCapsule: () => {
         order.push("reveal");
       },
+      replaceNotice: {
+        pending: () => {
+          order.push("notice:pending");
+        },
+        done: () => {
+          order.push("notice:done");
+        },
+        dismiss: () => {
+          order.push("notice:dismiss");
+        },
+      },
     });
     await harness.ipcMain.invoke(IPC_CHANNELS.repromptStart, { input: "demande" }, harness.sender);
     await vi.waitFor(() => {
@@ -288,7 +313,8 @@ describe("result:accept en mode replace", () => {
     );
 
     // Cachée avant la frappe, et laissée cachée : la capsule se ferme ensuite.
-    expect(order).toEqual(["hide", "replace"]);
+    // Le bandeau prend sa place pendant le collage, puis confirme.
+    expect(order).toEqual(["hide", "notice:pending", "replace", "notice:done"]);
   });
 
   it("ramène la capsule quand le remplacement a échoué", async () => {
@@ -315,6 +341,17 @@ describe("result:accept en mode replace", () => {
       showCapsule: () => {
         order.push("reveal");
       },
+      replaceNotice: {
+        pending: () => {
+          order.push("notice:pending");
+        },
+        done: () => {
+          order.push("notice:done");
+        },
+        dismiss: () => {
+          order.push("notice:dismiss");
+        },
+      },
     });
     await harness.ipcMain.invoke(IPC_CHANNELS.repromptStart, { input: "demande" }, harness.sender);
     await vi.waitFor(() => {
@@ -327,7 +364,9 @@ describe("result:accept en mode replace", () => {
       harness.sender,
     );
 
-    expect(order).toEqual(["hide", "reveal"]);
+    // Le bandeau s'efface avant que la capsule revienne : c'est elle qui porte
+    // le message, et rien ne doit annoncer un remplacement qui n'a pas eu lieu.
+    expect(order).toEqual(["hide", "notice:pending", "notice:dismiss", "reveal"]);
   });
 
   it("porte jusqu'au renderer la raison d'un remplacement refusé", async () => {

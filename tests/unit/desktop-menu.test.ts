@@ -26,10 +26,12 @@ function roles(items: MenuTemplateItem[]): string[] {
 
 describe("le gabarit du menu desktop", () => {
   it("ne porte aucun rôle qui vole un raccourci de la capsule", () => {
-    for (const devTools of [true, false]) {
-      const installed = roles(desktopMenuTemplate({ devTools }));
-      for (const interdit of FORBIDDEN_MENU_ROLES) {
-        expect(installed, `devTools=${String(devTools)}`).not.toContain(interdit);
+    for (const platform of ["darwin", "win32"] as const) {
+      for (const devTools of [true, false]) {
+        const installed = roles(desktopMenuTemplate({ devTools, platform }));
+        for (const interdit of FORBIDDEN_MENU_ROLES) {
+          expect(installed, `${platform}, devTools=${String(devTools)}`).not.toContain(interdit);
+        }
       }
     }
   });
@@ -37,16 +39,28 @@ describe("le gabarit du menu desktop", () => {
   it("garde le menu Édition, dont dépendent ⌘C, ⌘V et ⌘A dans les champs", () => {
     // Sur macOS ces raccourcis passent par les rôles du menu : sans lui, la
     // saisie des réglages, de l'onboarding et de la capsule cesse de répondre.
-    expect(roles(desktopMenuTemplate({ devTools: false }))).toContain("editMenu");
+    expect(roles(desktopMenuTemplate({ devTools: false, platform: "darwin" }))).toContain(
+      "editMenu",
+    );
   });
 
   it("garde le menu de l'application, donc ⌘Q et les services", () => {
-    expect(roles(desktopMenuTemplate({ devTools: false }))).toContain("appMenu");
+    expect(roles(desktopMenuTemplate({ devTools: false, platform: "darwin" }))).toContain(
+      "appMenu",
+    );
   });
 
   it("n'expose les outils de développement qu'en développement", () => {
-    expect(roles(desktopMenuTemplate({ devTools: true }))).toContain("toggleDevTools");
-    expect(roles(desktopMenuTemplate({ devTools: false }))).not.toContain("toggleDevTools");
+    for (const platform of ["darwin", "win32"] as const) {
+      expect(roles(desktopMenuTemplate({ devTools: true, platform }))).toContain("toggleDevTools");
+      expect(roles(desktopMenuTemplate({ devTools: false, platform }))).not.toContain(
+        "toggleDevTools",
+      );
+    }
+  });
+
+  it("n'a rien à montrer sous Windows dans l'application livrée", () => {
+    expect(desktopMenuTemplate({ devTools: false, platform: "win32" })).toEqual([]);
   });
 });
 
@@ -56,9 +70,23 @@ describe("installDesktopMenu", () => {
     const buildFromTemplate = vi.fn(() => built);
     const setApplicationMenu = vi.fn();
 
-    installDesktopMenu({ buildFromTemplate, setApplicationMenu }, { devTools: false });
+    const options = { devTools: false, platform: "darwin" } as const;
+    installDesktopMenu({ buildFromTemplate, setApplicationMenu }, options);
 
-    expect(buildFromTemplate).toHaveBeenCalledWith(desktopMenuTemplate({ devTools: false }));
+    expect(buildFromTemplate).toHaveBeenCalledWith(desktopMenuTemplate(options));
     expect(setApplicationMenu).toHaveBeenCalledWith(built);
+  });
+
+  it("retire le menu par défaut d'Electron quand il n'a rien à montrer", () => {
+    const buildFromTemplate = vi.fn();
+    const setApplicationMenu = vi.fn();
+
+    installDesktopMenu(
+      { buildFromTemplate, setApplicationMenu },
+      { devTools: false, platform: "win32" },
+    );
+
+    expect(buildFromTemplate).not.toHaveBeenCalled();
+    expect(setApplicationMenu).toHaveBeenCalledWith(null);
   });
 });

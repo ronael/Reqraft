@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { supportsSecureCredentialStorage } from "@/auth/credentials.js";
 import { getHeaderStatus } from "@/apps/cli/ui/header-status.js";
 import { describeResultMeta, getResultPanelTone } from "@/apps/cli/ui/result-meta.js";
 import { getShortcutHints } from "@/apps/cli/ui/shortcut-hints.js";
@@ -110,7 +111,9 @@ describe("structured errors", () => {
     const described = describeUiError(new Error("Provider error 401: leaked"), "openai");
 
     expect(described.title).toBe("Clé API refusée");
-    expect(described.nextAction).toContain("rp auth login openai");
+    expect(described.nextAction).toContain(
+      supportsSecureCredentialStorage() ? "rp auth login openai" : "OPENAI_API_KEY",
+    );
     expect(JSON.stringify(described)).not.toContain("leaked");
   });
 

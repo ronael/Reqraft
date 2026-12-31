@@ -1074,6 +1074,19 @@ export interface CapsuleOpenedPayload {
 }
 
 /**
+ * Une phase du bandeau de remplacement (`shared/replace-notice.ts`).
+ *
+ * `pending` dès que la capsule se cache pour coller, `done` quand la frappe
+ * est partie, `leaving` pour le fondu de sortie. `app` est le nom que la
+ * capsule affichait déjà pour la sélection, ou `null` s'il est inconnu. Dans un
+ * `terminal`, le texte s'ajoute à l'invite : rien n'est remplacé ni à annuler.
+ */
+export type ReplaceNoticePayload =
+  | { phase: "pending" }
+  | { phase: "done"; app: string | null; terminal: boolean }
+  | { phase: "leaving" };
+
+/**
  * La langue de l'interface et ses libellés, résolus côté main.
  *
  * Les libellés voyagent avec : le renderer ne peut pas embarquer les
@@ -1198,4 +1211,5 @@ export interface ReqraftBridge {
   onRunError(listener: (payload: RunErrorPayload) => void): Unsubscribe;
   onRunCancelled(listener: (payload: RunCancelledPayload) => void): Unsubscribe;
   onCapsuleOpened(listener: (payload: CapsuleOpenedPayload) => void): Unsubscribe;
+  onReplaceNotice(listener: (payload: ReplaceNoticePayload) => void): Unsubscribe;
 }

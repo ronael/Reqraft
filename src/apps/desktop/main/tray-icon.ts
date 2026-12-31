@@ -3,9 +3,10 @@
  * dev, in the bundled main process and inside the packaged asar (lot 6): no
  * asset path to resolve, ever.
  *
- * Each icon is an 18×18 RGBA monogram, generated from the editable master by
- * scripts/generate-icon.ts. Violet at rest, strong violet while a run is in flight,
- * rose on error — the three tray states of DESKTOP.md lot 4.
+ * Each icon is a 128×128 RGBA monogram, generated from the editable master by
+ * scripts/generate-icon.ts and brought to the size of the screen by
+ * tray-image.ts. Violet at rest, strong violet while a run is in flight, rose on
+ * error — the three tray states of DESKTOP.md lot 4.
  */
 
 import ICONS from "./tray-icons.generated.json" with { type: "json" };

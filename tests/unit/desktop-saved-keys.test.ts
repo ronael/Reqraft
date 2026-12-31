@@ -5,7 +5,12 @@ import { IPC_CHANNELS } from "@/apps/desktop/shared/ipc-channels.js";
 import type { ProviderStatus } from "@/apps/desktop/shared/ipc-contract.js";
 import type { Config } from "@/config/schema.js";
 import { getProviderEnvName, listCredentialProviders } from "@/providers/catalog.js";
-import { createFakeSender, FakeIpcMain, MOCK_CONFIG } from "./desktop-ipc-harness.js";
+import {
+  createFakeSender,
+  fakeClipboard,
+  FakeIpcMain,
+  MOCK_CONFIG,
+} from "./desktop-ipc-harness.js";
 
 /** What outlives the app: the same computer can start it twice. */
 interface Computer {
@@ -38,7 +43,7 @@ async function start(
   const { sender } = createFakeSender();
   registerIpcHandlers({
     ipcMain,
-    clipboard: { writeText: () => undefined },
+    clipboard: fakeClipboard(),
     launchKeys,
     platform: "darwin",
     configFileExists: () => true,

@@ -1,5 +1,5 @@
+import { execFile } from "node:child_process";
 import type { AltGrLetters } from "./shortcuts.js";
-import type { PowershellRunner } from "./windows-bridge.js";
 
 /**
  * Ce qu'AltGr tape sur les claviers de cette machine (Windows).
@@ -67,6 +67,30 @@ foreach ($layout in $layouts) {
 } | ConvertTo-Json -Compress
 `;
 
+export type PowershellRunner = (script: string, timeoutMs: number) => Promise<string>;
+
+/**
+ * Un PowerShell pour cette seule question, posée une fois par lancement. Le
+ * reste passe par celui qui reste ouvert (windows-helper.ts).
+ */
+export function createPowershellRunner(exec: typeof execFile = execFile): PowershellRunner {
+  return (script, timeoutMs) =>
+    new Promise((resolve, reject) => {
+      exec(
+        "powershell.exe",
+        ["-NoLogo", "-NoProfile", "-NonInteractive", "-Sta", "-Command", script],
+        { timeout: timeoutMs, windowsHide: true },
+        (error, stdout, stderr) => {
+          if (error) {
+            reject(new Error(stderr.trim() || error.message));
+            return;
+          }
+          resolve(stdout.trim());
+        },
+      );
+    });
+}
+
 /** Aucune lettre connue : les raccourcis par défaut restent tels quels. */
 export const NO_ALTGR_LETTERS: AltGrLetters = { plain: new Set(), shift: new Set() };
 
@@ -96,10 +120,14 @@ function letters(value: unknown): ReadonlySet<string> {
  *
  * Un échec — PowerShell bloqué, délai dépassé — laisse les raccourcis par
  * défaut en place : c'est le comportement d'avant, pas une panne de plus.
+ *
+ * Le délai est long parce que la question se pose à l'ouverture de session, quand
+ * PowerShell peut mettre plus de cinq secondes à démarrer. Abandonner trop tôt
+ * laisserait un raccourci avaler une lettre jusqu'au lancement suivant.
  */
 export async function readAltGrLetters(
   run: PowershellRunner,
-  timeoutMs = 4000,
+  timeoutMs = 20_000,
 ): Promise<AltGrLetters> {
   try {
     return parseAltGrLetters(await run(ALTGR_LETTERS_SCRIPT, timeoutMs));

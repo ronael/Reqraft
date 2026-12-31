@@ -5,7 +5,8 @@ export const powershellHandler: ShellHandler = {
   beginMarker: "# >>> rp aliases >>>",
   endMarker: "# <<< rp aliases <<<",
   formatAlias(alias: string): string {
-    return `Set-Alias -Name ${alias} -Value rp`;
+    // Not `rp`: PowerShell has its own, which removes a registry value.
+    return `Set-Alias -Name ${alias} -Value reprompt`;
   },
   reloadCommand(configPath: string): string {
     // PowerShell has no `source`: dot-sourcing runs the profile in the current

@@ -1,5 +1,6 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
+import path from "node:path";
 import type { ShellType } from "./detector.js";
 import { bashHandler } from "./shells/bash.js";
 import { fishHandler } from "./shells/fish.js";
@@ -37,6 +38,32 @@ export function validateAlias(name: string): void {
   }
 }
 
+const UTF8_MARK = "\uFEFF";
+
+/**
+ * A shell's file, or a refusal when it is not UTF-8.
+ *
+ * `>> $PROFILE` in Windows PowerShell writes UTF-16, and older editors use the
+ * system's own encoding. Read as UTF-8 and written back, such a file came out
+ * garbled, all of it. The mark that Windows PowerShell needs to read accents is
+ * returned apart: trimming the content would drop it.
+ */
+async function readShellConfig(configPath: string): Promise<{ mark: string; content: string }> {
+  if (!existsSync(configPath)) return { mark: "", content: "" };
+  const bytes = await readFile(configPath);
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    return text.startsWith(UTF8_MARK)
+      ? { mark: UTF8_MARK, content: text.slice(UTF8_MARK.length) }
+      : { mark: "", content: text };
+  } catch (cause) {
+    throw new ReqraftError("alias.file_encoding", EXIT_CODES.INVALID_CONFIGURATION, {
+      params: { path: configPath },
+      cause,
+    });
+  }
+}
+
 export async function listAliases(
   configPath: string,
   shell: Exclude<ShellType, "unknown">,
@@ -61,8 +88,8 @@ export async function setAlias(
 ): Promise<AliasOperation> {
   validateAlias(alias);
   const handler = HANDLERS[shell];
-  const existingContent = existsSync(configPath) ? await readFile(configPath, "utf8") : "";
-  const { before, inside, after } = handler.parseExisting(existingContent);
+  const existing = await readShellConfig(configPath);
+  const { before, inside, after } = handler.parseExisting(existing.content);
 
   const existingAliases = inside
     .split("\n")
@@ -89,7 +116,9 @@ export async function setAlias(
   };
 
   if (!dryRun) {
-    await writeFile(configPath, newContent + "\n", "utf8");
+    // PowerShell's profile folder does not exist until someone creates it.
+    await mkdir(path.dirname(configPath), { recursive: true });
+    await writeFile(configPath, `${existing.mark}${newContent}\n`, "utf8");
   }
 
   return operation;
@@ -102,8 +131,8 @@ export async function removeAlias(
   dryRun = false,
 ): Promise<AliasOperation> {
   const handler = HANDLERS[shell];
-  const existingContent = existsSync(configPath) ? await readFile(configPath, "utf8") : "";
-  const { before, inside, after } = handler.parseExisting(existingContent);
+  const existing = await readShellConfig(configPath);
+  const { before, inside, after } = handler.parseExisting(existing.content);
 
   const existingAliases = inside
     .split("\n")
@@ -137,7 +166,7 @@ export async function removeAlias(
   };
 
   if (!dryRun) {
-    await writeFile(configPath, newContent + "\n", "utf8");
+    await writeFile(configPath, `${existing.mark}${newContent}\n`, "utf8");
   }
 
   return operation;
@@ -152,7 +181,9 @@ function parseAliasLine(line: string, shellName: string): string | null {
     return match?.[1] ?? null;
   }
   if (shellName === "PowerShell") {
-    const match = /^Set-Alias\s+-Name\s+(\S+)\s+-Value\s+rp$/.exec(trimmed);
+    // `rp` is what versions up to 0.6.5 wrote: still listed, and rewritten with
+    // the block at the next change.
+    const match = /^Set-Alias\s+-Name\s+(\S+)\s+-Value\s+(?:rp|reprompt)$/.exec(trimmed);
     return match?.[1] ?? null;
   }
   const match = /^alias\s+(\S+)="rp"$/.exec(trimmed);

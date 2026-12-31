@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
-import { cleanup, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { act, cleanup, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { toastDurationMs } from "@/apps/desktop/renderer/shared/Toast.js";
 import {
   arriveAuResultat,
   champResultat,
@@ -147,5 +148,64 @@ describe("esc dans la liste des profils", () => {
     });
     expect(harness.closed).not.toHaveBeenCalled();
     expect(champResultat().value).toBe("Fais un point demain sur le projet.");
+  });
+});
+
+describe("une capsule rouverte n'appartient plus au résultat précédent", () => {
+  const FIRST = "Premier résultat.";
+  const NEXT_CAPTURE = { id: 2, mode: "capture" } as const;
+
+  it("reste ouverte quand le collage précédent se termine", async () => {
+    // La fenêtre est la même d'une ouverture à l'autre : la fin du premier
+    // remplacement fermait la capsule suivante, et les touches partaient dans
+    // l'application derrière.
+    const harness = monterCapsule();
+    let finish = (): void => undefined;
+    harness.bridge.acceptResult.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = () => {
+            resolve({ applied: true });
+          };
+        }),
+    );
+    await arriveAuResultat(harness, FIRST);
+    await harness.user.keyboard("{Enter}");
+
+    harness.push.opened(NEXT_CAPTURE);
+    await waitFor(() => {
+      expect(harness.bridge.startReprompt).toHaveBeenCalledTimes(2);
+    });
+    finish();
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(harness.closed).not.toHaveBeenCalled();
+  });
+
+  it("reste ouverte après l'annonce d'une copie faite à la place du collage", async () => {
+    const harness = monterCapsule();
+    harness.bridge.acceptResult.mockImplementation((_runId, mode) =>
+      Promise.resolve(mode === "copy" ? { applied: true } : { applied: false, reason: "why" }),
+    );
+    await arriveAuResultat(harness, FIRST);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    try {
+      await harness.user.keyboard("{Enter}");
+      const announced = await screen.findByText(/result copied/);
+
+      harness.push.opened(NEXT_CAPTURE);
+      await waitFor(() => {
+        expect(harness.bridge.startReprompt).toHaveBeenCalledTimes(2);
+      });
+      act(() => {
+        vi.advanceTimersByTime(toastDurationMs(announced.textContent) + 1000);
+      });
+
+      expect(harness.closed).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

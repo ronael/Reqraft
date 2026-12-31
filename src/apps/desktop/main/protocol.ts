@@ -30,8 +30,14 @@ export function registerSchemePrivileges(): void {
   ]);
 }
 
+/**
+ * Les surfaces du renderer autres que la capsule, qui est celle par défaut :
+ * `renderer/main.tsx` choisit le composant d'après ce paramètre.
+ */
+export type RendererSurface = "popover" | "settings" | "onboarding" | "replace-notice";
+
 export function rqRendererUrl(
-  surface?: "popover" | "settings" | "onboarding",
+  surface?: RendererSurface,
   params: Readonly<Record<string, string>> = {},
 ): string {
   const base = `${RQ_SCHEME}://${RQ_RENDERER_HOST}/index.html`;

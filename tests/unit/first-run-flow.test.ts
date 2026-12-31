@@ -5,6 +5,7 @@ import path from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runFirstRunSetup } from "@/apps/cli/commands/first-run.js";
+import { supportsSecureCredentialStorage } from "@/auth/credentials.js";
 import { configPath, loadUserConfig } from "@/config/loader.js";
 import { REPROMPT_POLICY } from "@/core/reprompt-policy.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
@@ -387,8 +388,8 @@ describe("rp init, provider key missing", () => {
     // The commands come at once, before the setup moves on…
     expect(beforeModel).toContain('$ export OPENAI_API_KEY="votre-clé"');
     expect(beforeModel).toContain(`$ echo 'export OPENAI_API_KEY="votre-clé"' >> ~/.bashrc`);
-    // …and the closing note adds the secure alternative.
-    expect(afterModel).toContain("$ rp auth login openai");
+    // …and the closing note adds the secure alternative, where there is one.
+    expect(afterModel.includes("$ rp auth login openai")).toBe(supportsSecureCredentialStorage());
     expect(afterModel).toMatch(/Clé API\s+non configuré/u);
     // Without a key there is nothing to test the connection with.
     expect(session.transcript).not.toContain("Tester maintenant la connexion");
@@ -416,7 +417,9 @@ describe("rp init, provider key missing", () => {
 
     expect(session.transcript).toContain("Clé API à configurer");
     expect(occurrences(session.transcript, example.command)).toBe(1);
-    expect(session.transcript).toContain("$ rp auth login mistral");
+    expect(session.transcript.includes("$ rp auth login mistral")).toBe(
+      supportsSecureCredentialStorage(),
+    );
     expect(await readSavedConfig()).toMatchObject({ defaultProvider: "mistral" });
   });
 

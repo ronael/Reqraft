@@ -73,7 +73,7 @@ beforeEach(async () => {
 
   registerIpcHandlers({
     ipcMain,
-    clipboard: { writeText: vi.fn() },
+    clipboard: { writeText: vi.fn(), readText: () => "" },
     env,
     secureCredentialStorageAvailable: true,
     configFileExists: () => existsSync(file),

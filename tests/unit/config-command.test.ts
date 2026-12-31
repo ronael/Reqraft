@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { commandName } from "@/i18n/command-name.js";
 import { runConfig } from "@/apps/cli/commands/config.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 
@@ -30,7 +31,7 @@ describe("config command", () => {
     await expect(runConfig("set", undefined, undefined, output)).resolves.toBe(
       EXIT_CODES.INVALID_INPUT,
     );
-    expect(errors).toEqual(["Usage : rp config set <clé> <valeur>"]);
+    expect(errors).toEqual([`Usage : ${commandName()} config set <clé> <valeur>`]);
   });
 
   it("returns invalid configuration for unknown keys", async () => {

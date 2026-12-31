@@ -12,6 +12,7 @@ const clipboardMock = vi.hoisted(() => ({
 
 vi.mock("clipboardy", () => ({ default: clipboardMock }));
 
+import { commandName } from "@/i18n/command-name.js";
 import {
   createCliRepromptInput,
   runReprompt,
@@ -296,7 +297,9 @@ describe("rp <text>: where the request comes from", () => {
 
     expect(code).toBe(EXIT_CODES.INVALID_INPUT);
     expect(stdout).toEqual([]);
-    expect(stderr).toEqual(["Aucune entrée fournie. Utilisez rp --help pour voir les options."]);
+    expect(stderr).toEqual([
+      `Aucune entrée fournie. Utilisez ${commandName()} --help pour voir les options.`,
+    ]);
     expect(generate).not.toHaveBeenCalled();
   });
 });
@@ -800,8 +803,7 @@ describe("rp <text>: provider failures", () => {
       status: 401,
       body: '{"error":"unknown x-api-key"}',
       exitCode: EXIT_CODES.AUTHENTICATION,
-      message:
-        "La clé API mock a été refusée. Lance « rp auth login mock » ou vérifie la variable d’environnement correspondante.",
+      message: `La clé API mock a été refusée. Lance « ${commandName()} auth login mock » ou vérifie la variable d’environnement correspondante.`,
     },
     {
       status: 429,
@@ -885,7 +887,7 @@ describe("rp <text>: provider failures", () => {
 
     expect(code).toBe(EXIT_CODES.AUTHENTICATION);
     expect(stderr).toEqual([
-      "Erreur : La clé API mock a été refusée. Lance « rp auth login mock » ou vérifie la variable d’environnement correspondante.",
+      `Erreur : La clé API mock a été refusée. Lance « ${commandName()} auth login mock » ou vérifie la variable d’environnement correspondante.`,
     ]);
   });
 });

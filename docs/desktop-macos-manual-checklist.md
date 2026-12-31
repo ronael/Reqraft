@@ -79,8 +79,8 @@ Tester dans **trois applications différentes** (ex. Safari, Notes, VS Code).
 - [ ] Aucune sélection, mais du texte copié : la capsule le propose dans le
       champ, rien ne part avant `⌘⏎`, et `⏎` colle le résultat à l'endroit du
       curseur dans l'application source.
-- [ ] Deux appuis rapides sur le raccourci : une seule capture, presse-papiers
-      intact.
+- [ ] Deux appuis rapides sur le raccourci : une seule capture, une seule
+      génération, presse-papiers intact.
 - [ ] Raccourci pressé pendant que la capsule a le clavier : rien ne se passe.
 
 ## 4. Remplacement
@@ -94,6 +94,15 @@ Tester dans **trois applications différentes** (ex. Safari, Notes, VS Code).
       signalé avec sa raison, pas un échec muet.
 - [ ] `⌘Z` dans l'application source annule le remplacement (le collage est une
       seule frappe).
+- [ ] Texte qui ne se modifie pas (page ouverte dans Safari, message reçu dans
+      Mail) : `⏎` n'annonce pas de remplacement. La capsule revient, le dit, et le
+      résultat est copié. Dans Chrome et les applications Electron, qui ne
+      donnent pas leur sélection, le bandeau peut encore se tromper.
+- [ ] Remplacement direct (`⌘⌃⇧R`), puis un clic dans une autre fenêtre avant la
+      fin de la génération : rien ne se colle, la capsule dit pourquoi, et `⏎`
+      remplace la sélection du moment.
+- [ ] Dans le Terminal, le bandeau dit « Collé dans Terminal » sans proposer
+      d'annuler.
 
 ## 5. Fallback copie (mode plancher)
 

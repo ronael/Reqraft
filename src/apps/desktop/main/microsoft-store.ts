@@ -12,7 +12,8 @@ export const MICROSOFT_STORE_PRODUCT_ID = "9MWXSCJH1WT7";
 /** Opens the product page in the Microsoft Store app rather than in a browser. */
 export const MICROSOFT_STORE_PRODUCT_URL = `ms-windows-store://pdp/?productid=${MICROSOFT_STORE_PRODUCT_ID}`;
 
-interface ProcessLike {
+/** The part of `process` that tells the Store edition apart. */
+export interface ProcessLike {
   platform: string;
   windowsStore?: boolean;
 }
