@@ -81,7 +81,17 @@ Tester dans **trois applications différentes** (ex. Safari, Notes, VS Code).
       curseur dans l'application source.
 - [ ] Deux appuis rapides sur le raccourci : une seule capture, une seule
       génération, presse-papiers intact.
-- [ ] Raccourci pressé pendant que la capsule a le clavier : rien ne se passe.
+- [ ] Raccourci pressé pendant que la capsule travaille déjà sur une sélection :
+      rien ne se passe.
+- [ ] Texte tapé dans la capsule vide (`⌘⌃N`), envoyé ou non, puis sélection dans
+      une autre application + raccourci, la capsule encore ouverte : elle montre
+      la sélection et rien de ce qui précédait, même un instant.
+- [ ] Même chose pendant que la première reformulation s'écrit : sa réponse
+      n'apparaît jamais dans la capsule de la sélection.
+- [ ] `⌘⌃N` après une sélection : la capsule s'ouvre vide, ou avec le texte tapé
+      plus tôt si sa reformulation n'a été ni collée ni copiée.
+- [ ] Raccourci pressé sans sélection pendant qu'on écrit dans la capsule : le
+      texte reste, et la capsule dit que rien n'est sélectionné.
 
 ## 4. Remplacement
 

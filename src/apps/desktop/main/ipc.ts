@@ -51,6 +51,7 @@ import {
 } from "@/profiles/local-store.js";
 import { duplicateProfile, exportProfile } from "@/profiles/transfer.js";
 import {
+  CapsulePaintedRequestSchema,
   CapsuleResizeRequestSchema,
   ConfigWriteRequestSchema,
   CURRENT_WELCOME_TOUR_VERSION,
@@ -197,6 +198,8 @@ export interface DesktopIpcDependencies extends PasteHooks {
    * borne à la zone de travail.
    */
   resizeCapsule?: (height: number, sender: RunEventSender) => void;
+  /** The capsule has drawn this opening: its window can be seen (`windows/veil.ts`). */
+  capsulePainted?: (openingId: number, sender: RunEventSender) => void;
   /** Lot 5: structured doctor report (settings Diagnostic tab). */
   runDoctorReport?: () => Promise<DoctorReport>;
   /**
@@ -340,7 +343,9 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
     // pas d'instant où le texte appliqué pourrait différer de celui affiché.
     const accepted = text ?? stored;
     if (mode === "copy") {
-      return { applied: await writeClipboard(clipboard, accepted) };
+      const applied = await writeClipboard(clipboard, accepted);
+      if (applied) dependencies.captureService?.rememberCopy(accepted);
+      return { applied };
     }
     // "replace" reinjects into the recorded source app — never into whatever
     // is frontmost now, which would be the capsule itself (§5.2).
@@ -522,6 +527,10 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
   ipcMain.handle(IPC_CHANNELS.capsuleResize, (event, payload) => {
     const { height } = CapsuleResizeRequestSchema.parse(payload);
     dependencies.resizeCapsule?.(height, event.sender);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.capsulePainted, (event, payload) => {
+    dependencies.capsulePainted?.(CapsulePaintedRequestSchema.parse(payload).id, event.sender);
   });
 
   ipcMain.handle(IPC_CHANNELS.windowOpenSettings, (_event, payload) => {

@@ -65,6 +65,10 @@ export const IPC_CHANNELS = {
   // l'ancre de la session et le côté d'ouverture. Voir
   // `shared/capsule-geometry.ts` pour les trois régimes de hauteur.
   capsuleResize: "capsule:resize",
+  // The capsule has drawn the opening it was given. The main process shows the
+  // window veiled until then: it would appear with its previous image, the
+  // text of the previous opening included (`main/windows/veil.ts`).
+  capsulePainted: "capsule:painted",
   windowOpenSettings: "window:open-settings",
   windowOpenWelcomeTour: "window:open-welcome-tour",
   shortcutsState: "shortcuts:state",
@@ -151,6 +155,7 @@ export const REQUEST_CHANNELS = [
   IPC_CHANNELS.localeRead,
   IPC_CHANNELS.capsulePending,
   IPC_CHANNELS.capsuleResize,
+  IPC_CHANNELS.capsulePainted,
   IPC_CHANNELS.windowOpenSettings,
   IPC_CHANNELS.windowOpenWelcomeTour,
   IPC_CHANNELS.shortcutsState,
