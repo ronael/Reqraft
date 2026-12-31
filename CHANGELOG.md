@@ -342,8 +342,9 @@
 - Where Settings ask for the name of the variable that holds a key, the key itself
   is refused, with the reason. It was saved in plain text in the settings file. A
   name saved earlier that might be a key is kept, and shows as `***`.
-- Setting up a saved endpoint again keeps the variable that holds its key and its
-  custom headers. The setup window does not ask for them, and erased both.
+- Setting up an endpoint again on the same server keeps the variable that holds
+  its key and its custom headers. The setup window does not ask for them, and
+  erased both.
 - A key that `rp auth login` replaces while the desktop app or the interactive
   interface is open is used as soon as the provider refuses the earlier one, for
   the list of models too. Every request failed until a restart.
