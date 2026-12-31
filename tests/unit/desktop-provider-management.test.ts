@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_CONFIG } from "@/config/loader.js";
 import type { Config } from "@/config/schema.js";
@@ -12,6 +13,7 @@ import type {
   ModelsListResponse,
   ProviderMutationResponse,
   ProviderTestResponse,
+  SafeConfig,
 } from "@/apps/desktop/shared/ipc-contract.js";
 import type { ModelInfo, ProviderAdapter, ProviderHealth } from "@/core/types.js";
 import { findEndpointProblem } from "@/apps/desktop/renderer/settings/SettingsApp.js";
@@ -20,7 +22,7 @@ import {
   describeProviderTest,
   findDefaultProviderRow,
 } from "@/apps/desktop/renderer/settings/ProviderRow.js";
-import { createDesktopTranslator } from "@/i18n/desktop/index.js";
+import { createDesktopTranslator, DESKTOP_MESSAGES } from "@/i18n/desktop/index.js";
 
 const t = createDesktopTranslator("fr");
 const tEn = createDesktopTranslator("en");
@@ -55,6 +57,9 @@ class FakeIpcMain implements IpcMainLike {
 
 const TOKEN = "Bearer un-jeton-qui-ne-doit-pas-fuiter";
 
+/** De la forme d'une clé, et sans valeur. */
+const PASTED_KEY = `sk-proj-${"a1B2".repeat(12)}`;
+
 let ipcMain: FakeIpcMain;
 let config: Config;
 let saved: Config[];
@@ -84,6 +89,7 @@ function harness(
       return Promise.resolve();
     },
     hydrateCredentials: () => Promise.resolve(),
+    isCredentialStored: () => Promise.resolve(false),
     configFileExists: () => true,
     removeCredential: (provider) => {
       removed.push(provider);
@@ -156,17 +162,70 @@ describe("providers:save", () => {
   it("refuse une URL sans schéma", async () => {
     await expect(
       ipcMain.invoke(IPC_CHANNELS.providerSave, { id: "local", baseUrl: "localhost:11434" }),
-    ).rejects.toThrow(/http:\/\//);
+    ).rejects.toMatchObject({ cause: { message: expect.stringContaining("http://") as string } });
     expect(saved).toEqual([]);
   });
 
-  it("refuse un identifiant non normalisé", async () => {
+  it("refuse un nouvel identifiant non normalisé", async () => {
     await expect(
       ipcMain.invoke(IPC_CHANNELS.providerSave, {
         id: "Mon Serveur",
         baseUrl: "http://localhost:11434/v1",
       }),
-    ).rejects.toThrow(/lowercase/);
+    ).rejects.toThrow(DESKTOP_MESSAGES.en["settings.identifierFormat"]);
+    expect(saved).toEqual([]);
+  });
+
+  it("modifie un endpoint dont `rp init` avait accepté l'identifiant", async () => {
+    harness({
+      providers: { Ollama: { type: "openai-compatible", baseUrl: "http://localhost:11434/v1" } },
+    });
+
+    await ipcMain.invoke(IPC_CHANNELS.providerSave, {
+      id: "Ollama",
+      baseUrl: "http://localhost:8080/v1",
+    });
+
+    expect(saved[0]?.providers).toMatchObject({
+      Ollama: { baseUrl: "http://localhost:8080/v1" },
+    });
+  });
+
+  it("refuse une clé à la place du nom de la variable, sans la répéter", async () => {
+    const refusal = await ipcMain
+      .invoke(IPC_CHANNELS.providerSave, {
+        id: "local",
+        baseUrl: "http://localhost:11434/v1",
+        apiKeyEnv: PASTED_KEY,
+      })
+      .catch((error: unknown) => error);
+
+    expect(refusal).toBeInstanceOf(Error);
+    expect(inspect(refusal)).not.toContain(PASTED_KEY);
+    expect(saved).toEqual([]);
+  });
+
+  it("ne montre jamais une clé enregistrée à la place du nom de la variable", async () => {
+    harness({
+      providers: {
+        local: {
+          type: "openai-compatible",
+          baseUrl: "http://localhost:11434/v1",
+          apiKeyEnv: PASTED_KEY,
+        },
+        passerelle: {
+          type: "openai-compatible",
+          baseUrl: "https://passerelle.test/v1",
+          apiKeyEnv: "GATEWAY_API_KEY",
+        },
+      },
+    });
+
+    const shown = (await ipcMain.invoke(IPC_CHANNELS.configRead)) as SafeConfig;
+
+    expect(JSON.stringify(shown)).not.toContain(PASTED_KEY);
+    expect(shown.providers?.local?.apiKeyEnv).toBeUndefined();
+    expect(shown.providers?.passerelle?.apiKeyEnv).toBe("GATEWAY_API_KEY");
   });
 
   it("refuse un champ hors contrat", async () => {
@@ -297,6 +356,8 @@ describe("credential:save from the Desktop", () => {
         Promise.resolve({ ...DEFAULT_CONFIG, defaultProvider: "openai", defaultModel: "gpt-5.1" }),
       saveConfig: () => Promise.resolve(),
       hydrateCredentials,
+      isCredentialStored: (provider) =>
+        Promise.resolve(provider === "openai" && storedOpenAiKey !== undefined),
       storeCredential: (_provider, secret) => {
         storedOpenAiKey = secret;
         return Promise.resolve();
@@ -334,6 +395,7 @@ describe("credential:save from the Desktop", () => {
         return Promise.resolve();
       },
       hydrateCredentials,
+      isCredentialStored: (provider) => Promise.resolve(provider === "anthropic"),
       storeCredential,
       configFileExists: () => true,
     });
@@ -466,6 +528,20 @@ describe("le formulaire d'endpoint, côté renderer", () => {
 
   it("réclame un identifiant", () => {
     expect(findEndpointProblem({ ...form, id: "  " }, [], t)).toContain("identifiant");
+  });
+
+  it("laisse modifier un endpoint dont `rp init` avait accepté l'identifiant", () => {
+    // Son champ est verrouillé : le refuser ici ne laissait que la suppression.
+    expect(
+      findEndpointProblem({ ...form, mode: "update", id: "Ollama" }, ["Ollama"], t),
+    ).toBeUndefined();
+  });
+
+  it("refuse une clé à la place du nom de la variable", () => {
+    expect(findEndpointProblem({ ...form, apiKeyEnv: PASTED_KEY }, [], t)).toContain(
+      "nom de la variable, pas la clé",
+    );
+    expect(findEndpointProblem({ ...form, apiKeyEnv: " GATEWAY_API_KEY " }, [], t)).toBeUndefined();
   });
 });
 
@@ -890,6 +966,60 @@ describe("providers:test", () => {
   });
 });
 
+describe("un endpoint désigné par son identifiant", () => {
+  it("teste et liste un endpoint dont `rp init` avait accepté l'identifiant", async () => {
+    const harnessed = testHarness({
+      models: [{ id: "llama3.2", name: "llama3.2", provider: "openai-compatible" }],
+      config: {
+        providers: { Ollama: { type: "openai-compatible", baseUrl: "http://localhost:11434/v1" } },
+      },
+    });
+    const endpoint = { kind: "endpoint", id: "Ollama" };
+
+    await expect(harnessed.ipcMain.invoke(IPC_CHANNELS.providerTest, endpoint)).resolves.toEqual({
+      id: "Ollama",
+      outcome: "ok",
+    });
+    await expect(
+      harnessed.ipcMain.invoke(IPC_CHANNELS.modelsList, endpoint),
+    ).resolves.toMatchObject({ id: "Ollama", outcome: "ok", models: [{ id: "llama3.2" }] });
+  });
+
+  it("ne prend pas pour un endpoint ce que tout objet porte", async () => {
+    const harnessed = testHarness({
+      config: {
+        providers: { local: { type: "openai-compatible", baseUrl: "http://localhost:11434/v1" } },
+      },
+    });
+
+    for (const id of ["constructor", "__proto__"]) {
+      await expect(
+        harnessed.ipcMain.invoke(IPC_CHANNELS.providerTest, { kind: "endpoint", id }),
+        id,
+      ).rejects.toThrow(id);
+    }
+    expect(harnessed.calls).toEqual([]);
+  });
+
+  it("tait la clé enregistrée à la place du nom de la variable", async () => {
+    const harnessed = testHarness({
+      config: {
+        providers: {
+          local: {
+            type: "openai-compatible",
+            baseUrl: "http://localhost:11434/v1",
+            apiKeyEnv: PASTED_KEY,
+          },
+        },
+      },
+    });
+
+    await expect(
+      harnessed.ipcMain.invoke(IPC_CHANNELS.providerTest, { kind: "endpoint", id: "local" }),
+    ).resolves.toEqual({ id: "local", outcome: "missing_configuration" });
+  });
+});
+
 describe("models:list", () => {
   it("hydrate, valide puis renvoie un catalogue nettoyé et dédupliqué", async () => {
     const harnessed = testHarness({
@@ -1009,7 +1139,7 @@ describe("models:list", () => {
       { id: "openai" },
       { kind: "builtin", id: "openai-compatible" },
       { kind: "builtin", id: "openai", apiKey: "secret" },
-      { kind: "endpoint", id: "Unknown Endpoint" },
+      { kind: "endpoint", id: "" },
     ];
 
     for (const payload of rejected) {
@@ -1018,6 +1148,10 @@ describe("models:list", () => {
         JSON.stringify(payload),
       ).rejects.toThrow();
     }
+    await expect(
+      harnessed.ipcMain.invoke(IPC_CHANNELS.modelsList, { kind: "endpoint", id: "inconnu" }),
+    ).resolves.toEqual({ id: "inconnu", outcome: "error", models: [], truncated: false });
+    expect(harnessed.calls).toEqual([]);
   });
 
   it("borne un catalogue distant et indique la troncature", () => {

@@ -29,6 +29,8 @@ interface SafeStorageLike {
 export interface WindowsCredentialStore {
   readonly available: boolean;
   readonly hydrate: (env: NodeJS.ProcessEnv) => Promise<void>;
+  /** Whether it has a provider's key; `undefined` when its file cannot be read. */
+  readonly has: (provider: CredentialProvider) => Promise<boolean | undefined>;
   readonly set: (provider: CredentialProvider, secret: string) => Promise<void>;
   readonly delete: (provider: CredentialProvider) => Promise<void>;
 }
@@ -71,6 +73,15 @@ export function createWindowsCredentialStore(options: {
     });
   };
 
+  /** One damaged or foreign DPAPI blob must not stop the application. */
+  const decrypt = (encrypted: string): string | undefined => {
+    try {
+      return options.safeStorage.decryptString(Buffer.from(encrypted, "base64"));
+    } catch {
+      return undefined;
+    }
+  };
+
   return {
     available,
     async hydrate(env) {
@@ -85,12 +96,20 @@ export function createWindowsCredentialStore(options: {
         const envName = getProviderEnvName(provider);
         const encrypted = store.credentials[provider];
         if (env[envName] || !encrypted) continue;
-        try {
-          env[envName] = options.safeStorage.decryptString(Buffer.from(encrypted, "base64"));
-        } catch {
-          // One damaged or foreign DPAPI blob must not stop the application.
-        }
+        const secret = decrypt(encrypted);
+        if (secret !== undefined) env[envName] = secret;
       }
+    },
+    async has(provider) {
+      if (!available) return undefined;
+      let store: z.infer<typeof StoreSchema>;
+      try {
+        store = await read();
+      } catch {
+        return undefined;
+      }
+      const encrypted = store.credentials[provider];
+      return encrypted !== undefined && decrypt(encrypted) !== undefined;
     },
     async set(provider, secret) {
       if (!available) throw new Error("Windows secure storage is unavailable.");

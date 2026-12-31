@@ -17,14 +17,13 @@ import {
   shell,
   systemPreferences,
 } from "electron";
-import { executeReprompt } from "@/application/reprompt.js";
 import {
   configPath,
   loadConfig as loadLayeredConfig,
   loadUserConfig,
   saveConfig,
 } from "@/config/loader.js";
-import { ConfigSchema, type Config } from "@/config/schema.js";
+import type { Config } from "@/config/schema.js";
 
 /**
  * La configuration vue par le desktop : celle de la personne, sans couche
@@ -36,22 +35,25 @@ import { ConfigSchema, type Config } from "@/config/schema.js";
  * eux sont lancés depuis un dossier choisi.
  */
 const loadConfig = (): ReturnType<typeof loadLayeredConfig> => loadLayeredConfig(null);
-import { login } from "@/auth/credentials.js";
+import { isCredentialStored, login, type StoredKeyCheck } from "@/auth/credentials.js";
+import type { LaunchKeys } from "@/auth/launch-keys.js";
 import type { CaptureClipboard } from "./capture.js";
 import { createCaptureClipboard } from "./capture-clipboard.js";
 import { CaptureService } from "./capture-service.js";
 import { copyWithinOwnWindows } from "./focus.js";
+import { configChanges, finishChangesBeforeQuit } from "./config-changes.js";
 import { applyCrashReportPolicy } from "./crash-report.js";
 import { preferPostQuantumKeyExchange } from "./post-quantum-tls.js";
 import { loadProfileCatalog } from "@/profiles/catalog.js";
 import { buildOnboardingState, registerIpcHandlers, type DesktopIpcDependencies } from "./ipc.js";
 import { createMacosBridge, createOsascriptRunner } from "./macos.js";
-import type { DesktopNativeBridge } from "./native-bridge.js";
+import { createUnsupportedBridge, type DesktopNativeBridge } from "./native-bridge.js";
 import { createWindowsBridge } from "./windows-bridge.js";
 import { startWindowsHelper } from "./windows-helper.js";
 import { loginItemSystemSettingsUrl, readLoginItem, writeLoginItem } from "./login-item.js";
 import { createPowershellRunner, readAltGrLetters } from "./windows-keyboard.js";
 import { installDesktopMenu } from "./menu.js";
+import { announceProfileChanges } from "./profile-changes.js";
 import { answerOwnPages, keepOnOwnPages, ownPages, type OwnPages } from "./own-pages.js";
 import {
   createSystemPermissionsProbe,
@@ -64,6 +66,7 @@ import { RepromptService, type RunEventSender } from "./reprompt-service.js";
 import { IPC_CHANNELS } from "@/apps/desktop/shared/ipc-channels.js";
 import type {
   CapsuleOpenedPayload,
+  ProviderStatus,
   SystemPermissionPane,
 } from "@/apps/desktop/shared/ipc-contract.js";
 import {
@@ -73,6 +76,7 @@ import {
   type RendererSurface,
 } from "./protocol.js";
 import { createShortcutHandlers } from "./shortcut-handlers.js";
+import { createShortcutRegistration } from "./shortcut-registration.js";
 import {
   replaceShortcuts,
   type PreferredShortcuts,
@@ -80,7 +84,7 @@ import {
   type ShortcutHandlers,
   type ShortcutResolution,
 } from "./shortcuts.js";
-import { createOnboardingWindow } from "./windows/onboarding.js";
+import { createOnboardingOpener } from "./windows/onboarding.js";
 import { createTray, type TrayController } from "./tray.js";
 import { DesktopUpdateService } from "./update-service.js";
 import { isMicrosoftStorePackage } from "./microsoft-store.js";
@@ -88,23 +92,29 @@ import { identifyWindowsApp } from "./windows-app-id.js";
 import {
   createDesktopCredentialEnvironment,
   hydrateDesktopCredentials,
-  type LaunchKeys,
+  withDesktopKeys,
 } from "./credential-environment.js";
+import { listProviderStatuses } from "./provider-statuses.js";
 import {
   createWindowsCredentialStore,
   type WindowsCredentialStore,
 } from "./windows-credential-store.js";
 import { version } from "@/version.js";
-import type { TrayState } from "./tray-icon.js";
+import { createRunTrayState } from "./tray-icon.js";
 import { CAPSULE_WIDTH, createCapsuleWindow, type CapsuleWindow } from "./windows/capsule.js";
 import { createPopoverWindow, type PopoverWindow } from "./windows/popover.js";
 import { createReplaceNoticeWindow } from "./windows/replace-notice.js";
 import { ReplaceNotice } from "./replace-notice.js";
-import { createAppWindowController, type AppWindowController } from "./windows/app-window.js";
+import {
+  createAppWindowController,
+  type AppWindowController,
+  type AppWindowOptions,
+} from "./windows/app-window.js";
 import { appWindowIpc } from "./ipc-app-window.js";
+import { createHiddenWindows } from "./windows/hidden-windows.js";
 import { createSettingsOpener } from "./windows/settings.js";
 import { revealExistingWindow } from "./windows/reveal.js";
-import { createStartupGate, type StartupGate } from "./startup-gate.js";
+import { answerRelaunches, createStartupGate, type StartupGate } from "./startup-gate.js";
 import {
   invalidConfigChoice,
   invalidConfigDialog,
@@ -112,7 +122,7 @@ import {
   setInvalidFileAside,
   startupFailureBox,
 } from "./startup-failures.js";
-import { resolveMainLocale, setMainLocale, t } from "./i18n.js";
+import { mainLocale, resolveMainLocale, setMainLocale, t } from "./i18n.js";
 import {
   DESKTOP_E2E_PROBE,
   DESKTOP_E2E_HOLD,
@@ -201,6 +211,24 @@ function applyLocale(configuredLocale: string | undefined): void {
     setMainLocale(resolveMainLocale(configuredLocale));
   } catch (error) {
     console.error("Reqraft: could not resolve the interface language:", error);
+  }
+}
+
+/**
+ * Speaks the language chosen in the setup, without a relaunch.
+ *
+ * The setup is still on screen, on its last page: relaunching would close it.
+ * The capsule and the panel were loaded at launch, in the system's language,
+ * and stay loaded; they read their labels again, and keep what they hold.
+ */
+function showChosenLocale(uiLocale: Config["uiLocale"], tray: TrayController): void {
+  const before = mainLocale();
+  applyLocale(uiLocale);
+  if (mainLocale() === before) return;
+  installApplicationMenu();
+  tray.relabel();
+  for (const window of BrowserWindow.getAllWindows()) {
+    window.webContents.send(IPC_CHANNELS.localeChanged);
   }
 }
 
@@ -316,12 +344,6 @@ async function preloadProfileCatalog(): Promise<void> {
     const reason = JSON.stringify(problem.reason);
     console.error(`Reqraft: local profile ignored (${problem.path}): ${reason}`);
   }
-}
-
-/** L'icône de la barre suit le cycle de vie d'un run (lot 4). */
-function trayStateFor(event: "start" | "done" | "error" | "cancelled"): TrayState {
-  if (event === "start") return "busy";
-  return event === "error" ? "error" : "repos";
 }
 
 /**
@@ -502,26 +524,28 @@ function createDesktopUpdateController(tray: TrayController): {
         if (
           state.status !== "available" ||
           state.latestVersion === undefined ||
-          !Notification.isSupported()
+          !Notification.isSupported() ||
+          // Not before the setup is over: the announcement is remembered in the
+          // settings file, and that file is what says the setup is done.
+          !existsSync(configPath())
         ) {
           return;
         }
-        const current = await loadUserConfig();
-        if (current.desktopNotifiedUpdateVersion === state.latestVersion) return;
+        const { latestVersion } = state;
+        const { desktopNotifiedUpdateVersion } = await loadUserConfig();
+        if (desktopNotifiedUpdateVersion === latestVersion) return;
         const notification = new Notification({
           title: t("main.updateTitle"),
-          body: t("main.updateBody", { version: state.latestVersion }),
+          body: t("main.updateBody", { version: latestVersion }),
         });
         notification.on("click", () => {
           void openDownload();
         });
         notification.show();
-        await saveConfig(
-          ConfigSchema.parse({
-            ...current,
-            desktopNotifiedUpdateVersion: state.latestVersion,
-          }),
-        );
+        await configChanges({ load: loadUserConfig, save: saveConfig })((current) => ({
+          ...current,
+          desktopNotifiedUpdateVersion: latestVersion,
+        }));
       })
       .catch((error: unknown) => {
         console.error("Reqraft: could not announce the available update:", error);
@@ -594,7 +618,7 @@ async function chooseExportPath(defaultFileName: string): Promise<string | undef
   return result.canceled ? undefined : result.filePath;
 }
 
-/** Le menu applicatif réel, posé avant toute fenêtre. Voir `menu.ts`. */
+/** Le menu applicatif réel, posé avant toute fenêtre et à chaque langue. Voir `menu.ts`. */
 function installApplicationMenu(): void {
   installDesktopMenu(
     {
@@ -677,6 +701,7 @@ function createLoginItemController(): NonNullable<DesktopIpcDependencies["loginI
 
 interface DesktopCredentialRuntime {
   readonly hydrate: (env: NodeJS.ProcessEnv) => Promise<void>;
+  readonly isStored: StoredKeyCheck;
   readonly secureStorageAvailable: boolean;
   readonly ipcDependencies: Pick<DesktopIpcDependencies, "storeCredential" | "removeCredential">;
 }
@@ -684,10 +709,18 @@ interface DesktopCredentialRuntime {
 async function initializeDesktopCredentials(config: Config): Promise<{
   runtime: DesktopCredentialRuntime;
   launchKeys: LaunchKeys;
+  providerStatuses: () => Promise<ProviderStatus[]>;
 }> {
   const runtime = createDesktopCredentialRuntime();
   const launchKeys = await createDesktopCredentialEnvironment(process.env, config, runtime.hydrate);
-  return { runtime, launchKeys };
+  const providerStatuses = (): Promise<ProviderStatus[]> =>
+    listProviderStatuses({
+      launchKeys,
+      isStored: runtime.isStored,
+      load: loadConfig,
+      secureCredentialStorage: runtime.secureStorageAvailable,
+    });
+  return { runtime, launchKeys, providerStatuses };
 }
 
 /**
@@ -732,7 +765,7 @@ type WithSurface = ReturnType<typeof createWindowEnvironment>["withSurface"];
  * application's own files, not in the settings file the CLI shares.
  */
 function createDesktopAppWindow(
-  windowDefaults: { preloadPath: string },
+  windowDefaults: Pick<AppWindowOptions, "preloadPath" | "otherWindows">,
   withSurface: WithSurface,
   repromptService: RepromptService,
   popover: PopoverWindow,
@@ -746,6 +779,9 @@ function createDesktopAppWindow(
       popover.hide();
     },
     handOverRun: (from, to) => repromptService.handOver(from, to),
+    onPutAway: (contents) => {
+      repromptService.stop(contents);
+    },
     onClosed: (contents) => {
       repromptService.release(contents);
     },
@@ -766,6 +802,7 @@ function createDesktopCredentialRuntime(): DesktopCredentialRuntime {
   if (!usesWindowsStore) {
     return {
       hydrate: hydrateDesktopCredentials,
+      isStored: isCredentialStored,
       secureStorageAvailable: process.platform === "darwin" || process.platform === "linux",
       ipcDependencies: {},
     };
@@ -779,6 +816,7 @@ function createDesktopCredentialRuntime(): DesktopCredentialRuntime {
 
   return {
     hydrate,
+    isStored: windowsStore.has,
     secureStorageAvailable: windowsStore.available,
     ipcDependencies: {
       storeCredential: async (provider, secret, env) => {
@@ -815,18 +853,12 @@ function devServerSurfaceUrl(
 }
 
 async function openStartupWindow(options: {
-  launchKeys: LaunchKeys;
-  hydrateCredentials: (env: NodeJS.ProcessEnv) => Promise<void>;
-  secureCredentialStorageAvailable: boolean;
+  providerStatuses: () => Promise<ProviderStatus[]>;
   openOnboarding: () => void;
   openSettings: (tab?: string) => void;
 }): Promise<void> {
-  const onboarding = await buildOnboardingState(
-    options.launchKeys,
-    options.hydrateCredentials,
-    loadConfig,
-    () => existsSync(configPath()),
-    options.secureCredentialStorageAvailable,
+  const onboarding = await buildOnboardingState(options.providerStatuses, loadConfig, () =>
+    existsSync(configPath()),
   );
   if (onboarding.required || onboarding.welcomeTourRequired) {
     options.openOnboarding();
@@ -898,7 +930,8 @@ function requestSystemAccessibility(): void {
 
 function createCaptureBridge(platform: NodeJS.Platform): DesktopNativeBridge {
   if (platform === "win32") return createWindowsBridge(startWindowsHelper());
-  return createMacosBridge(createOsascriptRunner());
+  if (platform === "darwin") return createMacosBridge(createOsascriptRunner());
+  return createUnsupportedBridge();
 }
 
 /**
@@ -999,11 +1032,7 @@ function bootstrap(): void {
   // with no Dock icon gives no other sign that it is running, so a no-op reads
   // as a failed start. Until the windows exist, the request is kept for them.
   const startup = createStartupGate<DesktopSurfaces>();
-  app.on("second-instance", () => {
-    startup.whenReady((surfaces) => {
-      surfaces.revealForSecondLaunch();
-    });
-  });
+  answerRelaunches(app, startup);
 
   void app
     .whenReady()
@@ -1029,19 +1058,20 @@ function bootstrap(): void {
 }
 
 async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void> {
+  // The system's language, until the configuration says otherwise.
+  applyLocale(undefined);
   // Avant toute fenêtre : le menu par défaut d'Electron détient ⌘R, et un
   // accélérateur de menu passe avant le renderer.
   installApplicationMenu();
-  // The system's language, until the configuration says otherwise.
-  applyLocale(undefined);
 
   // The menu-bar icon before anything that can fail or wait: it is the only
   // sign that Reqraft runs, and its menu can quit it.
   const tray = createMainTray(startup);
-  app.on("will-quit", () => {
+  app.once("will-quit", () => {
     globalShortcut.unregisterAll();
     tray.destroy();
   });
+  finishChangesBeforeQuit(app);
 
   const config = await readStartupConfig();
   if (config === null) {
@@ -1049,10 +1079,12 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     return;
   }
   applyLocale(config.uiLocale);
+  installApplicationMenu();
   tray.relabel();
   await preloadProfileCatalog();
 
-  const { runtime: credentialRuntime, launchKeys } = await initializeDesktopCredentials(config);
+  const credentials = await initializeDesktopCredentials(config);
+  const { runtime: credentialRuntime, launchKeys, providerStatuses } = credentials;
 
   const relaunchApp = createRelauncher();
   const { captureService, systemClipboard, permissionsProbe } = createCaptureRuntime();
@@ -1060,11 +1092,17 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
   const { withSurface, windowDefaults, isOwnPage } = createWindowEnvironment();
   const keepOpen = createKeepOpenPreference(config);
 
-  const capsuleOptions = {
+  const panelOptions = {
     ...windowDefaults,
+    keepOpenOnBlur: keepOpen.read,
+    beforeShow: () => {
+      hiddenWindows.keepAway();
+    },
+  };
+  const capsuleOptions = {
+    ...panelOptions,
     rendererUrl: rqRendererUrl(),
     devServerUrl: withSurface(),
-    keepOpenOnBlur: keepOpen.read,
   };
   let capsule = createCapsuleWindow(capsuleOptions);
 
@@ -1087,17 +1125,11 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     return capsule;
   };
   const popover = createPopoverWindow({
-    ...windowDefaults,
+    ...panelOptions,
     rendererUrl: rqRendererUrl("popover"),
     devServerUrl: withSurface("popover"),
-    keepOpenOnBlur: keepOpen.read,
   });
   const replaceNotice = createReplaceNotice(windowDefaults, withSurface);
-
-  // Filled by the registration below; read through IPC by the settings
-  // Shortcuts tab (§5.5: a taken shortcut is visible, never silent).
-  let shortcutResolution: ShortcutResolution = { registered: [], rejected: [], conflicts: [] };
-  const registerGlobalShortcut = createShortcutRegistrar();
 
   const settings = createSettingsOpener(windowDefaults.preloadPath, (params) => ({
     rendererUrl: rqRendererUrl("settings", params),
@@ -1105,24 +1137,10 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
   }));
   const openSettings = settings.open;
 
-  // Onboarding window: also carries the once-per-installation welcome tour.
-  let onboardingWindow: Electron.BrowserWindow | null = null;
-  const openOnboarding = (forceTour = false): void => {
-    const params = forceTour ? { tour: "1" } : undefined;
-    if (onboardingWindow === null || onboardingWindow.isDestroyed()) {
-      onboardingWindow = createOnboardingWindow({
-        ...windowDefaults,
-        rendererUrl: rqRendererUrl("onboarding", params),
-        devServerUrl: withSurface("onboarding", params),
-      });
-      onboardingWindow.on("closed", () => {
-        onboardingWindow = null;
-      });
-    } else {
-      onboardingWindow.show();
-      onboardingWindow.focus();
-    }
-  };
+  const onboarding = createOnboardingOpener(windowDefaults.preloadPath, (params) => ({
+    rendererUrl: rqRendererUrl("onboarding", params),
+    devServerUrl: withSurface("onboarding", params),
+  }));
 
   const updates = createDesktopUpdateController(tray);
 
@@ -1138,28 +1156,48 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     cursor: () => screen.getCursorScreenPoint(),
   });
 
+  // Begun below; read through IPC by the settings Shortcuts tab (§5.5: a taken
+  // shortcut is visible, never silent).
+  const registerGlobalShortcut = createShortcutRegistrar();
+  const shortcuts = createShortcutRegistration(
+    (preferred) => replaceConfiguredShortcuts(registerGlobalShortcut, shortcutHandlers, preferred),
+    config.desktopShortcuts,
+  );
+
+  const trayStateAfter = createRunTrayState();
   const repromptService = new RepromptService({
-    // A run hydrates the keys again, the desktop's way: a keychain that does
-    // not answer leaves that provider not configured instead of failing a run
-    // that may not even use it.
-    executeReprompt: (input) =>
-      executeReprompt(input, { hydrateCredentials: hydrateDesktopCredentials }),
+    executeReprompt: withDesktopKeys(launchKeys, credentialRuntime),
     loadConfig,
+    loadProfiles: () => loadProfileCatalog({ projectProfilesDir: null }),
     env: launchKeys.env,
     onRunEvent: (event) => {
-      tray.setState(trayStateFor(event));
+      tray.setState(trayStateAfter(event));
     },
   });
 
-  const appWindow = createDesktopAppWindow(windowDefaults, withSurface, repromptService, popover);
+  const otherWindows = () =>
+    [settings.current(), onboarding.current()].filter((window) => window !== null);
+  const appWindow = createDesktopAppWindow(
+    { ...windowDefaults, otherWindows },
+    withSurface,
+    repromptService,
+    popover,
+  );
+  // The setup first: while it is open, nothing else is of use. Then the Reqraft
+  // window, which is where one works once it is open.
+  const openWindows = () => [onboarding.current(), appWindow.current(), settings.current()];
+  const hiddenWindows = createHiddenWindows(openWindows);
 
   registerIpcHandlers({
-    ipcMain: answerOwnPages(ipcMain, isOwnPage),
+    ipcMain: announceProfileChanges(answerOwnPages(ipcMain, isOwnPage), () =>
+      BrowserWindow.getAllWindows(),
+    ),
     clipboard: systemClipboard,
     launchKeys,
     platform: process.platform,
     secureCredentialStorageAvailable: credentialRuntime.secureStorageAvailable,
     hydrateCredentials: credentialRuntime.hydrate,
+    isCredentialStored: credentialRuntime.isStored,
     ...credentialRuntime.ipcDependencies,
     loadConfig,
     loadUserConfig,
@@ -1174,7 +1212,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     openPermissionSettings: openSystemPermissionSettings,
     openSettings,
     openWelcomeTour: () => {
-      openOnboarding(true);
+      onboarding.open(true);
     },
     ...appWindowIpc(appWindow),
     openKeyPage: (url) => shell.openExternal(url),
@@ -1186,19 +1224,16 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     ...createPasteHooks(() => capsule, captureService, replaceNotice.controller),
     // Applique immédiatement un raccourci changé dans les réglages, au lieu
     // d'attendre le prochain lancement.
-    onShortcutsChanged: (shortcuts) => {
-      shortcutResolution = replaceConfiguredShortcuts(
-        registerGlobalShortcut,
-        shortcutHandlers,
-        shortcuts,
-      );
-    },
+    onShortcutsChanged: shortcuts.choose,
     onKeepOpenOnBlurChanged: keepOpen.set,
     relaunchApp,
-    onWelcomeTourComplete: () => {
-      onboardingWindow?.close();
+    onUiLocaleChosen: (uiLocale) => {
+      showChosenLocale(uiLocale, tray);
     },
-    shortcutState: () => shortcutState(shortcutResolution, tray),
+    onWelcomeTourComplete: () => {
+      onboarding.current()?.close();
+    },
+    shortcutState: async () => shortcutState(await shortcuts.known(), tray),
     setShortcutsSuspended: (suspended) => {
       tray.setShortcutsSuspended(suspended);
     },
@@ -1215,22 +1250,17 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     openSettings: () => {
       openSettings();
     },
-    captureShortcutLabel: () => captureShortcutLabel(shortcutResolution),
+    captureShortcutLabel: () => captureShortcutLabel(shortcuts.current()),
     revealForSecondLaunch: () => {
-      // La fenêtre Reqraft d'abord : ouverte, c'est là qu'on travaille.
-      revealExistingWindow(
-        [appWindow.current(), settings.current(), popover.window, capsule.window],
-        openSettings,
-      );
+      if (hiddenWindows.bringBack()) return;
+      revealExistingWindow([...openWindows(), popover.window, capsule.window], openSettings);
     },
   });
 
   try {
     await openStartupWindow({
-      launchKeys,
-      hydrateCredentials: credentialRuntime.hydrate,
-      secureCredentialStorageAvailable: credentialRuntime.secureStorageAvailable,
-      openOnboarding,
+      providerStatuses,
+      openOnboarding: onboarding.open,
       openSettings,
     });
   } catch (error) {
@@ -1244,11 +1274,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
   // accepted. The replacement also resumes the registry for the time it
   // registers: the menu-bar icon exists from the start, so its menu may have
   // suspended the shortcuts already, and Electron refuses a registration then.
-  shortcutResolution = replaceConfiguredShortcuts(
-    registerGlobalShortcut,
-    shortcutHandlers,
-    config.desktopShortcuts,
-  );
+  const shortcutResolution = shortcuts.begin();
 
   updates.checkAtStartup();
 
@@ -1259,7 +1285,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
       capsule: capsule.window,
       popover: popover.window,
       settings: settings.current(),
-      onboarding: onboardingWindow,
+      onboarding: onboarding.current(),
       shortcuts: shortcutResolution,
       permissionsProbe,
       scenarioTargets: {

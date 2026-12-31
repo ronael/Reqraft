@@ -14,6 +14,22 @@ import { t } from "./i18n.js";
 
 export type TrayState = "repos" | "busy" | "error";
 
+/**
+ * The state of the icon, run after run. The capsule, the panel and the Reqraft
+ * window can rewrite at the same time: the icon stays busy until the last run
+ * ends, then shows how that one ended.
+ */
+export function createRunTrayState(): (
+  event: "start" | "done" | "error" | "cancelled",
+) => TrayState {
+  let running = 0;
+  return (event) => {
+    running += event === "start" ? 1 : -1;
+    if (running > 0) return "busy";
+    return event === "error" ? "error" : "repos";
+  };
+}
+
 /** Raw PNG bytes for a tray state — the caller wraps them in a nativeImage. */
 export function trayIconPng(state: TrayState): Buffer {
   return Buffer.from(ICONS[state], "base64");

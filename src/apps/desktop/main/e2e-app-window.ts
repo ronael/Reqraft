@@ -6,8 +6,8 @@
  * vérifient le composant et le contrôleur chacun de son côté ; ici, on vérifie
  * ce qu'une personne verrait : le panneau qui confie son texte et son résultat
  * à une fenêtre qui s'ouvre, ses deux volets côte à côte puis l'un sous
- * l'autre, sa taille retrouvée après fermeture, et sous macOS son icône dans le
- * Dock le temps qu'elle est ouverte.
+ * l'autre, son texte et sa taille retrouvés après fermeture, et sous macOS son
+ * icône dans le Dock le temps qu'elle est ouverte.
  *
  * Il ne s'exécute que sous `REQRAFT_DESKTOP_E2E_PROBE` : hors scénario, rien de
  * ce fichier ne tourne.
@@ -170,8 +170,8 @@ async function handOverFromPanel(targets: AppWindowUiTargets): Promise<string> {
  * Pilote la fenêtre Reqraft à travers ce qui décide de sa forme.
  *
  * Le texte reçu du panneau d'abord, puis un texte plus long que les volets,
- * puis une fermeture à une autre taille, la réouverture vide, et enfin une
- * fenêtre trop étroite pour deux colonnes.
+ * puis une fermeture à une autre taille, la réouverture avec ce même texte, et
+ * enfin une fenêtre trop étroite pour deux colonnes.
  */
 export async function runAppWindowUiScenario(
   targets: AppWindowUiTargets,
@@ -212,7 +212,7 @@ export async function runAppWindowUiScenario(
 
   targets.openAppWindow();
   const reopened = await appWindowReady(targets);
-  await waitForSelector(reopened, ".popover-placeholder");
+  await waitForSelector(reopened, RESULT_FIELD);
   await settle();
   measures.push(await measure(reopened, "reopened", targets.shotsDir));
   const [foundWidth = 0, foundHeight = 0] = reopened.getSize();

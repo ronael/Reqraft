@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Keyboard, LogIn, TriangleAlert, TextSelect } from "lucide-react";
 import { useT } from "../shared/i18n.js";
 import { Button } from "../shared/Button.js";
+import { loginItemProblem } from "../shared/login-item.js";
 import type { LoginItemState, ShortcutStateInfo } from "@/apps/desktop/shared/ipc-contract.js";
 
 /**
@@ -23,6 +24,7 @@ export function OnboardingReady(): React.JSX.Element {
   const [shortcuts, setShortcuts] = useState<ShortcutStateInfo | null>(null);
   const [loginItem, setLoginItem] = useState<LoginItemState | null>(null);
   const [openAtLogin, setOpenAtLogin] = useState(true);
+  const [errorKey, setErrorKey] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
 
   useEffect(() => {
@@ -47,18 +49,37 @@ export function OnboardingReady(): React.JSX.Element {
 
   const leave = async (thenTry: boolean): Promise<void> => {
     setLeaving(true);
-    // Le choix ne part qu'en quittant l'étape : décocher puis recocher ne
-    // doit rien inscrire ni retirer entre-temps. Un échec ne retient pas la
-    // fenêtre : les Préférences reprennent le même réglage.
+    // The choice only leaves with the step: unticking then ticking the box must
+    // not register or remove anything in between. A failure is said once, then
+    // no longer holds the window: Preferences have the same setting.
     if (
+      errorKey === null &&
       loginItem?.available === true &&
       loginItem.managedBy === "app" &&
       loginItem.enabled !== openAtLogin
     ) {
-      await window.reqraft.setLoginItem(openAtLogin).catch(() => undefined);
+      const problem = await window.reqraft
+        .setLoginItem(openAtLogin)
+        .then((state) => {
+          setLoginItem(state);
+          return loginItemProblem(state, openAtLogin);
+        })
+        .catch(() => "refused" as const);
+      if (problem !== null) {
+        setErrorKey(
+          problem === "approval" ? "settings.loginItemNeedsApproval" : "settings.loginItemFailed",
+        );
+        setLeaving(false);
+        return;
+      }
     }
-    if (thenTry) await window.reqraft.openInputCapsule().catch(() => undefined);
-    window.close();
+    try {
+      if (thenTry) await window.reqraft.openInputCapsule();
+      window.close();
+    } catch {
+      setErrorKey("settings.remedy.actionFailed");
+      setLeaving(false);
+    }
   };
 
   return (
@@ -123,6 +144,7 @@ export function OnboardingReady(): React.JSX.Element {
                   checked={openAtLogin}
                   onChange={(event) => {
                     setOpenAtLogin(event.target.checked);
+                    setErrorKey(null);
                   }}
                 />
               </span>
@@ -141,6 +163,12 @@ export function OnboardingReady(): React.JSX.Element {
             </div>
           )}
         </div>
+
+        {errorKey !== null && (
+          <div className="onboarding-banner onboarding-banner-warn" role="alert">
+            <TriangleAlert size={13} aria-hidden /> {t(errorKey)}
+          </div>
+        )}
       </div>
 
       <footer className="onboarding-footer">

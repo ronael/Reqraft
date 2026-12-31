@@ -1,14 +1,19 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { userEvent, type UserEvent } from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi, type Mock } from "vitest";
-import { ProfilesTab } from "@/apps/desktop/renderer/settings/ProfilesTab.js";
+import {
+  ProfilesTab,
+  type ProfilesTabProps,
+} from "@/apps/desktop/renderer/settings/ProfilesTab.js";
 import { TranslationProvider } from "@/apps/desktop/renderer/shared/i18n.js";
 import type {
   ProfileCatalogEntry,
   ProfileCatalogProblemInfo,
   ProfileCatalogResponse,
   ProfileDetail,
+  ProfileDraft,
   ProfileMutationResponse,
   ReqraftBridge,
 } from "@/apps/desktop/shared/ipc-contract.js";
@@ -67,7 +72,7 @@ const SUPPORT_DETAIL: ProfileDetail = {
 };
 
 function catalogue(...entries: ProfileCatalogEntry[]): ProfileCatalogResponse {
-  return { entries, problems: [] };
+  return { entries, problems: [], defaultProfile: "auto" };
 }
 
 const FULL = catalogue(AUTO, WRITING, CODE, SUPPORT);
@@ -107,6 +112,20 @@ type ProfileChannel =
   | "deleteProfile"
   | "exportProfile";
 
+/** The Settings window holds the draft and the failures: the tab itself is unmounted. */
+function TabInItsWindow(
+  props: Readonly<Pick<ProfilesTabProps, "config" | "onSelectDefault">>,
+): React.JSX.Element {
+  const [draft, setDraft] = useState<ProfileDraft | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  return (
+    <>
+      {failure !== null && <p role="alert">{failure}</p>}
+      <ProfilesTab {...props} draft={draft} onDraftChange={setDraft} onFailure={setFailure} />
+    </>
+  );
+}
+
 type ProfileBridge = { [Channel in ProfileChannel]: Mock<ReqraftBridge[Channel]> };
 
 interface ProfilesHarness {
@@ -145,7 +164,7 @@ async function renderTab(options: RenderOptions = {}): Promise<ProfilesHarness> 
   const onSelectDefault = vi.fn<(id: string) => void>();
   render(
     <TranslationProvider>
-      <ProfilesTab
+      <TabInItsWindow
         config={{ ...DEFAULT_CONFIG, defaultProfile: options.defaultProfile ?? "writing" }}
         onSelectDefault={onSelectDefault}
       />
@@ -313,7 +332,7 @@ describe("ProfilesTab — la liste des profils", () => {
       detail: "support.json is hidden by the project's own profile.",
     };
     await renderTab({
-      catalog: () => Promise.resolve({ entries: [WRITING], problems: [broken, shadowed] }),
+      catalog: () => Promise.resolve({ ...catalogue(WRITING), problems: [broken, shadowed] }),
     });
 
     expect(await screen.findByText(broken.detail)).toBeTruthy();
@@ -426,9 +445,24 @@ describe("ProfilesTab — créer un profil local", () => {
       problem: EN["profiles.idInvalid"],
     },
     {
+      cas: "un identifiant que Windows réserve",
+      input: { name: "Con" },
+      problem: EN["profiles.idInvalid"],
+    },
+    {
+      cas: "un identifiant trop long",
+      input: { name: "Notes", id: "n".repeat(65) },
+      problem: EN["profiles.idInvalid"],
+    },
+    {
       cas: "un identifiant déjà pris",
       input: { name: "Writing" },
       problem: t("profiles.idTaken", { id: "writing" }),
+    },
+    {
+      cas: "l'autre nom d'un profil intégré",
+      input: { name: "Web designer" },
+      problem: t("profiles.idTaken", { id: "web-designer" }),
     },
     {
       cas: "sans description",
@@ -662,6 +696,23 @@ describe("ProfilesTab — supprimer et exporter", () => {
 
     expect(screen.queryByText(SUPPORT.name)).toBeNull();
     expect(screen.getByText(EN["profiles.empty"])).toBeTruthy();
+  });
+
+  it("ne remontre pas le profil supprimé sur une lecture demandée avant", async () => {
+    const late = deferred<ProfileCatalogResponse>();
+    const { bridge, user } = await renderTab();
+    const support = await row(SUPPORT.name);
+    // Le retour dans la fenêtre relit les fichiers, et le disque tarde.
+    bridge.profileCatalog.mockReturnValueOnce(late.promise);
+    window.dispatchEvent(new Event("focus"));
+    bridge.deleteProfile.mockResolvedValueOnce({ catalog: catalogue(AUTO, WRITING, CODE) });
+    await user.click(within(support).getByRole("button", { name: EN["settings.delete"] }));
+    await user.click(within(support).getByRole("button", { name: EN["profiles.confirmDelete"] }));
+    await screen.findByText(EN["profiles.empty"]);
+
+    await act(() => late.resolve(FULL));
+
+    expect(screen.queryByText(SUPPORT.name)).toBeNull();
   });
 
   it("garde la question ouverte quand la suppression échoue", async () => {

@@ -12,9 +12,7 @@ const TERMINALS: ReadonlySet<string> = new Set([
   "iterm2",
   "ghostty",
   "rio",
-  // Warp's program is called `stable`.
   "warp",
-  "stable",
   // Windows: a console window belongs to the shell it was opened with.
   "windowsterminal",
   "cmd",

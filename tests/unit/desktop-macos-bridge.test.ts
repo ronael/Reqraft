@@ -2,17 +2,21 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   bringToFrontScript,
   createMacosBridge,
   createOsascriptRunner,
   FRONTMOST_PROCESS_SCRIPT,
   keystrokeScript,
+  MacosNoAnswerError,
   parseSelection,
   READ_SELECTION_SCRIPT,
   type OsascriptRunner,
 } from "@/apps/desktop/main/macos.js";
+import { t } from "@/apps/desktop/main/i18n.js";
+import { permissionOf } from "@/apps/desktop/main/native-permission.js";
+import { isTerminal } from "@/apps/desktop/main/terminals.js";
 
 /** System Events, réduit à ce que le pont lui demande : qui est devant, et passer devant. */
 function fakeSystemEvents(processes: readonly { id: number; name: string }[]): {
@@ -177,6 +181,43 @@ describe("pont macOS", () => {
     await expect(bridge.activateApp("Notes")).rejects.toThrow("-1743");
   });
 
+  it("nomme Warp, dont le programme s'appelle « stable »", async () => {
+    // Le bandeau disait « Collé dans stable ».
+    const bridge = createMacosBridge(fakeSystemEvents([{ id: 31, name: "stable" }]).run);
+
+    const app = await bridge.frontmostApp();
+
+    expect(app).toBe("Warp");
+    expect(isTerminal(app)).toBe(true);
+    await expect(bridge.activateApp(app)).resolves.toBe(true);
+  });
+
+  it("se vérifie avec la question d'une capture, sans toucher à l'application retenue", async () => {
+    // Le Diagnostic posait une autre question : elle réussissait quand la
+    // lecture de chaque capture échouait, et il annonçait un remplacement
+    // possible.
+    const systemEvents = fakeSystemEvents([
+      { id: 12, name: "Electron" },
+      { id: 87, name: "Electron" },
+    ]);
+    const bridge = createMacosBridge(systemEvents.run);
+    await bridge.frontmostApp();
+    systemEvents.bringToFront(87);
+
+    await bridge.probe();
+
+    expect(systemEvents.scripts).toEqual([FRONTMOST_PROCESS_SCRIPT, FRONTMOST_PROCESS_SCRIPT]);
+    await bridge.activateApp("Electron");
+    expect(systemEvents.frontmost()).toBe(12);
+  });
+
+  it("échoue à la vérification comme une capture échouerait", async () => {
+    const failure = new Error("System Events got an error: Can’t get unix id. (-1728)");
+    const bridge = createMacosBridge(() => Promise.reject(failure));
+
+    await expect(bridge.probe()).rejects.toBe(failure);
+  });
+
   it("passe le langage du script à osascript", async () => {
     const exec = vi.fn(
       (
@@ -214,6 +255,14 @@ describe("pont macOS", () => {
 });
 
 describe.runIf(process.platform === "darwin")("scripts macOS réels", () => {
+  // Le vrai osascript, que `tests/setup.ts` cache : rien ici n'agit sur une application.
+  beforeEach(() => {
+    vi.stubEnv("PATH", "/usr/bin");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it.each([
     ["la lecture de la sélection", READ_SELECTION_SCRIPT],
     ["⌘C", keystrokeScript("c")],
@@ -274,6 +323,52 @@ describe.runIf(process.platform === "darwin")("scripts macOS réels", () => {
     );
 
     expect(stderr).toMatch(filter);
+  });
+
+  // Le code qui finit le message d'osascript est tout ce qui dit quelle
+  // permission manque : les mots, eux, sont dans la langue du système.
+  it.each([
+    { language: "AppleScript", script: 'error "Refusé." number -1743', expected: "automation" },
+    { language: "AppleScript", script: 'error "Refusé." number 1002', expected: "accessibility" },
+    { language: "AppleScript", script: 'error "Refusé." number -25211', expected: "accessibility" },
+    { language: "AppleScript", script: 'error "unix id = 11002" number -1728', expected: null },
+    {
+      language: "JavaScript",
+      script: 'throw Object.assign(new Error("Refusé."), { errorNumber: -1743 });',
+      expected: "automation",
+    },
+  ] as const)("$language, $script : $expected", async ({ language, script, expected }) => {
+    const failure = await createOsascriptRunner()(script, { language }).catch(
+      (error: unknown) => error,
+    );
+
+    expect(failure).toBeInstanceOf(Error);
+    expect(permissionOf(failure)).toBe(expected);
+  });
+
+  it.each(["AppleScript", "JavaScript"] as const)(
+    "ne garde du message que ce qui dit la cause, en %s",
+    async (language) => {
+      const script =
+        language === "AppleScript"
+          ? 'error "Application introuvable." number -1728'
+          : 'throw Object.assign(new Error("Application introuvable."), { errorNumber: -1728 });';
+
+      await expect(createOsascriptRunner()(script, { language })).rejects.toThrow(
+        /^Application introuvable\. \(-1728\)$/,
+      );
+    },
+  );
+
+  it("dit que macOS n'a pas répondu, au lieu de citer le script arrêté", async () => {
+    // Le premier raccourci d'une installation tombe ici : macOS demande
+    // l'Automatisation, et la question attend la réponse de la personne.
+    const failure = await createOsascriptRunner()("delay 30", { timeoutMs: 200 }).catch(
+      (error: unknown) => error,
+    );
+
+    expect(failure).toBeInstanceOf(MacosNoAnswerError);
+    expect((failure as Error).message).toBe(t("main.macosNoAnswer"));
   });
 
   it("la lecture rend du JSON même sans permission d'Accessibilité", () => {

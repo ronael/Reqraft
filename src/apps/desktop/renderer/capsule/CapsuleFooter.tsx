@@ -6,6 +6,7 @@ import type {
   SettingsTabId,
 } from "@/apps/desktop/shared/ipc-contract.js";
 import type { CapsuleState } from "@/apps/desktop/shared/capsule-machine.js";
+import type { DesktopMessageKey } from "@/i18n/desktop/index.js";
 import type { Level } from "./levels.js";
 
 /**
@@ -39,9 +40,36 @@ function CapsuleKey(
   );
 }
 
+/**
+ * Copies, and leaves the capsule open.
+ *
+ * When ⏎ copies, a second “copy” beside it says nothing more, and pushed `esc`
+ * to a second row. The shortcut still works.
+ */
+function CopyKey(
+  props: Readonly<Pick<CapsuleFooterProps, "canReplace" | "platform" | "onCopy">>,
+): React.JSX.Element | null {
+  const t = useT();
+  if (!props.canReplace) return null;
+  return (
+    <CapsuleKey
+      touche={formatCapsuleShortcut(CAPSULE_SHORTCUTS.copy, props.platform)}
+      onClick={props.onCopy}
+    >
+      {t("capsule.copy")}
+    </CapsuleKey>
+  );
+}
+
+function acceptLabel(canReplace: boolean): DesktopMessageKey {
+  return canReplace ? "capsule.replace" : "capsule.copyAndClose";
+}
+
 export interface CapsuleFooterProps {
   platform: DesktopPlatform;
   state: CapsuleState;
+  /** ⏎ pastes over the selection. Otherwise no application is known, and it can only copy. */
+  canReplace: boolean;
   /** Le résultat est trop long et un niveau plus bas existe : « minimal » n'en a pas. */
   canLowerLevel: boolean;
   /** La comparaison est-elle épinglée (⌘D), plutôt que maintenue (⌥) ? */
@@ -205,7 +233,7 @@ export function CapsuleFooter(props: Readonly<CapsuleFooterProps>): React.JSX.El
                   </CapsuleKey>
                 )}
                 <CapsuleKey touche="⏎" className="key-primary" onClick={props.onAccept}>
-                  {t("capsule.replace")}
+                  {t(acceptLabel(props.canReplace))}
                 </CapsuleKey>
                 {/* La touche annoncée est celle qui bascule : un clic ne se
                     maintient pas, ⌥ non plus une fois la souris partie. Le
@@ -218,12 +246,7 @@ export function CapsuleFooter(props: Readonly<CapsuleFooterProps>): React.JSX.El
                 >
                   {t("capsule.compare")}
                 </CapsuleKey>
-                <CapsuleKey
-                  touche={formatCapsuleShortcut(CAPSULE_SHORTCUTS.copy, props.platform)}
-                  onClick={props.onCopy}
-                >
-                  {t("capsule.copy")}
-                </CapsuleKey>
+                <CopyKey {...props} />
                 <CapsuleKey
                   touche={formatCapsuleShortcut(CAPSULE_SHORTCUTS.rerun, props.platform)}
                   onClick={props.onRerun}

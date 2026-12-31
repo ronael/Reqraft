@@ -62,6 +62,23 @@ describe("buildDoctorReport (lot 5)", () => {
     expect(JSON.stringify(report)).not.toContain("sk-ne-jamais-afficher");
   });
 
+  it("une adresse sans http:// est dite avec des mots, pas avec un code", async () => {
+    const report = await buildDoctorReport({
+      loadConfig: () =>
+        Promise.resolve({ ...DEFAULT_CONFIG, defaultProvider: "openai-compatible" as const }),
+      configPath: () => "/Users/test/.config/reqraft/config.json",
+      hydrateCredentials: () => Promise.resolve(),
+      env: { RP_OPENAI_COMPATIBLE_BASE_URL: "localhost:11434/v1" },
+    });
+
+    expect(report.checks.find((entry) => entry.id === "provider:openai-compatible")).toEqual({
+      id: "provider:openai-compatible",
+      ok: false,
+      detail: "The base URL must start with http:// or https://.",
+      remedy: "configure-provider",
+    });
+  });
+
   it("un provider qui lève une erreur est KO proprement", async () => {
     const report = await buildDoctorReport({
       loadConfig: () => Promise.resolve(DEFAULT_CONFIG),
@@ -93,7 +110,44 @@ describe("buildDoctorReport (lot 5)", () => {
       { id: "provider:mock", ok: true },
     ]);
   });
+});
 
+describe("buildDoctorReport : la lecture du trousseau", () => {
+  const VARIABLE = "OPENAI_API_KEY";
+
+  /** Un compte OpenAI, dont le trousseau donne la clé quand on la lui demande. */
+  async function diagnose(env: NodeJS.ProcessEnv) {
+    const hydrateCredentials = vi.fn((target: NodeJS.ProcessEnv) => {
+      target[VARIABLE] = "sk-enregistree";
+      return Promise.resolve();
+    });
+    const report = await buildDoctorReport({
+      loadConfig: () => Promise.resolve(DEFAULT_CONFIG),
+      hydrateCredentials,
+      isCredentialStored: () => Promise.resolve(true),
+      createProvider: (_id, current) =>
+        current[VARIABLE] === undefined ? unhealthyProvider(VARIABLE) : healthyProvider(),
+      providerIds: ["openai"],
+      env,
+    });
+    return { check: report.checks.find(({ id }) => id === "provider:openai"), hydrateCredentials };
+  }
+
+  it("ne lui demande rien pour une clé déjà connue : verrouillé, il poserait une question", async () => {
+    const { check, hydrateCredentials } = await diagnose({ [VARIABLE]: "sk-connue" });
+
+    expect(check?.ok).toBe(true);
+    expect(hydrateCredentials).not.toHaveBeenCalled();
+  });
+
+  it("y trouve une clé que `rp auth login` a enregistrée depuis le lancement", async () => {
+    const { check } = await diagnose({});
+
+    expect(check).toEqual({ id: "provider:openai", ok: true });
+  });
+});
+
+describe("buildDoctorReport : permissions et raccourcis", () => {
   it("inclut l'état runtime des permissions et raccourcis quand il est fourni", async () => {
     const report = await buildDoctorReport({
       loadConfig: () => Promise.resolve(DEFAULT_CONFIG),
@@ -155,6 +209,35 @@ describe("buildDoctorReport (lot 5)", () => {
       remedy: "resume-shortcuts",
     });
     expect(JSON.stringify(report)).not.toContain("sk-ne-jamais-afficher");
+  });
+
+  it("dit que le remplacement est en panne sans accuser une permission accordée", async () => {
+    const report = await buildDoctorReport({
+      loadConfig: () => Promise.resolve(DEFAULT_CONFIG),
+      hydrateCredentials: () => Promise.resolve(),
+      createProvider: healthyProvider,
+      providerIds: ["mock"],
+      env: {},
+      platform: "darwin",
+      permissions: {
+        accessibility: true,
+        automation: true,
+        canReplace: false,
+        gap: "reading",
+        message: "System Events got an error. (-1728)",
+      },
+    });
+
+    const permissionChecks = report.checks.filter((check) => check.id.startsWith("permissions:"));
+    expect(permissionChecks.map(({ id, ok }) => ({ id, ok }))).toEqual([
+      { id: "permissions:accessibility", ok: true },
+      { id: "permissions:automation", ok: true },
+      { id: "permissions:replace", ok: false },
+    ]);
+    expect(permissionChecks[2]).toMatchObject({
+      detail: "System Events got an error. (-1728)",
+      remedy: "restart-or-report",
+    });
   });
 
   it("annonce le mode plancher Wayland sans proposer un réglage macOS", async () => {
@@ -301,7 +384,7 @@ describe("formatDoctorReport (rapport copiable)", () => {
 
     expect(text).toContain("- [fail] one: première ligne seconde ligne");
     expect(text.split("\n").filter((line) => line.startsWith("- "))).toHaveLength(2);
-    expect(text).toContain(`- [fail] two: ${"x".repeat(200)}…`);
+    expect(text).toContain(`- [fail] two: ${"x".repeat(300)}…`);
   });
 
   it("ne fait apparaître aucune sentinelle de clé, d'en-tête ou d'exception", async () => {

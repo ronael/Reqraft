@@ -59,6 +59,20 @@ describe("Windows desktop bridge", () => {
     expect(asked.at(-1)).toEqual(["activate", { window: 222, process: 99, limit: 1500 }]);
   });
 
+  it("se vérifie avec la question d'une capture, sans changer la fenêtre retenue", async () => {
+    // Le Diagnostic annonçait un remplacement possible sans rien demander à
+    // l'assistant, même quand il ne démarrait pas.
+    const { asked, bridge } = bridgeOver(NOTEPAD, { ...NOTEPAD, window: 222 }, null);
+    await bridge.frontmostApp();
+
+    await bridge.probe();
+    await bridge.activateApp("notepad");
+    await expect(bridge.probe()).rejects.toThrow(t("main.windowsNoActiveWindow"));
+
+    expect(asked[1]).toEqual(["source", {}]);
+    expect(asked[2]).toEqual(["activate", { window: 657432, process: 4242, limit: 1500 }]);
+  });
+
   it("lit la sélection, sans attendre longtemps une application qui ne répond pas", async () => {
     const { asked, bridge } = bridgeOver();
 

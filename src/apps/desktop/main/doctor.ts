@@ -1,17 +1,20 @@
 import process from "node:process";
 import { loadConfig, configPath as defaultConfigPath } from "@/config/loader.js";
 import type { Config } from "@/config/schema.js";
-import type { ProviderAdapter } from "@/core/types.js";
-import { hydrateCredentials } from "@/auth/credentials.js";
+import type { ProviderAdapter, ProviderHealth } from "@/core/types.js";
+import { hydrateCredentials, isCredentialStored, type StoredKeyCheck } from "@/auth/credentials.js";
+import { trackLaunchKeys, type LaunchKeys } from "@/auth/launch-keys.js";
 import { createProvider } from "@/providers/registry.js";
-import type { BuiltinProvider } from "@/providers/catalog.js";
+import { isCredentialProvider, type BuiltinProvider } from "@/providers/catalog.js";
 import type {
   DoctorCheck,
   DoctorReport,
   DoctorRemedy,
+  ProviderCredentialSource,
   ShortcutIntent,
   ShortcutStateInfo,
 } from "@/apps/desktop/shared/ipc-contract.js";
+import { readKeySource } from "./credential-environment.js";
 import type { PermissionsReport } from "./permissions.js";
 import { platformWords, t } from "./i18n.js";
 
@@ -27,12 +30,15 @@ export interface DoctorDependencies {
   loadConfig?: () => Promise<Config>;
   configPath?: () => string;
   hydrateCredentials?: (env: NodeJS.ProcessEnv) => Promise<void>;
+  isCredentialStored?: StoredKeyCheck;
   createProvider?: (
     id: BuiltinProvider,
     env: NodeJS.ProcessEnv,
     config?: Config,
   ) => ProviderAdapter;
   env?: NodeJS.ProcessEnv;
+  /** In place of `env` in the app, where secure storage has already filled it. */
+  launchKeys?: LaunchKeys;
   providerIds?: readonly BuiltinProvider[];
   permissions?: PermissionsReport;
   shortcuts?: ShortcutStateInfo;
@@ -43,7 +49,8 @@ export interface DoctorDependencies {
 export async function buildDoctorReport(
   dependencies: DoctorDependencies = {},
 ): Promise<DoctorReport> {
-  const env = dependencies.env ?? process.env;
+  const launchKeys = dependencies.launchKeys ?? trackLaunchKeys(dependencies.env ?? process.env);
+  const { env } = launchKeys;
   const load = dependencies.loadConfig ?? loadConfig;
   const hydrate = dependencies.hydrateCredentials ?? hydrateCredentials;
   const create = dependencies.createProvider ?? createProvider;
@@ -62,15 +69,27 @@ export async function buildDoctorReport(
     detail: `${config.defaultProvider} · ${config.defaultModel} · ${config.defaultProfile}`,
   });
 
-  await hydrate(env);
-
   // Le Diagnostic desktop répond à une question opérationnelle : la
   // configuration utilisée maintenant peut-elle générer ? Les fournisseurs
   // optionnels ont leur état dans l'onglet Providers ; les traiter comme des
   // pannes rendrait une installation saine impossible sans toutes les clés.
   const ids = dependencies.providerIds ?? [config.defaultProvider];
+  const isStored = dependencies.isCredentialStored ?? isCredentialStored;
+  const keySourceOf: KeySourceOf = async (id) =>
+    isCredentialProvider(id) ? await readKeySource(launchKeys, id, isStored) : undefined;
+  /**
+   * Secure storage is only read for something that is missing. A locked keychain
+   * answers with a question, and the diagnostic runs again at each return to its
+   * window: it would ask for keys that this check does not need.
+   */
+  const healthOf: HealthOf = async (id) => {
+    const health = await create(id, env, config).validateConfiguration();
+    if (health.code !== "missing_configuration") return health;
+    await hydrate(env);
+    return await create(id, env, config).validateConfiguration();
+  };
   for (const id of ids) {
-    checks.push(await checkProvider(id, env, config, create));
+    checks.push(await checkProvider(id, healthOf, keySourceOf));
   }
 
   const platform = dependencies.platform ?? process.platform;
@@ -86,23 +105,46 @@ export async function buildDoctorReport(
   return { checks };
 }
 
+/** What a provider says of its configuration, stored keys included. */
+type HealthOf = (id: BuiltinProvider) => Promise<ProviderHealth>;
+
+/** D'où vient la clé d'un fournisseur ; rien pour ceux qui n'en ont pas. */
+type KeySourceOf = (id: BuiltinProvider) => Promise<ProviderCredentialSource | undefined>;
+
 async function checkProvider(
   id: BuiltinProvider,
-  env: NodeJS.ProcessEnv,
-  config: Config,
-  create: NonNullable<DoctorDependencies["createProvider"]>,
+  healthOf: HealthOf,
+  keySourceOf: KeySourceOf,
 ): Promise<DoctorCheck> {
   try {
-    const provider = create(id, env, config);
-    const health = await provider.validateConfiguration();
+    const health = await healthOf(id);
     if (health.ok) {
-      return { id: `provider:${id}`, ok: true };
+      // Il répond encore, mais plus après la prochaine fermeture.
+      return (await keySourceOf(id)) === "memory"
+        ? {
+            id: `provider:${id}`,
+            ok: false,
+            detail: t("main.doctorKeyInMemory"),
+            remedy: "save-key-again",
+          }
+        : { id: `provider:${id}`, ok: true };
+    }
+    // Elle manque alors qu'elle est enregistrée : le trousseau l'a gardée.
+    if (health.code === "missing_configuration" && (await keySourceOf(id)) === "keychain") {
+      return {
+        id: `provider:${id}`,
+        ok: false,
+        detail: t("main.doctorKeyLocked"),
+        remedy: "unlock-keychain",
+      };
     }
     return {
       id: `provider:${id}`,
       ok: false,
       detail:
-        health.missingConfiguration?.join(", ") ?? health.code ?? t("main.doctorConfigIncomplete"),
+        health.code === "invalid_configuration"
+          ? t("settings.baseUrlScheme")
+          : (health.missingConfiguration?.join(", ") ?? t("main.doctorConfigIncomplete")),
       remedy: "configure-provider",
     };
   } catch {
@@ -126,30 +168,24 @@ async function checkProvider(
  * distincts pour deux lignes qui se ressemblent.
  */
 function checkPermissions(report: PermissionsReport, platform: NodeJS.Platform): DoctorCheck[] {
-  // Sous Wayland les trois lignes tombent ensemble et pour la même raison : le
-  // même remède, nommé une fois.
-  const WAYLAND: DoctorRemedy = "wayland-floor";
-  const wayland = report.gap === "wayland";
   const checks: DoctorCheck[] = [
     {
       id: "permissions:accessibility",
       ok: report.accessibility,
       detail: report.accessibility ? t("main.doctorPermissionGranted") : report.message,
-      ...remedyWhenFailing(report.accessibility, wayland ? WAYLAND : "grant-accessibility"),
+      ...remedyWhenFailing(report.accessibility, "grant-accessibility"),
     },
     {
       id: "permissions:automation",
       ok: report.automation,
       detail: report.automation ? t("main.doctorPermissionGranted") : report.message,
-      ...remedyWhenFailing(report.automation, wayland ? WAYLAND : "grant-automation"),
+      ...remedyWhenFailing(report.automation, "grant-automation"),
     },
     {
       id: "permissions:replace",
       ok: report.canReplace,
       detail: report.message,
-      // Aucun bouton en face : le remplacement est la conséquence des deux
-      // lignes au-dessus, et rien ne se corrige à cet endroit précis.
-      ...remedyWhenFailing(report.canReplace, wayland ? WAYLAND : "grant-permissions"),
+      ...replaceRemedy(report),
     },
   ];
   // Accessibilité et Automatisation sont des autorisations de macOS. Ailleurs
@@ -158,6 +194,25 @@ function checkPermissions(report: PermissionsReport, platform: NodeJS.Platform):
   return platform === "darwin"
     ? checks
     : checks.filter((check) => check.id === "permissions:replace");
+}
+
+/**
+ * Ce qui débloque le remplacement, sans bouton : il est la conséquence des deux
+ * lignes au-dessus. Quand la lecture échoue alors que tout est accordé, y
+ * renvoyer enverrait chercher une case déjà cochée.
+ */
+function replaceRemedy(report: PermissionsReport): { remedy?: DoctorRemedy } {
+  switch (report.gap) {
+    case "none":
+    case "linux":
+      return {};
+    case "wayland":
+      return { remedy: "wayland-floor" };
+    case "reading":
+      return { remedy: "restart-or-report" };
+    default:
+      return { remedy: "grant-permissions" };
+  }
 }
 
 /** Le remède, uniquement quand le contrôle échoue. */
@@ -239,8 +294,11 @@ export interface DoctorReportContext {
   homeDir?: string;
 }
 
-/** Au-delà, un détail est tronqué : un rapport reste lisible dans une issue. */
-const MAX_DETAIL_LENGTH = 200;
+/**
+ * Au-delà, un détail est tronqué : un rapport reste lisible dans une issue.
+ * L'erreur de macOS tient en entier, son code est à la fin.
+ */
+const MAX_DETAIL_LENGTH = 300;
 
 /**
  * Le rapport en texte brut, pour le presse-papiers (roadmap Diagnostic).
@@ -249,8 +307,9 @@ const MAX_DETAIL_LENGTH = 200;
  * sortie stable en anglais se compare d'une machine à l'autre, alors qu'un
  * rapport localisé ne se compare plus du tout. La sanitization est acquise par
  * construction — `DoctorCheck.detail` ne porte que des libellés du catalogue,
- * des identifiants de configuration et des noms de variables manquantes, et
- * jamais une valeur d'environnement ni un message d'exception (voir
+ * des identifiants de configuration, des noms de variables manquantes et
+ * l'erreur du système quand il ne dit pas quelle application est devant ; et
+ * jamais une valeur d'environnement ni l'erreur d'un fournisseur (voir
  * `checkProvider`). Ce qui est fait ici est le dernier filet : le dossier
  * personnel disparaît, les caractères de contrôle aussi, et un détail
  * anormalement long est tronqué.

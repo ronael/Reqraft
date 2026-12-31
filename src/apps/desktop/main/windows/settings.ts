@@ -1,5 +1,7 @@
-import { BrowserWindow } from "electron";
+import { BrowserWindow, screen } from "electron";
 import { t } from "../i18n.js";
+import { bringForward } from "./bring-forward.js";
+import { sizeOnScreen, type Size } from "./placement.js";
 
 /**
  * Settings window (DESKTOP.md §3, §4.3): a normal framed window, not a panel.
@@ -7,8 +9,8 @@ import { t } from "../i18n.js";
  * pane and status bar, which needs real width rather than the old compact tab
  * surface.
  */
-export const SETTINGS_WIDTH = 900;
-export const SETTINGS_HEIGHT = 640;
+const SETTINGS_SIZE: Size = { width: 900, height: 640 };
+const SETTINGS_MIN_SIZE: Size = { width: 760, height: 540 };
 
 export interface SettingsWindowOptions {
   preloadPath: string;
@@ -19,10 +21,7 @@ export interface SettingsWindowOptions {
 
 export function createSettingsWindow(options: SettingsWindowOptions): Electron.BrowserWindow {
   const window = new BrowserWindow({
-    width: SETTINGS_WIDTH,
-    height: SETTINGS_HEIGHT,
-    minWidth: 760,
-    minHeight: 540,
+    ...sizeOnScreen(SETTINGS_SIZE, SETTINGS_MIN_SIZE, screen.getPrimaryDisplay().workArea),
     resizable: true,
     show: false,
     title: t("main.settingsTitle"),
@@ -38,7 +37,7 @@ export function createSettingsWindow(options: SettingsWindowOptions): Electron.B
   });
 
   window.once("ready-to-show", () => {
-    window.show();
+    bringForward(window);
   });
 
   void window.loadURL(options.devServerUrl ?? options.rendererUrl);
@@ -69,8 +68,7 @@ export function createSettingsOpener(
   return {
     open: (tab) => {
       if (window !== null && !window.isDestroyed()) {
-        window.show();
-        window.focus();
+        bringForward(window);
         return;
       }
       const opened = createSettingsWindow({

@@ -31,8 +31,11 @@ function installerPont(locale: UiLocale): void {
     providersStatus: () => Promise.resolve([]),
     shortcutsState: () =>
       Promise.resolve({ registered: [], rejected: [], conflicts: [], suspended: false }),
-    permissionsState: () => Promise.resolve({ accessibility: true, canReplace: true }),
+    permissionsState: () =>
+      Promise.resolve({ accessibility: true, canReplace: true, permissionMissing: false }),
     updatesState: () => Promise.resolve({ status: "idle", currentVersion: "0.0.0" }),
+    settingsDrafts: () => Promise.resolve({ profile: null, endpoint: null }),
+    keepSettingsDrafts: () => Promise.resolve(),
   } satisfies Partial<ReqraftBridge>;
   // Les autres fonctions restent absentes : un appel inattendu doit échouer
   // bruyamment, pas rendre `undefined`.

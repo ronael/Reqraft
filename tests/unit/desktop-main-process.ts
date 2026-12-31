@@ -64,6 +64,7 @@ export function dependancesSansTrousseau(): DependancesPrincipal {
     loadConfig: loadUserConfig,
     saveConfig: () => Promise.resolve(),
     hydrateCredentials: () => Promise.resolve(),
+    isCredentialStored: () => Promise.resolve(false),
     secureCredentialStorageAvailable: true,
     configFileExists: () => true,
     storeCredential: () => Promise.resolve(),

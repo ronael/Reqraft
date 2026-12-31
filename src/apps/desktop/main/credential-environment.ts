@@ -1,4 +1,11 @@
-import { hydrateCredentials, isPlaceholderCredential } from "@/auth/credentials.js";
+import { executeReprompt } from "@/application/reprompt.js";
+import {
+  hydrateCredentials,
+  isPlaceholderCredential,
+  type StoredKeyCheck,
+} from "@/auth/credentials.js";
+import { trackLaunchKeys, withLatestKey, type LaunchKeys } from "@/auth/launch-keys.js";
+import type { ProviderCredentialSource } from "@/apps/desktop/shared/ipc-contract.js";
 import type { Config } from "@/config/schema.js";
 import {
   getProviderEnvName,
@@ -9,64 +16,31 @@ import {
 /**
  * The desktop's credential hydration.
  *
- * A keychain that does not answer in time leaves that provider not
- * configured, where the CLI stops with an error: the desktop has to finish
- * starting, and its windows then say which key is missing.
+ * A keychain that does not answer in time leaves that provider without its
+ * key, where the CLI stops with an error: the desktop has to finish starting,
+ * and its windows then say which key is locked.
  */
 export function hydrateDesktopCredentials(env: NodeJS.ProcessEnv): Promise<void> {
   return hydrateCredentials(env, { onKeychainTimeout: "not-configured" });
 }
 
 /**
- * The keys given by the environment the app was launched with.
+ * Where the key the app uses for a provider comes from.
  *
- * The whole app reads its keys from `env`, and secure storage fills that same
- * object. This tells the two apart: the settings say where a key comes from,
- * and a variable that a stored key replaced comes back once that key is gone.
+ * Secure storage is asked every time. `env` keeps a stored key until the app
+ * quits, even one that `rp auth logout` removed since.
  */
-export interface LaunchKeys {
-  readonly env: NodeJS.ProcessEnv;
-  /** Whether the provider's key in `env` is the one its launch variable gave. */
-  readonly inUse: (provider: CredentialProvider) => boolean;
-  /**
-   * Hydrates `env`, the stored keys of `providers` taking the place of their
-   * launch variables. One with nothing stored, or nothing readable, keeps its
-   * variable: a key that exists is never hidden by one that does not.
-   */
-  readonly replaceWithStored: (
-    providers: readonly CredentialProvider[],
-    hydrate: (env: NodeJS.ProcessEnv) => Promise<void>,
-  ) => Promise<void>;
-  /** Forgets a provider's stored key, for its launch variable if it has one. */
-  readonly restore: (provider: CredentialProvider) => void;
-}
-
-/** Tracks the keys `env` holds now as the ones the launch gave. */
-export function trackLaunchKeys(env: NodeJS.ProcessEnv): LaunchKeys {
-  const launch = { ...env };
-  // Remembered rather than compared: a stored key can equal the variable.
-  const replaced = new Set<CredentialProvider>();
-  const restore = (provider: CredentialProvider): void => {
-    const envName = getProviderEnvName(provider);
-    replaced.delete(provider);
-    if (launch[envName]) env[envName] = launch[envName];
-    else Reflect.deleteProperty(env, envName);
-  };
-  return {
-    env,
-    inUse: (provider) => Boolean(launch[getProviderEnvName(provider)]) && !replaced.has(provider),
-    async replaceWithStored(providers, hydrate) {
-      for (const provider of providers) {
-        Reflect.deleteProperty(env, getProviderEnvName(provider));
-      }
-      await hydrate(env);
-      for (const provider of providers) {
-        if (env[getProviderEnvName(provider)]) replaced.add(provider);
-        else restore(provider);
-      }
-    },
-    restore,
-  };
+export async function readKeySource(
+  launchKeys: Pick<LaunchKeys, "env" | "inUse">,
+  provider: CredentialProvider,
+  isStored: StoredKeyCheck,
+): Promise<ProviderCredentialSource> {
+  if (launchKeys.inUse(provider)) return "environment";
+  const stored = await isStored(provider);
+  if (stored === true) return "keychain";
+  if (!launchKeys.env[getProviderEnvName(provider)]) return "not_configured";
+  // A storage that did not answer is no proof that the key is gone.
+  return stored === false ? "memory" : "keychain";
 }
 
 /** Build the credential environment owned by the Desktop process. */
@@ -90,4 +64,28 @@ export async function createDesktopCredentialEnvironment(
   const launchKeys = trackLaunchKeys(desktopEnv);
   await launchKeys.replaceWithStored(config.desktopKeychainProviders ?? [], hydrate);
   return launchKeys;
+}
+
+/**
+ * Runs rewrites with the keys of the running app.
+ *
+ * Each hydrates them again, the desktop's way: a keychain that does not answer
+ * does not fail a run that may not even use that key. A key replaced since by
+ * `rp auth login` is taken over once the provider refuses the one in use.
+ */
+export function withDesktopKeys(
+  launchKeys: LaunchKeys,
+  storage: {
+    readonly hydrate: (env: NodeJS.ProcessEnv) => Promise<void>;
+    readonly isStored: StoredKeyCheck;
+  },
+  execute: typeof executeReprompt = executeReprompt,
+): (input: Parameters<typeof executeReprompt>[0]) => ReturnType<typeof executeReprompt> {
+  return (input) =>
+    withLatestKey(launchKeys, storage.hydrate, input.providerId, () =>
+      execute(input, {
+        hydrateCredentials: storage.hydrate,
+        isCredentialStored: storage.isStored,
+      }),
+    );
 }

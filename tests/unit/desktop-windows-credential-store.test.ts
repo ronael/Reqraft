@@ -94,6 +94,31 @@ describe("Windows desktop credential store", () => {
     expect(env.OPENAI_API_KEY).toBe("environment-value");
   });
 
+  it("says which keys it has, and nothing of a file it cannot open", async () => {
+    const { filePath, store } = await fixture();
+    expect(await store.has("anthropic")).toBe(false);
+    await store.set("anthropic", "anthropic-value");
+
+    expect(await store.has("anthropic")).toBe(true);
+    expect(await store.has("openai")).toBe(false);
+    disk.held = { readFile: "EBUSY" };
+    expect(await store.has("anthropic")).toBeUndefined();
+
+    // Encrypted for another Windows account: Reqraft cannot use that key.
+    const foreign = createWindowsCredentialStore({
+      filePath,
+      safeStorage: {
+        isEncryptionAvailable: () => true,
+        encryptString: () => Buffer.from(""),
+        decryptString: () => {
+          throw new Error("The data is invalid.");
+        },
+      },
+    });
+    expect(await foreign.has("anthropic")).toBe(false);
+    expect(await (await fixture(false)).store.has("anthropic")).toBeUndefined();
+  });
+
   it("removes a credential without affecting the others", async () => {
     const { store } = await fixture();
     await store.set("anthropic", "anthropic-value");

@@ -68,6 +68,26 @@ describe("result:accept", () => {
     expect(rememberCopy.mock.calls).toEqual([["repris à la main"]]);
   });
 
+  it("retient aussi ce qui est copié à la main, sans toucher au presse-papiers", async () => {
+    const harness = setup({});
+    const rememberCopyByHand = vi.fn();
+    registerIpcHandlers({
+      ipcMain: harness.ipcMain,
+      clipboard: harness.clipboard,
+      captureService: { rememberCopyByHand } as never,
+    });
+    const writeText = vi.spyOn(harness.clipboard, "writeText");
+    const copied = (payload: unknown): Promise<unknown> =>
+      harness.ipcMain.invoke(IPC_CHANNELS.resultCopied, payload, harness.sender);
+
+    await copied({ text: "trois mots choisis" });
+    await expect(copied({ text: "" })).rejects.toThrow();
+    await expect(copied({ text: "x", runId: "run-1" })).rejects.toThrow();
+
+    expect(rememberCopyByHand.mock.calls).toEqual([["trois mots choisis"]]);
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
   it("mode copy : le dit quand un autre programme garde le presse-papiers", async () => {
     const harness = setup({});
     await finishRun(harness);

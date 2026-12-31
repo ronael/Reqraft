@@ -1,5 +1,6 @@
 import { IPC_CHANNELS } from "@/apps/desktop/shared/ipc-channels.js";
 import {
+  AppWindowAnswerRequestSchema,
   EmptyRequestSchema,
   WindowOpenAppRequestSchema,
   type AppWindowDraft,
@@ -19,13 +20,15 @@ export interface AppWindowIpcDependencies {
   openAppWindow?: (
     draft: AppWindowDraft | undefined,
     from: RunEventSender,
-  ) => WindowOpenAppResponse;
+  ) => WindowOpenAppResponse | Promise<WindowOpenAppResponse>;
   /**
    * What the Reqraft window takes over as it opens, answered to that window
    * only: the preload is the same for every surface, and the panel's text must
    * not reach another one.
    */
   appWindowPending?: (sender: RunEventSender) => AppWindowPendingResponse;
+  /** The window's answer to the panel's offer: what it takes over, if it accepted. */
+  appWindowAnswer?: (sender: RunEventSender, accept: boolean) => AppWindowPendingResponse;
 }
 
 /**
@@ -47,20 +50,29 @@ export function registerAppWindowHandlers(
     EmptyRequestSchema.parse(payload);
     return dependencies.appWindowPending?.(event.sender) ?? null;
   });
+
+  ipcMain.handle(IPC_CHANNELS.appWindowAnswer, (event, payload) => {
+    const { accept } = AppWindowAnswerRequestSchema.parse(payload);
+    return dependencies.appWindowAnswer?.(event.sender, accept) ?? null;
+  });
 }
 
 /**
- * The two handlers' dependencies, read from the window's controller.
+ * The handlers' dependencies, read from the window's controller.
  *
- * A draft comes with the window that sent it, whose run the new window takes
- * over; a request without one opens the window as it is.
+ * A draft comes with the window that sent it, whose run the Reqraft window
+ * takes over; a request without one opens the window as it is.
  */
 export function appWindowIpc(
-  controller: Pick<AppWindowController, "open" | "pending">,
+  controller: Omit<AppWindowController, "current">,
 ): Required<AppWindowIpcDependencies> {
   return {
-    openAppWindow: (draft, from) =>
-      controller.open(draft === undefined ? undefined : { draft, from }),
+    openAppWindow: async (draft, from) => {
+      if (draft !== undefined) return await controller.take({ draft, from });
+      controller.open();
+      return { moved: false };
+    },
     appWindowPending: (sender) => controller.pending(sender),
+    appWindowAnswer: (sender, accept) => controller.answer(sender, accept),
   };
 }

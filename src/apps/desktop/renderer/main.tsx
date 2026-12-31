@@ -1,6 +1,7 @@
 // First: the IPC contract builds zod schemas as soon as it is imported.
 import "./zod-jitless.js";
 import { createRoot } from "react-dom/client";
+import type { ReqraftBridge } from "@/apps/desktop/shared/ipc-contract.js";
 import { PALETTE_VALUES } from "@/shared/palette-values.js";
 import { App as CapsuleApp } from "./capsule/App.js";
 import { PopoverApp } from "./popover/PopoverApp.js";
@@ -58,8 +59,12 @@ function Surface(): React.JSX.Element {
   }
 }
 
+/** Out of the tree, so that it stays the same function from one render to the next. */
+const onLocaleChanged: ReqraftBridge["onLocaleChanged"] = (listener) =>
+  window.reqraft.onLocaleChanged(listener);
+
 createRoot(rootElement).render(
-  <TranslationProvider>
+  <TranslationProvider onLocaleChanged={onLocaleChanged}>
     <Surface />
   </TranslationProvider>,
 );

@@ -48,6 +48,8 @@ export interface CapsuleBridgeSpies {
   acceptResult: Mock<
     (runId: string, mode: ResultAcceptMode, text?: string) => Promise<ResultAcceptResponse>
   >;
+  /** What was copied by hand out of a result. */
+  resultCopied: Mock<(text: string) => Promise<void>>;
   cancelReprompt: Mock<(runId: string) => Promise<void>>;
   captureSelection: Mock<() => Promise<CaptureSelectionResponse>>;
   /**
@@ -73,6 +75,8 @@ export interface CapsulePush {
   done(payload: RunDonePayload): void;
   error(payload: RunErrorPayload): void;
   cancelled(runId: string): void;
+  /** Un profil créé, renommé ou supprimé dans les réglages, ou un autre par défaut. */
+  profiles(entries: ProfileCatalogEntry[], defaultProfile?: string): void;
 }
 
 export interface CapsuleHarness {
@@ -89,6 +93,8 @@ export interface CapsuleHarness {
 export interface CapsuleHarnessOptions {
   /** Le catalogue de profils ; vide par défaut, le sélecteur reste fermé. */
   profiles?: ProfileCatalogEntry[];
+  /** Le profil réglé par défaut (`auto` sans cela). */
+  defaultProfile?: string;
   /** La sélection rendue par `capture:selection`. */
   capture?: CaptureSelectionResponse;
   /** L'ouverture en attente au montage ; capture par défaut. */
@@ -100,7 +106,12 @@ export interface CapsuleHarnessOptions {
 }
 
 /** Un catalogue vide : le sélecteur de profils n'est pas le sujet ici. */
-const EMPTY_CATALOG: ProfileCatalogResponse = { entries: [], problems: [] };
+function catalogue(
+  entries: ProfileCatalogEntry[] = [],
+  defaultProfile = "auto",
+): ProfileCatalogResponse {
+  return { entries, problems: [], defaultProfile };
+}
 
 const DEFAULT_CAPTURE: CaptureSelectionResponse = {
   text: DEFAULT_CAPTURE_TEXT,
@@ -138,6 +149,7 @@ interface Listeners {
   done: ((payload: RunDonePayload) => void)[];
   error: ((payload: RunErrorPayload) => void)[];
   cancelled: ((payload: { runId: string }) => void)[];
+  profiles: ((payload: ProfileCatalogResponse) => void)[];
 }
 
 function subscription<T>(
@@ -153,7 +165,14 @@ function subscription<T>(
 
 /** Monte la capsule et rend de quoi la piloter. */
 export function monterCapsule(options: CapsuleHarnessOptions = {}): CapsuleHarness {
-  const listeners: Listeners = { opened: [], delta: [], done: [], error: [], cancelled: [] };
+  const listeners: Listeners = {
+    opened: [],
+    delta: [],
+    done: [],
+    error: [],
+    cancelled: [],
+    profiles: [],
+  };
   let runs = 0;
 
   const startReprompt: CapsuleBridgeSpies["startReprompt"] = vi.fn(() => {
@@ -163,6 +182,7 @@ export function monterCapsule(options: CapsuleHarnessOptions = {}): CapsuleHarne
   const acceptResult: CapsuleBridgeSpies["acceptResult"] = vi.fn(() =>
     Promise.resolve(options.accept ?? { applied: true }),
   );
+  const resultCopied: CapsuleBridgeSpies["resultCopied"] = vi.fn(() => Promise.resolve());
   const cancelReprompt: CapsuleBridgeSpies["cancelReprompt"] = vi.fn(() => Promise.resolve());
   const captureSelection: CapsuleBridgeSpies["captureSelection"] = vi.fn(() =>
     Promise.resolve(options.capture ?? DEFAULT_CAPTURE),
@@ -177,26 +197,30 @@ export function monterCapsule(options: CapsuleHarnessOptions = {}): CapsuleHarne
   const pending: CapsuleOpenedPayload | null =
     options.pending === undefined ? { id: 1, mode: "capture" } : options.pending;
 
+  // Not `window.close()`: the page would destroy its own window.
+  const closed = vi.fn();
   const partial = {
+    hideCapsule: () => {
+      closed();
+      return Promise.resolve();
+    },
     platform: options.platform ?? "darwin",
     startReprompt,
     acceptResult,
+    resultCopied,
     cancelReprompt,
     captureSelection,
     resizeCapsule,
     capsulePainted,
     openPermissionSettings,
-    profileCatalog: () =>
-      Promise.resolve(
-        options.profiles === undefined
-          ? EMPTY_CATALOG
-          : { entries: options.profiles, problems: [] },
-      ),
+    profileCatalog: () => Promise.resolve(catalogue(options.profiles, options.defaultProfile)),
     openSettings,
     readLocale: () => Promise.resolve({ locale: "en" as const, messages: DESKTOP_EN }),
     capsulePending: () => Promise.resolve(pending),
     onCapsuleOpened: (listener: (payload: CapsuleOpenedPayload) => void) =>
       subscription(listeners.opened, listener),
+    onProfilesChanged: (listener: (payload: ProfileCatalogResponse) => void) =>
+      subscription(listeners.profiles, listener),
     onRunDelta: (listener: (payload: RunDeltaPayload) => void) =>
       subscription(listeners.delta, listener),
     onRunDone: (listener: (payload: RunDonePayload) => void) =>
@@ -208,12 +232,9 @@ export function monterCapsule(options: CapsuleHarnessOptions = {}): CapsuleHarne
   };
 
   // Le pont réel porte une quarantaine de fonctions ; la capsule en touche
-  // douze. Les autres restent absentes plutôt que remplies de vide : un appel
+  // treize. Les autres restent absentes plutôt que remplies de vide : un appel
   // inattendu doit échouer bruyamment, pas rendre `undefined`.
   window.reqraft = partial as unknown as ReqraftBridge;
-
-  const closed = vi.fn();
-  window.close = closed;
 
   const view = render(
     <TranslationProvider>
@@ -229,6 +250,7 @@ export function monterCapsule(options: CapsuleHarnessOptions = {}): CapsuleHarne
     bridge: {
       startReprompt,
       acceptResult,
+      resultCopied,
       cancelReprompt,
       captureSelection,
       resizeCapsule,
@@ -251,6 +273,9 @@ export function monterCapsule(options: CapsuleHarnessOptions = {}): CapsuleHarne
       },
       cancelled: (runId) => {
         diffuser(listeners.cancelled, { runId });
+      },
+      profiles: (entries, defaultProfile) => {
+        diffuser(listeners.profiles, catalogue(entries, defaultProfile ?? options.defaultProfile));
       },
     },
     user: userEvent.setup({ document }),

@@ -117,6 +117,8 @@ export function setup(options: {
   config?: Config;
   env?: NodeJS.ProcessEnv;
   hydrateCredentials?: (env: NodeJS.ProcessEnv) => Promise<void>;
+  /** The provider whose key secure storage has. */
+  storedKey?: string;
 }): Harness {
   const config = options.config ?? MOCK_CONFIG;
   const env = options.env ?? {};
@@ -146,6 +148,7 @@ export function setup(options: {
     onShortcutsChanged,
     onKeepOpenOnBlurChanged,
     hydrateCredentials: options.hydrateCredentials ?? (() => Promise.resolve()),
+    isCredentialStored: (provider) => Promise.resolve(provider === options.storedKey),
     env,
   });
   return {

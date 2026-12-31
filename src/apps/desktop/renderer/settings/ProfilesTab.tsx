@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { useT, type Translate } from "../shared/i18n.js";
 import {
   Check,
@@ -12,10 +12,13 @@ import {
   X,
 } from "lucide-react";
 import {
+  isTakenByReqraft,
+  isValidCustomProfileId,
   REPROMPT_LEVEL_IDS,
   type ProfileCatalogEntry,
   type ProfileCatalogResponse,
   type ProfileDetail,
+  type ProfileDraft,
   type ProfileSaveRequest,
   type SafeConfig,
 } from "@/apps/desktop/shared/ipc-contract.js";
@@ -23,6 +26,7 @@ import { Button } from "../shared/Button.js";
 import { InlineMessage } from "../shared/InlineMessage.js";
 import { ipcFailureMessage } from "../shared/ipc-failure.js";
 import { Select } from "../shared/Select.js";
+import { useNewestValue } from "../shared/useNewestValue.js";
 
 /**
  * Settings → Profils.
@@ -57,19 +61,7 @@ export function suggestId(name: string): string {
     .replace(/-$/, "");
 }
 
-interface FormState {
-  mode: "create" | "update" | "duplicate";
-  /** The profile being edited, or the one a duplicate was taken from. */
-  sourceId?: string;
-  id: string;
-  name: string;
-  description: string;
-  extends: string;
-  defaultLevel: (typeof REPROMPT_LEVEL_IDS)[number];
-  instructions: string;
-}
-
-const EMPTY_FORM: FormState = {
+const EMPTY_FORM: ProfileDraft = {
   mode: "create",
   id: "",
   name: "",
@@ -79,8 +71,6 @@ const EMPTY_FORM: FormState = {
   instructions: "",
 };
 
-const ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-
 /**
  * The first thing wrong with the form, or `undefined`.
  *
@@ -88,19 +78,18 @@ const ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
  * map back onto rows.
  */
 export function findFormProblem(
-  form: FormState,
+  form: ProfileDraft,
   taken: readonly string[],
   t: Translate = (key) => key,
 ): string | undefined {
   if (form.name.trim() === "") return t("profiles.nameRequired");
-  if (form.id.trim() === "") return t("profiles.idRequired");
-  if (!ID_PATTERN.test(form.id.trim())) {
-    return t("profiles.idInvalid");
-  }
+  const id = form.id.trim();
+  if (id === "") return t("profiles.idRequired");
   // An edit keeps its own id, so it is not a collision with itself.
-  if (form.mode !== "update" && taken.includes(form.id.trim())) {
-    return t("profiles.idTaken", { id: form.id.trim() });
+  if (isTakenByReqraft(id) || (form.mode !== "update" && taken.includes(id))) {
+    return t("profiles.idTaken", { id });
   }
+  if (!isValidCustomProfileId(id)) return t("profiles.idInvalid");
   if (form.mode === "duplicate") return undefined;
   if (form.description.trim() === "") return t("profiles.descriptionRequired");
   if (form.instructions.trim() === "") return t("profiles.instructionsRequired");
@@ -109,76 +98,99 @@ export function findFormProblem(
 
 export interface ProfilesTabProps {
   config: SafeConfig;
+  /** Held by the window: this tab goes away as soon as another one opens. */
+  draft: ProfileDraft | null;
+  onDraftChange: Dispatch<SetStateAction<ProfileDraft | null>>;
+  /** What went wrong, said by the window; `null` once something else is asked. */
+  onFailure(message: string | null): void;
   onSelectDefault(id: string): void;
 }
 
 export function ProfilesTab({
   config,
+  draft: form,
+  onDraftChange: setForm,
+  onFailure,
   onSelectDefault,
 }: Readonly<ProfilesTabProps>): React.JSX.Element {
   const t = useT();
-  const [catalog, setCatalog] = useState<ProfileCatalogResponse | null>(null);
-  const [form, setForm] = useState<FormState | null>(null);
+  const {
+    value: catalog,
+    showSaved: showCatalog,
+    showRead: showCatalogRead,
+  } = useNewestValue<ProfileCatalogResponse | null>(null);
   const [problem, setProblem] = useState<string | undefined>(undefined);
-  const [error, setError] = useState<string | null>(null);
+  /** Why the list could not be read, until it can. */
+  const [unreadable, setUnreadable] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const refresh = useCallback(() => {
-    void window.reqraft
-      .profileCatalog()
-      .then(setCatalog)
+    showCatalogRead(window.reqraft.profileCatalog())
+      .then(() => {
+        setUnreadable(null);
+      })
       .catch((cause: unknown) => {
-        setError(ipcFailureMessage(cause));
+        setUnreadable(ipcFailureMessage(cause));
       });
-  }, []);
+  }, [showCatalogRead]);
 
-  useEffect(refresh, [refresh]);
+  // Again on coming back: `rp profiles` writes the same files.
+  useEffect(() => {
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+    };
+  }, [refresh]);
 
-  /** Runs a mutation, keeping its failure on screen instead of crashing. */
+  /** Runs a mutation, its failure said instead of crashing the tab. */
   const run = useCallback(
     async (operation: () => Promise<{ catalog: ProfileCatalogResponse }>): Promise<boolean> => {
       setBusy(true);
-      setError(null);
+      onFailure(null);
       try {
         const { catalog: next } = await operation();
-        setCatalog(next);
+        showCatalog(next);
         return true;
       } catch (cause) {
-        setError(ipcFailureMessage(cause));
+        onFailure(ipcFailureMessage(cause));
         return false;
       } finally {
         setBusy(false);
       }
     },
-    [],
+    [onFailure, showCatalog],
   );
 
   const entries = catalog?.entries ?? [];
   const locals = entries.filter((entry) => entry.origin === "local");
   const takenIds = entries.map((entry) => entry.id);
 
-  const openEdit = useCallback((id: string) => {
-    setError(null);
-    setProblem(undefined);
-    void window.reqraft
-      .readProfile(id)
-      .then((detail: ProfileDetail) => {
-        setForm({
-          mode: "update",
-          sourceId: detail.id,
-          id: detail.id,
-          name: detail.name,
-          description: detail.description,
-          extends: detail.extends ?? "",
-          defaultLevel: detail.defaultLevel,
-          instructions: detail.instructions,
+  const openEdit = useCallback(
+    (id: string) => {
+      onFailure(null);
+      setProblem(undefined);
+      void window.reqraft
+        .readProfile(id)
+        .then((detail: ProfileDetail) => {
+          setForm({
+            mode: "update",
+            sourceId: detail.id,
+            id: detail.id,
+            name: detail.name,
+            description: detail.description,
+            extends: detail.extends ?? "",
+            defaultLevel: detail.defaultLevel,
+            instructions: detail.instructions,
+          });
+        })
+        .catch((cause: unknown) => {
+          onFailure(ipcFailureMessage(cause));
         });
-      })
-      .catch((cause: unknown) => {
-        setError(ipcFailureMessage(cause));
-      });
-  }, []);
+    },
+    [onFailure, setForm],
+  );
 
   const submit = useCallback(async () => {
     if (form === null) return;
@@ -212,8 +224,10 @@ export function ProfilesTab({
             },
           }),
     );
-    if (ok) setForm(null);
-  }, [form, run, t, takenIds]);
+    // Only what was saved is cleared: someone may have left the tab meanwhile
+    // and come back to write something else.
+    if (ok) setForm((current) => (current === form ? null : current));
+  }, [form, run, setForm, t, takenIds]);
 
   if (form !== null) {
     return (
@@ -221,7 +235,6 @@ export function ProfilesTab({
         form={form}
         bases={builtinIds(entries)}
         problem={problem}
-        error={error}
         busy={busy}
         onChange={(next) => {
           setForm(next);
@@ -233,7 +246,7 @@ export function ProfilesTab({
         onCancel={() => {
           setForm(null);
           setProblem(undefined);
-          setError(null);
+          onFailure(null);
         }}
         onSubmit={() => {
           void submit();
@@ -244,7 +257,11 @@ export function ProfilesTab({
 
   return (
     <>
-      {error !== null && <p className="settings-warning">{error}</p>}
+      {unreadable !== null && (
+        <InlineMessage tone="error" role="alert" className="settings-config-notice">
+          {unreadable}
+        </InlineMessage>
+      )}
       {catalog?.problems.map((entry) => (
         // Un profil masqué par le projet fonctionne : il n'est pas un
         // avertissement, seulement une note. Les peindre pareil apprendrait à
@@ -265,7 +282,7 @@ export function ProfilesTab({
         <Button
           className="profile-new"
           onClick={() => {
-            setError(null);
+            onFailure(null);
             setForm({ ...EMPTY_FORM });
           }}
         >
@@ -293,7 +310,7 @@ export function ProfilesTab({
               });
             }}
             onDuplicate={() => {
-              setError(null);
+              onFailure(null);
               setForm({
                 ...EMPTY_FORM,
                 mode: "duplicate",
@@ -310,9 +327,9 @@ export function ProfilesTab({
               openEdit(entry.id);
             }}
             onExport={() => {
-              setError(null);
+              onFailure(null);
               void window.reqraft.exportProfile(entry.id).catch((cause: unknown) => {
-                setError(ipcFailureMessage(cause));
+                onFailure(ipcFailureMessage(cause));
               });
             }}
             onSelectDefault={() => {
@@ -514,12 +531,11 @@ function ProfileRowActions({
 }
 
 interface ProfileFormProps {
-  form: FormState;
+  form: ProfileDraft;
   bases: readonly string[];
   problem: string | undefined;
-  error: string | null;
   busy: boolean;
-  onChange(next: FormState): void;
+  onChange(next: ProfileDraft): void;
   onCancel(): void;
   onSubmit(): void;
 }
@@ -528,15 +544,14 @@ function ProfileForm({
   form,
   bases,
   problem,
-  error,
   busy,
   onChange,
   onCancel,
   onSubmit,
 }: Readonly<ProfileFormProps>): React.JSX.Element {
   const t = useT();
-  const setField = (patch: Partial<FormState>): void => {
-    onChange({ ...form, ...patch });
+  const setField = (patch: Partial<ProfileDraft>): void => {
+    onChange({ ...form, ...patch, typed: true });
   };
   const duplicate = form.mode === "duplicate";
 
@@ -551,17 +566,12 @@ function ProfileForm({
         </div>
       </header>
 
-      {(duplicate || problem !== undefined || error !== null) && (
+      {(duplicate || problem !== undefined) && (
         <div className="settings-messages profile-form-messages">
           {duplicate && <InlineMessage tone="info">{t("profiles.duplicateNote")}</InlineMessage>}
           {problem !== undefined && (
             <InlineMessage tone="warning" role="alert">
               {problem}
-            </InlineMessage>
-          )}
-          {error !== null && (
-            <InlineMessage tone="error" role="alert">
-              {error}
             </InlineMessage>
           )}
         </div>
@@ -634,7 +644,7 @@ function ProfileForm({
                   value={form.defaultLevel}
                   ariaLabel={t("profiles.defaultLevel")}
                   onChange={(value) => {
-                    setField({ defaultLevel: value as FormState["defaultLevel"] });
+                    setField({ defaultLevel: value as ProfileDraft["defaultLevel"] });
                   }}
                   options={REPROMPT_LEVEL_IDS.map((level) => ({ value: level, label: level }))}
                 />
@@ -657,7 +667,7 @@ function ProfileForm({
 
         <div className="settings-group-foot">
           <div className="settings-actions profile-form-actions">
-            <Button variant="neutral" onClick={onCancel}>
+            <Button variant="neutral" disabled={busy} onClick={onCancel}>
               {t("settings.cancel")}
             </Button>
             <Button disabled={busy || problem !== undefined} onClick={onSubmit}>

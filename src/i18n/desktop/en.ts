@@ -21,7 +21,8 @@ export const DESKTOP_EN = {
   "capsule.permission.captureBlocked": "macOS blocked copying your selection",
   "capsule.permission.replaceBlocked": "macOS blocked the replacement",
   "capsule.permission.allowAutomation": "Allow Reqraft to control “System Events” in Automation.",
-  "capsule.permission.allowAccessibility": "Turn Reqraft on in Accessibility.",
+  "capsule.permission.allowAccessibility":
+    "Turn Reqraft on in Accessibility. If it already is, remove it with “−”, then add it again with “+”.",
   "capsule.permission.resultCopied": "Your result is copied: {paste} to paste it.",
   "capsule.permission.clipboardInField": "Meanwhile, your last copied text is in the field.",
   "capsule.analysingIntent": "Analysing the intent…",
@@ -37,6 +38,7 @@ export const DESKTOP_EN = {
   "capsule.compare": "compare",
   "capsule.compareTitle": "Pinned comparison ({compare}) · hold {hold} for a glance",
   "capsule.copy": "copy",
+  "capsule.copyAndClose": "copy and close",
   "capsule.rerun": "rerun",
   "capsule.correctOnly": "Correct",
   "capsule.correctOnlyTitle": "Rerun the source text with the clean profile at minimal level",
@@ -63,7 +65,7 @@ export const DESKTOP_EN = {
   "capsule.editLabel": "Result — editable before replacing or copying",
   "capsule.editEmpty": "The result is empty: write something before applying it.",
   "capsule.editPromptLabel": "Starting prompt — editable before running again",
-  "capsule.promptEmpty": "The starting prompt is empty: write something before running again.",
+  "capsule.promptEmpty": "The prompt is empty: there is nothing to rewrite yet.",
   "capsule.replaceUnavailable": "Replacement unavailable — result copied, {paste} to paste.",
   "capsule.autoApplyLeft":
     "Not replaced automatically: you switched windows. ⏎ replaces the current selection.",
@@ -134,13 +136,15 @@ export const DESKTOP_EN = {
   "settings.diagnosticPassed": "Passing checks ({count})",
   "settings.diagnosticFailed": "The diagnostic could not run. Try again.",
   "settings.remedy.grantAccessibility":
-    "Reqraft needs Accessibility to type the replacement. Allow it, or open System Settings › Privacy & Security › Accessibility if the prompt no longer appears.",
+    "Reqraft needs Accessibility to type the replacement. Allow it, or open System Settings › Privacy & Security › Accessibility if the prompt no longer appears. If Reqraft is already ticked there, remove it from the list with “−”, then add it again with “+”: macOS can require it after an update.",
   "settings.remedy.grantAutomation":
     "macOS asks for Automation at the first replacement and never asks again. Tick Reqraft under System Events in Privacy & Security › Automation.",
   "settings.remedy.grantPermissions":
     "Replacement becomes available once the missing permission is granted. Until then, accepting a result copies it, ready to paste with {paste}.",
   "settings.remedy.waylandFloor":
     "Wayland refuses keystroke injection by design. Nothing to allow: ⏎ copies the result, and {paste} pastes it where you want it.",
+  "settings.remedy.restartOrReport":
+    "Restart Reqraft. If nothing changes, copy this diagnostic and report the problem on GitHub. Meanwhile, accepting a result copies it, ready to paste with {paste}.",
   "settings.remedy.pickShortcut":
     "No combination could be registered for this command. Pick another one in Settings.",
   "settings.remedy.freeShortcut":
@@ -148,11 +152,15 @@ export const DESKTOP_EN = {
   "settings.remedy.resolveShortcutConflict":
     "Two Reqraft commands are asking for the same combination. Change one of them in Settings.",
   "settings.remedy.resumeShortcuts":
-    "Global shortcuts are suspended from the {trayArea}. Resume them to get the three commands back.",
+    "Global shortcuts are suspended from the {trayArea}. Resume them to get them back.",
   "settings.remedy.configureProvider":
     "This provider has no usable configuration. Add or replace its key in Providers.",
   "settings.remedy.openSystemSettings": "Open System Settings",
   "settings.remedy.openShortcuts": "Open Settings",
+  "settings.remedy.saveKeyAgain":
+    "Reqraft only has this key in memory and will lose it when it quits. Save it again in Providers.",
+  "settings.remedy.unlockKeychain":
+    "Unlock the keychain, or allow access when the system asks, then run the diagnostic again.",
   "settings.remedy.openProviders": "Providers",
   "settings.remedy.resume": "Resume",
   "settings.remedy.systemSettingsOpened":
@@ -169,6 +177,7 @@ export const DESKTOP_EN = {
   "settings.footer": "Local-first · no prompt stored",
   "settings.loadingConfig": "Reading settings",
   "settings.configUnreadable": "Unreadable configuration: {reason}",
+  "settings.notSaved": "This change was not saved. {reason}",
   "settings.configUnreadableStatus": "Unreadable configuration",
   "settings.builtinProviders": "Built-in providers",
   "settings.compatibleProviders": "OpenAI-compatible providers",
@@ -188,7 +197,8 @@ export const DESKTOP_EN = {
   "settings.providerTestOk": "Local configuration is valid.",
   "settings.providerTestMissing": "Incomplete configuration: {list}.",
   "settings.providerTestMissingUnknown": "Incomplete configuration.",
-  "settings.providerTestInvalid": "This configuration was refused by the provider.",
+  "settings.providerTestLocked":
+    "The keychain holds this key but did not give it. Unlock it, then test again.",
   "settings.providerTestUnreachable": "The provider could not be reached.",
   "settings.providerTestError": "The check could not be completed.",
   "settings.providerTestNote":
@@ -198,23 +208,29 @@ export const DESKTOP_EN = {
   "settings.noKeyStored": "No key stored.",
   "settings.secureStorageUnavailable": SECURE_STORAGE_UNAVAILABLE,
   "settings.keyInKeychain": "Key stored securely by your system.",
+  "settings.keyInMemory":
+    "This key is no longer in secure system storage: Reqraft only has it in memory and will lose it when it quits. Replace it here to keep it.",
   "settings.keyNotNeeded": "No key needed.",
   "settings.keyFromEnv": "Key read from {envName}.",
   "settings.defaultProvider": "Default provider",
-  "settings.defaultProviderDetail": "Used by the capsule and the popover.",
+  "settings.defaultProviderDetail": "Used for every rewrite.",
   "settings.defaultBadge": "Default",
-  "settings.defaultBadgeTitle": "The provider the capsule and the popover use.",
+  "settings.defaultBadgeTitle": "The provider used for every rewrite.",
   "settings.defaultBadgeEndpointTitle":
     "First declared endpoint: the one used for OpenAI-compatible requests.",
   "settings.defaultModel": "Default model",
   "settings.defaultModelDetail": "The models this provider supports, or your own.",
   "settings.modelId": "Model identifier",
   "settings.modelIdDetail": "Sent as-is to the chosen provider.",
+  "settings.modelNotListed":
+    "“{model}” is not in this provider's list. If it does not exist, every request will be refused.",
+  "settings.modelIdNeeded": "This provider will be used once you give one of its models.",
   "settings.otherModel": "Other identifier…",
   "settings.refresh": "Refresh",
   "settings.refreshModels": "Refresh the model catalogue",
   "settings.modelCatalogLoading": "Loading the provider catalogue…",
   "settings.modelCatalogReady": "{count} models available.",
+  "settings.modelCatalogReadyOne": "{count} model available.",
   "settings.modelCatalogReadyTruncated": "First {count} models available; the list was shortened.",
   "settings.modelCatalogEmpty": "The provider returned an empty catalogue. Enter an identifier.",
   "settings.modelCatalogUnsupported":
@@ -222,8 +238,9 @@ export const DESKTOP_EN = {
   "settings.modelCatalogNoEndpoint": "Add a compatible endpoint before loading its catalogue.",
   "settings.modelCatalogMissing": "Missing configuration: {list}. Enter an identifier if needed.",
   "settings.modelCatalogMissingUnknown": "The provider configuration is incomplete.",
-  "settings.modelCatalogError":
-    "The catalogue could not be loaded. The current identifier is preserved.",
+  "settings.modelCatalogLocked":
+    "The keychain holds the key but did not give it. Unlock it, then refresh the catalogue.",
+  "settings.modelCatalogError": "The catalogue could not be loaded. You can enter an identifier.",
   "settings.defaultLevel": "Default level",
   "settings.defaultLevelDetail": "Applies when the profile forces no level.",
   // Ce qui change de nom d'un système à l'autre, offert à chaque libellé
@@ -241,8 +258,11 @@ export const DESKTOP_EN = {
   "settings.macosPermissions": "macOS permissions",
   "settings.permissionsGranted": "Accessibility and Automation granted.",
   "settings.permissionsNeeded": "Required for capture and replacement.",
+  "settings.accessibilityAlreadyTicked":
+    "If Reqraft is already ticked in Accessibility, remove it with “−”, then add it again with “+”.",
   "settings.permissionsOk": "Granted",
   "settings.permissionsChecking": "Checking…",
+  "settings.permissionsUnreadable": "Reqraft could not check its permissions.",
   "settings.allow": "Allow…",
   "settings.rerunDiagnostic": "Run the diagnostic again",
   "settings.diagnosticRunning": "Diagnostic running…",
@@ -261,6 +281,8 @@ export const DESKTOP_EN = {
   "settings.identifierFormat": "The identifier only accepts lowercase letters, digits and hyphens.",
   "settings.identifierMissing": "Give this provider an identifier.",
   "settings.baseUrlScheme": "The base URL must start with http:// or https://.",
+  "settings.keyVariableFormat":
+    "Give the name of the variable, not the key: letters, digits and underscores, as in GATEWAY_API_KEY.",
   "settings.automatic": "Automatic",
   "settings.noCustomProvider":
     "No custom provider yet. Add one to call a local server or a compatible gateway.",
@@ -273,7 +295,7 @@ export const DESKTOP_EN = {
   "settings.replaceEnvInApp":
     "This key comes from the launch environment. Replace it here to use secure system storage instead.",
   "profiles.intro":
-    "The selected profile is the one the capsule uses. A built-in profile is duplicated to get an editable copy.",
+    "The selected profile applies when you pick no other. A built-in profile is duplicated to get an editable copy.",
   "profiles.empty":
     "No local profile. “New local profile” creates one, or duplicate a built-in profile.",
   "profiles.new": "New local profile",
@@ -296,7 +318,8 @@ export const DESKTOP_EN = {
     "The copy keeps the description, level and instructions of the source profile. Choose only its local identifier and name.",
   "profiles.nameRequired": "The name is required.",
   "profiles.idRequired": "The identifier is required.",
-  "profiles.idInvalid": "Invalid identifier: lowercase letters, digits and hyphens only.",
+  "profiles.idInvalid":
+    "Invalid or reserved identifier: lowercase letters, digits and hyphens only, 64 characters at most.",
   "profiles.idTaken": "The identifier “{id}” is already taken.",
   "profiles.descriptionRequired": "The description is required.",
   "profiles.instructionsRequired": "The instructions are required.",
@@ -365,8 +388,12 @@ export const DESKTOP_EN = {
   "settings.loginItemManagedBySystem":
     "Windows manages it: Settings\u00a0›\u00a0Apps\u00a0›\u00a0Startup.",
   "settings.loginItemOpenSystem": "Open",
+  "settings.loginItemFailed":
+    "Reqraft could not make this change. You can make it in your system's settings.",
   "onboarding.keyFromEnv": "Key detected in {envName}.",
   "onboarding.keyInKeychain": "Key found in secure system storage.",
+  "onboarding.keyInMemory":
+    "This key is no longer in secure system storage: Reqraft will lose it when it quits. Save it again.",
   "onboarding.providerDeclared": "Provider declared in your configuration.",
   "onboarding.keyNotNeeded": "No key needed.",
   "onboarding.keyNotNeededProvider": "No key needed for this provider.",
@@ -393,6 +420,7 @@ export const DESKTOP_EN = {
   "replaceNotice.pastedIn": "Pasted in {app}",
   "replaceNotice.undo": "{undo} to undo",
   "popover.openWindow": "Open in a window",
+  "popover.windowBusy": "The window already holds a text: this one stays here.",
   "popover.resultPlaceholder": "The rewrite will appear here.",
   "picker.title": "Profiles",
   "picker.available": "{count} available",
@@ -412,6 +440,33 @@ export const DESKTOP_EN = {
   "main.traySettings": "Settings…",
   "main.traySuspendShortcuts": "Suspend global shortcuts",
   "main.trayQuit": "Quit Reqraft",
+  "main.menuAbout": "About Reqraft",
+  "main.menuServices": "Services",
+  "main.menuHide": "Hide Reqraft",
+  "main.menuHideOthers": "Hide Others",
+  "main.menuShowAll": "Show All",
+  "main.menuEdit": "Edit",
+  "main.menuUndo": "Undo",
+  "main.menuRedo": "Redo",
+  "main.menuCut": "Cut",
+  "main.menuCopy": "Copy",
+  "main.menuPaste": "Paste",
+  "main.menuPasteAndMatchStyle": "Paste and Match Style",
+  "main.menuDelete": "Delete",
+  "main.menuSelectAll": "Select All",
+  "main.menuSubstitutions": "Substitutions",
+  "main.menuShowSubstitutions": "Show Substitutions",
+  "main.menuSmartQuotes": "Smart Quotes",
+  "main.menuSmartDashes": "Smart Dashes",
+  "main.menuTextReplacement": "Text Replacement",
+  "main.menuSpeech": "Speech",
+  "main.menuStartSpeaking": "Start Speaking",
+  "main.menuStopSpeaking": "Stop Speaking",
+  "main.menuWindow": "Window",
+  "main.menuCloseWindow": "Close Window",
+  "main.menuMinimize": "Minimize",
+  "main.menuZoom": "Zoom",
+  "main.menuBringAllToFront": "Bring All to Front",
   "main.trayIdle": "Reqraft — ready",
   "main.trayBusy": "Reqraft — rewriting…",
   "main.trayError": "Reqraft — something went wrong",
@@ -428,20 +483,26 @@ export const DESKTOP_EN = {
   "main.permissionsAutomationMissing": "Accessibility granted, Automation denied.",
   "main.permissionsNoneGranted":
     "Neither Accessibility nor Automation granted: the capsule works in free-input mode.",
-  "main.permissionsWayland": "Wayland blocks keystroke injection.",
   "main.permissionsWaylandDetail":
     "Wayland blocks keystroke injection by design: the capsule works, but ⏎ copies instead of replacing.",
+  "main.permissionsLinuxDetail":
+    "Reqraft cannot read a selection or replace text on Linux yet: the capsule works, but ⏎ copies instead of replacing.",
+  "main.permissionsReadingFailed": "Reqraft cannot tell which application is in front: {detail}",
   "main.permissionsNotNeeded": "No permission required on this platform.",
   "main.permissionsPending": "Permissions not probed yet.",
   "main.captureClipboardNotText": "clipboard is not text",
   "main.captureNoSelection": "no selection",
   "main.captureAccessibilityDenied":
-    "Accessibility access denied: allow Reqraft in System Settings › Privacy & Security › Accessibility",
+    "Accessibility access denied: allow Reqraft in System Settings › Privacy & Security › Accessibility, or remove it from the list and add it again if it is already ticked",
   "main.captureAutomationDenied":
     "Automation access denied: allow Reqraft to control “System Events” in System Settings › Privacy & Security › Automation",
   "main.captureFailed": "capture failed: {detail}",
   "main.windowsNoAnswer": "Windows did not answer",
+  "main.macosNoAnswer":
+    "macOS did not answer in time (a permission request for Reqraft may be waiting for an answer)",
   "main.windowsNoActiveWindow": "no active window",
+  "main.macosNoActiveApp": "macOS names no application in front",
+  "main.captureUnsupported": "Reqraft cannot read a selection on Linux yet",
   "main.clipboardBusy": "another program is using the clipboard",
   "main.replaceNotEditable": "this text cannot be edited",
   "main.replaceSourceInactive": "source app did not come back to the front",
@@ -449,6 +510,8 @@ export const DESKTOP_EN = {
   "main.replaceFailed": "replacement failed: {detail}",
   "main.doctorConfigIncomplete": "incomplete configuration",
   "main.doctorValidationError": "validation error",
+  "main.doctorKeyInMemory": "key no longer in secure system storage",
+  "main.doctorKeyLocked": "key held by the keychain, which did not give it",
   "main.doctorPermissionGranted": "granted",
   "main.doctorNoRejection": "none rejected",
   "main.doctorRejectedBySystem": "rejected by the system: {list}",
@@ -469,7 +532,11 @@ export const DESKTOP_EN = {
     "The {provider} provider has no key that can be kept in secure storage.",
   "main.errorProviderNotSelectable": "The {provider} provider cannot be chosen during setup.",
   "main.errorProviderNoStoredKey": "The {provider} provider has no key in secure storage.",
+  "main.errorFileRefused":
+    "Reqraft could not read or write a file in {folder}. Check that you have access to this folder and that the disk is not full.",
   "main.errorProviderUnknown": "No custom provider named {id}.",
+  "main.errorValueRefused":
+    "Reqraft did not accept this value. Check what you entered, then try again.",
   "main.errorProfileBuiltin":
     "“{id}” is a built-in profile: it can be neither edited nor deleted. Duplicate it to get a copy.",
   "main.errorProfileIsDefault":
@@ -522,7 +589,8 @@ export const DESKTOP_EN = {
   "settings.shortcutsSuspended":
     "Global shortcuts are suspended. Resume them from the Reqraft icon in the {trayArea}.",
   "settings.language": "Interface language",
-  "settings.languageDetail": "Reqraft restarts automatically when this changes.",
+  "settings.languageDetail":
+    "Reqraft restarts when this changes: copy any text in progress first, or it is lost.",
   "settings.keepOpenOnBlur": "When a window loses the focus",
   "settings.keepOpenOnBlurDetail": "Capsule and popover, when you click elsewhere",
   "settings.keepOpenOnBlurKeep": "Keep it open",
@@ -549,11 +617,12 @@ export const DESKTOP_EN = {
   "settings.timeoutDetail": "How long a provider may take before the run is abandoned.",
   "settings.timeoutUnit": "seconds",
   "settings.timeoutInvalid": "Enter a duration in seconds greater than 0.",
+  "settings.timeoutTooLong": "The longest timeout is 2,147,483 seconds, or 24 days.",
   "settings.maxOutputTokens": "Maximum output tokens",
   "settings.maxOutputTokensDetail": "Leave empty to let the provider decide.",
   "settings.maxOutputTokensAuto": "Automatic",
   "settings.maxOutputTokensInvalid": "Enter a whole number greater than 0, or leave empty.",
-  "profiles.tooltipInUse": "Profile used by the capsule",
+  "profiles.tooltipInUse": "Profile used by default",
   "profiles.tooltipAutoNoDuplicate": "The automatic profile cannot be duplicated",
   "profiles.tooltipAutoNoExport": "The automatic profile cannot be exported",
   "onboarding.language": "Language",
@@ -647,6 +716,8 @@ export const DESKTOP_EN = {
   "settings.confirmRemoveEndpoint": "Remove “{id}” from your configuration?",
   "settings.confirmDeleteKey":
     "Delete the securely stored {provider} key? It will be lost for good, and an API key is never shown again by the provider. You would have to generate a new one.",
+  "settings.confirmForgetKey":
+    "Forget the {provider} key? Reqraft only has it in memory: it will be lost for good, and an API key is never shown again by the provider. You would have to generate a new one.",
   "picker.availableOne": "{count} available",
   "capsule.replaceUnavailableWhy":
     "Replacement unavailable ({reason}) — result copied, {paste} to paste.",
@@ -654,6 +725,8 @@ export const DESKTOP_EN = {
   "capsule.inventionDetected": "! not in your request",
   "capsule.inventedPaths": "paths you did not mention: {list}",
   "capsule.inventedCommands": "commands you did not ask for: {list}",
+  "capsule.codeAltered": "! code changed",
+  "capsule.alteredCodeBlocks": "code changed or missing from the result: {list}",
   "capsule.technicalTermsMissing": "! technical terms missing",
   "capsule.missingTechnicalTermsLabel": "missing from the result:",
   "capsule.missingTechnicalTerms": "missing from the result: {list}",
