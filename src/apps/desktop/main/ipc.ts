@@ -454,7 +454,7 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
         stream: existing?.stream ?? DEFAULT_CONFIG.stream,
         timeoutMs: existing?.timeoutMs ?? DEFAULT_CONFIG.timeoutMs,
         compatibleProvider: request.compatibleProvider && {
-          ...unaskedSettings(current, request.compatibleProvider),
+          ...settingsNotShown(current, request.compatibleProvider),
           ...request.compatibleProvider,
         },
         existing,
@@ -905,18 +905,19 @@ function registerProviderManagementHandlers(dependencies: ProviderHandlerDepende
 }
 
 /**
- * What the setup window does not ask of an endpoint: one set up again keeps it.
+ * What the setup window does not show of an endpoint: one set up again keeps it.
  *
  * On the same server only, reached the same way. A header may carry a token,
  * which must not go to another one, nor over http when it went over https.
  */
-function unaskedSettings(
+function settingsNotShown(
   config: Config,
   { id, baseUrl }: CompatibleProviderInput,
-): Pick<CompatibleProviderInput, "apiKeyEnv" | "customHeaders"> {
+): Omit<CompatibleProviderInput, "id" | "baseUrl"> {
   const saved = findEndpoint(config, id);
   if (!saved || URL.parse(saved.baseUrl)?.origin !== URL.parse(baseUrl)?.origin) return {};
-  return { apiKeyEnv: keptKeyVariable(saved.apiKeyEnv), customHeaders: saved.customHeaders };
+  const { name, apiKeyEnv, customHeaders } = saved;
+  return { name, apiKeyEnv: keptKeyVariable(apiKeyEnv), customHeaders };
 }
 
 /** The endpoint saved under this identifier, never what every object carries. */

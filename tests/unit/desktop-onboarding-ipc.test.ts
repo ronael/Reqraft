@@ -443,15 +443,19 @@ describe("onboarding:complete", () => {
   });
 
   // The window asks for neither, and a header may carry a token.
-  const unasked = { apiKeyEnv: JOINED_NAMES[0], customHeaders: { "X-Team": "prompts" } };
+  const notShown = {
+    name: "Team gateway",
+    apiKeyEnv: JOINED_NAMES[0],
+    customHeaders: { "X-Team": "prompts" },
+  };
 
   it.each([
-    ["keeps the variable and headers of an endpoint set up again", "https:", "gateway", unasked],
-    ["gives them to no other server under the same identifier", "https:", "other", {}],
-    ["does not send them unencrypted to a server saved with https", "http:", "gateway", {}],
+    ["keeps what it does not show of an endpoint set up again", "https:", "gateway", notShown],
+    ["gives it to no other server under the same identifier", "https:", "other", {}],
+    ["does not send it unencrypted to a server saved with https", "http:", "gateway", {}],
   ])("%s", async (_what, protocol, server, kept) => {
     const type = "openai-compatible" as const;
-    const gateway = { type, baseUrl: "https://gateway.example.test/v1", ...unasked };
+    const gateway = { type, baseUrl: "https://gateway.example.test/v1", ...notShown };
     harness({ configFileExists: true, config: { ...DEFAULT_CONFIG, providers: { gateway } } });
 
     const baseUrl = `${protocol}//${server}.example.test/v1/`;
