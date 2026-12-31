@@ -1,5 +1,4 @@
 import process from "node:process";
-import { homedir } from "node:os";
 import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { executeReprompt } from "@/application/reprompt.js";
@@ -111,6 +110,7 @@ import { mainLocale, t } from "./i18n.js";
 import { configChanges, type ChangeConfig } from "./config-changes.js";
 import { applySavedPreferences } from "./saved-preferences.js";
 import { registerAgentsHandlers, type DesktopAgents } from "./agents.js";
+import { accountHome } from "@/shell/detector.js";
 import { version } from "@/version.js";
 
 /**
@@ -943,7 +943,7 @@ function registerDoctorHandlers(
     const report = formatDoctorReport(await doctorReport(), {
       version,
       platform: process.platform,
-      homeDir: dependencies.homeDir?.() ?? homedir(),
+      homeDir: dependencies.homeDir?.() ?? accountHome(),
     });
     if (!(await writeClipboard(clipboard, report))) throw new Error(t("main.clipboardBusy"));
     return { copied: true };

@@ -1,5 +1,4 @@
 import { execFile } from "node:child_process";
-import { homedir } from "node:os";
 import { promisify } from "node:util";
 import { nodeAgentsPorts } from "@/agents/node-ports.js";
 import { UNSUPPORTED_REASON_KEYS } from "@/agents/catalog.js";
@@ -25,7 +24,7 @@ import { IPC_CHANNELS } from "@/apps/desktop/shared/ipc-channels.js";
 import { ReqraftError } from "@/core/errors.js";
 import type { UiLocale } from "@/i18n/locale.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
-import type { ShellEnvironment } from "@/shell/detector.js";
+import { accountHome, type ShellEnvironment } from "@/shell/detector.js";
 import { isVersionNewer } from "@/updates/check.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 import type { CaptureService } from "./capture-service.js";
@@ -241,7 +240,7 @@ export function createSessionAgents(
   clipboard: WritableClipboard,
   captureService: Pick<CaptureService, "rememberCopy">,
 ): DesktopAgents {
-  const home = homedir() || undefined;
+  const home = accountHome();
   let variables: Promise<TerminalVariables> | undefined;
   return createDesktopAgents({
     env,

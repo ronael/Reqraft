@@ -1,11 +1,11 @@
 import { accessSync, constants, existsSync, statSync } from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import type { RepromptCliOptions } from "@/apps/cli/commands/reprompt.js";
 import { ReqraftError } from "@/core/errors.js";
 import type { UiLocale } from "@/i18n/locale.js";
+import { accountHome } from "@/shell/detector.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 
 export function runOpenTuiAppLauncher(
@@ -85,7 +85,7 @@ export function bunCandidates(
 export function resolveBunBinary(
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform,
-  home: string = os.homedir(),
+  home: string = accountHome() ?? "",
 ): string | null {
   return bunCandidates(env, platform, home).find(isExecutableFile) ?? null;
 }

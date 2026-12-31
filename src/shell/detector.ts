@@ -21,9 +21,21 @@ export interface ShellEnvironment {
   home: string | undefined;
 }
 
+/**
+ * The account's home as the system knows it. Under Windows, asking for it
+ * throws when the account has none, or when USERPROFILE is left empty.
+ */
+export function accountHome(): string | undefined {
+  try {
+    return os.homedir() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The environment of the running process. */
 export function currentShellEnvironment(): ShellEnvironment {
-  return { env: process.env, platform: process.platform, home: os.homedir() || undefined };
+  return { env: process.env, platform: process.platform, home: accountHome() };
 }
 
 export function detectShell(environment = currentShellEnvironment()): ShellType {
