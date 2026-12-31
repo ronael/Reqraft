@@ -51,6 +51,8 @@ function run(
     encoding: "utf8",
     env: testEnv(),
     input,
+    // An empty pipe is still a pipe: `rp "…"` would say that it is not read.
+    stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
   });
   return {
     stdout: result.stdout,
@@ -214,7 +216,7 @@ describe("CLI e2e", () => {
         fetchAnswering(401),
       );
 
-      expect(stderr).toContain("La clé API openai a été refusée.");
+      expect(stderr).toContain("La clé API OpenAI a été refusée.");
       expect(exitCode).toBe(EXIT_CODES.AUTHENTICATION);
     },
   );

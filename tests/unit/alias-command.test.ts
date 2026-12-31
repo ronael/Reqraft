@@ -151,9 +151,11 @@ describe("rp alias set|remove with confirmation", () => {
     const original = `${USER_LINES}\n`;
     await writeFile(rcFile, original, "utf8");
     const withAlias = `${USER_LINES}\n\n${managedBlock('alias gpt="rp"')}\n`;
+    // A Windows path is quoted: see the alias manager's tests.
+    const reload = rcFile.includes("\\") ? `source '${rcFile}'` : `source ${rcFile}`;
 
     const added = captureOutput();
-    let contentAsked = answerWith("y");
+    let contentAsked = answerWith("o");
     const setCode = await runAlias("set", "gpt", {
       shell: "bash",
       configPath: rcFile,
@@ -162,16 +164,14 @@ describe("rp alias set|remove with confirmation", () => {
     });
 
     expect(setCode).toBe(EXIT_CODES.SUCCESS);
-    expect(confirm).toHaveBeenLastCalledWith("Appliquer la modification ? (y/N) ");
+    expect(confirm).toHaveBeenLastCalledWith("Appliquer la modification ? (o/N) ");
     expect(contentAsked()).toBe(original);
     await expect(readFile(rcFile, "utf8")).resolves.toBe(withAlias);
-    expect(added.logs.at(-1)).toBe(
-      `Alias 'gpt' ajouté. Rechargez votre shell ou exécutez : source ${rcFile}`,
-    );
+    expect(added.logs.at(-1)).toBe(`Alias 'gpt' ajouté. Recharge ton shell ou exécute : ${reload}`);
     expect(added.errors).toEqual([]);
 
     const removed = captureOutput();
-    contentAsked = answerWith("yes");
+    contentAsked = answerWith("Oui");
     const removeCode = await runAlias("remove", "gpt", {
       shell: "bash",
       configPath: rcFile,
@@ -180,11 +180,11 @@ describe("rp alias set|remove with confirmation", () => {
     });
 
     expect(removeCode).toBe(EXIT_CODES.SUCCESS);
-    expect(confirm).toHaveBeenLastCalledWith("Confirmer la suppression ? (y/N) ");
+    expect(confirm).toHaveBeenLastCalledWith("Confirmer la suppression ? (o/N) ");
     expect(contentAsked()).toBe(withAlias);
     await expect(readFile(rcFile, "utf8")).resolves.toBe(original);
     expect(removed.logs.at(-1)).toBe(
-      `Alias 'gpt' supprimé. Rechargez votre shell ou exécutez : source ${rcFile}`,
+      `Alias 'gpt' supprimé. Recharge ton shell ou exécute : ${reload}`,
     );
     expect(removed.errors).toEqual([]);
   });
@@ -218,11 +218,9 @@ describe("rp alias set|remove with confirmation", () => {
     // `rp` would lead to PowerShell's own alias, which removes a registry value.
     expect(written).toBe(`${managedBlock("Set-Alias -Name gpt -Value reprompt")}\n`);
     // On Windows, a word about PowerShell's policy follows.
-    expect(added.logs).toContain(
-      `Alias 'gpt' ajouté. Rechargez votre shell ou exécutez : ${reload}`,
-    );
+    expect(added.logs).toContain(`Alias 'gpt' ajouté. Recharge ton shell ou exécute : ${reload}`);
     expect(removed.logs.at(-1)).toBe(
-      `Alias 'gpt' supprimé. Rechargez votre shell ou exécutez : ${reload}`,
+      `Alias 'gpt' supprimé. Recharge ton shell ou exécute : ${reload}`,
     );
     expect([...added.errors, ...removed.errors]).toEqual([]);
   });
@@ -278,7 +276,7 @@ describe("rp alias set|remove with confirmation", () => {
       const code = await runAlias("set", "gpt", { shell: "bash", configPath: rcFile, output });
 
       expect(code).toBe(EXIT_CODES.SUCCESS);
-      expect(shown).toContain("Appliquer la modification ? (y/N) ");
+      expect(shown).toContain("Appliquer la modification ? (o/N) ");
       expect(errors).toEqual([]);
       if (expected === undefined) {
         await expect(readFile(rcFile, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
@@ -287,6 +285,58 @@ describe("rp alias set|remove with confirmation", () => {
       }
     },
   );
+});
+
+describe("rp alias set <name>, when the name is taken", () => {
+  it.each([
+    {
+      where: "in the person's own lines",
+      original: `${USER_LINES}\nalias p="pnpm"\n`,
+      warning:
+        "« p » est déjà défini ligne 3. Cette définition n'aura plus d'effet :\n  alias p=\"pnpm\"",
+      changed: `${USER_LINES}\nalias p="pnpm"\n\n${managedBlock('alias p="rp"')}\n`,
+    },
+    {
+      where: "in Reqraft's block",
+      original: `${managedBlock('alias p="rp --copy"', 'alias ask="rp"')}\n`,
+      warning: '« p » est déjà défini ligne 2. Cette ligne sera remplacée :\n  alias p="rp --copy"',
+      changed: `${managedBlock('alias p="rp"', 'alias ask="rp"')}\n`,
+    },
+  ])("shows the line $where before the question", async ({ original, warning, changed }) => {
+    await writeFile(rcFile, original, "utf8");
+    const { output, logs, errors } = captureOutput();
+    const set = () => runAlias("set", "p", { shell: "bash", configPath: rcFile, output, confirm });
+
+    let lastWords: string | undefined;
+    confirm.mockImplementationOnce(() => {
+      lastWords = logs.at(-1);
+      return Promise.resolve("n");
+    });
+    await expect(set()).resolves.toBe(EXIT_CODES.SUCCESS);
+    expect(lastWords).toBe(warning);
+    await expect(readFile(rcFile, "utf8")).resolves.toBe(original);
+
+    confirm.mockResolvedValueOnce("o");
+    await expect(set()).resolves.toBe(EXIT_CODES.SUCCESS);
+    await expect(readFile(rcFile, "utf8")).resolves.toBe(changed);
+    expect(errors).toEqual([]);
+  });
+
+  it("asks nothing when the alias could not work, and says which line to look at", async () => {
+    const original = `${USER_LINES}\np() { cd ~/code/$1; }\n`;
+    await writeFile(rcFile, original, "utf8");
+    const { output, logs, errors } = captureOutput();
+
+    const code = await runAlias("set", "p", { shell: "bash", configPath: rcFile, output, confirm });
+
+    expect(code).toBe(EXIT_CODES.GENERAL_ERROR);
+    expect(errors).toEqual([
+      `Erreur : « p » est déjà défini ligne 3 de ${rcFile} : p() { cd ~/code/$1; }\nChoisis un autre nom, ou retire cette définition.`,
+    ]);
+    expect(logs).toEqual([]);
+    expect(confirm).not.toHaveBeenCalled();
+    await expect(readFile(rcFile, "utf8")).resolves.toBe(original);
+  });
 });
 
 describe("rp alias list", () => {
@@ -339,7 +389,7 @@ describe("rp alias list", () => {
       runAlias("list", undefined, { shell: "bash", configPath: workDir, output }),
     ).resolves.toBe(EXIT_CODES.GENERAL_ERROR);
     expect(logs).toEqual([]);
-    expect(errors).toEqual(["Erreur : Une erreur inattendue est survenue."]);
+    expect(errors).toEqual([`Erreur : Impossible de lire le fichier ${workDir}.`]);
   });
 });
 
@@ -429,6 +479,7 @@ describe("rp alias shell detection", () => {
   it("works on the rc file of the shell found in the environment", async () => {
     vi.stubEnv("SHELL", "/usr/bin/zsh");
     vi.stubEnv("HOME", workDir);
+    vi.stubEnv("ZDOTDIR", undefined);
     await writeFile(path.join(workDir, ".zshrc"), `${managedBlock('alias p="rp"')}\n`, "utf8");
     const listing = captureOutput();
     const preview = captureOutput();

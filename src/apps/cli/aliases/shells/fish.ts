@@ -1,4 +1,13 @@
+import { sourceCommand } from "./source.js";
 import type { ShellHandler } from "./types.js";
+
+/** What fish refuses as the name of a function, which its aliases are. */
+const RESERVED_WORDS = new Set(
+  (
+    "_ and argparse begin break builtin case command continue else end eval exec for function if " +
+    "not or read return set status string switch test time while"
+  ).split(" "),
+);
 
 export const fishHandler: ShellHandler = {
   name: "Fish",
@@ -7,19 +16,8 @@ export const fishHandler: ShellHandler = {
   formatAlias(alias: string): string {
     return `alias ${alias} rp`;
   },
-  reloadCommand(configPath: string): string {
-    return `source ${configPath}`;
+  keepsName(name: string): boolean {
+    return RESERVED_WORDS.has(name);
   },
-  parseExisting(content: string): { before: string; inside: string; after: string } {
-    const beginIndex = content.indexOf(this.beginMarker);
-    const endIndex = content.indexOf(this.endMarker);
-    if (beginIndex === -1 || endIndex === -1 || endIndex < beginIndex) {
-      return { before: content, inside: "", after: "" };
-    }
-    return {
-      before: content.slice(0, beginIndex),
-      inside: content.slice(beginIndex + this.beginMarker.length, endIndex),
-      after: content.slice(endIndex + this.endMarker.length),
-    };
-  },
+  reloadCommand: sourceCommand,
 };

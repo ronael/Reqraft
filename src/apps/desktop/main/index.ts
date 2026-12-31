@@ -313,7 +313,8 @@ async function preloadProfileCatalog(): Promise<void> {
   // décider des profils serait un effet de bord que personne n'a demandé.
   const catalog = await loadProfileCatalog({ projectProfilesDir: null });
   for (const problem of catalog.problems) {
-    console.error(`Reqraft: local profile ignored (${problem.path}): ${problem.detail}`);
+    const reason = JSON.stringify(problem.reason);
+    console.error(`Reqraft: local profile ignored (${problem.path}): ${reason}`);
   }
 }
 

@@ -138,6 +138,20 @@ describe("engine", () => {
     expect(typeof result.latencyMs).toBe("number");
   });
 
+  it("hands a text with a block of code to the mock provider whole", async () => {
+    const input = "Corrige ce code :\n```js\nlet a = 1\n```\nEt ajoute un test.";
+    const result = await rewrite({
+      input,
+      profile: cleanProfile,
+      level: "standard",
+      provider: new MockProvider(),
+      model: "mock-model",
+      includeChanges: false,
+    });
+
+    expect(result.rewritten).toBe(`[mock] ${input}`);
+  });
+
   it("resolves an output budget from the centralized generation policy", async () => {
     const provider = new CaptureProvider();
 
@@ -265,6 +279,34 @@ describe("engine", () => {
   });
 });
 
+describe("engine with a time limit longer than Node can count", () => {
+  it.each([3_000_000_000, 5_000_000_000])(
+    "does not stop the request at once (%d ms)",
+    async (timeoutMs) => {
+      const answer = rewrite({
+        input: "test timeout",
+        profile: cleanProfile,
+        level: "standard",
+        provider: new WaitingProvider(),
+        model: "mock-model",
+        includeChanges: false,
+        timeoutMs,
+      });
+      const outcome = await Promise.race([
+        answer.then(
+          () => "answered",
+          (error: unknown) => error,
+        ),
+        new Promise((resolve) => {
+          setTimeout(resolve, 60, "still waiting");
+        }),
+      ]);
+
+      expect(outcome).toBe("still waiting");
+    },
+  );
+});
+
 describe("engine on an answer that stopped early", () => {
   const CUT_ENVELOPE = '{"rewritten":"Corrige le total du panier';
   const WHOLE_ENVELOPE = '{"rewritten":"Corrige le total du panier.","warnings":[]}';
@@ -303,6 +345,22 @@ describe("engine on an answer that stopped early", () => {
 
     expect(result.rewritten).toBe("Corrige le total du panier");
     expect(result.quality.status).toBe("risky");
+    expect(result.quality.signals).toContainEqual(OUTPUT_TRUNCATED);
+  });
+
+  it("removes the fence around a cut text", async () => {
+    const result = await run("```markdown\nCorrige le total du", { finishReason: "length" });
+
+    expect(result.rewritten).toBe("Corrige le total du");
+    expect(result.quality.signals).toContainEqual(OUTPUT_TRUNCATED);
+  });
+
+  it("keeps a cut text that begins with code", async () => {
+    const text = "`npm install` échoue sur le paquet";
+
+    const result = await run(text, { finishReason: "length" });
+
+    expect(result.rewritten).toBe(text);
     expect(result.quality.signals).toContainEqual(OUTPUT_TRUNCATED);
   });
 

@@ -1,10 +1,9 @@
 import process from "node:process";
-import readline from "node:readline";
-import { readFile, writeFile } from "node:fs/promises";
+import { lstat, readFile, writeFile } from "node:fs/promises";
+import { normalizeReqraftError } from "@/core/errors.js";
 import { REPROMPT_LEVELS, type RepromptLevel } from "@/core/levels.js";
-import { loadConfig } from "@/config/loader.js";
+import { loadDefaultProfiles } from "@/config/loader.js";
 import { getProfilesDir } from "@/config/paths.js";
-import { getBuiltinProfile, isBuiltinProfileAlias } from "@/profiles/builtins.js";
 import { getProfileOrigin, loadProfileCatalog, type ProfileCatalog } from "@/profiles/catalog.js";
 import {
   CUSTOM_PROFILE_SCHEMA_VERSION,
@@ -17,26 +16,28 @@ import {
   deleteLocalProfile,
   getCustomProfilePath,
   readLocalProfile,
+  refusedDocument,
   updateLocalProfile,
 } from "@/profiles/local-store.js";
 import { duplicateProfile, exportProfile } from "@/profiles/transfer.js";
-import { AUTO_PROFILE_ID, BUILTIN_PROFILE_IDS } from "@/profiles/profile-ids.js";
+import { BUILTIN_PROFILE_IDS, isTakenByReqraft } from "@/profiles/profile-ids.js";
 import { printScreen } from "@/shared/terminal/text.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
+import { decodeText } from "@/utils/input.js";
+import { profileProblemLine } from "@/i18n/catalog-labels.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
 import { formatUiError } from "@/shared/errors.js";
 // One derivation rule for both surfaces: the CLI wizard and the TUI form must
 // suggest the same id for the same name.
 import { suggestProfileIdFromName } from "@/apps/cli/ui/profile-form.js";
+import { readYesOrNo } from "./confirmation.js";
+import { askOnTerminal, InputClosedError, openQuestions, type Questions } from "./questions.js";
 
 export { suggestProfileIdFromName as suggestProfileId };
 
 const DEFAULT_TRANSLATOR = createTranslator("fr");
 
-/**
- * Number of times a question is asked again after an invalid answer. Bounded
- * so a closed or exhausted stdin ends the wizard instead of looping forever.
- */
+/** How many invalid answers in a row end the wizard. */
 const MAX_ANSWER_ATTEMPTS = 3;
 
 /** Refusal shown whenever a typed id cannot become a local profile. */
@@ -62,17 +63,12 @@ export interface ProfilesRemoveOptions {
   confirm?: (question: string) => Promise<string>;
   profilesDir?: string;
   /** The configured default profile, which must never be left dangling. */
-  readDefaultProfile?: () => Promise<string>;
+  readDefaultProfiles?: () => Promise<string[]>;
 }
 
-function askOnStdin(question: string): Promise<string> {
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-  return new Promise((resolve) => {
-    rl.question(question, (answer) => {
-      rl.close();
-      resolve(answer);
-    });
-  });
+/** The questions of a wizard, or the answers handed to it. */
+function wizardQuestions(ask: ProfilesAddOptions["ask"]): Questions {
+  return ask === undefined ? openQuestions() : { ask, askText: ask, close: () => undefined };
 }
 
 function reportError(error: unknown, output: ProfilesOutput, t: Translator): void {
@@ -80,18 +76,20 @@ function reportError(error: unknown, output: ProfilesOutput, t: Translator): voi
 }
 
 /**
- * Prints every local profile file the catalogue had to skip.
+ * Prints every local profile file the catalogue had to skip, at start-up.
  *
- * Called at start-up and by `rp profiles`: an unusable file is always visible,
- * on stderr, instead of being silently missing from the list.
+ * An unusable file is always visible, on stderr, instead of being silently
+ * missing from the list. A profile the project covers is not one of them: it
+ * works as it should, and `rp profiles` tells which one wins.
  */
 export function reportProfileCatalogProblems(
   catalog: ProfileCatalog,
   output: ProfilesOutput = console,
   t: Translator = DEFAULT_TRANSLATOR,
 ): void {
-  for (const problem of catalog.problems) {
-    output.error(t("profiles.invalidFile", { path: problem.path, detail: problem.detail }));
+  for (const { kind, path, reason } of catalog.problems) {
+    if (kind === "shadowed") continue;
+    output.error(t("profiles.invalidFile", { path, detail: profileProblemLine(reason, t) }));
   }
 }
 
@@ -124,7 +122,7 @@ async function askProfileId(
     const answer = (await ask(`${t("profiles.add.id")} : `)).trim();
     if (answer.length === 0) {
       output.error(t("profiles.add.required"));
-    } else if (!isValidCustomProfileId(answer) || isBuiltinProfileAlias(answer)) {
+    } else if (!isValidCustomProfileId(answer)) {
       output.error(t(ID_INVALID_KEY));
     } else if (await localProfileExists(answer, profilesDir)) {
       // The atomic write is what actually forbids an overwrite; asking again
@@ -185,7 +183,7 @@ async function askProfileIdWithSuggestion(
   for (let attempt = 0; attempt < MAX_ANSWER_ATTEMPTS; attempt++) {
     const typed = (await ask(`${t("profiles.add.idSuggested", { id: suggested })} : `)).trim();
     const answer = typed.length === 0 ? suggested : typed;
-    if (!isValidCustomProfileId(answer) || isBuiltinProfileAlias(answer)) {
+    if (!isValidCustomProfileId(answer)) {
       output.error(t(ID_INVALID_KEY));
     } else if (await localProfileExists(answer, profilesDir)) {
       output.error(t("profiles.add.idTaken", { id: answer }));
@@ -230,12 +228,11 @@ async function askBase(
 }
 
 async function runInteractiveAdd(
-  options: ProfilesAddOptions,
+  { ask, askText }: Questions,
   output: ProfilesOutput,
   profilesDir: string,
   t: Translator,
 ): Promise<CustomProfile | undefined> {
-  const ask = options.ask ?? askOnStdin;
   printScreen(t("profiles.add.title"), t("profiles.add.subtitle"), output);
 
   // Name first: the id is derived from it, so asking the other way round would
@@ -262,7 +259,7 @@ async function runInteractiveAdd(
   const defaultLevel = await askLevel(ask, output, t);
   if (defaultLevel === undefined) return undefined;
   const instructions = await askUntilValid(
-    ask,
+    askText,
     output,
     t("profiles.add.instructions"),
     requiredText(t),
@@ -285,11 +282,16 @@ async function readProfileFile(
   output: ProfilesOutput,
   t: Translator,
 ): Promise<CustomProfile | undefined> {
-  let content: string;
+  let content: string | undefined;
   try {
-    content = await readFile(file, "utf8");
+    // `profiles export x > x.json` is UTF-16 in Windows PowerShell.
+    content = decodeText(await readFile(file));
   } catch {
     output.error(t("profiles.add.fileUnreadable", { path: file }));
+    return undefined;
+  }
+  if (content === undefined) {
+    output.error(t("profiles.add.fileNotText", { path: file }));
     return undefined;
   }
 
@@ -299,7 +301,7 @@ async function readProfileFile(
     output.error(
       t("profiles.add.fileInvalid", {
         path: file,
-        detail: error instanceof Error ? error.message : String(error),
+        detail: profileProblemLine(refusedDocument(error), t),
       }),
     );
     return undefined;
@@ -325,7 +327,16 @@ export async function runProfilesAdd(
       output.error(t("profiles.add.needsTerminal"));
       return EXIT_CODES.INVALID_INPUT;
     }
-    profile = await runInteractiveAdd(options, output, profilesDir, t);
+    const questions = wizardQuestions(options.ask);
+    try {
+      profile = await runInteractiveAdd(questions, output, profilesDir, t);
+    } catch (error) {
+      if (!(error instanceof InputClosedError)) throw error;
+      output.error(t("profiles.add.cancelled"));
+      return EXIT_CODES.INVALID_INPUT;
+    } finally {
+      questions.close();
+    }
     if (profile === undefined) {
       output.error(t("profiles.add.abandoned"));
       return EXIT_CODES.INVALID_INPUT;
@@ -333,13 +344,6 @@ export async function runProfilesAdd(
   } else {
     profile = await readProfileFile(options.file, output, t);
     if (profile === undefined) return EXIT_CODES.INVALID_INPUT;
-  }
-
-  // The schema already refuses a built-in id; an alias is the remaining
-  // collision, and it belongs to the built-in profile that declares it.
-  if (isBuiltinProfileAlias(profile.id)) {
-    output.error(t(ID_INVALID_KEY));
-    return EXIT_CODES.INVALID_INPUT;
   }
 
   try {
@@ -350,6 +354,16 @@ export async function runProfilesAdd(
   } catch (error) {
     reportError(error, output, t);
     return EXIT_CODES.INVALID_CONFIGURATION;
+  }
+}
+
+/** A link that leads nowhere is still there to remove. */
+async function isMissing(filePath: string): Promise<boolean> {
+  try {
+    await lstat(filePath);
+    return false;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT";
   }
 }
 
@@ -367,14 +381,14 @@ export async function runProfilesRemove(
   t: Translator = DEFAULT_TRANSLATOR,
 ): Promise<number> {
   const output = options.output ?? console;
-  const confirm = options.confirm ?? askOnStdin;
+  const confirm = options.confirm ?? askOnTerminal;
   const profilesDir = options.profilesDir ?? getProfilesDir();
 
   if (!id) {
     output.error(t("profiles.remove.usage"));
     return EXIT_CODES.INVALID_INPUT;
   }
-  if (id === AUTO_PROFILE_ID || getBuiltinProfile(id) || isBuiltinProfileAlias(id)) {
+  if (isTakenByReqraft(id)) {
     output.error(t("profiles.remove.builtin", { id }));
     return EXIT_CODES.INVALID_INPUT;
   }
@@ -391,16 +405,18 @@ export async function runProfilesRemove(
   }
 
   const filePath = getCustomProfilePath(id, profilesDir);
-  const readDefaultProfile =
-    options.readDefaultProfile ??
-    (async (): Promise<string> => (await loadConfig()).defaultProfile);
-  if ((await readDefaultProfile()) === id) {
+  if (await isMissing(filePath)) {
+    output.error(t("profiles.remove.unknown", { id }));
+    return EXIT_CODES.INVALID_INPUT;
+  }
+  const readDefaultProfiles = options.readDefaultProfiles ?? loadDefaultProfiles;
+  if ((await readDefaultProfiles()).includes(id)) {
     output.error(t("profiles.remove.isDefault", { id }));
     return EXIT_CODES.INVALID_CONFIGURATION;
   }
 
-  const answer = (await confirm(t("profiles.remove.confirm", { id }))).trim().toLowerCase();
-  if (answer !== "y" && answer !== "yes") {
+  const answer = await confirm(t("profiles.remove.confirm", { id }));
+  if (readYesOrNo(answer) !== true) {
     output.log(t("profiles.remove.cancelled"));
     return EXIT_CODES.SUCCESS;
   }
@@ -432,7 +448,7 @@ export interface ProfilesEditOptions {
  * `duplicate`, a typo gets "unknown".
  */
 function findWriteRefusal(id: string, t: Translator): string | undefined {
-  if (id === AUTO_PROFILE_ID || getBuiltinProfile(id) || isBuiltinProfileAlias(id)) {
+  if (isTakenByReqraft(id)) {
     return t("profiles.edit.builtin", { id });
   }
   if (getProfileOrigin(id) === "project") {
@@ -493,35 +509,19 @@ export async function runProfilesEdit(
     return EXIT_CODES.INVALID_INPUT;
   }
 
-  const ask = options.ask ?? askOnStdin;
-  printScreen(t("profiles.edit.title"), t("profiles.edit.subtitle", { id }), output);
-  output.log(t("profiles.edit.keepHint"));
-
-  const name = await askWithCurrent(ask, t("profiles.add.name"), existing.name);
-  const description = await askWithCurrent(
-    ask,
-    t("profiles.add.description"),
-    existing.description,
-  );
-  const base = await askBase(ask, output, t, existing.extends);
-  if (base === undefined) return abandonEdit(output, t);
-  const defaultLevel = await askLevelWithCurrent(ask, output, existing.defaultLevel, t);
-  if (defaultLevel === undefined) return abandonEdit(output, t);
-  const instructions = await askWithCurrent(
-    ask,
-    t("profiles.add.instructions"),
-    existing.instructions,
-  );
-
-  const updated: CustomProfile = {
-    schemaVersion: CUSTOM_PROFILE_SCHEMA_VERSION,
-    id: existing.id,
-    name,
-    description,
-    ...(base.value === undefined ? {} : { extends: base.value as CustomProfile["extends"] }),
-    defaultLevel,
-    instructions,
-  };
+  const questions = wizardQuestions(options.ask);
+  let updated: CustomProfile | undefined;
+  try {
+    updated = await askChanges(questions, existing, output, t);
+  } catch (error) {
+    if (!(error instanceof InputClosedError)) throw error;
+  } finally {
+    questions.close();
+  }
+  if (updated === undefined) {
+    output.error(t("profiles.edit.abandoned"));
+    return EXIT_CODES.INVALID_INPUT;
+  }
 
   try {
     const path = await updateLocalProfile(updated, { profilesDir });
@@ -534,9 +534,41 @@ export async function runProfilesEdit(
   }
 }
 
-function abandonEdit(output: ProfilesOutput, t: Translator): number {
-  output.error(t("profiles.edit.abandoned"));
-  return EXIT_CODES.INVALID_INPUT;
+/** The profile as the answers change it. Undefined: too many invalid answers. */
+async function askChanges(
+  { ask, askText }: Questions,
+  existing: CustomProfile,
+  output: ProfilesOutput,
+  t: Translator,
+): Promise<CustomProfile | undefined> {
+  printScreen(t("profiles.edit.title"), t("profiles.edit.subtitle", { id: existing.id }), output);
+  output.log(t("profiles.edit.keepHint"));
+
+  const name = await askWithCurrent(ask, t("profiles.add.name"), existing.name);
+  const description = await askWithCurrent(
+    ask,
+    t("profiles.add.description"),
+    existing.description,
+  );
+  const base = await askBase(ask, output, t, existing.extends);
+  if (base === undefined) return undefined;
+  const defaultLevel = await askLevelWithCurrent(ask, output, existing.defaultLevel, t);
+  if (defaultLevel === undefined) return undefined;
+  const instructions = await askWithCurrent(
+    askText,
+    t("profiles.add.instructions"),
+    existing.instructions,
+  );
+
+  return {
+    schemaVersion: CUSTOM_PROFILE_SCHEMA_VERSION,
+    id: existing.id,
+    name,
+    description,
+    ...(base.value === undefined ? {} : { extends: base.value as CustomProfile["extends"] }),
+    defaultLevel,
+    instructions,
+  };
 }
 
 async function askLevelWithCurrent(
@@ -582,8 +614,12 @@ export async function runProfilesDuplicate(
     output.error(t("profiles.duplicate.usage"));
     return EXIT_CODES.INVALID_INPUT;
   }
-  if (!isValidCustomProfileId(target) || isBuiltinProfileAlias(target)) {
+  if (!isValidCustomProfileId(target)) {
     output.error(t(ID_INVALID_KEY));
+    return EXIT_CODES.INVALID_INPUT;
+  }
+  if (options.name?.trim() === "") {
+    output.error(t("profiles.duplicate.nameEmpty"));
     return EXIT_CODES.INVALID_INPUT;
   }
 
@@ -597,7 +633,7 @@ export async function runProfilesDuplicate(
     return EXIT_CODES.SUCCESS;
   } catch (error) {
     reportError(error, output, t);
-    return EXIT_CODES.INVALID_CONFIGURATION;
+    return normalizeReqraftError(error).exitCode;
   }
 }
 
@@ -626,6 +662,10 @@ export async function runProfilesExport(
 
   if (!id) {
     output.error(t("profiles.export.usage"));
+    return EXIT_CODES.INVALID_INPUT;
+  }
+  if (options.exportId !== undefined && !isValidCustomProfileId(options.exportId)) {
+    output.error(t(ID_INVALID_KEY));
     return EXIT_CODES.INVALID_INPUT;
   }
 

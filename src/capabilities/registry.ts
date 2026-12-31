@@ -106,7 +106,7 @@ export const CAPABILITIES: Capability[] = [
     // palette, ce qui changerait le comportement visible de la TUI.
     id: "show-stats",
     label: "Afficher les statistiques",
-    description: "Afficher durée, tokens et coût estimé de la génération.",
+    description: "Afficher durée et tokens de la génération.",
     surfaces: ["cli", "desktop"],
     cliFlag: "--stats",
   },

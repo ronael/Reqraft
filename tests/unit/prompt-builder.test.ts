@@ -138,6 +138,43 @@ describe("prompt builder", () => {
 });
 
 /**
+ * What stands between the first fence and the one that closes it, as Markdown
+ * reads them: the closing one is alone on its line, and at least as long.
+ */
+function envelopeIn(userPrompt: string): string {
+  const lines = userPrompt.split("\n");
+  const opening = lines.findIndex((line) => line.startsWith("```"));
+  const marks = lines[opening]?.length ?? 0;
+  const closing = lines.findIndex(
+    (line, index) => index > opening && /^`+$/.test(line) && line.length >= marks,
+  );
+  return lines.slice(opening + 1, closing).join("\n");
+}
+
+describe("a text that holds blocks of code", () => {
+  const CODE = "Corrige ce code :\n```js\nlet a = 1\n```\nEt ajoute un test.";
+
+  it.each([
+    { what: "no block", input: "Corrige ce code." },
+    { what: "a block", input: CODE },
+    { what: "a block in a longer fence", input: CODE.replaceAll("```", "`````") },
+    { what: "a fence left open", input: "Corrige :\n```\nlet a = 1" },
+  ])("stays whole in its envelope, with $what", ({ input }) => {
+    const base = { input, outputLanguage: "fr", includeChanges: false };
+    const requests = [
+      buildAutoDetectPrompt({ ...base, level: "standard" }),
+      buildPrompt({ ...base, profile: codeProfile, level: "standard" }),
+      buildPrompt({ ...base, profile: codeProfile, level: "complete" }),
+      buildPrompt({ ...base, profile: expertProfile, level: "standard" }),
+    ];
+
+    for (const { userPrompt } of requests) {
+      expect(envelopeIn(userPrompt)).toBe(input);
+    }
+  });
+});
+
+/**
  * A profile whose purpose is `develop` gets a prompt of its own. What it sends
  * of the profile is checked in `profile-reaches-prompt.test.ts`.
  */

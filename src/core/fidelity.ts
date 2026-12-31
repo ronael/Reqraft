@@ -1,4 +1,5 @@
 import { REPROMPT_POLICY } from "./reprompt-policy.js";
+import { detectAlteredCodeBlocks } from "./code-blocks.js";
 import { detectInventedCommands, detectInventedPaths } from "./invention.js";
 import { isStructurallyInflated } from "./structure.js";
 import { detectMissingTechnicalTerms } from "./technical-terms.js";
@@ -151,6 +152,15 @@ function assessVerifiableTerms(input: string, output: string, mode: FidelityMode
       code: "invented_commands",
       severity,
       params: { commands },
+    });
+  }
+
+  const alteredCodeBlocks = detectAlteredCodeBlocks(input, output);
+  if (alteredCodeBlocks.length > 0) {
+    signals.push({
+      code: "altered_code_blocks",
+      severity,
+      params: { blocks: alteredCodeBlocks },
     });
   }
 

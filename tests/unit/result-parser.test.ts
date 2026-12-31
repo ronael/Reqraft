@@ -21,6 +21,45 @@ describe("stripMarkdownFences", () => {
 
   it("removes single-line fences", () => {
     expect(stripMarkdownFences('```{"a":1}```')).toBe('{"a":1}');
+    expect(stripMarkdownFences("```Corrige le bug.```")).toBe("Corrige le bug.");
+  });
+
+  it.each([
+    "```js\nlet a = 1;\n```",
+    "```c++ title=a\nint a = 1;\n```",
+    "```\nerreur 42\n```\nCorrige cette erreur.",
+    "```\nlet a = 1;\n```\nAjoute un test, puis :\n```\nnpm test\n```",
+    "```js\nlet a = 1;\n```\nAjoute un test, puis :\n```sh\nnpm test\n```",
+  ])("keeps the fences of a text made of code: %j", (text) => {
+    expect(stripMarkdownFences(text)).toBe(text);
+    expect(parseResult(text)).toMatchObject({ rewritten: text, format: "raw" });
+  });
+
+  it.each(["markdown", "md", "text", "txt"])(
+    "removes a fence named %s from around the whole answer",
+    (name) => {
+      const inFence = `\`\`\`${name}\nCorrige le bug.\n\`\`\``;
+
+      expect(stripMarkdownFences(inFence)).toBe("Corrige le bug.");
+      expect(parseResult(inFence)).toMatchObject({ rewritten: "Corrige le bug.", format: "raw" });
+    },
+  );
+
+  it("removes a fence that its answer copied from the request, longer than those of the code", () => {
+    const text = "Corrige :\n```js\nlet a = 1;\n```";
+
+    expect(stripMarkdownFences(`\`\`\`\`\n${text}\n\`\`\`\``)).toBe(text);
+  });
+
+  it("loses nothing of a text that begins like the name of a fence", () => {
+    expect(stripMarkdownFences("```texte à corriger```")).toBe("texte à corriger");
+    expect(stripMarkdownFences("```json à corriger```")).toBe("json à corriger");
+  });
+
+  it("keeps a fence named after prose when another one stands inside", () => {
+    const text = "```text\nerreur 42\n```\nCorrige, puis lance :\n```sh\nnpm test\n```";
+
+    expect(stripMarkdownFences(text)).toBe(text);
   });
 
   it("keeps an empty fence untouched", () => {
@@ -53,6 +92,14 @@ describe("parseResult", () => {
     const result = parseResult('```json\n{"rewritten":"Salut","changes":["a"],"warnings":[]}\n```');
     expect(result.rewritten).toBe("Salut");
     expect(result.changes).toContain("a");
+  });
+
+  it("parses fenced JSON whose text holds a block of code", () => {
+    const rewritten = "Corrige :\n```js\nlet a = 1;\n```";
+
+    const result = parseResult(`\`\`\`json\n${JSON.stringify({ rewritten })}\n\`\`\``);
+
+    expect(result).toMatchObject({ rewritten, format: "structured" });
   });
 
   it("falls back on invalid JSON", () => {

@@ -479,8 +479,15 @@ export const DESKTOP_FR = {
   "main.endpointKeyRejectedAction":
     "Vérifiez la variable de clé de cet endpoint dans Réglages\u00a0›\u00a0Providers.",
   "main.keyMissingAction": "Ajoutez la clé dans Réglages\u00a0›\u00a0Providers.",
+  "main.endpointMissingAction": "Ajouter l'endpoint dans Réglages\u00a0›\u00a0Providers.",
+  "main.endpointInvalidAction": "Corriger l'adresse dans Réglages\u00a0›\u00a0Providers.",
+  "main.endpointNotFoundAction":
+    "Vérifier l'adresse dans Réglages\u00a0›\u00a0Providers\u00a0: elle finit souvent par /v1. Si elle est juste, essayer un autre modèle.",
+  "main.modelUnknownAction": "Choisir un autre modèle dans Réglages\u00a0›\u00a0Modèles.",
+  "main.outputLimitRefusedAction":
+    "En indiquer une plus basse dans Réglages\u00a0›\u00a0Réglages, à «\u00a0Tokens de sortie maximum\u00a0».",
   "main.requestRejectedAction":
-    "Vérifiez le modèle et la configuration dans Réglages\u00a0›\u00a0Diagnostic, puis réessayez.",
+    "Essayer un autre modèle, à choisir dans Réglages\u00a0›\u00a0Modèles.",
   "main.invalidConfigMessage": "Reqraft ne peut pas lire son fichier de réglages.",
   "main.invalidConfigDetail":
     "{path}\n\nIl a peut-être été modifié à la main, ou écrit par une version plus récente de rp. « Recommencer » le met de côté sous un autre nom, puis ouvre la configuration comme au premier lancement.",

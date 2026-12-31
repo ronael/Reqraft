@@ -57,6 +57,12 @@ export type QualitySignal =
       severity: "info" | "warning";
       params: { commands: string[] };
     }
+  /** Fenced code of the request that came back changed, or not at all: its first line. */
+  | {
+      code: "altered_code_blocks";
+      severity: "info" | "warning";
+      params: { blocks: string[] };
+    }
   | {
       code: "missing_technical_terms";
       severity: "info" | "warning";

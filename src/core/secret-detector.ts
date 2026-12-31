@@ -270,6 +270,30 @@ function assignedValue(assignment: RegExpExecArray): Span | undefined {
   return { start: value.index, end: value.index + bare.length };
 }
 
+/**
+ * What follows `Authorization: Bearer`. A token is long and holds a digit,
+ * which the words of a sentence about bearer tokens do not.
+ */
+const BEARER_TOKEN = /\bBearer[ \t]{1,8}(?<token>(?=[\w.~+/-]*\d)[\w.~+/-]{16,}=*)/gi;
+
+function bearerToken(match: RegExpExecArray): Span | undefined {
+  const { token = "" } = match.groups ?? {};
+  const end = match.index + match[0].length;
+  return { start: end - token.length, end };
+}
+
+/** The account in an address: `postgres://admin:…@host`. Bounded, to stay linear. */
+const ADDRESS_ACCOUNT =
+  /\b[a-z][a-z\d+.-]{1,20}:\/\/(?<user>[^\s:/@]{0,128}):(?<password>[^\s/@]{1,256})@/gi;
+
+/** `postgres:postgres` and `user:password` are what every example shows. */
+function addressPassword(match: RegExpExecArray): Span | undefined {
+  const { user = "", password = "" } = match.groups ?? {};
+  if (standsForASecret(password) || password === user || password === "password") return undefined;
+  const end = match.index + match[0].length - 1;
+  return { start: end - password.length, end };
+}
+
 /** From the most precise pattern to the most generic: `detectSecrets` relies on this order. */
 const SECRET_PATTERNS: readonly SecretPattern[] = [
   { type: "private key", regex: PRIVATE_KEY_BLOCK },
@@ -279,6 +303,7 @@ const SECRET_PATTERNS: readonly SecretPattern[] = [
   { type: "Anthropic API key", regex: /sk-ant-[a-zA-Z0-9_-]{32,}/g },
   { type: "OpenAI API key", regex: /sk-(?:proj|svcacct|admin)-[\w-]{20,}/g },
   { type: "OpenAI API key", regex: /sk-[a-zA-Z0-9]{48}/g },
+  { type: "DeepSeek API key", regex: /(?<![\w-])sk-[a-f\d]{32}(?![\w-])/g },
   { type: "Slack token", regex: /xox[abprs]-[A-Za-z0-9-]{10,}/g },
   { type: "Stripe API key", regex: /(?:sk|rk)_live_[A-Za-z0-9]{20,}/g },
   { type: "Google API key", regex: /AIza[\w-]{35}/g },
@@ -287,6 +312,8 @@ const SECRET_PATTERNS: readonly SecretPattern[] = [
   { type: "AWS access key", regex: /ASIA[0-9A-Z]{16}/g },
   { type: "AWS secret key", regex: LABELLED_AWS_SECRET_KEY },
   { type: "AWS secret key", regex: BARE_AWS_SECRET_KEY },
+  { type: "access token", regex: BEARER_TOKEN, secretIn: bearerToken },
+  { type: "password in an address", regex: ADDRESS_ACCOUNT, secretIn: addressPassword },
   { type: "generic secret", regex: ASSIGNMENT, secretIn: assignedValue },
 ];
 

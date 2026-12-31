@@ -3,21 +3,25 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import type { RepromptCliOptions } from "@/apps/cli/commands/reprompt.js";
+import { ReqraftError } from "@/core/errors.js";
 import type { UiLocale } from "@/i18n/locale.js";
-import { createTranslator } from "@/i18n/translate.js";
+import { EXIT_CODES } from "@/utils/exit-codes.js";
 
-export function runOpenTuiAppLauncher(uiLocale?: UiLocale): number {
-  const t = createTranslator(uiLocale ?? "en");
+export function runOpenTuiAppLauncher(
+  uiLocale?: UiLocale,
+  options: RepromptCliOptions = {},
+): number {
   const entry = resolveStandaloneEntry();
   if (!entry) {
-    throw new Error(t("opentui.entryMissing"));
+    throw new ReqraftError("interactive.entry_missing", EXIT_CODES.GENERAL_ERROR);
   }
   const bun = resolveBunBinary();
   if (!bun) {
-    throw new Error(t("opentui.bunRequired"));
+    throw new ReqraftError("interactive.bun_missing", EXIT_CODES.GENERAL_ERROR);
   }
 
-  const result = spawnSync(bun, [entry], {
+  const result = spawnSync(bun, [entry, JSON.stringify(options)], {
     env: uiLocale ? { ...process.env, REQRAFT_UI_LOCALE: uiLocale } : process.env,
     stdio: "inherit",
   });
@@ -50,24 +54,31 @@ const USUAL_BUN_PATHS = ["/opt/homebrew/bin/bun", "/usr/local/bin/bun", "/usr/bi
  * adds that folder to the PATH of shells opened afterwards, so those come
  * next; the package managers' folders close the list. A relative PATH entry is
  * skipped: it would run whatever `bun` sits in the current folder.
+ *
+ * Under Windows, npm puts a `bun.cmd` on the PATH, which only a shell can run,
+ * beside the `node_modules` that holds the program itself.
  */
 export function bunCandidates(
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform,
   home: string,
 ): string[] {
-  const paths = platform === "win32" ? path.win32 : path.posix;
-  const executable = platform === "win32" ? "bun.exe" : "bun";
+  const isWindows = platform === "win32";
+  const paths = isWindows ? path.win32 : path.posix;
+  const executable = isWindows ? "bun.exe" : "bun";
   const absolute = (folder: string | undefined): folder is string =>
     folder !== undefined && folder !== "" && paths.isAbsolute(folder);
   const onPath = (env.PATH ?? "")
     .split(paths.delimiter)
     .filter(absolute)
-    .map((folder) => paths.join(folder, executable));
+    .flatMap((folder) => [
+      paths.join(folder, executable),
+      ...(isWindows ? [paths.join(folder, "node_modules", "bun", "bin", executable)] : []),
+    ]);
   const installed = [env.BUN_INSTALL, paths.join(home, ".bun")]
     .filter(absolute)
     .map((folder) => paths.join(folder, "bin", executable));
-  const usual = platform === "win32" ? [] : USUAL_BUN_PATHS;
+  const usual = isWindows ? [] : USUAL_BUN_PATHS;
   return [...new Set([...onPath, ...installed, ...usual])];
 }
 

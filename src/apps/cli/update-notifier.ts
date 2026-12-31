@@ -28,8 +28,8 @@ export function shouldRunCliUpdateNotifier(gate: NotifierGate): boolean {
   if (gate.stderrIsTTY !== true || (gate.exitCode != null && Number(gate.exitCode) !== 0)) {
     return false;
   }
-  if (gate.argv.includes("--json") || gate.env.CI !== undefined) return false;
-  if (gate.env.NO_UPDATE_NOTIFIER !== undefined || gate.env.NODE_ENV === "test") return false;
+  if (gate.argv.includes("--json") || gate.env.CI) return false;
+  if (gate.env.NO_UPDATE_NOTIFIER || gate.env.NODE_ENV === "test") return false;
   return gate.env.npm_lifecycle_event?.startsWith("test") !== true;
 }
 
@@ -48,16 +48,15 @@ export async function notifyCliUpdate(options: NotifyOptions): Promise<void> {
   let cache = await readCache(cachePath);
 
   if (cache === undefined || now - cache.checkedAt >= CHECK_INTERVAL_MS) {
+    // A registry out of reach takes the whole time limit: it counts as checked too.
     const update = await checkNpmUpdate(options.currentVersion, {
       fetcher: options.fetcher,
       signal: AbortSignal.timeout(900),
-    });
+    }).catch(() => undefined);
     cache = {
+      ...cache,
       checkedAt: now,
-      latestVersion: update.latestVersion,
-      ...(cache?.notifiedVersion === undefined
-        ? {}
-        : { notifiedVersion: cache.notifiedVersion, notifiedAt: cache.notifiedAt }),
+      latestVersion: update?.latestVersion ?? cache?.latestVersion ?? options.currentVersion,
     };
     await writeCache(cachePath, cache);
   }

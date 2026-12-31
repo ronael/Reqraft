@@ -145,3 +145,67 @@ describe("an answer given up while it arrives", () => {
     });
   });
 });
+
+describe("a provider that sends nothing for five minutes", () => {
+  const provider = new OpenAICompatibleProvider("Ollama", { baseUrl: "http://localhost:11434/v1" });
+  const TEN_MINUTES = 600_000;
+
+  /** What Node's fetch throws: read on Node 24, with a server that stayed silent. */
+  function nodeError(message: string, code: string): TypeError {
+    return new TypeError(message, { cause: Object.assign(new Error("undici"), { code }) });
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("is said to be silent when no answer has begun", async () => {
+    vi.stubGlobal("fetch", () =>
+      Promise.reject(nodeError("fetch failed", "UND_ERR_HEADERS_TIMEOUT")),
+    );
+
+    await expect(run(undefined, TEN_MINUTES, provider)).rejects.toMatchObject({
+      errorCode: "provider.silent",
+      exitCode: 4,
+      params: { provider: "Ollama" },
+    });
+  });
+
+  it.each([true, false])("is said to be silent in the middle (stream: %s)", async (stream) => {
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve(
+        new Response(
+          new ReadableStream({
+            pull(controller) {
+              controller.error(nodeError("terminated", "UND_ERR_BODY_TIMEOUT"));
+            },
+          }),
+        ),
+      ),
+    );
+
+    await expect(run(undefined, TEN_MINUTES, provider, stream)).rejects.toMatchObject({
+      errorCode: "provider.silent",
+      params: { provider: "Ollama" },
+    });
+  });
+
+  it("stays unreachable when the connection never opens", async () => {
+    vi.stubGlobal("fetch", () =>
+      Promise.reject(nodeError("fetch failed", "UND_ERR_CONNECT_TIMEOUT")),
+    );
+
+    await expect(run(undefined, TEN_MINUTES, provider)).rejects.toMatchObject({
+      errorCode: "provider.request_failed",
+    });
+  });
+
+  it("is waited for as long as the person asked under Bun, which has a switch for it", async () => {
+    const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve(new Response("{}")));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await provider.listModels().catch(() => undefined);
+
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ timeout: false });
+  });
+});

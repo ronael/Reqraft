@@ -1,6 +1,7 @@
 /* @jsxImportSource @opentui/react */
+import type { TextareaRenderable } from "@opentui/core";
 import { describe, expect, test } from "bun:test";
-import React, { act, useState } from "react";
+import React, { act, useLayoutEffect, useState } from "react";
 import { testRender } from "@opentui/react/test-utils";
 import { registerRendererTeardown, trackRenderer } from "./harness.js";
 import { TextEditor } from "@/apps/cli/tui/primitives/TextEditor.js";
@@ -107,6 +108,32 @@ describe("TextEditor", () => {
     await editor.flush();
 
     expect(editor.frame()).not.toContain("session text");
+  });
+
+  test("keeps the keys that land right after a draw", async () => {
+    // Between a draw and what React runs after it, a key may arrive. The editor
+    // then took the text just drawn for a replacement: it erased the key, its
+    // owner put it back, and the two went on until the whole interface died.
+    const editor = React.createRef<TextareaRenderable>();
+
+    function FastTyping(): React.ReactNode {
+      const [value, setValue] = useState("");
+      useLayoutEffect(() => {
+        if (value === "") editor.current?.insertText("typed ");
+        if (value === "typed ") editor.current?.insertText("fast");
+      }, [value]);
+      return <TextEditor value={value} focused onChange={setValue} editorRef={editor} />;
+    }
+
+    const setup = trackRenderer(await testRender(<FastTyping />, { width: 40, height: 8 }));
+    for (const key of ["", "!"]) {
+      await act(async () => {
+        await setup.mockInput.typeText(key);
+        await setup.flush();
+      });
+    }
+
+    expect(editor.current?.plainText).toBe("typed fast!");
   });
 
   test("handles accents and CJK, which a hand-rolled editor gets wrong", async () => {

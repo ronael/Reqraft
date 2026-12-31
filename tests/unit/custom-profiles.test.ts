@@ -254,7 +254,7 @@ describe("custom profile parsing and serialization", () => {
   });
 
   it("throws on malformed JSON string", () => {
-    expect(() => parseCustomProfile("not json {")).toThrow("JSON invalide");
+    expect(() => parseCustomProfile("not json {")).toThrow(SyntaxError);
   });
 
   it("serializes profile to formatted JSON ending with newline", () => {

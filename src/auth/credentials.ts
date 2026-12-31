@@ -1,12 +1,13 @@
 import process from "node:process";
 import readline from "node:readline";
-import { execFile, spawn, type ExecFileException } from "node:child_process";
+import { execFile, type ExecFileException } from "node:child_process";
 import { promisify } from "node:util";
 import { createProvider } from "@/providers/registry.js";
 import { printScreen } from "@/shared/terminal/text.js";
 import { REPROMPT_POLICY } from "@/core/reprompt-policy.js";
 import {
   type CredentialProvider,
+  getProviderDefinition,
   getProviderEnvName,
   listCredentialProviders,
 } from "@/providers/catalog.js";
@@ -22,18 +23,23 @@ const SECRET_TOOL = "secret-tool";
 const SECRET_TOOL_KEYS = ["service", "reqraft", "provider"] as const;
 
 /**
- * How long a macOS `security` command may run before Reqraft stops it.
+ * How long a keychain command may run before Reqraft stops it.
  *
  * A locked keychain answers with its unlock prompt and waits on it for as long
- * as nobody answers: the CLI hung, and the desktop never finished starting.
+ * as nobody answers: the CLI hung, and the desktop never finished starting. On
+ * Linux that prompt is an ordinary step, which leaves time to type a password.
  */
-const KEYCHAIN_TIMEOUT_MS = 10_000;
+const KEYCHAIN_TIMEOUT_MS = { security: 10_000, [SECRET_TOOL]: 30_000 } as const;
+type KeychainTool = keyof typeof KEYCHAIN_TIMEOUT_MS;
 
 /**
  * The longest line `security -i` reads, in bytes. It would store the beginning
  * of a longer key, then run the rest of it as another command.
  */
 const SECURITY_LINE_BYTES = 4_095;
+
+/** What `security` exits with when the keychain has no such entry. */
+const SECURITY_NOT_FOUND = 44;
 
 /** Refuses a value that cannot be a key; the error's params say why. */
 const NOT_A_KEY = "credential.placeholder";
@@ -44,6 +50,7 @@ const PLACEHOLDER_CREDENTIALS = new Set([
   "votre-cle",
   "votre-clé",
   "your-api-key",
+  "your-key",
   "api-key",
 ]);
 
@@ -60,9 +67,8 @@ export interface HydrateCredentialsOptions {
    *
    * `"fail"`, the default and the CLI's, stops with `credential.storage_timeout`,
    * which tells the user to unlock the keychain. `"not-configured"`, the
-   * desktop's, reads that provider as having no stored key and goes on with
-   * the others: a window that shows the provider as not configured beats a
-   * start-up that never finishes.
+   * desktop's, goes on without that provider's key: the app has to finish
+   * starting. A request that needs the key then says that it is locked.
    */
   readonly onKeychainTimeout?: "fail" | "not-configured";
 }
@@ -112,7 +118,8 @@ interface LoginDependencies {
 
 interface LogoutDependencies {
   output?: CredentialOutput;
-  deleteCredential?: (provider: CredentialProvider) => Promise<void>;
+  /** Says whether there was a key to remove. */
+  deleteCredential?: (provider: CredentialProvider) => Promise<boolean>;
 }
 
 export async function login(
@@ -129,16 +136,17 @@ export async function login(
   if (dependencies.setCredential === undefined && !supportsSecureCredentialStorage()) {
     throw storageFailure(provider, undefined);
   }
-  printScreen(t("auth.login.title", { provider }), t("auth.login.subtitle"), output);
+  const { label } = getProviderDefinition(provider);
+  printScreen(t("auth.login.title", { provider: label }), t("auth.login.subtitle"), output);
   output.log(t("auth.login.configNote"));
   const answer = await (dependencies.readSecret ?? readSecret)(
-    t("auth.login.prompt", { provider }),
+    t("auth.login.prompt", { provider: label }),
   );
   // A pasted key often comes with a space or a line break around it.
   const secret = answer.trim();
-  if (!secret) throw new Error(t("auth.login.missing"));
+  if (!secret) throw new ReqraftError("credential.empty", EXIT_CODES.GENERAL_ERROR);
   assertCredentialIsNotPlaceholder(secret);
-  assertCredentialHasNoControlCharacter(secret);
+  assertCredentialIsVisible(secret);
   output.write(t("auth.login.checking"));
   await (dependencies.validateCredential ?? validateCredential)(provider, secret);
   output.log(t("auth.login.valid"));
@@ -147,7 +155,7 @@ export async function login(
   } catch (error) {
     throw storageFailure(provider, error);
   }
-  output.log(t("auth.login.saved", { provider }));
+  output.log(t("auth.login.saved", { provider: label }));
   const envName = getProviderEnvName(provider);
   if (env[envName]) {
     output.log(t("auth.login.envPriority", { envName }));
@@ -161,12 +169,14 @@ export async function logout(
   t: Translator = DEFAULT_TRANSLATOR,
 ): Promise<void> {
   const output = dependencies.output ?? console;
+  let removed: boolean;
   try {
-    await (dependencies.deleteCredential ?? deleteCredential)(provider);
+    removed = await (dependencies.deleteCredential ?? deleteCredential)(provider);
   } catch (error) {
     throw storageFailure(provider, error);
   }
-  output.log(t("auth.logout.done", { provider }));
+  const { label } = getProviderDefinition(provider);
+  output.log(t(removed ? "auth.logout.done" : "auth.logout.nothing", { provider: label }));
 }
 
 /**
@@ -190,16 +200,17 @@ function storageFailure(provider: CredentialProvider, error: unknown): ReqraftEr
 async function describeCredentialSource(
   provider: CredentialProvider,
   envCredential: string | undefined,
-  readCredential: (provider: CredentialProvider) => Promise<string | undefined> = getCredential,
-  t: Translator = DEFAULT_TRANSLATOR,
+  readCredential: (provider: CredentialProvider) => Promise<string | undefined>,
+  t: Translator,
 ): Promise<string> {
   if (envCredential) {
     return isPlaceholderCredential(envCredential)
       ? t("auth.source.invalidEnvironment")
       : t("auth.source.environment");
   }
-  return (await readCredential(provider))
-    ? t("auth.source.secureStorage")
+  if (await readCredential(provider)) return t("auth.source.secureStorage");
+  return (await isCredentialStored(provider)) === true
+    ? t("auth.source.locked")
     : t("auth.source.notConfigured");
 }
 
@@ -231,16 +242,17 @@ export function assertCredentialIsNotPlaceholder(secret: string): void {
 }
 
 /**
- * Refuses a key holding a line break or any other control character.
+ * Refuses a key holding a line break or any other invisible character.
  *
  * No real key does, and `security -i` would run what follows a line break as
  * another command. Asked before the provider is: an HTTP client that rejects a
- * header quotes it in its error, key included.
+ * header quotes it in its error, key included. A zero-width space, copied with
+ * the key from a web page, was reported as a network that does not answer.
  */
-function assertCredentialHasNoControlCharacter(secret: string): void {
-  if (/\p{Cc}/u.test(secret)) {
+function assertCredentialIsVisible(secret: string, envName?: string): void {
+  if (/[\p{Cc}\p{Cf}]/u.test(secret)) {
     throw new ReqraftError(NOT_A_KEY, EXIT_CODES.INVALID_CONFIGURATION, {
-      params: { reason: "control-character" },
+      params: { reason: "control-character", ...(envName === undefined ? {} : { envName }) },
     });
   }
 }
@@ -254,6 +266,8 @@ export function assertEnvironmentCredentials(env: NodeJS.ProcessEnv): void {
         params: { envName },
       });
     }
+    // Around the key, such a character is trimmed before the request leaves.
+    if (secret) assertCredentialIsVisible(secret.trim(), envName);
   }
 }
 
@@ -276,7 +290,8 @@ function service(provider: CredentialProvider): string {
 }
 
 /**
- * Runs `security` for `provider`'s key, stopped after `KEYCHAIN_TIMEOUT_MS`.
+ * Runs a keychain command for `provider`'s key, stopped after its
+ * `KEYCHAIN_TIMEOUT_MS`.
  *
  * A stopped command becomes `credential.storage_timeout`: the keychain may
  * well hold the key, behind a prompt nobody answered, so it must not read as
@@ -284,12 +299,14 @@ function service(provider: CredentialProvider): string {
  *
  * `input`, given on the standard input, holds a key: no error repeats it.
  */
-async function runSecurity(
+async function runKeychain(
   provider: CredentialProvider,
+  tool: KeychainTool,
   args: readonly string[],
   input?: string,
 ): Promise<string> {
-  const running = execFileAsync("security", args, { timeout: KEYCHAIN_TIMEOUT_MS });
+  const timeout = KEYCHAIN_TIMEOUT_MS[tool];
+  const running = execFileAsync(tool, args, { timeout });
   if (input !== undefined) {
     // A command that stops before reading it all breaks the pipe. Unheard,
     // that error would stop the whole process; the exit code says what failed.
@@ -302,12 +319,12 @@ async function runSecurity(
     const { killed, code, signal } = error as ExecFileException;
     // Node's error quotes what the command printed, which may quote its input.
     const cause =
-      input === undefined ? error : new Error(`security failed (${String(code ?? signal)})`);
+      input === undefined ? error : new Error(`${tool} failed (${String(code ?? signal)})`);
     // `killed` is set when execFile itself stopped the command, which here
     // only its timeout does.
     if (killed === true) {
       throw new ReqraftError("credential.storage_timeout", EXIT_CODES.INVALID_CONFIGURATION, {
-        params: { provider, seconds: KEYCHAIN_TIMEOUT_MS / 1000 },
+        params: { provider, seconds: timeout / 1000 },
         cause,
       });
     }
@@ -321,21 +338,68 @@ function quoted(value: string): string {
   return `"${escaped}"`;
 }
 
-/** A keychain that did not answer in time, as `runSecurity` reports it. */
+/** A keychain that did not answer in time, as `runKeychain` reports it. */
 function isKeychainTimeout(error: unknown): error is ReqraftError {
   return error instanceof ReqraftError && error.errorCode === "credential.storage_timeout";
+}
+
+/**
+ * Whether a keychain command failed because it has no key for that provider.
+ *
+ * `secret-tool` says so by its exit code alone, and prints a reason for any
+ * other failure.
+ */
+function isNothingStored(error: unknown): boolean {
+  const { code, stderr } = error as ExecFileException;
+  return process.platform === "darwin" ? code === SECURITY_NOT_FOUND : code === 1 && !stderr;
+}
+
+/** Whether secure storage has a provider's key; `undefined` when it did not say. */
+export type StoredKeyCheck = (provider: CredentialProvider) => Promise<boolean | undefined>;
+
+/**
+ * Whether secure storage holds a key for `provider`, asked without reading that
+ * key: the system then has nothing to unlock, and shows no prompt.
+ *
+ * `undefined` when the storage did not say, which is no proof of absence.
+ */
+export async function isCredentialStored(
+  provider: CredentialProvider,
+): Promise<boolean | undefined> {
+  try {
+    if (process.platform === "darwin") {
+      await runKeychain(provider, "security", ["find-generic-password", "-s", service(provider)]);
+      return true;
+    }
+    if (process.platform === "linux") {
+      const found = await runKeychain(provider, SECRET_TOOL, [
+        "search",
+        ...SECRET_TOOL_KEYS,
+        provider,
+      ]);
+      return found !== "";
+    }
+  } catch (error) {
+    if (isNothingStored(error)) return false;
+  }
+  return undefined;
 }
 
 async function getCredential(provider: CredentialProvider): Promise<string | undefined> {
   try {
     if (process.platform === "darwin")
       return (
-        await runSecurity(provider, ["find-generic-password", "-s", service(provider), "-w"])
+        await runKeychain(provider, "security", [
+          "find-generic-password",
+          "-s",
+          service(provider),
+          "-w",
+        ])
       ).trim();
     if (process.platform === "linux")
       return (
-        await execFileAsync(SECRET_TOOL, ["lookup", ...SECRET_TOOL_KEYS, provider])
-      ).stdout.trim();
+        await runKeychain(provider, SECRET_TOOL, ["lookup", ...SECRET_TOOL_KEYS, provider])
+      ).trim();
   } catch (error) {
     // No entry and no tool both mean that nothing is stored. A keychain that
     // did not answer does not, and is reported.
@@ -354,11 +418,12 @@ async function setCredential(provider: CredentialProvider, secret: string): Prom
     if (Buffer.byteLength(line) > SECURITY_LINE_BYTES) {
       throw new Error("key too long for the macOS keychain command");
     }
-    await runSecurity(provider, ["-i"], `${line}\n`);
+    await runKeychain(provider, "security", ["-i"], `${line}\n`);
     return;
   }
   if (process.platform === "linux") {
-    await storeLinuxCredential(provider, secret);
+    const args = ["store", "--label=Reqraft API key", ...SECRET_TOOL_KEYS, provider];
+    await runKeychain(provider, SECRET_TOOL, args, secret);
     return;
   }
   throw new Error(
@@ -366,39 +431,23 @@ async function setCredential(provider: CredentialProvider, secret: string): Prom
   );
 }
 
-async function storeLinuxCredential(provider: CredentialProvider, secret: string): Promise<void> {
-  await new Promise<void>((resolve, reject) => {
-    // sonarjs/no-os-command-from-path is disabled here on purpose.
-    // `secret-tool` is the Secret Service CLI and has no stable absolute path:
-    // it lives outside /usr/bin on Nix, Homebrew and several distributions, so
-    // pinning one would break legitimate installs. It also buys no security
-    // boundary — `rp` is itself resolved from the same PATH, so an attacker who
-    // controls it has already won before this line runs. The command name is a
-    // fixed literal; no part of it comes from user input.
-    // eslint-disable-next-line sonarjs/no-os-command-from-path
-    const child = spawn(SECRET_TOOL, [
-      "store",
-      "--label=Reqraft API key",
-      ...SECRET_TOOL_KEYS,
-      provider,
-    ]);
-    child.once("error", reject);
-    child.once("close", (code) => {
-      if (code === 0) resolve();
-      else reject(new Error("secret-tool n'a pas pu enregistrer la clé."));
-    });
-    child.stdin.end(secret);
-  });
-}
-
-async function deleteCredential(provider: CredentialProvider): Promise<void> {
-  if (process.platform === "darwin") {
-    await runSecurity(provider, ["delete-generic-password", "-s", service(provider)]);
-    return;
-  }
-  if (process.platform === "linux") {
-    await execFileAsync(SECRET_TOOL, ["clear", ...SECRET_TOOL_KEYS, provider]);
-    return;
+/** Removes a stored key, and says whether there was one. */
+async function deleteCredential(provider: CredentialProvider): Promise<boolean> {
+  try {
+    if (process.platform === "darwin") {
+      await runKeychain(provider, "security", ["delete-generic-password", "-s", service(provider)]);
+      return true;
+    }
+    if (process.platform === "linux") {
+      // With nothing to clear, `secret-tool` 0.20 crashes on an error that it
+      // expects and does not have.
+      if ((await isCredentialStored(provider)) === false) return false;
+      await runKeychain(provider, SECRET_TOOL, ["clear", ...SECRET_TOOL_KEYS, provider]);
+      return true;
+    }
+  } catch (error) {
+    if (isNothingStored(error)) return false;
+    throw error;
   }
   throw new Error("Le stockage sécurisé Windows n'est pas encore disponible.");
 }
@@ -420,6 +469,12 @@ async function readSecret(question: string): Promise<string> {
   };
   const answer = await new Promise<string>((resolve) => {
     rl.question(question, resolve);
+    // Without a line break at its end, as `printf` sends it, a key comes as a
+    // line the question does not hear. After Ctrl+C there is only the closing.
+    rl.once("line", resolve);
+    rl.once("close", () => {
+      resolve("");
+    });
   });
   (rl as unknown as { _writeToOutput: (value: string) => void })._writeToOutput = original;
   rl.close();

@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, open, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
@@ -103,9 +103,9 @@ function replaceStdin(stream: PassThrough): void {
 }
 
 /** What `echo "…" | rp` hands the command. */
-function pipeStdin(text: string): void {
+function pipeStdin(content: string | Buffer): void {
   const stdin = new PassThrough();
-  stdin.end(text);
+  stdin.end(content);
   replaceStdin(stdin);
 }
 
@@ -155,7 +155,7 @@ const RULE = "-".repeat(40);
 const WARNING = "La page visée reste à confirmer.";
 const REVIEWED_PROMPT = "Corrige le titre de la page d'accueil.";
 const NETWORK_MESSAGE =
-  "Erreur : Mock est inaccessible. Vérifie la connexion réseau et la base URL du provider, puis réessaie.";
+  "Erreur : Mock est inaccessible. Vérifier la connexion réseau et la base URL du provider, puis réessayer.";
 
 /** The stats block of a run. The tests that print it freeze `Date`, so a run lasts 0 ms. */
 function stats(lines: { input: number; output: number; quality?: string }): string {
@@ -166,7 +166,6 @@ function stats(lines: { input: number; output: number; quality?: string }): stri
     `Sortie visible ${String(lines.output)} tokens`,
     "Raisonnement non communiqué",
     `Sortie totale ${String(lines.output)} tokens`,
-    "Coût estimé non disponible",
     "Provider mock · Modèle mock-model",
     ...(lines.quality === undefined ? [] : [lines.quality]),
   ].join("\n");
@@ -177,6 +176,7 @@ let workDir: string;
 beforeEach(async () => {
   workDir = await mkdtemp(path.join(os.tmpdir(), "rp-reprompt-command-"));
   isolateEnvironment(workDir);
+  useInteractiveStdin();
 });
 
 afterEach(async () => {
@@ -245,7 +245,46 @@ describe("rp <text>: where the request comes from", () => {
     const fromFile = await run({ text: "depuis l'argument", file });
 
     expect(fromClipboard.stdout).toEqual(["[mock] depuis le presse-papiers"]);
+    expect(fromClipboard.stderr).toEqual([
+      "Seul le presse-papiers est reformulé. Non lu : le fichier, le texte de la commande. Pour tout envoyer, mets-le dans un seul texte.",
+    ]);
     expect(fromFile.stdout).toEqual(["[mock] depuis le fichier"]);
+    expect(fromFile.stderr).toEqual([
+      "Seul le fichier est reformulé. Non lu : le texte de la commande. Pour tout envoyer, mets-le dans un seul texte.",
+    ]);
+  });
+
+  describe("with a file on standard input as well", () => {
+    /** What `rp … < file` hands the command: reading the stream would never end. */
+    async function redirectStdin(content: string): Promise<() => Promise<void>> {
+      const file = path.join(workDir, "erreurs.log");
+      await writeFile(file, content, "utf8");
+      const handle = await open(file);
+      replaceStdin(Object.assign(new PassThrough(), { fd: handle.fd }));
+      return () => handle.close();
+    }
+
+    it("rewrites the argument, and says that the file is not read", async () => {
+      const close = await redirectStdin("TypeError: x is not a function");
+
+      const { code, stdout, stderr } = await run({ text: "explique cette erreur" });
+      await close();
+
+      expect(code).toBe(EXIT_CODES.SUCCESS);
+      expect(stdout).toEqual(["[mock] explique cette erreur"]);
+      expect(stderr).toEqual([
+        "Seul le texte de la commande est reformulé. Non lu : ce qui peut arriver par « | » ou « < ». Pour tout envoyer, mets-le dans un seul texte.",
+      ]);
+    });
+
+    it("says nothing when the file is empty", async () => {
+      const close = await redirectStdin("");
+
+      const { stderr } = await run({ text: "explique cette erreur" });
+      await close();
+
+      expect(stderr).toEqual([]);
+    });
   });
 
   it("reads piped stdin when no other source is given", async () => {
@@ -255,6 +294,66 @@ describe("rp <text>: where the request comes from", () => {
 
     expect(code).toBe(EXIT_CODES.SUCCESS);
     expect(stdout).toEqual(["[mock] traduis la page d'accueil"]);
+  });
+
+  it.each([
+    {
+      encoding: "UTF-16, as > writes it in Windows PowerShell",
+      bytes: Buffer.from("\uFEFFréécris l'écran\r\n", "utf16le"),
+    },
+    {
+      encoding: "UTF-16 with its bytes the other way round",
+      bytes: Buffer.from("\uFEFFréécris l'écran\r\n", "utf16le").swap16(),
+    },
+    { encoding: "UTF-8 with a mark", bytes: Buffer.from("\uFEFFréécris l'écran\r\n", "utf8") },
+  ])("reads a text saved as $encoding, from a file or from stdin", async ({ bytes }) => {
+    const file = path.join(workDir, "demande.txt");
+    await writeFile(file, bytes);
+
+    const fromFile = await run({ file });
+    pipeStdin(bytes);
+    const fromStdin = await run({});
+
+    expect(fromFile.stdout).toEqual(["[mock] réécris l'écran"]);
+    expect(fromStdin.stdout).toEqual(["[mock] réécris l'écran"]);
+  });
+
+  it.each([
+    {
+      content: "an image",
+      bytes: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]),
+    },
+    {
+      content: "accents in Windows-1252",
+      bytes: Buffer.from("r\xe9\xe9cris l'\xe9cran", "latin1"),
+    },
+    // Plain letters in UTF-16 are valid UTF-8, with a zero after each.
+    { content: "UTF-16 with no mark", bytes: Buffer.from("corrige le titre", "utf16le") },
+  ])("sends nothing and says why, given $content", async ({ bytes }) => {
+    const generate = vi.spyOn(MockProvider.prototype, "generate");
+    const file = path.join(workDir, "demande.txt");
+    await writeFile(file, bytes);
+
+    const fromFile = await run({ file });
+    pipeStdin(bytes);
+    const fromStdin = await run({});
+    const asJson = await run({ file, json: true });
+
+    expect(generate).not.toHaveBeenCalled();
+    expect([fromFile.code, fromStdin.code, asJson.code]).toEqual(
+      Array.from({ length: 3 }, () => EXIT_CODES.INVALID_INPUT),
+    );
+    expect([...fromFile.stdout, ...fromStdin.stdout]).toEqual([]);
+    expect(fromFile.stderr).toEqual([
+      `Erreur : ${file} n'est pas un fichier texte, ou n'est pas enregistré en UTF-8. Rien n'a été envoyé. Enregistre-le en UTF-8, puis recommence.`,
+    ]);
+    expect(fromStdin.stderr).toEqual([
+      "Erreur : Ce que Reqraft a reçu n'est pas du texte en UTF-8. Rien n'a été envoyé. Enregistre ton texte en UTF-8 dans un fichier, puis donne-le avec --file.",
+    ]);
+    expect(JSON.parse(asJson.stdout[0] ?? "")).toMatchObject({
+      ok: false,
+      error: { code: "input.not_text", params: { path: file } },
+    });
   });
 
   it.each<{
@@ -273,6 +372,13 @@ describe("rp <text>: where the request comes from", () => {
       prepare: () => {
         useInteractiveStdin();
         return {};
+      },
+    },
+    {
+      source: "an argument that holds only blanks",
+      prepare: () => {
+        useInteractiveStdin();
+        return { text: " \n " };
       },
     },
     {
@@ -298,7 +404,7 @@ describe("rp <text>: where the request comes from", () => {
     expect(code).toBe(EXIT_CODES.INVALID_INPUT);
     expect(stdout).toEqual([]);
     expect(stderr).toEqual([
-      `Aucune entrée fournie. Utilisez ${commandName()} --help pour voir les options.`,
+      `Aucune entrée fournie. Utilise ${commandName()} --help pour voir les options.`,
     ]);
     expect(generate).not.toHaveBeenCalled();
   });
@@ -321,7 +427,7 @@ describe("rp <text>: secrets", () => {
       "Un secret potentiel a été détecté dans le texte.",
       "  - GitHub token",
       "  - generic secret",
-      "Utilisez --redact-secrets pour masquer automatiquement ou --force pour continuer.",
+      "Utilise --redact-secrets pour masquer automatiquement ou --force pour continuer.",
     ]);
     expect(generate).not.toHaveBeenCalled();
   });
@@ -335,7 +441,7 @@ describe("rp <text>: secrets", () => {
     expect(stderr).toEqual([
       "Un secret potentiel a été détecté dans le texte.",
       "  - GitHub token",
-      "Utilisez --redact-secrets pour masquer automatiquement ou --force pour continuer.",
+      "Utilise --redact-secrets pour masquer automatiquement ou --force pour continuer.",
     ]);
   });
 
@@ -356,6 +462,14 @@ describe("rp <text>: secrets", () => {
       "[mock] Déploie sur staging avec API_KEY=[REDACTED] puis préviens l'équipe",
     ]);
     expect(stderr).toEqual([]);
+  });
+
+  it("keeps the secret out when --redact-secrets comes with --force", async () => {
+    const { stdout } = await run({ text: request, redactSecrets: true, force: true });
+
+    expect(stdout).toEqual([
+      "[mock] Déploie sur staging avec API_KEY=[REDACTED] puis préviens l'équipe",
+    ]);
   });
 
   it("masks each of several secrets and keeps the text between them", async () => {
@@ -535,6 +649,14 @@ describe("rp <text>: what is printed around the prompt", () => {
     expect(stdout.join("\n").split("\n")).toEqual(expect.arrayContaining(lines));
   });
 
+  it("--diff compares the lines of a Windows file, not their endings", async () => {
+    mockModelReply({ rewritten: "Corrige le titre.\nGarde le style" });
+
+    const { stdout } = await run({ text: "Corrige le titre\r\nGarde le style", diff: true });
+
+    expect(stdout).toEqual(["- Corrige le titre\n+ Corrige le titre.\n  Garde le style"]);
+  });
+
   it("--explain keeps the prompt on stdout and lists the changes on stderr", async () => {
     const { stdout, stderr } = await run({ text: "corrige le titre", explain: true });
 
@@ -622,6 +744,28 @@ describe("rp <text>: what is printed around the prompt", () => {
     ]);
   });
 
+  it.each([
+    { redirected: "2> notes.txt", terminals: { stdout: true, stderr: false } },
+    { redirected: "> prompt.txt", terminals: { stdout: false, stderr: true } },
+  ])("keeps the colours out of the file of $redirected", async ({ terminals }) => {
+    vi.stubEnv("NO_COLOR", undefined);
+    vi.stubEnv("TERM", "xterm-256color");
+    for (const name of ["stdout", "stderr"] as const) {
+      const stream = { isTTY: terminals[name] } as typeof process.stdout;
+      vi.spyOn(process, name, "get").mockReturnValue(stream);
+    }
+    mockModelReply({ rewritten: REVIEWED_PROMPT, warnings: [WARNING] });
+
+    const printed = await run({ text: "corrige le titre", diff: true, stats: true });
+    const explained = await run({ text: "corrige le titre", diff: true, explain: true });
+
+    for (const name of ["stdout", "stderr"] as const) {
+      for (const text of [...printed[name], ...explained[name]].filter(Boolean)) {
+        expect(text.includes("\u001B[")).toBe(terminals[name]);
+      }
+    }
+  });
+
   it("prints the stats without --stats when the configuration asks for them", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     await writeUserConfig(JSON.stringify({ showStats: true }));
@@ -642,6 +786,18 @@ describe("rp <text>: what is printed around the prompt", () => {
     expect(stderr).toEqual(["Résultat copié dans le presse-papiers."]);
   });
 
+  it("copies without --copy when the configuration asks for it", async () => {
+    const clipboardContent = fakeClipboard();
+    await writeUserConfig(JSON.stringify({ copyAfterGeneration: true }));
+
+    const { code, stdout, stderr } = await run({ text: "corrige le titre" });
+
+    expect(code).toBe(EXIT_CODES.SUCCESS);
+    expect(clipboardContent()).toBe("[mock] corrige le titre");
+    expect(stdout).toEqual(["[mock] corrige le titre"]);
+    expect(stderr).toEqual(["Résultat copié dans le presse-papiers."]);
+  });
+
   it("keeps the printed prompt when the clipboard cannot be written", async () => {
     clipboardMock.write.mockRejectedValue(new Error("no clipboard utility installed"));
 
@@ -649,6 +805,18 @@ describe("rp <text>: what is printed around the prompt", () => {
 
     expect(code).toBe(EXIT_CODES.GENERAL_ERROR);
     expect(stdout).toEqual(["[mock] corrige le titre"]);
+    expect(stderr).toEqual(["Erreur : Impossible d'écrire dans le presse-papiers."]);
+  });
+
+  it("prints one JSON document when the clipboard cannot be written", async () => {
+    clipboardMock.write.mockRejectedValue(new Error("no clipboard utility installed"));
+
+    const { code, stdout, stderr } = await run({ text: "corrige", json: true, copy: true });
+
+    expect(code).toBe(EXIT_CODES.GENERAL_ERROR);
+    expect(stdout.map((document) => JSON.parse(document) as unknown)).toEqual([
+      expect.objectContaining({ ok: true }),
+    ]);
     expect(stderr).toEqual(["Erreur : Impossible d'écrire dans le presse-papiers."]);
   });
 
@@ -712,12 +880,17 @@ describe("rp <text>: options and configuration", () => {
     {
       problem: "an unknown level",
       options: { level: "maximal" },
-      message: "Niveau invalide : maximal. Choisissez minimal, standard ou complete.",
+      message: "Niveau invalide : maximal. Choisis minimal, standard ou complete.",
+    },
+    {
+      problem: "an unknown fidelity",
+      options: { fidelity: "strct" },
+      message: "Mode de fidélité invalide : strct. Choisis permissive, balanced ou strict.",
     },
     {
       problem: "an unknown profile",
       options: { profile: "poesie" },
-      message: "Profil inconnu : poesie.",
+      message: `Profil inconnu : poesie. « ${commandName()} profiles » liste ceux qui existent.`,
     },
   ])("rejects $problem before anything is sent", async ({ options, message }) => {
     const generate = vi.spyOn(MockProvider.prototype, "generate");
@@ -766,7 +939,9 @@ describe("rp <text>: options and configuration", () => {
 
     expect(code).toBe(EXIT_CODES.INVALID_CONFIGURATION);
     expect(stdout).toEqual([]);
-    expect(stderr).toEqual([`Erreur : Le fichier de configuration est invalide : ${file}.`]);
+    expect(stderr).toEqual([
+      `Erreur : Le fichier de configuration est invalide : ${file}. Corrige le fichier, ou repars de zéro avec « ${commandName()} init --reset ».`,
+    ]);
   });
 
   it("keeps an explicit output language and lets auto cancel a configured one", () => {
@@ -792,24 +967,31 @@ describe("rp <text>: options and configuration", () => {
       "gpt-5-mini",
     );
   });
+
+  it.each(["", "   "])("reads --model %j as no model at all", (model) => {
+    const config: Config = { ...DEFAULT_CONFIG, defaultModel: "claude-custom" };
+
+    expect(createCliRepromptInput("x", config, { model }, {}).requestedModel).toBe("claude-custom");
+  });
 });
 
 describe("rp <text>: provider failures", () => {
   const CREDIT_MESSAGE =
-    "Le compte mock n’a plus de crédit. Recharge le compte provider avant de réessayer.";
+    "Le compte Mock n’a plus de crédit. Recharger le compte provider avant de réessayer.";
 
   it.each([
     {
       status: 401,
       body: '{"error":"unknown x-api-key"}',
       exitCode: EXIT_CODES.AUTHENTICATION,
-      message: `La clé API mock a été refusée. Lance « ${commandName()} auth login mock » ou vérifie la variable d’environnement correspondante.`,
+      message: `La clé API Mock a été refusée. Lance « ${commandName()} auth login mock » ou vérifie la variable d’environnement correspondante.`,
     },
     {
       status: 429,
       body: '{"error":"unknown x-api-key"}',
       exitCode: EXIT_CODES.PROVIDER_NETWORK,
-      message: "mock limite temporairement les requêtes. Patiente quelques secondes puis régénère.",
+      message:
+        "Mock limite temporairement les requêtes. Patienter quelques secondes, puis régénérer.",
     },
     {
       status: 429,
@@ -866,7 +1048,9 @@ describe("rp <text>: provider failures", () => {
     const { code, stderr } = await run({ text: "corrige le titre", provider: "nope" });
 
     expect(code).toBe(EXIT_CODES.INVALID_CONFIGURATION);
-    expect(stderr).toEqual(["Erreur : Provider non supporté : nope."]);
+    expect(stderr).toEqual([
+      `Erreur : Provider non supporté : nope. « ${commandName()} providers » liste ceux qui existent.`,
+    ]);
   });
 
   it("falls back to a generic message for an unexpected failure", async () => {
@@ -887,7 +1071,7 @@ describe("rp <text>: provider failures", () => {
 
     expect(code).toBe(EXIT_CODES.AUTHENTICATION);
     expect(stderr).toEqual([
-      `Erreur : La clé API mock a été refusée. Lance « ${commandName()} auth login mock » ou vérifie la variable d’environnement correspondante.`,
+      `Erreur : La clé API Mock a été refusée. Lance « ${commandName()} auth login mock » ou vérifie la variable d’environnement correspondante.`,
     ]);
   });
 });

@@ -18,7 +18,7 @@ import {
 } from "@/config/loader.js";
 import { createInitConfig, evaluateSetupState } from "@/config/setup.js";
 import { getFallbackModelForProvider, getPresetModels } from "@/models/presets.js";
-import { profileDescription } from "@/i18n/catalog-labels.js";
+import { profileDescription, profileProblemText } from "@/i18n/catalog-labels.js";
 import { DESKTOP_MESSAGES } from "@/i18n/desktop/index.js";
 import { createTranslator } from "@/i18n/translate.js";
 import { ConfigSchema, type Config } from "@/config/schema.js";
@@ -615,7 +615,7 @@ function registerProfileIpcHandlers(
       problems: catalog.problems.map((problem) => ({
         id: problem.id,
         path: problem.path,
-        detail: problem.detail,
+        detail: profileProblemText(problem.reason, messages),
         kind: problem.kind,
       })),
     };

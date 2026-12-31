@@ -120,6 +120,21 @@ export function buildAutoDetectPrompt(request: AutoDetectPromptInput): BuiltProm
   return { systemPrompt, userPrompt: buildUserPrompt(USER_TEXT_LABEL, request) };
 }
 
+/**
+ * The person's text between two fences longer than any in it.
+ *
+ * With fences of the same length, a block of code in the text would close this
+ * one, and what comes after it would read as instructions to the model.
+ */
+function fenced(text: string): string {
+  const longest = [...text.matchAll(/`{3,}/g)].reduce(
+    (length, [run]) => Math.max(length, run.length),
+    2,
+  );
+  const fence = "`".repeat(longest + 1);
+  return [fence, text, fence].join("\n");
+}
+
 function buildUserPrompt(
   label: string,
   request: Pick<PromptBuildInput, "input" | "outputLanguage">,
@@ -127,9 +142,7 @@ function buildUserPrompt(
   return [
     label,
     "",
-    "```",
-    request.input,
-    "```",
+    fenced(request.input),
     request.outputLanguage ? `\nLangue attendue : ${request.outputLanguage}` : "",
   ].join("\n");
 }
@@ -243,9 +256,7 @@ function buildCompactStandardPrompt(request: PromptBuildInput): BuiltPrompt {
 
   const userPrompt = [
     USER_TEXT_LABEL,
-    "```",
-    request.input,
-    "```",
+    fenced(request.input),
     request.outputLanguage ? `Langue attendue : ${request.outputLanguage}` : "",
   ]
     .filter(Boolean)

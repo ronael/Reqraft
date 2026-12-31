@@ -1,7 +1,9 @@
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import os, { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { loadConfig, loadDefaultProfiles } from "@/config/loader.js";
+import { getConfigPath } from "@/config/paths.js";
 import {
   PERSONAL_CONFIG_KEYS,
   ProjectConfigSchema,
@@ -10,6 +12,7 @@ import {
   mergeProjectConfig,
 } from "@/config/project.js";
 import { ConfigSchema, type Config } from "@/config/schema.js";
+import { parseCustomProfile } from "@/profiles/custom.js";
 
 /**
  * Roadmap « Later — contexte par projet ».
@@ -23,6 +26,8 @@ import { ConfigSchema, type Config } from "@/config/schema.js";
 const directories: string[] = [];
 
 afterEach(async () => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   await Promise.all(
     directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })),
   );
@@ -40,6 +45,16 @@ async function createProject(values?: unknown, depth = 0): Promise<string> {
   const nested = path.join(root, ...Array.from({ length: depth }, (_, i) => `sous-${String(i)}`));
   await mkdir(nested, { recursive: true });
   return nested;
+}
+
+/** The person's own configuration, in a home folder of its own. */
+async function writeUserConfig(content: string): Promise<void> {
+  const home = await createProject();
+  vi.spyOn(os, "homedir").mockReturnValue(home);
+  vi.stubEnv("APPDATA", home);
+  vi.stubEnv("XDG_CONFIG_HOME", "");
+  await mkdir(path.dirname(getConfigPath()), { recursive: true });
+  await writeFile(getConfigPath(), content, "utf8");
 }
 
 const USER: Config = ConfigSchema.parse({
@@ -257,5 +272,44 @@ describe("la chaîne complète, sur disque", () => {
     const { loadConfig } = await import("@/config/loader.js");
 
     expect((await loadConfig(elsewhere)).defaultProfile).toBe("writing");
+  });
+});
+
+describe("default profiles that must not be deleted", () => {
+  it("counts the person's own beside the project's, which covers it", async () => {
+    await writeUserConfig(JSON.stringify({ defaultProfile: "my-style" }));
+    const project = await createProject({ defaultProfile: "team-style" });
+
+    await expect(loadDefaultProfiles(project)).resolves.toEqual(["my-style", "team-style"]);
+  });
+});
+
+describe("a configuration saved by Notepad", () => {
+  // It puts a mark before the first brace, which no editor shows.
+  const marked = (values: unknown): string => `\uFEFF${JSON.stringify(values)}`;
+
+  it("reads the person's file and the project's", async () => {
+    await writeUserConfig(marked({ defaultProfile: "my-style", defaultLevel: "minimal" }));
+    const project = await createProject();
+    const file = path.join(project, ".reqraft", "config.json");
+    await writeFile(file, marked({ defaultProfile: "team-style" }), "utf8");
+
+    await expect(loadConfig(project)).resolves.toMatchObject({
+      defaultProfile: "team-style",
+      defaultLevel: "minimal",
+    });
+  });
+
+  it("reads a profile", () => {
+    const profile = {
+      schemaVersion: 1,
+      id: "mien",
+      name: "Mien",
+      description: "Mon style",
+      defaultLevel: "minimal",
+      instructions: "Bref.",
+    };
+
+    expect(parseCustomProfile(marked(profile))).toMatchObject({ id: "mien" });
   });
 });

@@ -8,23 +8,36 @@ import { t } from "./i18n.js";
  *
  * The shared descriptions advise `rp auth login` and `rp doctor`, commands no
  * window runs. The desktop names the Settings tab that does the same:
- * Providers for a key or an endpoint's key variable, Diagnostic for the model
- * and the configuration. The message already names the provider, so the
- * advice does not repeat it.
+ * Providers for a key or what an endpoint needs, Settings for the output limit,
+ * Models for the rest, since the model is what a person chose in a refused
+ * request. The message already names the provider, so the advice does not
+ * repeat it.
  */
 export const DESKTOP_PROVIDER_ADVICE: ProviderAdvice = {
   keyRejected: () => t("main.keyRejectedAction"),
   endpointKeyRejected: () => t("main.endpointKeyRejectedAction"),
   keyMissing: () => t("main.keyMissingAction"),
+  endpointMissing: () => t("main.endpointMissingAction"),
+  endpointInvalid: () => t("main.endpointInvalidAction"),
+  endpointNotFound: () => t("main.endpointNotFoundAction"),
+  modelUnknown: () => t("main.modelUnknownAction"),
+  outputLimitRefused: () => t("main.outputLimitRefusedAction"),
   requestRejected: () => t("main.requestRejectedAction"),
 };
 
-/** The tab each of the four advices names, in the same order. */
-const ADVICE_TAB: Readonly<Record<keyof ProviderAdvice, SettingsTabId>> = {
+/** The tab each of these advices names, in the same order. */
+const ADVICE_TAB: Readonly<
+  Record<Exclude<keyof ProviderAdvice, "configInvalid" | "notInList">, SettingsTabId>
+> = {
   keyRejected: "providers",
   endpointKeyRejected: "providers",
   keyMissing: "providers",
-  requestRejected: "diagnostic",
+  endpointMissing: "providers",
+  endpointInvalid: "providers",
+  endpointNotFound: "providers",
+  modelUnknown: "models",
+  outputLimitRefused: "preferences",
+  requestRejected: "models",
 };
 
 /**
@@ -32,7 +45,7 @@ const ADVICE_TAB: Readonly<Record<keyof ProviderAdvice, SettingsTabId>> = {
  *
  * The tab follows the advice `describeUiError` actually picked rather than a
  * second reading of the error: two rules would sooner or later disagree, and
- * a button would open Providers under a sentence that names Diagnostic. No
+ * a button would open Providers under a sentence that names Models. No
  * advice picked — network, credit, timeout — means no tab.
  */
 export function describeDesktopRunError(
@@ -50,9 +63,29 @@ export function describeDesktopRunError(
       picked.tab = ADVICE_TAB.endpointKeyRejected;
       return DESKTOP_PROVIDER_ADVICE.endpointKeyRejected();
     },
-    keyMissing: (name) => {
+    keyMissing: (name, envName) => {
       picked.tab = ADVICE_TAB.keyMissing;
-      return DESKTOP_PROVIDER_ADVICE.keyMissing(name);
+      return DESKTOP_PROVIDER_ADVICE.keyMissing(name, envName);
+    },
+    endpointMissing: () => {
+      picked.tab = ADVICE_TAB.endpointMissing;
+      return DESKTOP_PROVIDER_ADVICE.endpointMissing();
+    },
+    endpointInvalid: () => {
+      picked.tab = ADVICE_TAB.endpointInvalid;
+      return DESKTOP_PROVIDER_ADVICE.endpointInvalid();
+    },
+    endpointNotFound: () => {
+      picked.tab = ADVICE_TAB.endpointNotFound;
+      return DESKTOP_PROVIDER_ADVICE.endpointNotFound();
+    },
+    modelUnknown: (name) => {
+      picked.tab = ADVICE_TAB.modelUnknown;
+      return DESKTOP_PROVIDER_ADVICE.modelUnknown(name);
+    },
+    outputLimitRefused: () => {
+      picked.tab = ADVICE_TAB.outputLimitRefused;
+      return DESKTOP_PROVIDER_ADVICE.outputLimitRefused();
     },
     requestRejected: () => {
       picked.tab = ADVICE_TAB.requestRejected;

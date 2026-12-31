@@ -479,8 +479,14 @@ export const DESKTOP_EN = {
   "main.endpointKeyRejectedAction":
     "Check this endpoint's key variable in Settings\u00a0›\u00a0Providers.",
   "main.keyMissingAction": "Add the key in Settings\u00a0›\u00a0Providers.",
-  "main.requestRejectedAction":
-    "Check the model and configuration in Settings\u00a0›\u00a0Diagnostic, then retry.",
+  "main.endpointMissingAction": "Add the endpoint in Settings\u00a0›\u00a0Providers.",
+  "main.endpointInvalidAction": "Correct the address in Settings\u00a0›\u00a0Providers.",
+  "main.endpointNotFoundAction":
+    "Check the address in Settings\u00a0›\u00a0Providers: it often ends with /v1. If it is right, try another model.",
+  "main.modelUnknownAction": "Choose another model in Settings\u00a0›\u00a0Models.",
+  "main.outputLimitRefusedAction":
+    "Enter a lower one in Settings\u00a0›\u00a0Settings, under “Maximum output tokens”.",
+  "main.requestRejectedAction": "Try another model, chosen in Settings\u00a0›\u00a0Models.",
   "main.invalidConfigMessage": "Reqraft cannot read its settings file.",
   "main.invalidConfigDetail":
     "{path}\n\nIt may have been edited by hand, or written by a newer version of rp. “Start over” sets it aside under another name, then opens the setup as on a first launch.",

@@ -1,6 +1,6 @@
 import type { ProviderResponse } from "@/core/types.js";
 import { emptyAnswerError, raiseAnswerError, requestFailedError } from "./errors.js";
-import { parseProviderJson } from "./http.js";
+import { answerText, parseProviderJson } from "./http.js";
 import { parseDataLine, streamLines } from "./sse.js";
 
 /** Sentinel closing an OpenAI-compatible stream. */
@@ -8,7 +8,12 @@ const DONE = "[DONE]";
 
 interface ChatCompletionChunk {
   model?: string;
-  choices?: { delta?: { content?: string | null }; finish_reason?: string | null }[];
+  choices?: {
+    delta?: { content?: unknown };
+    /** In a whole answer only. */
+    message?: { content?: unknown };
+    finish_reason?: string | null;
+  }[];
   usage?: {
     prompt_tokens?: number;
     completion_tokens?: number;
@@ -59,7 +64,8 @@ export function createChatCompletionAccumulator(providerName: string): ChatCompl
 
   return {
     consume(line) {
-      const payload = parseDataLine(line);
+      const event = parseDataLine(line);
+      const payload = event ?? wholeAnswerLine(line);
       if (payload === DONE) {
         closed = true;
         return undefined;
@@ -81,8 +87,9 @@ export function createChatCompletionAccumulator(providerName: string): ChatCompl
       if (choice?.finish_reason) {
         finishReason = choice.finish_reason;
       }
-      const fragment = choice?.delta?.content;
-      if (typeof fragment !== "string" || fragment === "") {
+      const { content } = (event === undefined ? choice?.message : choice?.delta) ?? {};
+      const fragment = answerText(content);
+      if (fragment === "") {
         return undefined;
       }
       text += fragment;
@@ -131,6 +138,21 @@ export async function consumeChatCompletionStream(
   }
 
   return accumulator.finish(requestedModel);
+}
+
+/**
+ * A line that is a JSON object, not an event: the whole answer of a server that
+ * does not stream, or what LM Studio says of a wrong address. Any other line
+ * without `data:` is no part of the answer.
+ */
+function wholeAnswerLine(line: string): string | undefined {
+  if (!line.startsWith("{")) return undefined;
+  try {
+    JSON.parse(line);
+    return line;
+  } catch {
+    return undefined;
+  }
 }
 
 /**

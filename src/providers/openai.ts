@@ -7,12 +7,12 @@ import type {
 } from "@/core/types.js";
 import { assertNotFailed, consumeChatCompletionStream } from "./openai-stream.js";
 import { emptyAnswerError, raiseProviderError } from "./errors.js";
-import { parseModelList, parseProviderJson, providerFetch, readBody } from "./http.js";
+import { answerText, parseModelList, parseProviderJson, providerFetch, readBody } from "./http.js";
 import { resolveModelCapabilities } from "@/models/capabilities.js";
 
 interface OpenAIMessage {
   role: "system" | "user" | "assistant";
-  content: string | null;
+  content: unknown;
 }
 
 interface OpenAIChoice {
@@ -85,7 +85,8 @@ export class OpenAIProvider implements ProviderAdapter {
     });
 
     if (!response.ok) {
-      raiseProviderError(this.id, response, await readBody(this.name, response));
+      const text = await readBody(this.name, response);
+      raiseProviderError(this.id, response, text, { model: request.model });
     }
 
     if (request.stream && response.body) {
@@ -106,7 +107,7 @@ export class OpenAIProvider implements ProviderAdapter {
     }
 
     return {
-      text: choice.message?.content ?? "",
+      text: answerText(choice.message?.content),
       usage: {
         inputTokens: data.usage?.prompt_tokens,
         outputTokens: data.usage?.completion_tokens,
