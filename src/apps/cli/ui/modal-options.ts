@@ -11,7 +11,7 @@ import { AUTO_PROFILE_ID } from "@/profiles/profile-ids.js";
 import { getProfileCatalog } from "@/profiles/catalog.js";
 import { listProviderDefinitions } from "@/providers/catalog.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
-import { profileDescription } from "@/apps/cli/presentation/catalog-labels.js";
+import { profileDescription } from "@/i18n/catalog-labels.js";
 
 const DEFAULT_TRANSLATOR = createTranslator("fr");
 
@@ -166,28 +166,66 @@ export function getFallbackModelForProvider(
 /** Les quatre sélecteurs qui présentent une liste de valeurs. */
 export type PickerId = "profile" | "level" | "provider" | "model";
 
+/** What the model picker depends on: the provider, and the model in force. */
+export interface ModelInForce {
+  provider: string;
+  model: string;
+}
+
+/** An endpoint of one's own: Reqraft has no list of what it runs. */
+export function takesTypedModel(provider: string): boolean {
+  return getModelOptions(provider).length === 0;
+}
+
 /**
- * Les options d'un sélecteur, en un seul endroit.
+ * The model of an endpoint: the name typed, then the one in force.
  *
- * L'écran les construisait pour l'affichage et l'application les reconstruisait
- * pour la sélection : deux tableaux devant rester identiques, sans quoi
- * l'index d'une flèche ne désigne pas la même ligne des deux côtés. Depuis que
- * la recherche filtre la liste, l'écart ne serait plus théorique.
+ * In that order, because Enter takes the first row: « llama3 » typed while
+ * « llama3.2 » runs is a choice, not a search that found it.
  */
-export function getPickerOptions(
+function endpointModelOptions(
+  current: string,
+  query: string,
+  t: Translator,
+): SelectOption<string>[] {
+  const typed = query.trim();
+  const inForce = { label: current, value: current };
+  if (typed === "" || typed === current) return [inForce];
+  const typedRow = {
+    label: t("tui.picker.useModel", { model: typed }),
+    value: typed,
+    kind: "action" as const,
+  };
+  return [typedRow, inForce];
+}
+
+/**
+ * Les lignes d'un sélecteur pour ce qui a été tapé, en un seul endroit.
+ *
+ * L'écran les dessine et l'application les parcourt : deux calculs finiraient
+ * par diverger, et l'index d'une flèche ne désignerait plus la même ligne des
+ * deux côtés.
+ */
+export function getPickerRows(
   picker: PickerId,
-  provider: string,
+  { provider, model }: ModelInForce,
+  query: string,
   t: Translator = DEFAULT_TRANSLATOR,
 ): SelectOption<string>[] {
   switch (picker) {
     case "profile":
-      return getProfileOptions(t);
+      return filterSelectOptions(getProfileOptions(t), query);
     case "level":
-      return LEVEL_OPTIONS;
+      return filterSelectOptions<string>(LEVEL_OPTIONS, query);
     case "provider":
-      return getProviderOptions();
+      return filterSelectOptions(getProviderOptions(), query);
     case "model":
-      return getModelOptions(provider);
+      return filterSelectOptions(
+        takesTypedModel(provider)
+          ? endpointModelOptions(model, query, t)
+          : getModelOptions(provider),
+        query,
+      );
   }
 }
 

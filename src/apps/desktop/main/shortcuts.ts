@@ -1,18 +1,25 @@
 /**
  * Global shortcut registration (DESKTOP.md §5.5, updated after the spike).
  *
- * `globalShortcut.register()` returns a boolean, never throws: a taken
- * shortcut fails silently — the worst possible failure mode for this product.
- * And the boolean can even lie: macOS intercepts some combos (⌘Space →
- * Spotlight) while `register()` still returns true. The answer is an ordered
- * candidate list, a visible result, and a usage confirmation in the settings
- * (lot 5).
+ * `globalShortcut.register()` returns false for a taken shortcut: it fails
+ * silently — the worst possible failure mode for this product. And the boolean
+ * can even lie: macOS intercepts some combos (⌘Space → Spotlight) while
+ * `register()` still returns true. The answer is an ordered candidate list, a
+ * visible result, and a usage confirmation in the settings (lot 5).
+ *
+ * It also throws, on an accelerator it cannot parse: `desktopShortcuts`
+ * accepts any non-empty string, so a hand edit or a newer `rp` can put one
+ * there. A throw is read as a refusal, for that shortcut only.
  *
  * Electron-free: the register function is injected.
  */
 
 import { t } from "./i18n.js";
-import type { DesktopPlatform, ShortcutIntent } from "@/apps/desktop/shared/ipc-contract.js";
+import {
+  SHORTCUT_PRESETS,
+  type DesktopPlatform,
+  type ShortcutIntent,
+} from "@/apps/desktop/shared/ipc-contract.js";
 
 export type { ShortcutIntent };
 
@@ -90,10 +97,75 @@ function desktopPlatform(platform: NodeJS.Platform): DesktopPlatform {
   return platform === "darwin" || platform === "win32" ? platform : "linux";
 }
 
+/**
+ * Les lettres qu'AltGr transforme en caractère sur les claviers de la machine.
+ *
+ * Windows ne distingue pas AltGr de Ctrl+Alt : un raccourci Ctrl+Alt+N
+ * avale le « ń » polonais dans toutes les applications. Lues au démarrage par
+ * `windows-keyboard.ts`, pour chaque disposition installée.
+ */
+export interface AltGrLetters {
+  /** AltGr+lettre, c'est-à-dire Ctrl+Alt+lettre, tape un caractère. */
+  readonly plain: ReadonlySet<string>;
+  /** AltGr+Maj+lettre tape un caractère. */
+  readonly shift: ReadonlySet<string>;
+}
+
+/**
+ * Retenues une fois pour toutes : les dispositions sont une propriété de la
+ * machine, et les Réglages rejouent le même choix quand ils remplacent les
+ * raccourcis. `null` tant qu'on ne sait pas — rien n'est alors écarté.
+ */
+let altGrLetters: AltGrLetters | null = null;
+
+export function setAltGrLetters(letters: AltGrLetters | null): void {
+  altGrLetters = letters;
+}
+
+/** Ctrl+Alt+lettre, avec ou sans Maj : la forme qu'AltGr reproduit. */
+export function typesWithAltGr(accelerator: string, letters: AltGrLetters): boolean {
+  const parts = accelerator.split("+");
+  const key = parts.at(-1) ?? "";
+  const control = parts.includes("CommandOrControl") || parts.includes("Control");
+  if (!control || !parts.includes("Alt") || !/^[A-Za-z]$/.test(key)) return false;
+  const typed = parts.includes("Shift") ? letters.shift : letters.plain;
+  return typed.has(key.toUpperCase());
+}
+
+/**
+ * La chaîne Windows une fois les claviers connus.
+ *
+ * Les quatre combinaisons Ctrl+Alt que les Réglages proposent pour chaque
+ * commande, dans le même ordre, moins celles qu'AltGr tape ici. Un clavier
+ * français ou allemand garde donc Ctrl+Alt+R, N et O ; un clavier polonais
+ * passe à Ctrl+Alt+K et T pour la saisie libre et le popover. En dernier
+ * recours seulement, Ctrl+Maj, que Microsoft conseille parce qu'il n'est jamais
+ * AltGr — au prix d'un raccourci d'application qu'il éclipse, d'où sa place.
+ * Rien pour le remplacement direct : sans Alt, il n'aurait plus de quoi se
+ * distinguer de la capture.
+ */
+function windowsCandidates(letters: AltGrLetters): ShortcutCandidate[] {
+  const ranks = [0, 1, 2, 3] as const;
+  const ctrlAlt = ranks.flatMap((rank) =>
+    SHORTCUT_INTENTS.map((intent) => ({ accelerator: SHORTCUT_PRESETS[intent][rank], intent })),
+  );
+  const lastResort: ShortcutCandidate[] = (["capture", "input", "popover"] as const).map(
+    (intent) => ({
+      accelerator: SHORTCUT_PRESETS[intent][0].replace("+Alt+", "+Shift+"),
+      intent,
+    }),
+  );
+  return [
+    ...ctrlAlt.filter((candidate) => !typesWithAltGr(candidate.accelerator, letters)),
+    ...lastResort,
+  ];
+}
+
 export function shortcutCandidates(platform: NodeJS.Platform): readonly ShortcutCandidate[] {
-  return desktopPlatform(platform) === "darwin"
-    ? SHORTCUT_CANDIDATES
-    : PORTABLE_SHORTCUT_CANDIDATES;
+  const desktop = desktopPlatform(platform);
+  if (desktop === "darwin") return SHORTCUT_CANDIDATES;
+  if (desktop === "win32" && altGrLetters !== null) return windowsCandidates(altGrLetters);
+  return PORTABLE_SHORTCUT_CANDIDATES;
 }
 
 /**
@@ -123,7 +195,10 @@ export type ShortcutRegistrar = (accelerator: string, handler: () => void) => bo
 
 export interface ShortcutResolution {
   registered: { accelerator: string; label: string; intent: ShortcutIntent }[];
-  /** Accelerators whose registration returned false — already taken. */
+  /**
+   * Accelerators whose registration returned false — already taken — or threw
+   * because Electron could not parse them.
+   */
   rejected: string[];
   /**
    * Accelerators skipped because another intent of ours already holds them.
@@ -222,7 +297,9 @@ export function registerShortcuts(
       attempted.add(attempt);
       if (claimed.has(candidate.accelerator)) {
         conflicts.push(candidate.accelerator);
-      } else if (register(candidate.accelerator, handlerFor(candidate.intent, handlers))) {
+      } else if (
+        tryRegister(register, candidate.accelerator, handlerFor(candidate.intent, handlers))
+      ) {
         registered.push({
           accelerator: candidate.accelerator,
           label: prettyAccelerator(candidate.accelerator, platform),
@@ -259,6 +336,28 @@ export function replaceShortcuts(
     return registerShortcuts(register, handlers, forced, preferred, platform);
   } finally {
     if (suspended) controller.setSuspended(true);
+  }
+}
+
+/**
+ * One registration, where a throw counts as a refusal.
+ *
+ * Electron throws instead of answering false when it cannot parse the
+ * accelerator. Uncaught, that throw stopped the whole keymap, and at start-up
+ * the rest of the start-up with it. Read as false, the combination is listed
+ * as unavailable in Settings and Diagnostics like a taken one, and the
+ * fallback chain carries on.
+ */
+function tryRegister(
+  register: ShortcutRegistrar,
+  accelerator: string,
+  handler: () => void,
+): boolean {
+  try {
+    return register(accelerator, handler);
+  } catch (error) {
+    console.error(`Reqraft: could not register the shortcut ${accelerator}:`, error);
+    return false;
   }
 }
 

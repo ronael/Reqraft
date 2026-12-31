@@ -6,18 +6,29 @@ export type Key = "enter" | "escape" | "up" | "down" | "interrupt" | { char: str
 
 /**
  * Waits for a single key on a terminal, in raw mode, then gives the terminal
- * back as it was.
+ * back as it was. `signal` ends the wait, as Ctrl+C would.
  */
-export function readKey(input: NodeJS.ReadStream = process.stdin): Promise<Key> {
+export function readKey(
+  input: NodeJS.ReadStream = process.stdin,
+  signal?: AbortSignal,
+): Promise<Key> {
   readline.emitKeypressEvents(input);
   const wasRaw = input.isRaw;
   input.setRawMode(true);
   input.resume();
   return new Promise((resolve) => {
-    const onKey = (text: string | undefined, key: readline.Key | undefined): void => {
+    const giveBack = (): void => {
+      signal?.removeEventListener("abort", stop);
       input.off("keypress", onKey);
       input.setRawMode(wasRaw);
       input.pause();
+    };
+    const stop = (): void => {
+      giveBack();
+      resolve("interrupt");
+    };
+    const onKey = (text: string | undefined, key: readline.Key | undefined): void => {
+      giveBack();
       if (key?.ctrl === true && key.name === "c") resolve("interrupt");
       else if (key?.name === "return" || key?.name === "enter") resolve("enter");
       else if (key?.name === "escape") resolve("escape");
@@ -26,6 +37,7 @@ export function readKey(input: NodeJS.ReadStream = process.stdin): Promise<Key> 
       else resolve({ char: (text ?? "").toLowerCase() });
     };
     input.on("keypress", onKey);
+    signal?.addEventListener("abort", stop, { once: true });
   });
 }
 

@@ -11,6 +11,8 @@ import React from "react";
 export interface HeaderProps {
   values: ToolbarValues;
   ready: boolean;
+  /** Shown while not ready, in place of the generation. */
+  preparing?: string;
   t: Translator;
   /** Compact drops the per-setting shortcuts, not the values. */
   compact?: boolean;
@@ -41,6 +43,7 @@ export function Header({
   values,
   ready,
   t,
+  preparing = t("tui.header.preparing"),
   compact = false,
   onActivate,
 }: Readonly<HeaderProps>): React.ReactNode {
@@ -103,7 +106,7 @@ export function Header({
       <text fg={color.textMuted}>
         <span fg={ready ? color.success : color.warning}>{"●"}</span>
         <span> </span>
-        <span>{ready ? t("tui.header.ready") : t("tui.header.preparing")}</span>
+        <span>{ready ? t("tui.header.ready") : preparing}</span>
       </text>
     </box>
   );

@@ -106,6 +106,22 @@ export function findPreset(providerId: string, modelId: string): ModelPreset | u
   );
 }
 
+/**
+ * The provider a listed model belongs to, when it is not `providerId`.
+ *
+ * Nothing for a model no preset lists, nor for a provider without presets: a
+ * gateway serves the models of several providers.
+ */
+export function findOtherOwnerOfModel(
+  providerId: string,
+  modelId: string,
+): BuiltinProvider | undefined {
+  if (getFallbackModelForProvider(providerId) === undefined || findPreset(providerId, modelId)) {
+    return undefined;
+  }
+  return MODEL_PRESETS.find((preset) => findPreset(preset.provider, modelId))?.provider;
+}
+
 export function listRecommendedModels(): ModelPreset[] {
   return MODEL_PRESETS.filter((p) => p.recommended);
 }

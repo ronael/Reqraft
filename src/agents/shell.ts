@@ -1,99 +1,90 @@
-/**
- * The shell side of "Reqraft in the terminal agents": which shell the user
- * has, which start-up file it reads, and the lines that make an agent hand its
- * draft to `rp edit`.
- *
- * Everything here is pure: the environment comes in as a value, and nothing
- * touches the disk. `setup.ts` does the reading and writing.
- */
+import { findDefinitions } from "@/shell/definitions.js";
+import {
+  detectShell,
+  getShellConfigPath,
+  KNOWN_SHELLS,
+  type KnownShell,
+  type ShellEnvironment,
+} from "@/shell/detector.js";
+import {
+  appendBlock,
+  linesInBlock,
+  withoutBlock,
+  type BlockMarks,
+  type ShellFile,
+} from "@/shell/startup-file.js";
 
-export const SHELL_KINDS = ["zsh", "bash", "fish", "powershell"] as const;
-export type ShellKind = (typeof SHELL_KINDS)[number];
+/**
+ * The shell side of "Reqraft in the terminal agents": the lines that make an
+ * agent hand its draft to `rp edit`, and what a start-up file already says of
+ * that agent's command.
+ *
+ * Nothing here writes: `setup.ts` does, through its ports.
+ */
 
 /** The editor command the agents receive in `VISUAL`. */
 export const EDIT_COMMAND = "rp edit";
 
-/** Lines between these markers belong to Reqraft and are rewritten whole. */
-export const BLOCK_BEGIN = "# >>> reqraft agents >>>";
-export const BLOCK_END = "# <<< reqraft agents <<<";
+/**
+ * The first version that has it. An older `rp` takes "edit" for a text to
+ * rewrite, then gives the draft back as it was, without a word.
+ */
+export const EDIT_COMMAND_SINCE = "0.7.0";
 
-export interface ShellEnvironment {
-  env: Readonly<Record<string, string | undefined>>;
-  platform: NodeJS.Platform;
-  /** The account's home directory, or undefined when nothing names one. */
-  home: string | undefined;
+/** Whether a command, or a line that sets one, names Reqraft as the editor, by either of its names. */
+export function namesReqraftEditor(text: string): boolean {
+  return /\b(?:rp|reprompt)\s+edit\b/.test(text);
 }
 
+/** Reqraft writes between these two lines, and nowhere else. */
+export const AGENT_MARKS: BlockMarks = {
+  beginMarker: "# >>> reqraft agents >>>",
+  endMarker: "# <<< reqraft agents <<<",
+};
+
 export interface ShellTarget {
-  kind: ShellKind;
+  kind: KnownShell;
   /** Absolute path of the start-up file the shell reads. */
   file: string;
   /** The same path as people write it, `~/.zshrc` rather than `/Users/…`. */
   displayFile: string;
 }
 
-const SHELL_LABELS: Record<ShellKind, string> = {
+const SHELL_LABELS: Record<KnownShell, string> = {
   zsh: "zsh",
   bash: "bash",
   fish: "fish",
   powershell: "PowerShell",
 };
 
-export function shellLabel(kind: ShellKind): string {
+export function shellLabel(kind: KnownShell): string {
   return SHELL_LABELS[kind];
 }
 
-/** The login shell named by `SHELL`, or PowerShell on Windows; null otherwise. */
-export function detectShellKind(environment: ShellEnvironment): ShellKind | null {
-  const shell = (environment.env.SHELL ?? "").toLowerCase();
-  const name = shell.split(/[\\/]/).pop() ?? "";
-  if (name.startsWith("zsh")) return "zsh";
-  if (name.startsWith("bash")) return "bash";
-  if (name.startsWith("fish")) return "fish";
-  if (name.startsWith("pwsh") || name.startsWith("powershell")) return "powershell";
-  if (environment.platform === "win32") return "powershell";
-  return null;
+/** The shell Reqraft writes for: every Windows has PowerShell, whatever started Reqraft. */
+export function detectShellKind(environment: ShellEnvironment): KnownShell | null {
+  const shell = detectShell(environment);
+  if (shell !== "unknown") return shell;
+  return environment.platform === "win32" ? "powershell" : null;
 }
 
-export function isShellKind(value: string): value is ShellKind {
-  return (SHELL_KINDS as readonly string[]).includes(value);
+export function isShellKind(value: string): value is KnownShell {
+  return (KNOWN_SHELLS as readonly string[]).includes(value);
 }
 
 /** The start-up file each shell reads for interactive sessions. */
-export function shellTarget(kind: ShellKind, environment: ShellEnvironment): ShellTarget | null {
-  const home =
-    environment.platform === "win32"
-      ? (environment.env.USERPROFILE ?? environment.home)
-      : environment.home;
-  if (home === undefined || home === "") return null;
-  const separator = environment.platform === "win32" ? "\\" : "/";
-  const join = (...parts: string[]): string => [home, ...parts].join(separator);
-
-  let file: string;
-  switch (kind) {
-    case "zsh":
-      file = join(".zshrc");
-      break;
-    case "bash":
-      file = join(".bashrc");
-      break;
-    case "fish":
-      file = join(".config", "fish", "config.fish");
-      break;
-    case "powershell":
-      file =
-        environment.platform === "win32"
-          ? join("Documents", "PowerShell", "Microsoft.PowerShell_profile.ps1")
-          : join(".config", "powershell", "Microsoft.PowerShell_profile.ps1");
-      break;
-  }
-  return { kind, file, displayFile: `~${file.slice(home.length)}` };
+export function shellTarget(kind: KnownShell, environment: ShellEnvironment): ShellTarget | null {
+  const file = getShellConfigPath(kind, environment);
+  if (file === null) return null;
+  return { kind, file, displayFile: displayPath(file, environment.home) };
 }
 
 /** A path as people write it: the home directory shown as `~`. */
 export function displayPath(file: string, home: string | undefined): string {
   if (home === undefined || home === "" || !file.startsWith(home)) return file;
-  return `~${file.slice(home.length)}`;
+  const rest = file.slice(home.length);
+  // `/Users/adam` is not in the home of `/Users/ada`.
+  return /^[\\/]/.test(rest) ? `~${rest}` : file;
 }
 
 /** An agent as the start-up file knows it: its command and the variable it reads. */
@@ -106,16 +97,20 @@ export interface WrappedAgent {
  * One line that starts `command` with its editor variable set to `rp edit`,
  * for that command only: `git commit` and every other tool keep the user's
  * editor.
+ *
+ * With the word `function` in bash and zsh too. Without it, the shell replaces
+ * the name by the person's alias, `alias codex="codex --yolo"`, then stops
+ * reading the file there. With it, that alias still works, and leads here.
  */
 export function wrapperLine(
-  kind: ShellKind,
+  kind: KnownShell,
   command: string,
   variable: WrappedAgent["variable"] = "VISUAL",
 ): string {
   switch (kind) {
     case "zsh":
     case "bash":
-      return `${command}() { ${variable}="${EDIT_COMMAND}" command ${command} "$@"; }`;
+      return `function ${command} { ${variable}="${EDIT_COMMAND}" command ${command} "$@"; }`;
     case "fish":
       return `function ${command} --wraps ${command}; ${variable}="${EDIT_COMMAND}" command ${command} $argv; end`;
     case "powershell":
@@ -129,58 +124,96 @@ export function wrapperLine(
   }
 }
 
-/** The whole Reqraft block for these agents, markers included. */
-export function renderBlock(kind: ShellKind, agents: readonly WrappedAgent[]): string {
-  return [
-    BLOCK_BEGIN,
-    ...agents.map((agent) => wrapperLine(kind, agent.command, agent.variable)),
-    BLOCK_END,
-  ].join("\n");
-}
+/** What a start-up file makes of an agent's command. */
+export type CommandState =
+  | { kind: "free" }
+  | { kind: "connected" }
+  /**
+   * The person gave it a meaning of their own, which Reqraft's line would
+   * replace, or would never be reached by. Theirs may lead to Reqraft too.
+   */
+  | { kind: "own"; line: number; connected: boolean };
 
-interface BlockBounds {
-  start: number;
-  end: number;
-}
-
-function findBlock(content: string): BlockBounds | null {
-  const start = content.indexOf(BLOCK_BEGIN);
-  if (start === -1) return null;
-  const endMarker = content.indexOf(BLOCK_END, start);
-  if (endMarker === -1) return null;
-  return { start, end: endMarker + BLOCK_END.length };
-}
-
-/** The commands the Reqraft block currently wraps, in the order it lists them. */
-export function wrappedCommands(content: string): string[] {
-  const bounds = findBlock(content);
-  if (bounds === null) return [];
-  return content
-    .slice(bounds.start + BLOCK_BEGIN.length, bounds.end - BLOCK_END.length)
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .map((line) => /^(?:function\s+)?([A-Za-z0-9_.-]+)(?:\(\)|\s)/.exec(line)?.[1])
-    .filter((command): command is string => command !== undefined);
+export function commandState(
+  file: ShellFile,
+  shell: KnownShell,
+  agent: WrappedAgent,
+): CommandState {
+  if (file.lines.some((_, index) => connects(file, index, shell, agent))) {
+    return { kind: "connected" };
+  }
+  const own = findDefinitions(file.lines, agent.command, shell).find(
+    // `alias codex="codex --yolo"` runs Reqraft's `codex` like any other.
+    ({ isAlias, runs }) => !isAlias || runs !== agent.command,
+  );
+  if (own === undefined) return { kind: "free" };
+  // On the line of the definition, or further down in a longer function.
+  const connected = file.lines.some(
+    (line) =>
+      !line.trimStart().startsWith("#") && namesReqraftEditor(line) && line.includes(agent.command),
+  );
+  return { kind: "own", line: own.index + 1, connected };
 }
 
 /**
- * The start-up file with `block` in place of the current Reqraft block, or
- * without it when `block` is null. A new block goes at the end, after one
- * empty line; everything outside the markers is left byte for byte.
+ * Whether a line is the one that connects an agent.
+ *
+ * In Reqraft's block, whatever the person added to it. Elsewhere, the very line
+ * Reqraft gives to paste: it is copied without the marks.
  */
-export function withBlock(content: string, block: string | null): string {
-  const bounds = findBlock(content);
-  if (bounds !== null) {
-    const before = content.slice(0, bounds.start);
-    let after = content.slice(bounds.end);
-    if (block !== null) return `${before}${block}${after}`;
-    // Removing the block also removes the line break it ended with, and the
-    // empty line added in front of it.
-    after = after.replace(/^\r?\n/, "");
-    return `${before.replace(/\n\n$/, "\n")}${after}`;
-  }
-  if (block === null) return content;
-  if (content === "") return `${block}\n`;
-  const separator = content.endsWith("\n") ? "\n" : "\n\n";
-  return `${content}${separator}${block}\n`;
+function connects(
+  { lines, block }: ShellFile,
+  index: number,
+  shell: KnownShell,
+  { command, variable }: WrappedAgent,
+): boolean {
+  const line = lines[index] ?? "";
+  if (line.trim() === wrapperLine(shell, command, variable)) return true;
+  const inBlock = block !== null && index > block.begin && index < block.end;
+  return inBlock && findDefinitions([line], command, shell).length > 0;
+}
+
+/** What connecting these agents adds to a file, as the person would paste it. */
+export function connectingLines(
+  shell: KnownShell,
+  agents: readonly WrappedAgent[],
+  hasBlock: boolean,
+): string {
+  const lines = agents.map(({ command, variable }) => wrapperLine(shell, command, variable));
+  // Two blocks would leave no way to tell which lines are Reqraft's.
+  const { beginMarker, endMarker } = AGENT_MARKS;
+  return (hasBlock ? lines : [beginMarker, ...lines, endMarker]).join("\n");
+}
+
+/** The file with these agents connected, everything else left byte for byte. */
+export function withAgents(
+  file: ShellFile,
+  shell: KnownShell,
+  agents: readonly WrappedAgent[],
+): string {
+  const added = agents
+    .filter((agent) => commandState(file, shell, agent).kind !== "connected")
+    .map(({ command, variable }) => wrapperLine(shell, command, variable));
+  const { lines, block } = file;
+  if (added.length === 0) return lines.join("");
+  if (block === null) return appendBlock(file, AGENT_MARKS, added);
+  return [
+    ...lines.slice(0, block.end),
+    ...added.map((line) => `${line}\n`),
+    ...lines.slice(block.end),
+  ].join("");
+}
+
+/** The file without these agents, nor the block once nothing is left in it. */
+export function withoutAgents(
+  file: ShellFile,
+  shell: KnownShell,
+  agents: readonly WrappedAgent[],
+): string {
+  const lines = file.lines.map((line, index) =>
+    agents.some((agent) => connects(file, index, shell, agent)) ? "" : line,
+  );
+  const kept = { ...file, lines };
+  const isEmpty = linesInBlock(kept).every((line) => line.trim() === "");
+  return isEmpty ? withoutBlock(kept) : lines.join("");
 }

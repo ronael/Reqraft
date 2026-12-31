@@ -2,91 +2,89 @@ import type { ReviewResponse } from "@/agents/review-protocol.js";
 import type { AgentReviewHandler } from "./agent-review-server.js";
 
 /**
- * One agent draft under review in the capsule.
+ * One agent's draft under review in the capsule.
  *
- * The draft takes the capture's path: stashed like a selection, with the
- * terminal recorded as the source app, then shown and rewritten as usual.
- * Only the end differs: accepting hands the text back to `rp edit` instead of
- * pasting it, and the terminal comes back to the front either way.
+ * The draft takes the path of a selection: kept with the terminal as the
+ * application to go back to, then shown and rewritten as usual. Only the end
+ * differs. Accepting hands the text back to `rp edit` instead of pasting it,
+ * and whatever else takes the draft off the screen leaves it as it was.
  */
-export interface AgentDraftDependencies {
-  /** Records the frontmost app and stashes the draft; returns that app. */
-  stash(draft: string): Promise<string | null>;
-  /** Shows the capsule on the stashed draft; `onHidden` runs when it hides. */
-  open(onHidden: () => void): void;
+export interface AgentDraftCapsule {
+  /**
+   * Shows the draft once what came before it is over. `onEnd` is called when
+   * the capsule no longer shows it: hidden, or opened for something else.
+   * False when the capsule could not take it.
+   */
+  open(draft: string, options: { signal: AbortSignal; onEnd: () => void }): Promise<boolean>;
   hide(): void;
-  activate(app: string): Promise<unknown>;
-  /** Forgets the stash and the recorded app, as after any capture. */
-  clear(): void;
-}
-
-interface Pending {
-  resolve(response: ReviewResponse): void;
-  sourceApp: string | null;
+  /** Brings back the application the draft came from. */
+  returnToSource(): void;
 }
 
 export class AgentDrafts implements AgentReviewHandler {
-  /** The draft on screen; set once the capsule shows it. */
-  private pending: Pending | null = null;
-  /** Taken from the request until its review ends, the stash included. */
+  /** Answers the agent whose draft is on screen; null when none is. */
+  private answer: ((response: ReviewResponse) => void) | null = null;
+  /** From the request to its answer, the wait for the capsule included. */
   private busy = false;
 
-  constructor(private readonly dependencies: AgentDraftDependencies) {}
+  constructor(private readonly capsule: AgentDraftCapsule) {}
 
-  /** True while a draft is in the capsule: `result:accept` answers it. */
+  /**
+   * True while the capsule shows a draft: what is accepted there answers it.
+   * Not while the draft waits for its turn, when the capsule may still show a
+   * selection whose result has to be pasted.
+   */
   get active(): boolean {
-    return this.pending !== null;
+    return this.answer !== null;
   }
 
   async review(draft: string, signal: AbortSignal): Promise<ReviewResponse> {
-    // One at a time: the capsule has one session, and a second agent falls
-    // back to its own terminal rather than taking the first one's place.
+    // One at a time: the capsule shows one text, and a second agent reviews in
+    // its own terminal rather than taking the place of the first.
     if (this.busy) return { result: "busy" };
     this.busy = true;
     try {
-      const sourceApp = await this.dependencies.stash(draft);
-      if (signal.aborted) {
-        // `rp edit` left while the terminal was being recorded.
-        this.dependencies.clear();
-        return { result: "cancelled" };
-      }
-      return await new Promise<ReviewResponse>((resolve) => {
-        this.pending = { resolve, sourceApp };
-        signal.addEventListener(
-          "abort",
-          () => {
-            this.finish({ result: "cancelled" });
-          },
-          { once: true },
-        );
-        this.dependencies.open(() => {
-          this.finish({ result: "cancelled" });
-        });
-      });
+      return await this.show(draft, signal);
     } finally {
+      this.answer = null;
       this.busy = false;
+    }
+  }
+
+  private async show(draft: string, signal: AbortSignal): Promise<ReviewResponse> {
+    let answer!: (response: ReviewResponse) => void;
+    const answered = new Promise<ReviewResponse>((resolve) => {
+      answer = resolve;
+    });
+    const cancel = (): void => {
+      // At once: a capsule opened for something else must not answer the agent.
+      this.answer = null;
+      answer({ result: "cancelled" });
+    };
+    if (!(await this.capsule.open(draft, { signal, onEnd: cancel }))) return { result: "busy" };
+    this.answer = answer;
+
+    // `rp edit` has left: nobody waits for this text any more.
+    const leave = (): void => {
+      cancel();
+      this.capsule.hide();
+    };
+    if (signal.aborted) leave();
+    signal.addEventListener("abort", leave, { once: true });
+    try {
+      return await answered;
+    } finally {
+      signal.removeEventListener("abort", leave);
     }
   }
 
   /** Accepted in the capsule: the text goes back to the agent. */
   accept(text: string): void {
-    this.finish({ result: "kept", text });
-  }
-
-  /** Copied or dismissed: the agent keeps its draft. */
-  cancel(): void {
-    this.finish({ result: "cancelled" });
-  }
-
-  private finish(response: ReviewResponse): void {
-    const pending = this.pending;
-    if (pending === null) return;
-    this.pending = null;
-    this.dependencies.hide();
-    this.dependencies.clear();
-    pending.resolve(response);
-    if (pending.sourceApp !== null) {
-      void this.dependencies.activate(pending.sourceApp).catch(() => undefined);
-    }
+    const { answer } = this;
+    if (answer === null) return;
+    this.answer = null;
+    answer({ result: "kept", text });
+    this.capsule.hide();
+    this.capsule.returnToSource();
   }
 }

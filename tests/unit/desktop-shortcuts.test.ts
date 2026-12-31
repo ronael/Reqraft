@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import {
   EXCLUDED_ACCELERATORS,
   PORTABLE_SHORTCUT_CANDIDATES,
@@ -7,7 +7,9 @@ import {
   prettyAccelerator,
   registerShortcuts,
   replaceShortcuts,
+  setAltGrLetters,
   shortcutCandidates,
+  typesWithAltGr,
   type ShortcutRegistrar,
 } from "@/apps/desktop/main/shortcuts.js";
 import { SHORTCUT_PRESETS } from "@/apps/desktop/shared/ipc-contract.js";
@@ -32,6 +34,36 @@ const handlers = {
   onPopover: () => undefined,
   onReplace: () => undefined,
 };
+
+/**
+ * Electron devant un accélérateur qu'il ne sait pas lire : il lève au lieu de
+ * répondre false. Toute autre combinaison est acceptée.
+ */
+function registrarThrowingOn(unreadable: string): {
+  register: ShortcutRegistrar;
+  calls: string[];
+} {
+  const calls: string[] = [];
+  return {
+    calls,
+    register: (accelerator) => {
+      calls.push(accelerator);
+      if (accelerator === unreadable) {
+        throw new TypeError(`conversion failure from ${accelerator}`);
+      }
+      return true;
+    },
+  };
+}
+
+/** Le journal du processus principal, tu pendant le test et relu après. */
+function silencedConsoleError(): MockInstance<typeof console.error> {
+  return vi.spyOn(console, "error").mockImplementation(() => undefined);
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("registerShortcuts (DESKTOP.md §5.5)", () => {
   it("enregistre un raccourci par intention, dans l'ordre des candidats", () => {
@@ -121,6 +153,32 @@ describe("registerShortcuts (DESKTOP.md §5.5)", () => {
     expect(resolution.rejected).toEqual(["F13"]);
   });
 
+  it("un accélérateur illisible est refusé comme un raccourci pris, sans arrêter le démarrage", () => {
+    // `desktopShortcuts` accepte toute chaîne non vide : une édition à la main
+    // ou un `rp` plus récent peut y laisser une combinaison qu'Electron ne sait
+    // pas lire. Sa levée faisait tomber tout le démarrage.
+    const journal = silencedConsoleError();
+    const { register, calls } = registrarThrowingOn("Command+Control+Nope");
+
+    const resolution = registerShortcuts(
+      register,
+      handlers,
+      undefined,
+      { capture: "Command+Control+Nope" },
+      "darwin",
+    );
+
+    expect(calls[0]).toBe("Command+Control+Nope");
+    expect(resolution.rejected).toEqual(["Command+Control+Nope"]);
+    expect(resolution.registered).toEqual([
+      { accelerator: "Command+Control+R", label: "⌘⌃R", intent: "capture" },
+      { accelerator: "Command+Control+N", label: "⌘⌃N", intent: "input" },
+      { accelerator: "Command+Control+O", label: "⌘⌃O", intent: "popover" },
+      { accelerator: "Command+Control+Shift+R", label: "⌘⌃⇧R", intent: "replace" },
+    ]);
+    expect(journal).toHaveBeenCalledOnce();
+  });
+
   it("⌘Espace et ⌃Espace sont exclus : macOS les avale en mentant sur le booléen", () => {
     const accelerators = SHORTCUT_CANDIDATES.map((candidate) => candidate.accelerator);
     expect(accelerators).not.toContain("Command+Space");
@@ -157,6 +215,34 @@ describe("replaceShortcuts", () => {
     expect(events.at(-1)).toBe("suspend");
     expect(suspended).toBe(true);
     expect(resolution.registered).toHaveLength(4);
+  });
+
+  it("un choix illisible venu des réglages retombe sur le repli au lieu de lever", () => {
+    silencedConsoleError();
+    const { register } = registrarThrowingOn("CommandOrControl+Alt+Nope");
+    let suspended = true;
+
+    const resolution = replaceShortcuts(
+      {
+        unregisterAll: () => undefined,
+        isSuspended: () => suspended,
+        setSuspended: (next) => {
+          suspended = next;
+        },
+      },
+      register,
+      handlers,
+      undefined,
+      { input: "CommandOrControl+Alt+Nope" },
+      "win32",
+    );
+
+    expect(resolution.rejected).toEqual(["CommandOrControl+Alt+Nope"]);
+    expect(resolution.registered.find((entry) => entry.intent === "input")?.accelerator).toBe(
+      "CommandOrControl+Alt+N",
+    );
+    expect(resolution.registered).toHaveLength(4);
+    expect(suspended).toBe(true);
   });
 });
 
@@ -352,5 +438,65 @@ describe("raccourcis contestés et choix de l'utilisateur", () => {
     expect(resolution.registered.find((entry) => entry.intent === "input")?.accelerator).toBe(
       "Command+Control+N",
     );
+  });
+});
+
+describe("claviers AltGr sous Windows", () => {
+  // Les lettres qu'AltGr tape sur un clavier polonais (programmeurs).
+  const POLONAIS = {
+    plain: new Set(["A", "C", "E", "L", "N", "O", "S", "X", "Z"]),
+    shift: new Set(["A", "C", "E", "L", "N", "O", "S", "X", "Z"]),
+  };
+
+  afterEach(() => {
+    setAltGrLetters(null);
+  });
+
+  it("reconnaît Ctrl+Alt+lettre, la forme qu'AltGr reproduit", () => {
+    expect(typesWithAltGr("CommandOrControl+Alt+N", POLONAIS)).toBe(true);
+    expect(typesWithAltGr("CommandOrControl+Alt+Shift+O", POLONAIS)).toBe(true);
+    expect(typesWithAltGr("CommandOrControl+Alt+R", POLONAIS)).toBe(false);
+    expect(typesWithAltGr("CommandOrControl+Shift+N", POLONAIS)).toBe(false);
+    expect(typesWithAltGr("Command+Control+N", POLONAIS)).toBe(false);
+  });
+
+  it("garde la chaîne d'origine tant que les claviers ne sont pas connus", () => {
+    expect(shortcutCandidates("win32")).toBe(PORTABLE_SHORTCUT_CANDIDATES);
+  });
+
+  it("écarte ce qu'AltGr tape et passe à la lettre suivante", () => {
+    setAltGrLetters(POLONAIS);
+    const { register } = registrarTaking(...shortcutCandidates("win32").map((c) => c.accelerator));
+
+    const result = registerShortcuts(register, handlers, undefined, undefined, "win32");
+
+    expect(Object.fromEntries(result.registered.map((r) => [r.intent, r.accelerator]))).toEqual({
+      capture: "CommandOrControl+Alt+R",
+      input: "CommandOrControl+Alt+K",
+      popover: "CommandOrControl+Alt+T",
+      replace: "CommandOrControl+Alt+Shift+R",
+    });
+  });
+
+  it("ne touche pas aux claviers sans AltGr", () => {
+    setAltGrLetters({ plain: new Set(), shift: new Set() });
+    const premiers = shortcutCandidates("win32").slice(0, 4);
+    expect(premiers.map((c) => c.accelerator)).toEqual(
+      PORTABLE_SHORTCUT_CANDIDATES.slice(0, 4).map((c) => c.accelerator),
+    );
+  });
+
+  it("finit sur Ctrl+Maj quand AltGr prend toutes les lettres d'une commande", () => {
+    setAltGrLetters({ plain: new Set(["N", "K", "M", "P"]), shift: new Set() });
+    const saisie = shortcutCandidates("win32")
+      .filter((c) => c.intent === "input")
+      .map((c) => c.accelerator);
+    expect(saisie).toEqual(["CommandOrControl+Shift+N"]);
+  });
+
+  it("ne change rien sous macOS ni sous Linux", () => {
+    setAltGrLetters(POLONAIS);
+    expect(shortcutCandidates("darwin")).toBe(SHORTCUT_CANDIDATES);
+    expect(shortcutCandidates("linux")).toBe(PORTABLE_SHORTCUT_CANDIDATES);
   });
 });

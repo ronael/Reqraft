@@ -39,6 +39,69 @@ describe("result:accept", () => {
     expect(harness.clipboard.writeText).toHaveBeenCalledWith("demande reformulée");
   });
 
+  it("mode copy : retient ce qui est copié, et seulement si ça l'a été", async () => {
+    // Une capture sans sélection propose le texte copié : ce résultat n'est pas
+    // un texte de l'utilisateur à reformuler (voir `CaptureService`).
+    const harness = setup({});
+    const rememberCopy = vi.fn();
+    registerIpcHandlers({
+      ipcMain: harness.ipcMain,
+      clipboard: harness.clipboard,
+      service: new RepromptService({
+        executeReprompt: streamingExecute(),
+        loadConfig: () => Promise.resolve(MOCK_CONFIG),
+        env: {},
+        createRunId: () => "run-1",
+      }),
+      captureService: { rememberCopy } as never,
+    });
+    await finishRun(harness);
+    const copy = { runId: "run-1", mode: "copy", text: "repris à la main" };
+    await harness.ipcMain.invoke(IPC_CHANNELS.resultAccept, copy, harness.sender);
+    harness.clipboard.readText = () => "gardé par un autre programme";
+    await harness.ipcMain.invoke(
+      IPC_CHANNELS.resultAccept,
+      { ...copy, text: "pas copié" },
+      harness.sender,
+    );
+
+    expect(rememberCopy.mock.calls).toEqual([["repris à la main"]]);
+  });
+
+  it("retient aussi ce qui est copié à la main, sans toucher au presse-papiers", async () => {
+    const harness = setup({});
+    const rememberCopyByHand = vi.fn();
+    registerIpcHandlers({
+      ipcMain: harness.ipcMain,
+      clipboard: harness.clipboard,
+      captureService: { rememberCopyByHand } as never,
+    });
+    const writeText = vi.spyOn(harness.clipboard, "writeText");
+    const copied = (payload: unknown): Promise<unknown> =>
+      harness.ipcMain.invoke(IPC_CHANNELS.resultCopied, payload, harness.sender);
+
+    await copied({ text: "trois mots choisis" });
+    await expect(copied({ text: "" })).rejects.toThrow();
+    await expect(copied({ text: "x", runId: "run-1" })).rejects.toThrow();
+
+    expect(rememberCopyByHand.mock.calls).toEqual([["trois mots choisis"]]);
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it("mode copy : le dit quand un autre programme garde le presse-papiers", async () => {
+    const harness = setup({});
+    await finishRun(harness);
+    harness.clipboard.readText = () => "copié par un autre programme";
+
+    await expect(
+      harness.ipcMain.invoke(
+        IPC_CHANNELS.resultAccept,
+        { runId: "run-1", mode: "copy" },
+        harness.sender,
+      ),
+    ).resolves.toEqual({ applied: false });
+  });
+
   it("mode replace : dégradé explicite tant que le lot 2 n'est pas livré", async () => {
     const harness = setup({});
     await finishRun(harness);
@@ -275,6 +338,17 @@ describe("result:accept en mode replace", () => {
       showCapsule: () => {
         order.push("reveal");
       },
+      replaceNotice: {
+        pending: () => {
+          order.push("notice:pending");
+        },
+        done: () => {
+          order.push("notice:done");
+        },
+        dismiss: () => {
+          order.push("notice:dismiss");
+        },
+      },
     });
     await harness.ipcMain.invoke(IPC_CHANNELS.repromptStart, { input: "demande" }, harness.sender);
     await vi.waitFor(() => {
@@ -288,7 +362,8 @@ describe("result:accept en mode replace", () => {
     );
 
     // Cachée avant la frappe, et laissée cachée : la capsule se ferme ensuite.
-    expect(order).toEqual(["hide", "replace"]);
+    // Le bandeau prend sa place pendant le collage, puis confirme.
+    expect(order).toEqual(["hide", "notice:pending", "replace", "notice:done"]);
   });
 
   it("ramène la capsule quand le remplacement a échoué", async () => {
@@ -315,6 +390,17 @@ describe("result:accept en mode replace", () => {
       showCapsule: () => {
         order.push("reveal");
       },
+      replaceNotice: {
+        pending: () => {
+          order.push("notice:pending");
+        },
+        done: () => {
+          order.push("notice:done");
+        },
+        dismiss: () => {
+          order.push("notice:dismiss");
+        },
+      },
     });
     await harness.ipcMain.invoke(IPC_CHANNELS.repromptStart, { input: "demande" }, harness.sender);
     await vi.waitFor(() => {
@@ -327,7 +413,9 @@ describe("result:accept en mode replace", () => {
       harness.sender,
     );
 
-    expect(order).toEqual(["hide", "reveal"]);
+    // Le bandeau s'efface avant que la capsule revienne : c'est elle qui porte
+    // le message, et rien ne doit annoncer un remplacement qui n'a pas eu lieu.
+    expect(order).toEqual(["hide", "notice:pending", "notice:dismiss", "reveal"]);
   });
 
   it("porte jusqu'au renderer la raison d'un remplacement refusé", async () => {
@@ -366,5 +454,62 @@ describe("result:accept en mode replace", () => {
       applied: false,
       reason: "source app did not come back to the front",
     });
+  });
+});
+
+/** Le brouillon d'un agent (`rp edit`) relu dans la capsule. */
+describe("result:accept pour le brouillon d'un agent", () => {
+  async function acceptDraft(mode: "copy" | "replace", active: boolean) {
+    const drafts = { active, accept: vi.fn() };
+    const replace = vi.fn(() => Promise.resolve({ applied: true }));
+    const rememberCopy = vi.fn();
+    const harness = setup({});
+    registerIpcHandlers({
+      ipcMain: harness.ipcMain,
+      clipboard: harness.clipboard,
+      service: new RepromptService({
+        executeReprompt: streamingExecute(),
+        loadConfig: () => Promise.resolve(MOCK_CONFIG),
+        env: {},
+        createRunId: () => "run-1",
+      }),
+      captureService: {
+        consumeStashed: () => ({ empty: true }),
+        replace,
+        rememberCopy,
+      } as never,
+      agentDrafts: drafts,
+    });
+    await harness.ipcMain.invoke(IPC_CHANNELS.repromptStart, { input: "demande" }, harness.sender);
+    await vi.waitFor(() => {
+      expect(sentChannels(harness, IPC_CHANNELS.runDone)).toHaveLength(1);
+    });
+    const response = await harness.ipcMain.invoke(
+      IPC_CHANNELS.resultAccept,
+      { runId: "run-1", mode },
+      harness.sender,
+    );
+    expect(response).toEqual({ applied: true });
+    return { drafts, replace, rememberCopy, clipboard: harness.clipboard };
+  }
+
+  it("Remplacer rend le texte à l'agent, sans rien coller", async () => {
+    const { drafts, replace, clipboard } = await acceptDraft("replace", true);
+    expect(drafts.accept).toHaveBeenCalledExactlyOnceWith("demande reformulée");
+    expect(replace).not.toHaveBeenCalled();
+    expect(clipboard.writeText).not.toHaveBeenCalled();
+  });
+
+  it("Copier copie, dans la capsule comme ailleurs, et l'agent attend toujours", async () => {
+    const { drafts, clipboard, rememberCopy } = await acceptDraft("copy", true);
+    expect(clipboard.writeText).toHaveBeenCalledWith("demande reformulée");
+    expect(rememberCopy).toHaveBeenCalledWith("demande reformulée");
+    expect(drafts.accept).not.toHaveBeenCalled();
+  });
+
+  it("sans brouillon à l'écran, remplace la sélection comme d'habitude", async () => {
+    const { drafts, replace } = await acceptDraft("replace", false);
+    expect(replace).toHaveBeenCalledWith("demande reformulée");
+    expect(drafts.accept).not.toHaveBeenCalled();
   });
 });

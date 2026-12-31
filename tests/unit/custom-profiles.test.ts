@@ -254,7 +254,7 @@ describe("custom profile parsing and serialization", () => {
   });
 
   it("throws on malformed JSON string", () => {
-    expect(() => parseCustomProfile("not json {")).toThrow("JSON invalide");
+    expect(() => parseCustomProfile("not json {")).toThrow(SyntaxError);
   });
 
   it("serializes profile to formatted JSON ending with newline", () => {
@@ -291,6 +291,17 @@ describe("extends resolution", () => {
     expect(promptProfile.defaultLevel).toBe("standard");
     expect(parent?.defaultLevel).not.toBe("standard");
     expect(promptProfile.name).toBe("Support client");
+  });
+
+  it("takes the purpose of its parent, unless it states its own", () => {
+    const expert = getBuiltinProfile("expert");
+    const based: CustomProfile = { ...VALID_CUSTOM_PROFILE, extends: "expert" };
+
+    expect(customProfileToPromptProfile(based, expert).purpose).toBe("develop");
+    expect(customProfileToPromptProfile({ ...based, purpose: "rewrite" }, expert).purpose).toBe(
+      "rewrite",
+    );
+    expect(customProfileToPromptProfile(VALID_CUSTOM_PROFILE, parent).purpose).toBeUndefined();
   });
 
   it("refuses to produce a PromptProfile with an unresolved parent", () => {

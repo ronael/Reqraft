@@ -2,6 +2,7 @@ import type { PromptProfile } from "./types.js";
 import { cleanProfile } from "./clean.js";
 import { codeProfile } from "./code.js";
 import { debugProfile } from "./debug.js";
+import { expertProfile } from "./expert.js";
 import { frontendProfile } from "./frontend.js";
 import { reviewProfile } from "./review.js";
 import { webDesignProfile } from "./web-design.js";
@@ -16,6 +17,7 @@ export const BUILTIN_PROFILES: PromptProfile[] = [
   debugProfile,
   reviewProfile,
   writingProfile,
+  expertProfile,
 ];
 
 if (BUILTIN_PROFILES.map((profile) => profile.id).join("\0") !== BUILTIN_PROFILE_IDS.join("\0")) {

@@ -73,7 +73,7 @@ beforeEach(async () => {
 
   registerIpcHandlers({
     ipcMain,
-    clipboard: { writeText: vi.fn() },
+    clipboard: { writeText: vi.fn(), readText: () => "" },
     env,
     secureCredentialStorageAvailable: true,
     configFileExists: () => existsSync(file),
@@ -87,6 +87,8 @@ beforeEach(async () => {
       if (env.__stored) target.ANTHROPIC_API_KEY = env.__stored;
       return Promise.resolve();
     },
+    isCredentialStored: (provider) =>
+      Promise.resolve(provider === "anthropic" && env.__stored !== undefined),
     storeCredential: (_provider, secret) => {
       env.__stored = secret;
       return Promise.resolve();

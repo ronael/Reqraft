@@ -1,26 +1,18 @@
 import process from "node:process";
-import readline from "node:readline";
-import { detectShell, getShellConfigPath, type ShellType } from "@/apps/cli/aliases/detector.js";
 import { listAliases, removeAlias, setAlias } from "@/apps/cli/aliases/manager.js";
+import {
+  detectShell,
+  getShellConfigPath,
+  type KnownShell,
+  type ShellType,
+} from "@/shell/detector.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
 import { formatUiError } from "@/shared/errors.js";
+import { readYesOrNo } from "./confirmation.js";
+import { askOnTerminal } from "./questions.js";
 
 const DEFAULT_TRANSLATOR = createTranslator("fr");
-
-function ask(question: string): Promise<string> {
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-  return new Promise((resolve) => {
-    // Input that ends without an answer, such as a closed pipe, declines.
-    rl.once("close", () => {
-      resolve("");
-    });
-    rl.question(question, (answer) => {
-      resolve(answer.trim().toLowerCase());
-      rl.close();
-    });
-  });
-}
 
 export async function runAlias(
   action: string | undefined,
@@ -29,7 +21,7 @@ export async function runAlias(
   t: Translator = DEFAULT_TRANSLATOR,
 ): Promise<number> {
   const output = options.output ?? console;
-  const confirm = options.confirm ?? ask;
+  const confirm = options.confirm ?? askOnTerminal;
   const shell = options.shell ?? detectShell();
   if (shell === "unknown") {
     output.error(t("alias.shellUnknown"));
@@ -82,7 +74,7 @@ function reportAliasError(error: unknown, output: AliasOutput, t: Translator): v
 
 async function runSet(
   configPath: string,
-  shell: Exclude<ShellType, "unknown">,
+  shell: KnownShell,
   name: string,
   dryRun: boolean,
   output: AliasOutput,
@@ -95,21 +87,27 @@ async function runSet(
     output.log(t("alias.add", { name }));
     output.log(t("alias.shell", { shell: operation.shell }));
     output.log(t("alias.file", { path: operation.path }));
+    for (const { inBlock, line, text } of operation.replaced) {
+      output.log(t(inBlock ? "alias.lineReplaced" : "alias.lineHidden", { name, line, text }));
+    }
     if (dryRun) {
       output.log(t("alias.dryRun"));
       output.log(t("alias.plannedContent"));
-      output.log(operation.content);
+      output.log(operation.content.trimEnd());
       return EXIT_CODES.SUCCESS;
     }
 
     const answer = await confirm(t("alias.confirmApply"));
-    if (answer !== "y" && answer !== "yes") {
+    if (readYesOrNo(answer) !== true) {
       output.log(t("alias.cancelled"));
       return EXIT_CODES.SUCCESS;
     }
 
     await setAlias(configPath, shell, name, false);
     output.log(t("alias.added", { name, command: operation.reloadCommand }));
+    if (shell === "powershell" && process.platform === "win32") {
+      output.log(t("alias.powershellPolicy"));
+    }
     return EXIT_CODES.SUCCESS;
   } catch (error) {
     reportAliasError(error, output, t);
@@ -119,7 +117,7 @@ async function runSet(
 
 async function runRemove(
   configPath: string,
-  shell: Exclude<ShellType, "unknown">,
+  shell: KnownShell,
   name: string,
   dryRun: boolean,
   output: AliasOutput,
@@ -135,12 +133,12 @@ async function runRemove(
     if (dryRun) {
       output.log(t("alias.dryRun"));
       output.log(t("alias.plannedContent"));
-      output.log(operation.content);
+      output.log(operation.content.trimEnd());
       return EXIT_CODES.SUCCESS;
     }
 
     const answer = await confirm(t("alias.confirmRemove"));
-    if (answer !== "y" && answer !== "yes") {
+    if (readYesOrNo(answer) !== true) {
       output.log(t("alias.removalCancelled"));
       return EXIT_CODES.SUCCESS;
     }
@@ -156,7 +154,7 @@ async function runRemove(
 
 async function runList(
   configPath: string,
-  shell: Exclude<ShellType, "unknown">,
+  shell: KnownShell,
   output: AliasOutput,
   t: Translator,
 ): Promise<number> {

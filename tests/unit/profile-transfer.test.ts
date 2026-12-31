@@ -54,6 +54,18 @@ describe("updateLocalProfile", () => {
     await expect(readLocalProfile(LOCAL.id, profilesDir)).rejects.toThrow(ReqraftError);
   });
 
+  it("keeps the purpose no form sends back", async () => {
+    await duplicateProfile("expert", "mon-expert", { profilesDir });
+    const { purpose, ...edited } = await readLocalProfile("mon-expert", profilesDir);
+    expect(purpose).toBe("develop");
+
+    await updateLocalProfile({ ...edited, name: "Mon expert" }, { profilesDir });
+
+    const stored = await readLocalProfile("mon-expert", profilesDir);
+    expect(stored.name).toBe("Mon expert");
+    expect(stored.purpose).toBe("develop");
+  });
+
   it("keeps the previous file when the replacement is invalid", async () => {
     await createLocalProfile(LOCAL, { profilesDir });
 
@@ -153,6 +165,16 @@ describe("exportProfile", () => {
     expect(result.exportedId).toBe("clean-copy");
     expect(result.renamedFrom).toBe("clean");
     expect(() => parseCustomProfile(result.json)).not.toThrow();
+  });
+
+  it("exports what a profile does along with its instructions", async () => {
+    const expert = await exportProfile("expert", { profilesDir });
+    const clean = await exportProfile("clean", { profilesDir });
+
+    expect(parseCustomProfile(expert.json).purpose).toBe("develop");
+    // Absent rather than `rewrite`: versions that do not know the field refuse
+    // it, and must keep reading the files they could read.
+    expect(clean.json).not.toContain("purpose");
   });
 
   it("honours an explicit export id", async () => {

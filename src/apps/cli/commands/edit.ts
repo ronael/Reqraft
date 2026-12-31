@@ -1,12 +1,13 @@
 import { spawnSync } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import process from "node:process";
+import { namesReqraftEditor } from "@/agents/shell.js";
 import { normalizeReqraftError, ReqraftError } from "@/core/errors.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
 import { formatUiError } from "@/shared/errors.js";
 import { detectColor } from "@/shared/terminal/capabilities.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
-import { requestAppReview, type AppReview } from "@/agents/review-client.js";
+import { requestAppReview, type AppReview, type AppReviewOptions } from "@/agents/review-client.js";
 import { readKey, type Key } from "./keys.js";
 import { runReprompt, type RepromptCliOptions } from "./reprompt.js";
 
@@ -33,14 +34,18 @@ export interface EditDependencies {
   screen: { write(text: string): void };
   interactive: boolean;
   color: boolean;
-  readKey(): Promise<Key>;
+  /** One key; `signal` ends the wait. */
+  readKey(signal?: AbortSignal): Promise<Key>;
   /** Opens `file` in the user's own editor and returns its exit code. */
   openInEditor(file: string): number;
   /**
    * Hands the draft to the desktop app when it is open; `unavailable` (or
    * `busy`) means the review happens here, in the terminal.
    */
-  reviewInApp(draft: string, onConnected: () => void): Promise<AppReview>;
+  reviewInApp(
+    draft: string,
+    options: Required<Pick<AppReviewOptions, "onConnected" | "signal">>,
+  ): Promise<AppReview>;
 }
 
 const DEFAULT_TRANSLATOR = createTranslator("fr");
@@ -69,10 +74,15 @@ export function isAgentDraft(file: string): boolean {
 /** The editor to hand a non-draft file to: `EDITOR`, unless it is Reqraft itself. */
 export function fallbackEditor(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): string {
   const configured = env.EDITOR?.trim();
-  if (configured !== undefined && configured !== "" && !/\brp\s+edit\b/.test(configured)) {
+  if (configured !== undefined && configured !== "" && !namesReqraftEditor(configured)) {
     return configured;
   }
   return platform === "win32" ? "notepad" : "vi";
+}
+
+/** Over SSH, the app would show the draft on a screen the person is not in front of. */
+export function isOverSsh(env: NodeJS.ProcessEnv): boolean {
+  return Boolean(env.SSH_CONNECTION) || Boolean(env.SSH_TTY);
 }
 
 export function defaultEditDependencies(t: Translator): EditDependencies {
@@ -96,6 +106,10 @@ export function defaultEditDependencies(t: Translator): EditDependencies {
           profile: options.profile,
           level: options.level,
           stream: false,
+          // The rewrite goes back to the agent: not to the clipboard, nor
+          // through a screen that shows only the before and the after.
+          copy: false,
+          stats: false,
           skipAgentsTip: true,
         },
         {
@@ -115,8 +129,11 @@ export function defaultEditDependencies(t: Translator): EditDependencies {
     },
     interactive: process.stdin.isTTY && process.stderr.isTTY,
     color: detectColor(process.env, process.stderr.isTTY),
-    readKey: () => readKey(process.stdin),
-    reviewInApp: (draft, onConnected) => requestAppReview(draft, { onConnected }),
+    readKey: (signal) => readKey(process.stdin, signal),
+    reviewInApp: (draft, options) =>
+      isOverSsh(process.env)
+        ? Promise.resolve({ result: "unavailable" })
+        : requestAppReview(draft, options),
     openInEditor: (file) => {
       // The editor may carry arguments ("code --wait"); no shell is involved,
       // so nothing in the file name can run as a command.
@@ -181,8 +198,9 @@ type Style = (text: string, code: string) => string;
 
 /**
  * With the app open, the capsule reviews the draft; the terminal is the
- * fallback, and the only place without a person at the keyboard. Null means
- * the review happens here.
+ * fallback, the only place without a person at the keyboard, and the one that
+ * applies a profile or a level given to `rp edit`. Null means the review
+ * happens here.
  */
 async function reviewInAppFirst(
   file: string,
@@ -193,14 +211,35 @@ async function reviewInAppFirst(
   t: Translator,
 ): Promise<number | null> {
   if (!deps.interactive || options.yes === true) return null;
-  const inApp = await deps.reviewInApp(draft, () => {
-    deps.screen.write(`${style(t("edit.inApp"), "2")}\n`);
+  if (options.profile !== undefined || options.level !== undefined) return null;
+  const answered = new AbortController();
+  const gaveUp = new AbortController();
+  const inApp = await deps.reviewInApp(draft, {
+    signal: gaveUp.signal,
+    onConnected: () => {
+      deps.screen.write(`${style(t("edit.inApp"), "2")}\n`);
+      void waitForEscape(deps, answered.signal).then(() => {
+        gaveUp.abort();
+      });
+    },
   });
+  answered.abort();
   if (inApp.result === "kept") {
     await deps.writeText(file, inApp.text);
     return EXIT_CODES.SUCCESS;
   }
   return inApp.result === "cancelled" ? EXIT_CODES.SUCCESS : null;
+}
+
+/**
+ * The terminal would otherwise have no way out while the capsule has the draft:
+ * an agent may leave it in raw mode, where Ctrl+C is a key like any other.
+ */
+async function waitForEscape(deps: EditDependencies, answered: AbortSignal): Promise<void> {
+  while (!answered.aborted) {
+    const key = await deps.readKey(answered);
+    if (key === "escape" || key === "interrupt") return;
+  }
 }
 
 /** One rewrite: its text, or the exit code to leave with when it failed. */

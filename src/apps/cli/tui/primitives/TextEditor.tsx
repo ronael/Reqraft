@@ -1,14 +1,20 @@
 /* @jsxImportSource @opentui/react */
 import { theme } from "@/apps/cli/tui/theme/index.js";
 import type { TextareaRenderable } from "@opentui/core";
-import React, { useCallback, useEffect, useRef } from "react";
+import React, { useCallback, useLayoutEffect, useRef } from "react";
+
+/** The prompt's text area, where a paste goes when nothing else takes it. */
+export const PROMPT_EDITOR_ID = "prompt-text-editor";
 
 export interface TextEditorProps {
   value: string;
   focused: boolean;
   placeholder?: string;
   disabled?: boolean;
+  /** The rows it takes at least; it grows with its text. */
   height?: number;
+  /** The rows it takes at most; past them, its text scrolls. */
+  maxHeight?: number;
   /**
    * Renderable id. Distinct per editor: the prompt and the profile form are
    * mounted at the same time, and two renderables sharing an id is not a
@@ -48,7 +54,8 @@ export function TextEditor({
   placeholder,
   disabled = false,
   height,
-  id = "prompt-text-editor",
+  maxHeight,
+  id = PROMPT_EDITOR_ID,
   onChange,
   editorRef,
   onSubmit,
@@ -62,7 +69,10 @@ export function TextEditor({
     if (current !== undefined) onChange(current);
   }, [editor, onChange]);
 
-  useEffect(() => {
+  // A layout effect, so that no key can land between the draw and this
+  // comparison. With a later one, that key passed for a text replaced from
+  // outside: it was erased, its owner put it back, and the two never stopped.
+  useLayoutEffect(() => {
     const renderable = editor.current;
     // Comparing first is what stops a feedback loop: the keystroke the user
     // just made comes back as `value`, and rewriting the buffer for it would
@@ -95,6 +105,7 @@ export function TextEditor({
       onSubmit={onSubmit}
       style={{
         minHeight: height ?? components.editor.minimumHeight,
+        ...(maxHeight === undefined ? {} : { maxHeight }),
         width: "100%",
       }}
     />

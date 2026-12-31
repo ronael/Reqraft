@@ -1,9 +1,8 @@
-import { enableCandidates, readAgentsStatus } from "@/agents/setup.js";
-import { defaultAgentsDependencies, runAgents } from "./agents.js";
+import path from "node:path";
 import process from "node:process";
-import readline from "node:readline";
 import { existsSync } from "node:fs";
 import type { Readable, Writable } from "node:stream";
+import { enableCandidates, readAgentsStatus } from "@/agents/setup.js";
 import { ConfigSchema, type Config } from "@/config/schema.js";
 import {
   buildApiKeyStatus,
@@ -12,10 +11,13 @@ import {
   type CompatibleProviderInput,
   type InitConfigInput,
 } from "@/config/setup.js";
+import { withoutSecrets } from "@/config/display.js";
 import { configPath, loadUserConfig, saveConfig, DEFAULT_CONFIG } from "@/config/loader.js";
 import { getPresetModels } from "@/models/presets.js";
 import { createProvider } from "@/providers/registry.js";
-import { hydrateCredentials } from "@/auth/credentials.js";
+import { hydrateCredentials, supportsSecureCredentialStorage } from "@/auth/credentials.js";
+import { detectShell, getShellConfigPath } from "@/shell/detector.js";
+import { commandName } from "@/i18n/command-name.js";
 import { formatUiError } from "@/shared/errors.js";
 import type { AnsiStyleOptions } from "@/apps/cli/ui/ansi.js";
 import { detectCapabilities } from "@/shared/terminal/capabilities.js";
@@ -29,6 +31,7 @@ import {
   formatInitSection,
   formatInitStatus,
 } from "@/apps/cli/ui/init-format.js";
+import { ReqraftError } from "@/core/errors.js";
 import { DEFAULT_REPROMPT_LEVEL, REPROMPT_LEVELS } from "@/core/levels.js";
 import { REPROMPT_POLICY } from "@/core/reprompt-policy.js";
 import { listProfiles } from "@/profiles/registry.js";
@@ -43,9 +46,14 @@ import {
   listProviderDefinitions,
   OPENAI_COMPATIBLE_PROVIDER_ID,
 } from "@/providers/catalog.js";
+import { isEndpointAddress, isEndpointId, isKeyVariableName } from "@/providers/endpoint-rules.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
-import { modelDescription } from "@/apps/cli/presentation/catalog-labels.js";
+import { modelDescription } from "@/i18n/catalog-labels.js";
 import type { UiLocalePreference } from "@/i18n/locale.js";
+import { EXIT_CODES } from "@/utils/exit-codes.js";
+import { defaultAgentsDependencies, runAgents } from "./agents.js";
+import { readYesOrNo } from "./confirmation.js";
+import { InputClosedError, openQuestions } from "./questions.js";
 
 interface InitProviderChoice {
   label: string;
@@ -101,9 +109,15 @@ function formatApiKeyStatus(status: ApiKeyStatus, t: Translator): string {
     : t("init.keyNotDetected", { envName: status.envName });
 }
 
+/** The file a shell reads in every window, as one writes it in a command. */
+function shellFile(shell: string): string {
+  if (shell.includes("bash")) return `~/${path.basename(getShellConfigPath("bash") ?? ".bashrc")}`;
+  return process.env.ZDOTDIR ? '"$ZDOTDIR/.zshrc"' : "~/.zshrc";
+}
+
 export function buildShellInstructions(
   envName: string,
-  shell = process.env.SHELL ?? "",
+  shell: string = detectShell(),
   visual: AnsiStyleOptions = {},
   t: Translator = DEFAULT_TRANSLATOR,
 ): string {
@@ -120,7 +134,8 @@ export function buildShellInstructions(
     ].join("\n");
   }
 
-  if (lowerShell.includes("powershell") || lowerShell.includes("pwsh")) {
+  const unnamedOnWindows = shell === "unknown" && process.platform === "win32";
+  if (lowerShell.includes("powershell") || lowerShell.includes("pwsh") || unnamedOnWindows) {
     return [
       formatInitSection(t("init.currentSession"), visual),
       "",
@@ -138,7 +153,6 @@ export function buildShellInstructions(
     ].join("\n");
   }
 
-  const rcFile = lowerShell.includes("bash") ? "~/.bashrc" : "~/.zshrc";
   return [
     formatInitSection(t("init.currentSession"), visual),
     "",
@@ -146,7 +160,10 @@ export function buildShellInstructions(
     "",
     formatInitSection(t("init.permanent"), visual),
     "",
-    formatInitCommand(`echo 'export ${envName}="${placeholderKey}"' >> ${rcFile}`, visual),
+    formatInitCommand(
+      `echo 'export ${envName}="${placeholderKey}"' >> ${shellFile(lowerShell)}`,
+      visual,
+    ),
     "",
     restartTerminal,
   ].join("\n");
@@ -205,7 +222,10 @@ export function buildSummary(
     formatInitMetric(t("init.telemetry"), t("init.disabled"), "success", visual),
   ];
 
-  const compatible = firstCompatibleProvider(config);
+  const compatible =
+    config.defaultProvider === OPENAI_COMPATIBLE_PROVIDER_ID
+      ? firstCompatibleProvider(config)
+      : undefined;
   if (compatible) {
     lines.splice(5, 0, formatInitMetric("Base URL", compatible.baseUrl, "text", visual));
     lines.splice(
@@ -235,7 +255,7 @@ export function buildSummary(
 
 export function buildPostInitSecurityNote(
   keyStatus: ApiKeyStatus,
-  shell = process.env.SHELL ?? "",
+  shell: string = detectShell(),
   visual: AnsiStyleOptions = {},
   t: Translator = DEFAULT_TRANSLATOR,
 ): string {
@@ -243,14 +263,17 @@ export function buildPostInitSecurityNote(
     return "";
   }
   const credentialProvider = credentialProviderFromEnvName(keyStatus.envName);
-  const secureStorageLines = credentialProvider
-    ? [
-        t("init.secureMethod"),
-        "",
-        formatInitCommand(`rp auth login ${credentialProvider}`, visual),
-        "",
-      ]
-    : [];
+  // Not on Windows: the terminal version has no secure storage there, and the
+  // command would ask for the key only to refuse it.
+  const secureStorageLines =
+    credentialProvider && supportsSecureCredentialStorage()
+      ? [
+          t("init.secureMethod"),
+          "",
+          formatInitCommand(`${commandName()} auth login ${credentialProvider}`, visual),
+          "",
+        ]
+      : [];
 
   return [
     formatInitSection(t("init.keySetup"), visual),
@@ -325,7 +348,7 @@ async function resolveBaseConfig(io: InitIo, reset: boolean): Promise<Config | n
     return null;
   }
   if (action === "show") {
-    io.write(`${JSON.stringify(existingConfig, null, 2)}\n`);
+    io.write(`${JSON.stringify(withoutSecrets(existingConfig), null, 2)}\n`);
     return null;
   }
   if (action === "reset") {
@@ -335,12 +358,13 @@ async function resolveBaseConfig(io: InitIo, reset: boolean): Promise<Config | n
 }
 
 /** Collects choices, shows the summary, and loops until the user saves or cancels. */
+/** Answers whether the configuration is saved, with someone still there to ask. */
 async function runConfigurationLoop(
   io: InitIo,
   baseConfig: Config,
   env: NodeJS.ProcessEnv,
   shell: string,
-): Promise<void> {
+): Promise<boolean> {
   for (;;) {
     const collected = await collectConfig(io, baseConfig, env, shell);
     const config = createInitConfig({ ...collected, existing: baseConfig });
@@ -362,7 +386,7 @@ async function runConfigurationLoop(
     }
     if (decision === 2) {
       writeCancellation(io);
-      return;
+      return false;
     }
 
     await saveConfig(config);
@@ -371,42 +395,54 @@ async function runConfigurationLoop(
     if (securityNote) {
       io.write(`\n${securityNote}\n`);
     }
-    await maybeRunConnectionTest(config, keyStatus, io, env);
-    return;
+    try {
+      await maybeRunConnectionTest(config, keyStatus, io, env);
+      return true;
+    } catch (error) {
+      // The configuration is saved: an input that closes here only declines
+      // the test, and whatever was left to ask.
+      if (error instanceof InputClosedError) return false;
+      throw error;
+    }
   }
 }
 
 export async function runFirstRunSetup(
   options: RunFirstRunOptions = {},
   t: Translator = DEFAULT_TRANSLATOR,
-): Promise<void> {
+): Promise<number> {
   const env = options.env ?? process.env;
   // Checked before the terminal is opened: a refused key would otherwise leave
   // an interface reading the input after the setup has given up.
   await hydrateCredentials(env);
   const io = createIo(options.input ?? process.stdin, options.output ?? process.stdout, env, t);
-  const shell = options.shell ?? process.env.SHELL ?? "";
+  const shell = options.shell ?? detectShell();
 
+  let goesOn = false;
   try {
     const baseConfig = await resolveBaseConfig(io, options.reset ?? false);
-    if (!baseConfig) {
-      return;
+    if (baseConfig) {
+      goesOn = await runConfigurationLoop(io, baseConfig, env, shell);
     }
-    await runConfigurationLoop(io, baseConfig, env, shell);
+  } catch (error) {
+    if (!(error instanceof InputClosedError)) throw error;
+    writeCancellation(io);
+    return EXIT_CODES.INVALID_INPUT;
   } finally {
     io.close();
   }
-  // Reached only once the setup is done. Last step, outside the setup's own
-  // terminal: `rp agents` asks with its own keys.
-  await (options.agentsStep ?? offerAgents)(t);
+  // Last step, outside the setup's own terminal: `rp agents` asks with its own keys.
+  if (goesOn) await (options.agentsStep ?? offerAgents)(t);
+  return EXIT_CODES.SUCCESS;
 }
 
 /** The `rp agents` choice, when an installed agent can still be connected. */
 async function offerAgents(t: Translator): Promise<void> {
   if (!process.stdin.isTTY || !process.stdout.isTTY) return;
   const deps = defaultAgentsDependencies();
-  const status = await readAgentsStatus(deps.ports, deps.environment);
-  if (enableCandidates(status).length === 0) return;
+  // The setup is done and saved: a shell file it cannot read is not its failure.
+  const status = await readAgentsStatus(deps.ports, deps.environment).catch(() => undefined);
+  if (status === undefined || enableCandidates(status).length === 0) return;
   process.stdout.write("\n");
   await runAgents({}, t, deps);
 }
@@ -530,7 +566,7 @@ async function askProvider(io: InitIo, defaults: Config): Promise<InitProviderCh
   );
   const fallback = choices[0];
   if (!fallback) {
-    throw new Error(io.t("init.noProvider"));
+    throw new ReqraftError("provider.none_available", EXIT_CODES.GENERAL_ERROR);
   }
   return choices[index] ?? fallback;
 }
@@ -542,7 +578,13 @@ async function askCompatibleProvider(
 ): Promise<CompatibleProviderInput> {
   const existing = firstCompatibleProvider(defaults);
   const idDefault = local ? "local" : "custom";
-  const id = await askText(io, io.t("init.internalProviderId"), existing?.id ?? idDefault);
+  const id = await askValidText(io, {
+    question: io.t("init.internalProviderId"),
+    proposed: existing?.id ?? idDefault,
+    // The saved one stays, whatever an earlier version accepted.
+    accepts: (answer) => answer === existing?.id || isEndpointId(answer),
+    refusal: io.t("init.idInvalid"),
+  });
   const name = await askText(
     io,
     io.t("init.customProviderName"),
@@ -551,12 +593,20 @@ async function askCompatibleProvider(
         ? io.t("init.localServer")
         : getProviderDefinition(OPENAI_COMPATIBLE_PROVIDER_ID).label),
   );
-  const baseUrl = await askText(
-    io,
-    "Base URL",
-    existing?.baseUrl ?? (local ? "http://localhost:11434/v1" : "https://example.com/v1"),
-  );
-  const apiKeyEnv = await askText(io, io.t("init.apiKeyEnv"), existing?.apiKeyEnv ?? "");
+  const baseUrl = await askValidText(io, {
+    question: "Base URL",
+    proposed: existing?.baseUrl ?? (local ? "http://localhost:11434/v1" : "https://example.com/v1"),
+    accepts: isEndpointAddress,
+    refusal: io.t("init.baseUrlInvalid"),
+  });
+  const savedVariable = existing?.apiKeyEnv ?? "";
+  const apiKeyEnv = await askValidText(io, {
+    question: io.t("init.apiKeyEnv"),
+    // An earlier version saved a key typed here: proposing it would show it.
+    proposed: isKeyVariableName(savedVariable) ? savedVariable : "",
+    accepts: (answer) => answer === "" || isKeyVariableName(answer),
+    refusal: io.t("init.apiKeyEnvInvalid"),
+  });
   const customHeaders = await askCustomHeaders(io, existing?.customHeaders);
   return {
     id,
@@ -692,7 +742,7 @@ async function verifySavedConfig(
     saved.defaultProfile !== expected.defaultProfile ||
     saved.defaultLevel !== expected.defaultLevel
   ) {
-    throw new Error(io.t("init.savedMismatch"));
+    throw new ReqraftError("config.not_saved", EXIT_CODES.GENERAL_ERROR);
   }
 
   io.write(`\n${formatInitStatus(io.t("init.saved"), "success", io.visual)}\n\n`);
@@ -729,18 +779,7 @@ async function maybeRunConnectionTest(
 
   const startedAt = Date.now();
   try {
-    const provider = createProvider(config.defaultProvider, env, config);
-    await provider.generate({
-      systemPrompt: "Réponds brièvement.",
-      userPrompt: "Test de connexion Reqraft.",
-      model: config.defaultModel,
-      temperature: REPROMPT_POLICY.runtime.connectionCheckTemperature,
-      maxOutputTokens: REPROMPT_POLICY.runtime.connectionCheckMaxOutputTokens,
-      stream: false,
-      signal: AbortSignal.timeout(
-        Math.min(config.timeoutMs, REPROMPT_POLICY.runtime.connectionCheckTimeoutMs),
-      ),
-    });
+    await checkConnection(config, env);
     io.write(
       `${formatInitStatus(
         io.t("init.connectionSuccess", { durationMs: Date.now() - startedAt }),
@@ -758,6 +797,35 @@ async function maybeRunConnectionTest(
         io.visual,
       )}\n`,
     );
+  }
+}
+
+/**
+ * One small generation: it checks the key, the model and the credit at once.
+ *
+ * An empty answer passes: a model that thinks first can spend the whole budget
+ * before writing, yet the provider was reached, the key accepted and the model
+ * found.
+ */
+async function checkConnection(config: Config, env: NodeJS.ProcessEnv): Promise<void> {
+  const provider = createProvider(config.defaultProvider, env, config);
+  try {
+    await provider.generate({
+      // Several adapters always ask for JSON output, which OpenAI refuses when
+      // no message mentions JSON.
+      systemPrompt: 'Réponds uniquement avec cet objet JSON : {"ok":true}',
+      userPrompt: "Test de connexion Reqraft.",
+      model: config.defaultModel,
+      temperature: REPROMPT_POLICY.runtime.connectionCheckTemperature,
+      maxOutputTokens: REPROMPT_POLICY.runtime.connectionCheckMaxOutputTokens,
+      stream: false,
+      signal: AbortSignal.timeout(
+        Math.min(config.timeoutMs, REPROMPT_POLICY.runtime.connectionCheckTimeoutMs),
+      ),
+    });
+  } catch (error) {
+    if (error instanceof ReqraftError && error.errorCode === "result.empty") return;
+    throw error;
   }
 }
 
@@ -867,7 +935,7 @@ function createIo(
   env: NodeJS.ProcessEnv,
   t: Translator,
 ): InitIo {
-  const rl = readline.createInterface({ input, output });
+  const questions = openQuestions(input, output);
   const visual = detectCapabilities(env, Boolean((output as Writable & { isTTY?: boolean }).isTTY));
   return {
     visual,
@@ -875,15 +943,11 @@ function createIo(
     write(message: string): void {
       output.write(message);
     },
-    question(prompt: string): Promise<string> {
-      return new Promise((resolve) => {
-        rl.question(prompt, (answer) => {
-          resolve(answer.trim());
-        });
-      });
+    async question(prompt: string): Promise<string> {
+      return (await questions.ask(prompt)).trim();
     },
     close(): void {
-      rl.close();
+      questions.close();
     },
   };
 }
@@ -918,19 +982,34 @@ async function askMenu(
 }
 
 async function askConfirm(io: InitIo, question: string, defaultValue: boolean): Promise<boolean> {
-  const suffix = defaultValue ? "O/n" : "o/N";
+  const suffix = io.t(defaultValue ? "init.yesByDefault" : "init.noByDefault");
   for (;;) {
-    const answer = (await io.question(formatInitPrompt(question, suffix, io.visual))).toLowerCase();
+    const answer = await io.question(formatInitPrompt(question, suffix, io.visual));
     if (!answer) {
       return defaultValue;
     }
-    if (["o", "oui", "y", "yes"].includes(answer)) {
-      return true;
-    }
-    if (["n", "non", "no"].includes(answer)) {
-      return false;
+    const decided = readYesOrNo(answer);
+    if (decided !== undefined) {
+      return decided;
     }
     io.write(`${formatInitStatus(io.t("init.yesNo"), "error", io.visual)}\n`);
+  }
+}
+
+interface ValidTextQuestion {
+  question: string;
+  /** What Enter answers. */
+  proposed: string;
+  accepts: (answer: string) => boolean;
+  refusal: string;
+}
+
+/** Asks until the answer is accepted; a refusal never repeats what was typed. */
+async function askValidText(io: InitIo, asked: ValidTextQuestion): Promise<string> {
+  for (;;) {
+    const answer = await askText(io, asked.question, asked.proposed);
+    if (asked.accepts(answer)) return answer;
+    io.write(`${formatInitStatus(asked.refusal, "error", io.visual)}\n`);
   }
 }
 

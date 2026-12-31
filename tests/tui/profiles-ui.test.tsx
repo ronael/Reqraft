@@ -126,12 +126,12 @@ describe("profile picker", () => {
 
 describe("profile actions", () => {
   test("offers every action on a local profile", () => {
-    const entries = profileActions(true, t);
+    const entries = profileActions("local", t);
     expect(entries.filter((entry) => entry.unavailable !== undefined)).toEqual([]);
   });
 
   test("marks edit and delete unavailable on a built-in", () => {
-    const entries = profileActions(false, t);
+    const entries = profileActions("builtin", t);
     const blocked = entries
       .filter((entry) => entry.unavailable !== undefined)
       .map((entry) => entry.id);
@@ -141,12 +141,22 @@ describe("profile actions", () => {
     expect(blocked).toEqual(["edit", "open", "delete"]);
   });
 
+  test("copies and exports a project's profile, which the repository alone changes", () => {
+    const entries = profileActions("project", t);
+    const blocked = entries.filter((entry) => entry.unavailable !== undefined);
+
+    expect(blocked.map((entry) => entry.id)).toEqual(["edit", "open", "delete"]);
+    expect(new Set(blocked.map((entry) => entry.unavailable))).toEqual(
+      new Set(["profil du projet"]),
+    );
+  });
+
   test("states the reason rather than hiding the row", async () => {
     const frame = await frameOf(
       <ProfileActions
         open
         profileId="clean"
-        isLocal={false}
+        origin="builtin"
         highlighted={0}
         terminalWidth={78}
         terminalHeight={20}

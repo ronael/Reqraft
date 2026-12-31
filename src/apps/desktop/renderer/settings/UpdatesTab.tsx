@@ -17,6 +17,7 @@ export function describeUpdateState(state: DesktopUpdateState | null, t: Transla
     return t("settings.updates.available", { version: state.latestVersion ?? "" });
   }
   if (state.status === "up-to-date") return t("settings.updates.upToDate");
+  if (state.status === "store") return t("settings.updates.store");
   return t("settings.updates.error");
 }
 
@@ -28,11 +29,42 @@ export function updateStateTone(state: DesktopUpdateState | null): MessageTone {
   return "info";
 }
 
+/**
+ * The Store edition has a single action: the Store installs its updates, and
+ * the GitHub installer must not reach it.
+ */
+function UpdateActions(props: Readonly<UpdatesTabProps>): React.JSX.Element {
+  const t = useT();
+  if (props.state?.status === "store") {
+    return (
+      <div className="settings-actions">
+        <Button variant="neutral" onClick={props.onOpenDownload}>
+          <ExternalLink size={13} aria-hidden /> {t("settings.updates.openStore")}
+        </Button>
+      </div>
+    );
+  }
+
+  const checking = props.state?.status === "checking";
+  return (
+    <div className="settings-actions">
+      <Button variant="neutral" disabled={checking} aria-busy={checking} onClick={props.onCheck}>
+        <RefreshCw size={13} className={checking ? "spin" : undefined} aria-hidden />
+        {t("settings.updates.check")}
+      </Button>
+      {props.state?.status === "available" && (
+        <Button className="settings-action-entering" onClick={props.onOpenDownload}>
+          <ExternalLink size={13} aria-hidden /> {t("settings.updates.download")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export function UpdatesTab(props: Readonly<UpdatesTabProps>): React.JSX.Element {
   const t = useT();
-  const checking = props.state?.status === "checking";
-  const available = props.state?.status === "available";
   const failed = props.state?.status === "error";
+  const fromStore = props.state?.status === "store";
 
   return (
     <>
@@ -54,45 +86,32 @@ export function UpdatesTab(props: Readonly<UpdatesTabProps>): React.JSX.Element 
                 <span className="settings-state mono">{props.state?.currentVersion ?? "—"}</span>
               </span>
             </div>
-            <div className="settings-group-row">
-              <span className="settings-row-icon">
-                <CloudDownload size={18} strokeWidth={1.7} aria-hidden />
-              </span>
-              <span className="settings-group-copy">
-                <span className="settings-row-title">{t("settings.updates.latest")}</span>
-                <span className="settings-row-detail">{t("settings.updates.latestDetail")}</span>
-              </span>
-              <span className="settings-row-control">
-                <span className="settings-state mono">{props.state?.latestVersion ?? "—"}</span>
-              </span>
-            </div>
+            {!fromStore && (
+              <div className="settings-group-row">
+                <span className="settings-row-icon">
+                  <CloudDownload size={18} strokeWidth={1.7} aria-hidden />
+                </span>
+                <span className="settings-group-copy">
+                  <span className="settings-row-title">{t("settings.updates.latest")}</span>
+                  <span className="settings-row-detail">{t("settings.updates.latestDetail")}</span>
+                </span>
+                <span className="settings-row-control">
+                  <span className="settings-state mono">{props.state?.latestVersion ?? "—"}</span>
+                </span>
+              </div>
+            )}
           </div>
 
           <div className="settings-group-foot settings-group-foot-split">
             <InlineMessage tone={updateStateTone(props.state)} role={failed ? "alert" : "status"}>
               {describeUpdateState(props.state, t)}
             </InlineMessage>
-            <div className="settings-actions">
-              <Button
-                variant="neutral"
-                disabled={checking}
-                aria-busy={checking}
-                onClick={props.onCheck}
-              >
-                <RefreshCw size={13} className={checking ? "spin" : undefined} aria-hidden />
-                {t("settings.updates.check")}
-              </Button>
-              {available && (
-                <Button className="settings-action-entering" onClick={props.onOpenDownload}>
-                  <ExternalLink size={13} aria-hidden /> {t("settings.updates.download")}
-                </Button>
-              )}
-            </div>
+            <UpdateActions {...props} />
           </div>
         </div>
       </section>
 
-      <p className="settings-note muted">{t("settings.updates.startupNote")}</p>
+      {!fromStore && <p className="settings-note muted">{t("settings.updates.startupNote")}</p>}
     </>
   );
 }

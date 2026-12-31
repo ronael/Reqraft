@@ -10,6 +10,8 @@ import { InlineMessage } from "../shared/InlineMessage.js";
 import { ipcFailureMessage } from "../shared/ipc-failure.js";
 import { Select } from "../shared/Select.js";
 import { useT, type Translate } from "../shared/i18n.js";
+import { Toast, useToast } from "../shared/Toast.js";
+import { useNewestValue } from "../shared/useNewestValue.js";
 import { ProviderLogo } from "./ProviderLogo.js";
 
 /**
@@ -20,6 +22,9 @@ import { ProviderLogo } from "./ProviderLogo.js";
  * fichier de démarrage, ou donne de quoi le faire soi-même : la ligne, ou une
  * consigne qu'un agent exécute. Chaque action garde son propre état, pour
  * qu'une copie ou une vérification ne grise pas l'activation d'un autre agent.
+ *
+ * Tout se relit au retour dans la fenêtre : c'est au terminal que l'on installe
+ * `rp` ou que l'on colle une ligne.
  */
 
 const AGENT_LOGOS: Partial<Record<string, "openai" | "anthropic">> = {
@@ -30,39 +35,51 @@ const AGENT_LOGOS: Partial<Record<string, "openai" | "anthropic">> = {
 /** What the user asked to see once copied: a line, or the agent prompt. */
 type Shown = { kind: "prompt" } | { kind: "line"; id: string } | null;
 
-export function AgentsTab(): React.JSX.Element {
+interface AgentsTabProps {
+  /** Ctrl+G shows the draft in the capsule while the app is open. */
+  reviewInApp: boolean;
+  onReviewInAppChange(inApp: boolean): void;
+}
+
+export function AgentsTab(props: Readonly<AgentsTabProps>): React.JSX.Element {
   const t = useT();
-  const [state, setState] = useState<DesktopAgentsState | null>(null);
+  const { value: state, showSaved, showRead } = useNewestValue<DesktopAgentsState | null>(null);
+  const { toast, show: announce, dismiss } = useToast();
   const [loadError, setLoadError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [switching, setSwitching] = useState<Partial<Record<string, boolean>>>({});
   const [rowErrors, setRowErrors] = useState<Partial<Record<string, string>>>({});
   const [justEnabled, setJustEnabled] = useState<string | null>(null);
   const [shown, setShown] = useState<Shown>(null);
-  const [reviewSaving, setReviewSaving] = useState(false);
-  const [reviewError, setReviewError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setChecking(true);
     try {
-      setState(await window.reqraft.agentsState());
-      setLoadError(null);
+      if (await showRead(window.reqraft.agentsState())) setLoadError(null);
     } catch (error) {
       setLoadError(ipcFailureMessage(error));
     } finally {
       setChecking(false);
     }
-  }, []);
+  }, [showRead]);
 
   useEffect(() => {
-    void load();
+    const read = (): void => {
+      void load();
+    };
+    read();
+    window.addEventListener("focus", read);
+    return () => {
+      window.removeEventListener("focus", read);
+    };
   }, [load]);
 
   const toggle = async (agent: DesktopAgentStatus, enabled: boolean): Promise<void> => {
     setSwitching((current) => ({ ...current, [agent.id]: true }));
     setRowErrors((current) => ({ ...current, [agent.id]: undefined }));
     try {
-      setState(await window.reqraft.setAgentEnabled(agent.id, enabled));
+      showSaved(await window.reqraft.setAgentEnabled(agent.id, enabled));
+      setLoadError(null);
       setJustEnabled(enabled ? agent.id : null);
       setShown(null);
     } catch (error) {
@@ -72,40 +89,36 @@ export function AgentsTab(): React.JSX.Element {
     }
   };
 
-  const chooseReview = async (inApp: boolean): Promise<void> => {
-    setReviewSaving(true);
-    setReviewError(null);
-    try {
-      setState(await window.reqraft.setReviewInApp(inApp));
-    } catch (error) {
-      setReviewError(ipcFailureMessage(error));
-    } finally {
-      setReviewSaving(false);
-    }
-  };
-
   const copy = (request: AgentCopyRequest, then: Shown): void => {
-    void window.reqraft.copyAgentText(request).catch(() => undefined);
+    window.reqraft.copyAgentText(request).then(
+      () => {
+        announce(t("settings.agents.copied"));
+      },
+      (error: unknown) => {
+        announce(ipcFailureMessage(error), "error");
+      },
+    );
+    // Shown whatever becomes of the copy: it can still be selected by hand.
     setShown(then);
   };
 
+  const unread = loadError !== null && (
+    <InlineMessage tone="error" role="alert">
+      {loadError}
+    </InlineMessage>
+  );
   if (state === null) {
-    return loadError === null ? (
-      <p className="provider-empty">{t("settings.agents.loading")}</p>
-    ) : (
-      <InlineMessage tone="error" role="alert">
-        {loadError}
-      </InlineMessage>
-    );
+    return unread || <p className="provider-empty">{t("settings.agents.loading")}</p>;
   }
 
-  const canWrite = state.cli.installed && state.shell !== null;
+  const canWrite = state.cli.installed && state.cli.updateCommand === null && state.shell !== null;
   // Installed agents, supported or not, and the featured ones even when
   // missing; the other supported agents fit in one line under the list.
   const visible = state.agents.filter((agent) => agent.path !== null || agent.featured);
 
   return (
     <>
+      {unread}
       <section className="provider-section">
         <div className="provider-section-head">
           <h3 className="settings-subhead">{t("settings.agents.cliSection")}</h3>
@@ -145,6 +158,9 @@ export function AgentsTab(): React.JSX.Element {
               key={agent.id}
               agent={agent}
               canWrite={canWrite}
+              needed={t(
+                state.cli.installed ? "settings.agents.needsNewerCli" : "settings.agents.needsCli",
+              )}
               busy={switching[agent.id] === true}
               error={rowErrors[agent.id]}
               justEnabled={justEnabled === agent.id}
@@ -184,18 +200,14 @@ export function AgentsTab(): React.JSX.Element {
                 <span className="provider-name-text">{t("settings.agents.reviewTitle")}</span>
               </span>
               <span className="settings-row-detail">{t("settings.agents.reviewDetail")}</span>
-              {reviewError !== null && (
-                <InlineMessage tone="error" role="alert" className="agents-ready">
-                  {reviewError}
-                </InlineMessage>
-              )}
             </span>
             <span className="provider-key-control">
               <Select
-                value={state.reviewInApp ? "app" : "terminal"}
+                value={props.reviewInApp ? "app" : "terminal"}
                 ariaLabel={t("settings.agents.reviewTitle")}
-                disabled={reviewSaving}
-                onChange={(value) => void chooseReview(value === "app")}
+                onChange={(value) => {
+                  props.onReviewInAppChange(value === "app");
+                }}
                 options={[
                   { value: "app", label: t("settings.agents.reviewInApp") },
                   { value: "terminal", label: t("settings.agents.reviewInTerminal") },
@@ -205,6 +217,7 @@ export function AgentsTab(): React.JSX.Element {
           </div>
         </div>
       </section>
+      <Toast toast={toast} onDismiss={dismiss} />
     </>
   );
 }
@@ -220,6 +233,8 @@ function CliRow(
 ): React.JSX.Element {
   const { state, t } = props;
   const cli = state.cli;
+  // Missing, or too old to rewrite a draft: the same command settles both.
+  const command = cli.installed ? cli.updateCommand : cli.installCommand;
   return (
     <div className="provider-row">
       <span className="provider-logo agents-cli-logo" aria-hidden>
@@ -228,13 +243,13 @@ function CliRow(
       <span className="provider-copy">
         <span className="settings-row-title provider-name">
           <span className="provider-name-text">{t("settings.agents.cliName")}</span>
-          {cli.installed && (
+          {command === null && (
             <span className="provider-default-badge agents-badge-on">
               <Check size={11} aria-hidden /> {t("settings.agents.installedBadge")}
             </span>
           )}
         </span>
-        {cli.installed ? (
+        {cli.installed && (
           <>
             <span className="settings-row-detail mono">
               {cli.version === null
@@ -247,14 +262,17 @@ function CliRow(
               </span>
             )}
           </>
-        ) : (
+        )}
+        {command !== null && (
           <>
-            <span className="settings-row-detail">{t("settings.agents.cliMissing")}</span>
-            <code className="agents-command">{cli.installCommand}</code>
+            <span className="settings-row-detail">
+              {t(cli.installed ? "settings.agents.cliOutdated" : "settings.agents.cliMissing")}
+            </span>
+            <code className="agents-command">{command}</code>
           </>
         )}
       </span>
-      {!cli.installed && (
+      {command !== null && (
         <span className="provider-key-control">
           <Button
             variant="neutral"
@@ -278,6 +296,8 @@ function AgentRow(
   props: Readonly<{
     agent: DesktopAgentStatus;
     canWrite: boolean;
+    /** What is missing before a line can be written. */
+    needed: string;
     busy: boolean;
     error: string | undefined;
     justEnabled: boolean;
@@ -312,9 +332,7 @@ function AgentRow(
           )}
         </span>
         <span className="settings-row-detail">
-          {agent.supported
-            ? t("settings.agents.how", { shortcut: agent.shortcut ?? "" })
-            : agent.reason}
+          {agent.reason ?? t("settings.agents.how", { shortcut: agent.shortcut ?? "" })}
         </span>
         <span className="settings-row-detail mono">
           {agent.path === null
@@ -340,7 +358,7 @@ function AgentRow(
           </InlineMessage>
         )}
       </span>
-      {agent.supported && (
+      {agent.reason === null && (
         <span className="provider-key-control">
           {agent.enabled ? (
             <Button
@@ -359,7 +377,7 @@ function AgentRow(
               </Button>
               <Button
                 disabled={!props.canWrite || props.busy}
-                title={props.canWrite ? undefined : t("settings.agents.needsCli")}
+                title={props.canWrite ? undefined : props.needed}
                 onClick={() => {
                   props.onToggle(true);
                 }}

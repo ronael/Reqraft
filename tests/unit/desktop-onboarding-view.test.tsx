@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { userEvent, type UserEvent } from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi, type Mock } from "vitest";
 import { OnboardingApp } from "@/apps/desktop/renderer/onboarding/OnboardingApp.js";
 import { WELCOME_TOUR_SLIDES } from "@/apps/desktop/renderer/onboarding/WelcomeTour.js";
 import { TranslationProvider } from "@/apps/desktop/renderer/shared/i18n.js";
+import { formatAccelerator } from "@/apps/desktop/renderer/shared/shortcut-labels.js";
 import { IPC_CHANNELS } from "@/apps/desktop/shared/ipc-channels.js";
 import type {
   CredentialSaveRequest,
@@ -54,6 +55,7 @@ const ANTHROPIC: OnboardingProviderOption = {
   supportsSecureAuth: true,
   credentialConfigured: false,
   credentialSource: "not_configured",
+  keyPage: true,
   models: [
     { id: "claude-sonnet-4-5", name: "Claude Sonnet 4.5", description: "", recommended: true },
     { id: "claude-haiku-4-5", name: "Claude Haiku 4.5", description: "", recommended: false },
@@ -154,6 +156,11 @@ interface FauxPont {
   readonly completeWelcomeTour: Mock<ReqraftBridge["completeWelcomeTour"]>;
   readonly saveCredential: Mock<ReqraftBridge["saveCredential"]>;
   readonly completeOnboarding: Mock<ReqraftBridge["completeOnboarding"]>;
+  readonly openProviderKeyPage: Mock<ReqraftBridge["openProviderKeyPage"]>;
+  readonly shortcutsState: Mock<ReqraftBridge["shortcutsState"]>;
+  readonly loginItemState: Mock<ReqraftBridge["loginItemState"]>;
+  readonly setLoginItem: Mock<ReqraftBridge["setLoginItem"]>;
+  readonly openInputCapsule: Mock<ReqraftBridge["openInputCapsule"]>;
 }
 
 interface OptionsPont {
@@ -219,7 +226,7 @@ function installerPont(options: OptionsPont): FauxPont {
     profileCatalog: vi.fn<ReqraftBridge["profileCatalog"]>(() =>
       profils instanceof Error
         ? Promise.reject(profils)
-        : Promise.resolve({ entries: [...profils], problems: [] }),
+        : Promise.resolve({ entries: [...profils], problems: [], defaultProfile: "auto" }),
     ),
     onboardingState: vi.fn<ReqraftBridge["onboardingState"]>(lireEtat),
     completeWelcomeTour: vi.fn<ReqraftBridge["completeWelcomeTour"]>(() => Promise.resolve(etat())),
@@ -229,11 +236,34 @@ function installerPont(options: OptionsPont): FauxPont {
     completeOnboarding: vi.fn<ReqraftBridge["completeOnboarding"]>(() =>
       Promise.resolve({ config: CONFIG_ENREGISTREE, state: INSTALLATION_UTILISABLE }),
     ),
+    openProviderKeyPage: vi.fn<ReqraftBridge["openProviderKeyPage"]>(() => Promise.resolve()),
+    shortcutsState: vi.fn<ReqraftBridge["shortcutsState"]>(() =>
+      Promise.resolve({
+        registered: [
+          { accelerator: "Command+Control+R", label: "⌘⌃R", intent: "capture" },
+          { accelerator: "Command+Control+N", label: "⌘⌃N", intent: "input" },
+        ],
+        rejected: [],
+        conflicts: [],
+        suspended: false,
+      }),
+    ),
+    loginItemState: vi.fn<ReqraftBridge["loginItemState"]>(() =>
+      Promise.resolve({ available: true, managedBy: "app", enabled: false, needsApproval: false }),
+    ),
+    setLoginItem: vi.fn<ReqraftBridge["setLoginItem"]>((enabled) =>
+      Promise.resolve({ available: true, managedBy: "app", enabled, needsApproval: false }),
+    ),
+    openInputCapsule: vi.fn<ReqraftBridge["openInputCapsule"]>(() => Promise.resolve()),
   };
   // Le pont réel porte une quarantaine de fonctions ; l'onboarding en touche
-  // six. Les autres restent absentes : un appel inattendu doit échouer
+  // douze. Les autres restent absentes : un appel inattendu doit échouer
   // bruyamment, pas rendre `undefined`.
-  window.reqraft = { platform: "darwin", ...pont } as unknown as ReqraftBridge;
+  window.reqraft = {
+    platform: "darwin",
+    onProfilesChanged: () => () => undefined,
+    ...pont,
+  } as unknown as ReqraftBridge;
   return pont;
 }
 
@@ -356,6 +386,102 @@ describe("l'ouverture de l'onboarding", () => {
   });
 });
 
+/** Un `rp auth login`, un fichier corrigé : ce qui change pendant que la fenêtre attend. */
+describe("le retour dans l'onboarding après un passage par le terminal", () => {
+  async function revenir(): Promise<void> {
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+      await Promise.resolve();
+    });
+  }
+
+  it("voit la clé enregistrée entre-temps, sans toucher à ce qui est choisi ou tapé", async () => {
+    const montage = await ouvrirFormulaire();
+    const { pont, user } = montage;
+    await choisir(user, t("onboarding.defaultProfile"), "Clean");
+    expect(bouton(t("onboarding.finish")).disabled).toBe(true);
+
+    pont.onboardingState.mockResolvedValue(CLE_ENREGISTREE);
+    await revenir();
+
+    expect(await screen.findByText(t("onboarding.keyInKeychain"))).toBeTruthy();
+    expect(screen.queryByLabelText(LIBELLE_CLE, { exact: false })).toBeNull();
+    expect((await terminer(montage))?.profile).toBe("clean");
+  });
+
+  it("garde la clé en cours de saisie quand rien n'a changé dehors", async () => {
+    const { user } = await ouvrirFormulaire();
+    await user.type(champCle(), "sk-ant-en-cours");
+
+    await revenir();
+
+    expect(champCle().value).toBe("sk-ant-en-cours");
+  });
+
+  it("s'ouvre une fois corrigé le fichier qui ne se lisait pas", async () => {
+    const { pont } = monterOnboarding({
+      etatInitial: () => Promise.reject(new Error("illisible")),
+    });
+    await screen.findByRole("alert");
+
+    pont.onboardingState.mockResolvedValue(etat());
+    await revenir();
+
+    expect(await screen.findByRole("heading", { name: t("onboarding.title") })).toBeTruthy();
+    // L'échec de lecture appartenait à l'écran d'attente, pas au formulaire.
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("reste utilisable quand la relecture échoue", async () => {
+    const { pont } = await ouvrirFormulaire({ etatInitial: CLE_ENREGISTREE });
+
+    pont.onboardingState.mockRejectedValue(new Error("illisible"));
+    await revenir();
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(bouton(t("onboarding.finish")).disabled).toBe(false);
+  });
+
+  it("ne redit pas « aucune clé » après l'enregistrement, sur une réponse en retard", async () => {
+    const { pont, user } = await ouvrirFormulaire();
+    const reponses: ((etatLu: OnboardingStateResponse) => void)[] = [];
+    pont.onboardingState.mockReturnValueOnce(
+      new Promise((resolve) => {
+        reponses.push(resolve);
+      }),
+    );
+    await revenir();
+    pont.onboardingState.mockResolvedValue(CLE_ENREGISTREE);
+    await user.type(champCle(), CLE);
+    await user.click(bouton(t("onboarding.verifyAndSave")));
+    await screen.findByText(t("onboarding.keyInKeychain"));
+
+    await act(async () => {
+      reponses[0]?.(etat());
+      await Promise.resolve();
+    });
+
+    expect(screen.getByText(t("onboarding.keyInKeychain"))).toBeTruthy();
+  });
+
+  it("propose un profil ajouté entre-temps", async () => {
+    const { pont, user } = await ouvrirFormulaire({ etatInitial: CLE_ENREGISTREE });
+    pont.profileCatalog.mockResolvedValue({
+      entries: [
+        ...PROFILS,
+        { id: "devis", name: "Devis", description: "Nos devis", origin: "local" },
+      ],
+      problems: [],
+      defaultProfile: "auto",
+    });
+
+    await revenir();
+
+    await user.click(await menu(t("onboarding.defaultProfile")));
+    expect(screen.getByRole("option", { name: "Devis" })).toBeTruthy();
+  });
+});
+
 describe("la langue", () => {
   it("passe la fenêtre en français dès qu'on le choisit, et l'enregistre avec le reste", async () => {
     const montage = await ouvrirFormulaire({ etatInitial: CLE_ENREGISTREE });
@@ -366,6 +492,18 @@ describe("la langue", () => {
     expect(montage.pont.readLocale).toHaveBeenLastCalledWith("fr");
     expect((await menu(fr("onboarding.language"))).textContent).toBe(fr("settings.languageFr"));
     expect((await terminer(montage, fr("onboarding.finish")))?.uiLocale).toBe("fr");
+  });
+
+  it("donne aussi son titre à la fenêtre, celui de la barre des tâches", async () => {
+    document.title = "Reqraft";
+    const { user } = await ouvrirFormulaire();
+    expect(document.title).toBe(t("main.onboardingTitle"));
+
+    await choisir(user, t("onboarding.language"), t("settings.languageFr"));
+
+    await waitFor(() => {
+      expect(document.title).toBe(fr("main.onboardingTitle"));
+    });
   });
 });
 
@@ -450,6 +588,20 @@ describe("la clé API", () => {
     expect(bouton(t("onboarding.finish")).disabled).toBe(false);
   });
 
+  it("redemande une clé que le stockage sécurisé n'a plus, sans bloquer la suite", async () => {
+    await ouvrirFormulaire({
+      etatInitial: etat({
+        providers: fournisseurs({ credentialConfigured: true, credentialSource: "memory" }),
+      }),
+    });
+
+    const origine = screen.getByText(t("onboarding.keyInMemory"));
+    expect(origine.className).not.toContain("onboarding-source-ok");
+    expect(origine.querySelector("svg")).toBeNull();
+    expect(champCle()).toBeTruthy();
+    expect(bouton(t("onboarding.finish")).disabled).toBe(false);
+  });
+
   it("ne lance pas deux vérifications à la fois", async () => {
     const { pont, user } = await ouvrirFormulaire();
     pont.saveCredential.mockReturnValue(jamais());
@@ -476,9 +628,21 @@ describe("la clé API", () => {
     });
     expect(champCle().value).toBe(CLE);
     expect(screen.queryByRole("status")).toBeNull();
-    expect(pont.onboardingState).toHaveBeenCalledTimes(1);
     expect(bouton(t("onboarding.verifyAndSave")).disabled).toBe(false);
     expect(bouton(t("onboarding.finish")).disabled).toBe(true);
+  });
+
+  it("voit la clé enregistrée malgré des réglages qui ne s'écrivent pas", async () => {
+    const { pont, user } = await ouvrirFormulaire();
+    const refus = "The disk is full.";
+    pont.saveCredential.mockRejectedValueOnce(rejetIpc("credential:save", refus));
+    pont.onboardingState.mockResolvedValue(CLE_ENREGISTREE);
+
+    await user.type(champCle(), CLE);
+    await user.click(bouton(t("onboarding.verifyAndSave")));
+
+    expect(await screen.findByText(t("onboarding.keyInKeychain"))).toBeTruthy();
+    expect(texteDe("alert")).toBe(refus);
   });
 
   it("laisse réessayer après une panne réseau, et efface l'erreur quand ça passe", async () => {
@@ -486,7 +650,6 @@ describe("la clé API", () => {
     const panne =
       "Anthropic is unreachable. Check the network connection and provider base URL, then retry.";
     pont.saveCredential.mockRejectedValueOnce(rejetIpc("credential:save", panne));
-    pont.onboardingState.mockResolvedValue(CLE_ENREGISTREE);
 
     await user.type(champCle(), CLE);
     await user.click(bouton(t("onboarding.verifyAndSave")));
@@ -494,6 +657,7 @@ describe("la clé API", () => {
       expect(texteDe("alert")).toBe(panne);
     });
 
+    pont.onboardingState.mockResolvedValue(CLE_ENREGISTREE);
     await user.click(bouton(t("onboarding.verifyAndSave")));
 
     await waitFor(() => {
@@ -676,9 +840,8 @@ describe("la fin de la configuration", () => {
       profile: "auto",
       level: "standard",
     });
-    await waitFor(() => {
-      expect(bouton(t("onboarding.finish")).disabled).toBe(false);
-    });
+    // L'installation est utilisable : la fenêtre passe au mode d'emploi.
+    expect(await screen.findByRole("heading", { name: t("onboarding.readyTitle") })).toBeDefined();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
@@ -724,6 +887,16 @@ describe("la fin de la configuration", () => {
 
 describe("la visite de bienvenue avant le formulaire", () => {
   const PREMIER_ECRAN = t(WELCOME_TOUR_SLIDES[0].title);
+
+  it("montre le raccourci de capture réellement enregistré", async () => {
+    monterOnboarding({ etatInitial: etat({ welcomeTourRequired: true }) });
+
+    await screen.findByRole("heading", { name: PREMIER_ECRAN });
+    // ⌘⌃R, le défaut de macOS, et non le ⌘⌥R que la visite écrivait en dur.
+    expect(
+      await screen.findByText(formatAccelerator("Command+Control+R", t, "darwin")),
+    ).toBeDefined();
+  });
 
   it("passe d'abord par la visite quand elle est due, puis ouvre le formulaire", async () => {
     const { pont, user } = monterOnboarding({ etatInitial: etat({ welcomeTourRequired: true }) });
@@ -771,5 +944,155 @@ describe("la visite de bienvenue avant le formulaire", () => {
     expect(await screen.findByRole("heading", { name: t("onboarding.title") })).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(pont.completeWelcomeTour).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("une clé à obtenir", () => {
+  it("mène à la page de clés du fournisseur, et dit ce qu'une clé coûte", async () => {
+    const montage = await ouvrirFormulaire();
+
+    expect(screen.getByText(t("onboarding.keyCost"))).toBeDefined();
+    await montage.user.click(bouton(t("onboarding.getKey", { provider: "Anthropic" })));
+
+    expect(montage.pont.openProviderKeyPage).toHaveBeenCalledWith("anthropic");
+  });
+
+  it("dit quand la page de clés ne s'ouvre pas", async () => {
+    const { pont, user } = await ouvrirFormulaire();
+    pont.openProviderKeyPage.mockRejectedValueOnce(
+      rejetIpc(IPC_CHANNELS.providerOpenKeyPage, "Failed to open URL"),
+    );
+
+    await user.click(bouton(t("onboarding.getKey", { provider: "Anthropic" })));
+
+    await screen.findByRole("alert");
+    expect(texteDe("alert")).toBe(t("settings.remedy.actionFailed"));
+  });
+
+  it("présente le point d'accès compatible comme un modèle local, sans clé", async () => {
+    const { user } = await ouvrirFormulaire();
+
+    await choisir(user, t("onboarding.provider"), "OpenAI Compatible");
+
+    expect(screen.getByText(t("onboarding.compatibleDetail"))).toBeDefined();
+  });
+});
+
+describe("la dernière étape", () => {
+  async function arriverAuMode(): Promise<Montage> {
+    const montage = await ouvrirFormulaire({ etatInitial: CLE_ENREGISTREE });
+    await terminer(montage);
+    await screen.findByRole("heading", { name: t("onboarding.readyTitle") });
+    return montage;
+  }
+
+  it("montre les raccourcis réellement enregistrés", async () => {
+    await arriverAuMode();
+
+    expect(await screen.findByText("⌘⌃R")).toBeDefined();
+    expect(screen.getByText("⌘⌃N")).toBeDefined();
+  });
+
+  it("ouvre Reqraft à l'ouverture de session et la capsule quand on essaie", async () => {
+    const montage = await arriverAuMode();
+    const fermer = vi.spyOn(window, "close").mockImplementation(() => undefined);
+
+    expect(
+      await screen.findByRole("checkbox", { name: commencePar(t("onboarding.loginItem")) }),
+    ).toHaveProperty("checked", true);
+    await montage.user.click(bouton(t("onboarding.tryNow")));
+
+    await waitFor(() => {
+      expect(fermer).toHaveBeenCalled();
+    });
+    expect(montage.pont.setLoginItem).toHaveBeenCalledWith(true);
+    expect(montage.pont.openInputCapsule).toHaveBeenCalledOnce();
+    fermer.mockRestore();
+  });
+
+  it("reste là, et le dit, quand la capsule à essayer ne s'ouvre pas", async () => {
+    const montage = await arriverAuMode();
+    const fermer = vi.spyOn(window, "close").mockImplementation(() => undefined);
+    montage.pont.openInputCapsule.mockRejectedValue(new Error("no answer"));
+
+    const ouverture = await screen.findByRole("checkbox", {
+      name: commencePar(t("onboarding.loginItem")),
+    });
+
+    await montage.user.click(bouton(t("onboarding.tryNow")));
+
+    await screen.findByRole("alert");
+    expect(texteDe("alert")).toBe(t("settings.remedy.actionFailed"));
+    expect(fermer).not.toHaveBeenCalled();
+
+    // La page reste : l'ouverture de session, déjà inscrite, se retire encore.
+    await montage.user.click(ouverture);
+    await montage.user.click(bouton(t("onboarding.done")));
+    await waitFor(() => {
+      expect(fermer).toHaveBeenCalled();
+    });
+    expect(montage.pont.setLoginItem.mock.calls).toEqual([[true], [false]]);
+    fermer.mockRestore();
+  });
+
+  it("n'inscrit rien quand on décoche, et se ferme sans ouvrir la capsule", async () => {
+    const montage = await arriverAuMode();
+    const fermer = vi.spyOn(window, "close").mockImplementation(() => undefined);
+
+    await montage.user.click(
+      await screen.findByRole("checkbox", { name: commencePar(t("onboarding.loginItem")) }),
+    );
+    await montage.user.click(bouton(t("onboarding.done")));
+
+    await waitFor(() => {
+      expect(fermer).toHaveBeenCalled();
+    });
+    expect(montage.pont.setLoginItem).not.toHaveBeenCalled();
+    expect(montage.pont.openInputCapsule).not.toHaveBeenCalled();
+    fermer.mockRestore();
+  });
+
+  const NON_INSCRIT = {
+    available: true,
+    managedBy: "app",
+    enabled: false,
+    needsApproval: false,
+  } as const;
+
+  it.each([
+    {
+      cas: "le système refuse sans erreur",
+      reponse: () => Promise.resolve(NON_INSCRIT),
+      phrase: t("settings.loginItemFailed"),
+    },
+    {
+      cas: "la demande échoue",
+      reponse: () => Promise.reject(new Error("no answer")),
+      phrase: t("settings.loginItemFailed"),
+    },
+    {
+      cas: "macOS attend un accord",
+      reponse: () => Promise.resolve({ ...NON_INSCRIT, needsApproval: true }),
+      phrase: t("settings.loginItemNeedsApproval"),
+    },
+  ])("dit avant de se fermer que Reqraft ne s'ouvrira pas seul : $cas", async (essai) => {
+    const montage = await arriverAuMode();
+    const fermer = vi.spyOn(window, "close").mockImplementation(() => undefined);
+    montage.pont.setLoginItem.mockImplementation(essai.reponse);
+    await screen.findByRole("checkbox", { name: commencePar(t("onboarding.loginItem")) });
+
+    await montage.user.click(bouton(t("onboarding.done")));
+
+    await screen.findByRole("alert");
+    expect(texteDe("alert")).toBe(essai.phrase);
+    expect(fermer).not.toHaveBeenCalled();
+
+    // Dit une fois : le second clic termine, sans redemander.
+    await montage.user.click(bouton(t("onboarding.done")));
+    await waitFor(() => {
+      expect(fermer).toHaveBeenCalled();
+    });
+    expect(montage.pont.setLoginItem).toHaveBeenCalledOnce();
+    fermer.mockRestore();
   });
 });

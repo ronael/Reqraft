@@ -28,10 +28,11 @@ type EmptyCapture = Extract<CaptureSelectionResponse, { empty: true }>;
 /**
  * The notice of an empty capture. The copied text, when there is some, fills
  * the field: it is the fallback when the shortcut caught nothing, and it is
- * only sent on the user's ⌘⏎.
+ * only sent on the user's ⌘⏎. `offersCopiedText` is false when the field holds
+ * something else: what someone was writing when they pressed the shortcut.
  */
-export function emptyCaptureNotice(capture: EmptyCapture): CapsuleNotice {
-  const clipboardSuggested = capture.clipboardText !== undefined;
+export function emptyCaptureNotice(capture: EmptyCapture, offersCopiedText = true): CapsuleNotice {
+  const clipboardSuggested = offersCopiedText && capture.clipboardText !== undefined;
   if (capture.permission !== undefined) {
     return { kind: "permission", pane: capture.permission, blocked: "capture", clipboardSuggested };
   }

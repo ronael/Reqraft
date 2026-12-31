@@ -1,6 +1,11 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { setMainLocale } from "@/apps/desktop/main/i18n.js";
 import { IPC_CHANNELS } from "@/apps/desktop/shared/ipc-channels.js";
+import { saveConfig } from "@/config/loader.js";
+import { getConfigPath } from "@/config/paths.js";
+import { createDesktopTranslator } from "@/i18n/desktop/index.js";
 import { createTranslator } from "@/i18n/translate.js";
 import {
   corrompreLaConfiguration,
@@ -67,6 +72,28 @@ describe("a channel that reads a corrupted configuration", () => {
   });
 });
 
+describe("a value the contract refuses", () => {
+  // Zod's message is the list of its issues, in JSON and in English.
+  it.each(["en", "fr"] as const)("is a sentence in the window (%s)", async (locale) => {
+    await isolerLeDossierPersonnel();
+    const invoke = joindreProcessusPrincipal(dependancesSansTrousseau());
+    setMainLocale(locale);
+    try {
+      await expect(
+        invoke(IPC_CHANNELS.profileDuplicate, { sourceId: "clean", targetId: "con" }),
+      ).rejects.toHaveProperty(
+        "message",
+        asTheWindowSeesIt(
+          IPC_CHANNELS.profileDuplicate,
+          createDesktopTranslator(locale)("main.errorValueRefused"),
+        ),
+      );
+    } finally {
+      setMainLocale("en");
+    }
+  });
+});
+
 describe("a channel that fails for another reason", () => {
   it("words Reqraft's other codes the same way", async () => {
     await isolerLeDossierPersonnel();
@@ -79,6 +106,27 @@ describe("a channel that fails for another reason", () => {
       asTheWindowSeesIt(
         IPC_CHANNELS.profileDuplicate,
         t("error.profile.unknown", { profile: "ghost" }),
+      ),
+    );
+  });
+
+  it("names the folder where the system refused a file, not its own code", async () => {
+    await isolerLeDossierPersonnel();
+    // A file where the folder of the configuration has to be: a real refusal,
+    // the same on every system. macOS words it "EEXIST: file already exists,
+    // mkdir '…'", in English whatever the language of the window.
+    const taken = path.dirname(getConfigPath());
+    await mkdir(path.dirname(taken), { recursive: true });
+    await writeFile(taken, "");
+    const invoke = joindreProcessusPrincipal({ ...dependancesSansTrousseau(), saveConfig });
+
+    await expect(
+      invoke(IPC_CHANNELS.configWrite, { defaultLevel: "complete" }),
+    ).rejects.toHaveProperty(
+      "message",
+      asTheWindowSeesIt(
+        IPC_CHANNELS.configWrite,
+        createDesktopTranslator("en")("main.errorFileRefused", { folder: path.dirname(taken) }),
       ),
     );
   });

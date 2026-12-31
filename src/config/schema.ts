@@ -67,7 +67,6 @@ export const ConfigSchema = z
     stream: z.boolean().default(true),
     timeoutMs: IntegerSchema.positive().default(REPROMPT_POLICY.runtime.defaultTimeoutMs),
     maxOutputTokens: IntegerSchema.positive().optional(),
-    showChanges: z.boolean().default(false),
     showStats: BooleanConfigSchema.default(false),
     fidelityMode: z.enum(FIDELITY_MODES).default(DEFAULT_FIDELITY_MODE),
     telemetry: z.boolean().default(false),
@@ -135,7 +134,6 @@ const CONFIG_KEYS = [
   "stream",
   "timeoutMs",
   "maxOutputTokens",
-  "showChanges",
   "showStats",
   "fidelityMode",
   "telemetry",
@@ -146,12 +144,26 @@ const CONFIG_KEYS = [
 const BOOLEAN_CONFIG_KEYS = [
   "copyAfterGeneration",
   "stream",
-  "showChanges",
   "showStats",
   "telemetry",
 ] as const satisfies readonly ConfigKey[];
 
 const NUMBER_CONFIG_KEYS = ["timeoutMs", "maxOutputTokens"] as const satisfies readonly ConfigKey[];
+
+/** The keys that accept a closed list of values, and that list. */
+const LISTED_CONFIG_VALUES: Partial<Record<ConfigKey, readonly string[]>> = {
+  defaultProvider: BUILTIN_PROVIDER_IDS,
+  defaultLevel: RepromptLevelSchema.options,
+  fidelityMode: FIDELITY_MODES,
+  uiLocale: ["auto", ...UI_LOCALES],
+};
+
+/** Stand for the values expected in `config.value_invalid`: each language has its words. */
+export const POSITIVE_INTEGER = "positive-integer";
+export const MODEL_ID = "model-id";
+
+/** How `rp config` writes a key that has no value: only `maxOutputTokens` has no default. */
+export const UNSET_CONFIG_VALUE = "auto";
 
 export function mergeConfig(
   defaults: Config,
@@ -179,24 +191,54 @@ export function parseConfigValue(key: ConfigKey, value: string): unknown {
   }
 
   if (NUMBER_CONFIG_KEYS.includes(key as (typeof NUMBER_CONFIG_KEYS)[number])) {
-    return Number(value);
+    return parseConfigNumber(key, value);
   }
 
-  if (key === "uiLocale" && value !== "auto" && !UI_LOCALES.includes(value as "en" | "fr")) {
-    throw invalidConfigValue(key, "auto | en | fr");
+  const listed = LISTED_CONFIG_VALUES[key];
+  if (listed !== undefined && !listed.includes(value)) {
+    throw invalidConfigValue(key, listed.join(" | "));
   }
 
   if (key === "outputLanguage" && value.trim().length === 0) {
     throw invalidConfigValue(key, "auto | BCP 47");
   }
 
+  // Never an empty one: every request would fail.
+  if (key === "defaultModel") {
+    const model = value.trim();
+    if (model === "") throw invalidConfigValue(key, MODEL_ID);
+    return model;
+  }
+
   return value;
 }
 
-function invalidConfigValue(key: ConfigKey, expected: string): ReqraftError {
+function parseConfigNumber(key: ConfigKey, value: string): number | undefined {
+  const mayBeUnset = key === "maxOutputTokens";
+  if (mayBeUnset && value === UNSET_CONFIG_VALUE) return undefined;
+  const number = Number(value);
+  if (IntegerSchema.positive().safeParse(number).success) return number;
+  throw invalidConfigValue(
+    key,
+    mayBeUnset ? `${UNSET_CONFIG_VALUE} | ${POSITIVE_INTEGER}` : POSITIVE_INTEGER,
+  );
+}
+
+export function invalidConfigValue(key: ConfigKey, expected: string): ReqraftError {
   return new ReqraftError("config.value_invalid", EXIT_CODES.INVALID_CONFIGURATION, {
     params: { key, expected },
   });
+}
+
+/** The keys a configuration file was refused for; none when it could not be read at all. */
+export function refusedConfigKeys(error: unknown): string[] {
+  if (!(error instanceof z.ZodError)) return [];
+  const paths = error.issues.flatMap((issue) =>
+    issue.code === "unrecognized_keys"
+      ? issue.keys.map((key) => [...issue.path, key])
+      : [issue.path],
+  );
+  return [...new Set(paths.map((path) => path.join(".")))].filter((path) => path !== "");
 }
 
 export function isValidLevel(level: string): level is RepromptLevel {

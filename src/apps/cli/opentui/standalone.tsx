@@ -1,3 +1,5 @@
+import process from "node:process";
+import type { RepromptCliOptions } from "@/apps/cli/commands/reprompt.js";
 import { runOpenTuiAppV2 } from "@/apps/cli/tui/app/OpenTuiApp.js";
 import { loadConfig } from "@/config/loader.js";
 import { resolveUiLocale, systemLocaleCandidates } from "@/i18n/locale.js";
@@ -23,4 +25,7 @@ const t = createTranslator(locale);
 // so `getProfileOptions()` stays synchronous inside the OpenTUI tree.
 reportProfileCatalogProblems(await loadProfileCatalog(), console, t);
 
-await runOpenTuiAppV2(t);
+// Checked by the command that opened the interface (`launcher.ts`).
+const options = JSON.parse(process.argv[2] ?? "{}") as RepromptCliOptions;
+
+await runOpenTuiAppV2(t, options);

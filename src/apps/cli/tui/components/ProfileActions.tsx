@@ -4,6 +4,7 @@ import { TextAttributes } from "@opentui/core";
 import { Dialog } from "@/apps/cli/tui/primitives/Dialog.js";
 import { Stack } from "@/apps/cli/tui/primitives/Stack.js";
 import { theme } from "@/apps/cli/tui/theme/index.js";
+import type { ProfileOrigin } from "@/profiles/catalog.js";
 import type { Translator } from "@/i18n/translate.js";
 
 /**
@@ -13,10 +14,10 @@ import type { Translator } from "@/i18n/translate.js";
  * arrow-keys-and-Enter interaction every other overlay already has, so nothing
  * new has to be learned and no global shortcut is shadowed.
  *
- * Built-in profiles keep their rows instead of losing them. An action that
- * silently disappears reads as a bug; one shown as unavailable, with the reason
- * beside it, answers the question the user actually has — "why can I not edit
- * this one?".
+ * Built-in and project profiles keep their rows instead of losing them. An
+ * action that silently disappears reads as a bug; one shown as unavailable, with
+ * the reason beside it, answers the question the user actually has — "why can I
+ * not edit this one?".
  */
 
 export type ProfileActionId = "edit" | "open" | "duplicate" | "export" | "delete" | "create";
@@ -28,15 +29,24 @@ export interface ProfileActionEntry {
   unavailable?: string;
 }
 
+/** Why a profile cannot be changed from here, or undefined when it can. */
+function lockedReason(origin: ProfileOrigin, t: Translator): string | undefined {
+  if (origin === "local") return undefined;
+  return origin === "project"
+    ? t("tui.profileActions.projectLocked")
+    : t("tui.profileActions.builtinLocked");
+}
+
 /**
  * The action list for a profile of the given origin.
  *
- * Only `duplicate` and `export` work on a built-in: both produce something new
- * rather than touching what ships with the binary. `create` is always there —
- * it needs no profile at all.
+ * Only `duplicate` and `export` work on a built-in or on a project's profile:
+ * both produce something new rather than touching what ships with the binary, or
+ * a file the whole team shares. `create` is always there — it needs no profile
+ * at all.
  */
-export function profileActions(isLocal: boolean, t: Translator): ProfileActionEntry[] {
-  const locked = isLocal ? undefined : t("tui.profileActions.builtinLocked");
+export function profileActions(origin: ProfileOrigin, t: Translator): ProfileActionEntry[] {
+  const locked = lockedReason(origin, t);
   return [
     { id: "edit", label: t("tui.profileActions.edit"), unavailable: locked },
     // A built-in has no file to open: it is compiled into the binary.
@@ -51,7 +61,7 @@ export function profileActions(isLocal: boolean, t: Translator): ProfileActionEn
 export interface ProfileActionsProps {
   open: boolean;
   profileId: string;
-  isLocal: boolean;
+  origin: ProfileOrigin;
   highlighted: number;
   /** Id awaiting confirmation, which replaces the list with the question. */
   pendingDelete?: string | null;
@@ -64,7 +74,7 @@ export interface ProfileActionsProps {
 export function ProfileActions({
   open,
   profileId,
-  isLocal,
+  origin,
   highlighted,
   pendingDelete = null,
   terminalWidth,
@@ -73,7 +83,7 @@ export function ProfileActions({
   onSelect,
 }: Readonly<ProfileActionsProps>): React.ReactNode {
   const { color } = theme.tokens;
-  const entries = profileActions(isLocal, t);
+  const entries = profileActions(origin, t);
   const safeIndex = Math.min(highlighted, Math.max(0, entries.length - 1));
 
   // A deletion replaces the list rather than overlaying a second dialog: one

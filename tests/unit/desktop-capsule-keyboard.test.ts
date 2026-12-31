@@ -268,6 +268,56 @@ const DEVANT_UN_RESULTAT: Capsule = { state: "ready", comparison: NO_COMPARISON 
 const CMD_D: CapsuleKeyStroke = { key: "d", metaKey: true };
 const OPTION: CapsuleKeyStroke = { key: "Alt" };
 
+describe("la liste des profils ouverte", () => {
+  const dansLaListe = (stroke: CapsuleKeyStroke, state: CapsuleState = "ready") =>
+    resolveCapsuleKeyDown(stroke, { state, editing: false, picking: true });
+
+  it("garde esc pour elle : la capsule ne se ferme pas derrière", () => {
+    // La liste se referme seule sur esc. La fenêtre fermait en plus la
+    // capsule entière, et le résultat partait avec.
+    expect(dansLaListe({ key: "Escape" })).toBeNull();
+    expect(dansLaListe({ key: "Escape" }, "input")).toBeNull();
+  });
+
+  it("ne laisse pas ⏎ ni ⇥ agir derrière elle", () => {
+    expect(dansLaListe({ key: "Enter" })).toBeNull();
+    expect(dansLaListe({ key: "Tab" })).toBeNull();
+    expect(dansLaListe({ key: "r", metaKey: true })).toBeNull();
+  });
+
+  it("laisse la capsule interruptible", () => {
+    expect(dansLaListe({ key: ".", metaKey: true }, "streaming")).toBe("cancel");
+  });
+});
+
+describe("devant une erreur", () => {
+  it("⌘R relance, et retire le rechargement au navigateur", () => {
+    expect(touche({ key: "r", metaKey: true }, "error")).toBe("rerun");
+    expect(coupeLeDefaut({ key: "r", metaKey: true }, "error")).toBe(true);
+  });
+
+  it.each(["win32", "linux"] as const)("Ctrl+R relance sous %s", (platform) => {
+    expect(touche({ key: "r", ctrlKey: true }, "error", platform)).toBe("rerun");
+  });
+
+  it("⏎ ouvre les Réglages quand l'erreur s'y règle, et rien sinon", () => {
+    expect(
+      resolveCapsuleKeyDown(
+        { key: "Enter" },
+        { state: "error", editing: false, canOpenSettings: true },
+      ),
+    ).toBe("open-settings");
+    expect(touche({ key: "Enter" }, "error")).toBeNull();
+  });
+
+  it("les autres commandes du pied restent inertes", () => {
+    expect(touche({ key: "Enter" }, "error")).toBeNull();
+    expect(touche({ key: "c", metaKey: true }, "error")).toBeNull();
+    expect(touche({ key: "r" }, "error")).toBeNull();
+    expect(touche({ key: "Escape" }, "error")).toBe("close");
+  });
+});
+
 describe("⌥ maintenu et ⌘D épinglé, ensemble", () => {
   it("⌥ compare le temps de l'appui, et rend la main au relâchement", () => {
     const maintenu = frapper(DEVANT_UN_RESULTAT, OPTION);

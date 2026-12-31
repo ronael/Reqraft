@@ -113,6 +113,8 @@ const OVERLAY_KEY_ROUTES: Readonly<Record<string, KeyRoute>> = {
 function routeOverlayKey(key: KeyPress, context: RoutingContext): KeyRoute {
   const command = find(key, context, ["overlay"]);
   if (command) return { kind: "command", id: command.id };
+  // Pasting is typing: the field or the filter in front takes it.
+  if (key.ctrl && key.name === "v") return { kind: "command", id: "paste" };
   if (key.ctrl) return { kind: "ignored" };
 
   const named = OVERLAY_KEY_ROUTES[key.name];

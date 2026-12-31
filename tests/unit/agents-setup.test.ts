@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { AgentSpec } from "@/agents/catalog.js";
 import { readAgentsStatus, setAgentsEnabled, type AgentsPorts } from "@/agents/setup.js";
-import type { ShellEnvironment } from "@/agents/shell.js";
 import { ReqraftError } from "@/core/errors.js";
+import type { ShellEnvironment } from "@/shell/detector.js";
 
 const AGENTS: AgentSpec[] = [
   {
@@ -39,7 +39,7 @@ function memoryPorts(
 ): AgentsPorts & { files: Record<string, string> } {
   return {
     files,
-    readText: (file) => Promise.resolve(files[file] ?? null),
+    readText: (file) => Promise.resolve(files[file] ?? ""),
     writeText: (file, content) => {
       files[file] = content;
       return Promise.resolve();
@@ -55,7 +55,7 @@ describe("l'état des agents", () => {
     const ports = memoryPorts(
       {
         [ZSHRC]:
-          'export PATH=x\n\n# >>> reqraft agents >>>\ncodex() { VISUAL="rp edit" command codex "$@"; }\n# <<< reqraft agents <<<\n',
+          'export PATH=x\n\n# >>> reqraft agents >>>\nfunction codex { VISUAL="rp edit" command codex "$@"; }\n# <<< reqraft agents <<<\n',
       },
       { codex: "/opt/homebrew/bin/codex", other: "/usr/local/bin/other" },
     );
@@ -69,10 +69,36 @@ describe("l'état des agents", () => {
       ["other", true, false],
     ]);
   });
+
+  it("dit où la personne a déjà défini la commande, même si l'agent est introuvable", async () => {
+    const ports = memoryPorts(
+      { [ZSHRC]: 'export PATH=x\nalias claude="/Users/ada/.claude/local/claude"\n' },
+      {},
+    );
+    const status = await readAgentsStatus(ports, environment, { agents: AGENTS });
+    const claude = status.agents.find((agent) => agent.spec.id === "claude-code");
+    expect(claude).toMatchObject({
+      enabled: false,
+      ownDefinition: { command: "claude", variable: "VISUAL", path: "~/.zshrc", line: 2 },
+    });
+  });
+
+  it("tient pour branché l'agent que la personne a elle-même mené à Reqraft", async () => {
+    const mine = `alias claude='VISUAL="rp edit" /Users/ada/.claude/local/claude'\n`;
+    const ports = memoryPorts({ [ZSHRC]: mine }, {});
+    const status = await readAgentsStatus(ports, environment, { agents: AGENTS });
+    expect(status.agents.find((agent) => agent.spec.id === "claude-code")).toMatchObject({
+      enabled: true,
+      ownDefinition: { line: 1 },
+    });
+    // Sa ligne à elle : la désactiver ici ne la retire pas.
+    await setAgentsEnabled(ports, environment, ["claude-code"], false, { agents: AGENTS });
+    expect(ports.files[ZSHRC]).toBe(mine);
+  });
 });
 
 describe("activer et désactiver", () => {
-  it("écrit un seul bloc, dans l'ordre du catalogue, et garde le reste du fichier", async () => {
+  it("écrit un seul bloc, et garde le reste du fichier", async () => {
     const ports = memoryPorts(
       { [ZSHRC]: "export PATH=x\n" },
       { codex: "/opt/homebrew/bin/codex", claude: "/Users/ada/.local/bin/claude" },
@@ -84,8 +110,8 @@ describe("activer et désactiver", () => {
         "export PATH=x",
         "",
         "# >>> reqraft agents >>>",
-        'codex() { VISUAL="rp edit" command codex "$@"; }',
-        'claude() { VISUAL="rp edit" command claude "$@"; }',
+        'function claude { VISUAL="rp edit" command claude "$@"; }',
+        'function codex { VISUAL="rp edit" command codex "$@"; }',
         "# <<< reqraft agents <<<",
         "",
       ].join("\n"),
@@ -93,6 +119,43 @@ describe("activer et désactiver", () => {
 
     await setAgentsEnabled(ports, environment, ["codex", "claude-code"], false, { agents: AGENTS });
     expect(ports.files[ZSHRC]).toBe("export PATH=x\n");
+  });
+
+  it("refuse de passer devant une définition de la personne, sans rien écrire", async () => {
+    const mine = "codex() { echo perso; }\n";
+    const ports = memoryPorts({ [ZSHRC]: mine }, { codex: "/opt/homebrew/bin/codex" });
+    await expect(
+      setAgentsEnabled(ports, environment, ["claude-code", "codex"], true, { agents: AGENTS }),
+    ).rejects.toMatchObject({
+      errorCode: "agents.command_defined",
+      params: { command: "codex", path: "~/.zshrc", line: 1 },
+    });
+    expect(ports.files[ZSHRC]).toBe(mine);
+  });
+
+  it("n'écrit pas quand il n'y a rien à changer", async () => {
+    const ports = memoryPorts({ [ZSHRC]: "export PATH=x\n" }, {});
+    const writeText = vi.spyOn(ports, "writeText");
+    await setAgentsEnabled(ports, environment, ["codex"], false, { agents: AGENTS });
+    expect(writeText).not.toHaveBeenCalled();
+    await setAgentsEnabled(ports, environment, ["codex"], true, { agents: AGENTS });
+    await setAgentsEnabled(ports, environment, ["codex"], true, { agents: AGENTS });
+    expect(writeText).toHaveBeenCalledOnce();
+  });
+
+  it("rend à un profil Windows la marque que PowerShell 5.1 y lit", async () => {
+    const ports = memoryPorts({ [ZSHRC]: "\uFEFFexport PATH=x\n" }, {});
+    await setAgentsEnabled(ports, environment, ["codex"], true, { agents: AGENTS });
+    expect(ports.files[ZSHRC]).toMatch(/^\uFEFFexport PATH=x\n\n# >>> reqraft agents >>>\n/);
+  });
+
+  it("refuse un bloc abîmé plutôt que d'en deviner la fin", async () => {
+    const damaged = "# >>> reqraft agents >>>\nexport PATH=x\n";
+    const ports = memoryPorts({ [ZSHRC]: damaged }, {});
+    await expect(
+      setAgentsEnabled(ports, environment, ["codex"], true, { agents: AGENTS }),
+    ).rejects.toMatchObject({ errorCode: "shell.block_damaged", params: { line: 1 } });
+    expect(ports.files[ZSHRC]).toBe(damaged);
   });
 
   it("écrit pour le shell demandé, pas seulement pour celui de SHELL", async () => {

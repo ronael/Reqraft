@@ -2,9 +2,10 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { z } from "zod";
-import { ConfigFieldsSchema, ConfigSchema, type Config } from "./schema.js";
+import { ConfigFieldsSchema, ConfigSchema, refusedConfigKeys, type Config } from "./schema.js";
 import { ReqraftError } from "@/core/errors.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
+import { parseJsonFile } from "@/utils/json-file.js";
 
 /**
  * Configuration portée par un projet, versionnable avec le dépôt.
@@ -41,7 +42,6 @@ export const PERSONAL_CONFIG_KEYS = [
   "stream",
   "timeoutMs",
   "maxOutputTokens",
-  "showChanges",
   "showStats",
   "telemetry",
   "uiLocale",
@@ -118,10 +118,10 @@ export async function loadProjectConfig(
 
   try {
     const content = await readFile(context.configPath, "utf8");
-    return { context, values: ProjectConfigSchema.parse(JSON.parse(content) as unknown) };
+    return { context, values: ProjectConfigSchema.parse(parseJsonFile(content)) };
   } catch (error) {
     throw new ReqraftError("config.invalid", EXIT_CODES.INVALID_CONFIGURATION, {
-      params: { path: context.configPath },
+      params: { path: context.configPath, keys: refusedConfigKeys(error) },
       cause: error,
     });
   }

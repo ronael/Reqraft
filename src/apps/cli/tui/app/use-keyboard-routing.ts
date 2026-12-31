@@ -1,4 +1,5 @@
-import { useKeyboard } from "@opentui/react";
+import { decodePasteBytes, stripAnsiSequences, TextareaRenderable } from "@opentui/core";
+import { useKeyboard, usePaste, useRenderer } from "@opentui/react";
 import { routeKey, type OverlayRoute, type RoutingContext } from "@/apps/cli/tui/model/keymap.js";
 import { toKeyPress, type TerminalKeyEvent } from "./keyboard.js";
 import type { CommandId } from "@/apps/cli/tui/model/commands.js";
@@ -28,5 +29,20 @@ export function useKeyboardRouting(
     } else {
       // No overlay consumer registered: the route is dropped.
     }
+  });
+}
+
+/**
+ * What the terminal pastes: Cmd+V, a right click, a middle click.
+ *
+ * A text area that has the focus takes it by itself, at its cursor. Anywhere
+ * else it reached nothing: the fields and the filters are strings, which only
+ * the keyboard filled.
+ */
+export function usePasteRouting(onPaste: (text: string) => void): void {
+  const renderer = useRenderer();
+  usePaste((event) => {
+    if (renderer.currentFocusedRenderable instanceof TextareaRenderable) return;
+    onPaste(stripAnsiSequences(decodePasteBytes(event.bytes)));
   });
 }

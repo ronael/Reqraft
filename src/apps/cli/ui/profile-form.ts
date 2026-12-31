@@ -1,5 +1,4 @@
 import { REPROMPT_LEVELS, type RepromptLevel } from "@/core/levels.js";
-import { isBuiltinProfileAlias } from "@/profiles/builtins.js";
 import {
   CUSTOM_PROFILE_ID_MAX_LENGTH,
   CUSTOM_PROFILE_SCHEMA_VERSION,
@@ -7,6 +6,7 @@ import {
   type CustomProfile,
 } from "@/profiles/custom.js";
 import { BUILTIN_PROFILE_IDS } from "@/profiles/profile-ids.js";
+import type { ProfilePurpose } from "@/profiles/types.js";
 
 /**
  * The local-profile form, as data.
@@ -50,6 +50,8 @@ export interface ProfileFormState {
   mode: ProfileFormMode;
   /** The profile being edited, or the one a duplicate was taken from. */
   sourceId?: string;
+  /** Carried from the source to its copy. Not a field: the form never shows it. */
+  purpose?: ProfilePurpose;
   values: ProfileFormValues;
   /** Index into `PROFILE_FORM_FIELDS`. */
   field: number;
@@ -89,7 +91,7 @@ export function suggestProfileIdFromName(name: string): string {
     .slice(0, CUSTOM_PROFILE_ID_MAX_LENGTH);
   // The join never produces a doubled dash, so the cut leaves at most one.
   const suggestion = slug.endsWith("-") ? slug.slice(0, -1) : slug;
-  return isValidCustomProfileId(suggestion) && !isBuiltinProfileAlias(suggestion) ? suggestion : "";
+  return isValidCustomProfileId(suggestion) ? suggestion : "";
 }
 
 export function createProfileForm(): ProfileFormState {
@@ -125,6 +127,7 @@ export function duplicateProfileForm(profile: CustomProfile): ProfileFormState {
   return {
     mode: "duplicate",
     sourceId: profile.id,
+    purpose: profile.purpose,
     values: {
       name: profile.name,
       id: "",
@@ -207,7 +210,7 @@ export function findProfileFormProblem(state: ProfileFormState): ProfileFormProb
 
   if (name.trim() === "") return { field: "name", key: "required" };
   if (id.trim() === "") return { field: "id", key: "required" };
-  if (!isValidCustomProfileId(id.trim()) || isBuiltinProfileAlias(id.trim())) {
+  if (!isValidCustomProfileId(id.trim())) {
     return { field: "id", key: "idInvalid" };
   }
   if (description.trim() === "") return { field: "description", key: "required" };
@@ -239,6 +242,7 @@ export function profileFromForm(state: ProfileFormState): CustomProfile {
     name: state.values.name.trim(),
     description: state.values.description.trim(),
     ...(base === "" ? {} : { extends: base as CustomProfile["extends"] }),
+    ...(state.purpose === undefined ? {} : { purpose: state.purpose }),
     defaultLevel: state.values.defaultLevel as RepromptLevel,
     instructions: state.values.instructions.trim(),
   };

@@ -1,15 +1,32 @@
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
-import { PassThrough, Writable } from "node:stream";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { runFirstRunSetup } from "@/apps/cli/commands/first-run.js";
+import { readFile } from "node:fs/promises";
+import { describe, expect, it, vi } from "vitest";
+import { supportsSecureCredentialStorage } from "@/auth/credentials.js";
 import { configPath, loadUserConfig } from "@/config/loader.js";
 import { REPROMPT_POLICY } from "@/core/reprompt-policy.js";
-import { createTranslator, type Translator } from "@/i18n/translate.js";
+import { createTranslator } from "@/i18n/translate.js";
 import { getFallbackModelForProvider } from "@/models/presets.js";
 import { createProvider } from "@/providers/registry.js";
+import {
+  type Answer,
+  ENTER,
+  INPUT_ENDS,
+  YES,
+  NO,
+  pick,
+  pickModel,
+  SAVE,
+  CHANGE,
+  CANCEL,
+  KEEP_PREFERENCES,
+  LOCAL_OLLAMA,
+  startSetup,
+  runSetup,
+  occurrences,
+  readSavedConfig,
+  writeExistingConfig,
+  useTemporaryHome,
+} from "./first-run-harness.js";
 
 vi.mock("node:child_process", () => ({
   // `rp init` looks a key missing from the environment up in the system
@@ -23,151 +40,6 @@ vi.mock("node:child_process", () => ({
     throw new Error("No child process in tests.");
   },
 }));
-
-/** What the person types: a fixed answer, or one read off the question on screen. */
-type Answer = string | ((screen: string) => string);
-
-interface SetupSession {
-  /** Everything written to the terminal, questions included. */
-  transcript: string;
-  /** Each question, as displayed. */
-  prompts: string[];
-  input: PassThrough;
-}
-
-interface RunningSetup {
-  session: SetupSession;
-  /** Settles with the setup; rejects on a question the script did not plan for. */
-  finished: Promise<void>;
-}
-
-interface SetupOptions {
-  env?: NodeJS.ProcessEnv;
-  reset?: boolean;
-  shell?: string;
-  t?: Translator;
-}
-
-const ENTER = "";
-const YES = "o";
-const NO = "n";
-
-function menuNumber(screen: string, matches: (label: string) => boolean, wanted: string): string {
-  for (const line of screen.split("\n")) {
-    // A menu entry reads "  2. Label", or "> 1. Label" for the proposed one.
-    const entry = /^\D*(\d+)\. /.exec(line);
-    if (entry?.[1] && matches(line.slice(entry[0].length))) return entry[1];
-  }
-  throw new Error(`No menu entry for "${wanted}" in:\n${screen}`);
-}
-
-/** Chooses the menu entry labelled `label`, as a person reading the screen would. */
-function pick(label: string): Answer {
-  return (screen) => menuNumber(screen, (entry) => entry === label, label);
-}
-
-/** Chooses a model of the list by its identifier. */
-function pickModel(id: string): Answer {
-  return (screen) => menuNumber(screen, (entry) => entry.includes(`(${id})`), id);
-}
-
-const SAVE = pick("Enregistrer la configuration");
-const CHANGE = pick("Modifier un choix");
-const CANCEL = pick("Annuler");
-/** Profile, level, auto copy, interface language, output language, streaming, timeout. */
-const KEEP_PREFERENCES: readonly Answer[] = Array<Answer>(7).fill(ENTER);
-/** A local Ollama server: default id and URL, no key variable, no headers. */
-const LOCAL_OLLAMA: readonly Answer[] = [
-  pick("Serveur local compatible OpenAI"),
-  ENTER, // internal id
-  "Ollama",
-  ENTER, // base URL
-  ENTER, // no key variable
-  ENTER, // no custom headers
-  "llama3.2",
-];
-
-/**
- * Starts `rp init` on in-memory streams and answers each question with the
- * next scripted answer, the way a person at the keyboard would.
- */
-function startSetup(answers: readonly Answer[], options: SetupOptions = {}): RunningSetup {
-  const pending = [...answers];
-  const session: SetupSession = { transcript: "", prompts: [], input: new PassThrough() };
-  let screen = "";
-  let failScript: (error: Error) => void;
-  const scriptFailure = new Promise<never>((_resolve, reject) => {
-    failScript = reject;
-  });
-
-  const answerQuestion = (): void => {
-    const next = pending.shift();
-    if (next === undefined) {
-      failScript(new Error(`Unscripted question:\n${screen}`));
-      return;
-    }
-    try {
-      const typed = typeof next === "function" ? next(screen) : next;
-      setImmediate(() => session.input.write(`${typed}\n`));
-    } catch (error) {
-      failScript(error instanceof Error ? error : new Error(String(error)));
-    }
-  };
-
-  const output = new Writable({
-    write(chunk: Buffer, _encoding, done: () => void): void {
-      const text = chunk.toString("utf8");
-      session.transcript += text;
-      screen += text;
-      // Every message ends its line; only a question waits on the same line.
-      if (!text.endsWith("\n")) {
-        session.prompts.push(text);
-        answerQuestion();
-        screen = "";
-      }
-      done();
-    },
-  });
-
-  const setup = runFirstRunSetup(
-    {
-      input: session.input,
-      output,
-      env: options.env ?? {},
-      shell: options.shell,
-      reset: options.reset,
-    },
-    options.t,
-  );
-  const finished = Promise.race([setup, scriptFailure]).then(() => {
-    if (pending.length > 0) {
-      throw new Error(`The setup ended with ${String(pending.length)} scripted answers left.`);
-    }
-  });
-  return { session, finished };
-}
-
-async function runSetup(
-  answers: readonly Answer[],
-  options: SetupOptions = {},
-): Promise<SetupSession> {
-  const { session, finished } = startSetup(answers, options);
-  await finished;
-  return session;
-}
-
-function occurrences(text: string, fragment: string): number {
-  return text.split(fragment).length - 1;
-}
-
-async function readSavedConfig(): Promise<Record<string, unknown>> {
-  return JSON.parse(await readFile(configPath(), "utf8")) as Record<string, unknown>;
-}
-
-async function writeExistingConfig(content: string): Promise<void> {
-  await mkdir(path.dirname(configPath()), { recursive: true });
-  await writeFile(configPath(), content, "utf8");
-}
 
 function chatCompletion(content: string): Response {
   return new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content } }] }), {
@@ -192,7 +64,6 @@ const DEFAULT_CHOICES = {
   copyAfterGeneration: false,
   stream: true,
   timeoutMs: 30000,
-  showChanges: false,
   showStats: false,
   fidelityMode: "balanced",
   telemetry: false,
@@ -234,29 +105,7 @@ const KEEP_EXISTING_ANSWERS: readonly Answer[] = [
   ENTER, // timeout, as saved
 ];
 
-let home = "";
-
-beforeEach(async () => {
-  home = await mkdtemp(path.join(os.tmpdir(), "reqraft-init-"));
-  // Each platform reads its configuration directory from one of these.
-  vi.stubEnv("HOME", home);
-  vi.stubEnv("USERPROFILE", home);
-  vi.stubEnv("APPDATA", path.join(home, "AppData", "Roaming"));
-  vi.stubEnv("XDG_CONFIG_HOME", path.join(home, ".config"));
-  vi.stubEnv("SHELL", "/bin/zsh");
-  expect(configPath().startsWith(`${home}${path.sep}`)).toBe(true);
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(() => Promise.reject(new Error("Unexpected network call."))),
-  );
-});
-
-afterEach(async () => {
-  vi.useRealTimers();
-  vi.unstubAllGlobals();
-  vi.unstubAllEnvs();
-  await rm(home, { recursive: true, force: true });
-});
+useTemporaryHome();
 
 describe("rp init, first setup", () => {
   it("saves every choice of a first setup, but never the API key", async () => {
@@ -385,10 +234,12 @@ describe("rp init, provider key missing", () => {
     const afterModel = session.transcript.slice(modelQuestion);
     expect(beforeModel).toContain("! OPENAI_API_KEY non détectée.");
     // The commands come at once, before the setup moves on…
-    expect(beforeModel).toContain('$ export OPENAI_API_KEY="votre-clé"');
-    expect(beforeModel).toContain(`$ echo 'export OPENAI_API_KEY="votre-clé"' >> ~/.bashrc`);
-    // …and the closing note adds the secure alternative.
-    expect(afterModel).toContain("$ rp auth login openai");
+    expect(beforeModel).toContain('$ export OPENAI_API_KEY="ta-clé"');
+    expect(beforeModel).toMatch(
+      /\$ echo 'export OPENAI_API_KEY="ta-clé"' >> ~\/\.bash(?:rc|_profile)\n/u,
+    );
+    // …and the closing note adds the secure alternative, where there is one.
+    expect(afterModel.includes("$ rp auth login openai")).toBe(supportsSecureCredentialStorage());
     expect(afterModel).toMatch(/Clé API\s+non configuré/u);
     // Without a key there is nothing to test the connection with.
     expect(session.transcript).not.toContain("Tester maintenant la connexion");
@@ -399,9 +250,9 @@ describe("rp init, provider key missing", () => {
   });
 
   it.each([
-    { shell: "/usr/bin/fish", command: 'set -Ux MISTRAL_API_KEY "votre-clé"' },
-    { shell: "pwsh", command: '$env:MISTRAL_API_KEY="votre-clé"' },
-    { shell: "/bin/zsh", command: `echo 'export MISTRAL_API_KEY="votre-clé"' >> ~/.zshrc` },
+    { shell: "/usr/bin/fish", command: 'set -Ux MISTRAL_API_KEY "ta-clé"' },
+    { shell: "pwsh", command: '$env:MISTRAL_API_KEY="ta-clé"' },
+    { shell: "/bin/zsh", command: `echo 'export MISTRAL_API_KEY="ta-clé"' >> ~/.zshrc` },
   ])("continues without the key, then explains how to add it in $shell", async (example) => {
     const session = await runSetup(
       [
@@ -416,7 +267,9 @@ describe("rp init, provider key missing", () => {
 
     expect(session.transcript).toContain("Clé API à configurer");
     expect(occurrences(session.transcript, example.command)).toBe(1);
-    expect(session.transcript).toContain("$ rp auth login mistral");
+    expect(session.transcript.includes("$ rp auth login mistral")).toBe(
+      supportsSecureCredentialStorage(),
+    );
     expect(await readSavedConfig()).toMatchObject({ defaultProvider: "mistral" });
   });
 
@@ -437,139 +290,6 @@ describe("rp init, provider key missing", () => {
     expect(session.transcript).toContain("! DEEPSEEK_API_KEY non détectée.");
     expect(occurrences(session.transcript, "Quel provider souhaites-tu utiliser ?")).toBe(2);
     expect(await readSavedConfig()).toMatchObject({ defaultProvider: "anthropic" });
-  });
-});
-
-describe("rp init, OpenAI-compatible endpoints", () => {
-  it("configures a local server that needs no key, with its own model and headers", async () => {
-    const session = await runSetup([
-      pick("Serveur local compatible OpenAI"),
-      ENTER, // internal id
-      "Ollama",
-      ENTER, // base URL
-      ENTER, // no key variable
-      '{"X-Team": "core", "X-Retry": 2}',
-      "llama3.2",
-      ...KEEP_PREFERENCES,
-      SAVE,
-      NO,
-    ]);
-
-    expect(session.prompts).toContain("Identifiant interne du provider (local) : ");
-    expect(session.prompts).toContain("Base URL (http://localhost:11434/v1) : ");
-    expect(session.transcript).toContain("+ Aucune variable de clé API nécessaire.");
-    expect(session.transcript).not.toContain("Comment souhaites-tu continuer ?");
-    expect(session.transcript).toMatch(/Nom provider\s+Ollama/u);
-    expect(session.transcript).toMatch(/Variable clé\s+aucune/u);
-    const saved = await readSavedConfig();
-    expect(saved).toMatchObject({ defaultProvider: "openai-compatible", defaultModel: "llama3.2" });
-    expect(saved.providers).toEqual({
-      local: {
-        type: "openai-compatible",
-        name: "Ollama",
-        baseUrl: "http://localhost:11434/v1",
-        customHeaders: { "X-Team": "core", "X-Retry": "2" },
-      },
-    });
-  });
-
-  it("configures a hosted gateway whose key lives in a variable of its own", async () => {
-    const gatewayKey = "gateway-test-key";
-
-    const session = await runSetup(
-      [
-        pick("OpenAI Compatible"),
-        "gateway",
-        "Gateway",
-        "https://gateway.example.test/v1",
-        "GATEWAY_API_KEY",
-        ENTER, // no custom headers
-        "vendor/model-x",
-        ...KEEP_PREFERENCES,
-        SAVE,
-        NO,
-      ],
-      { env: { GATEWAY_API_KEY: gatewayKey } },
-    );
-
-    expect(session.prompts).toContain("Identifiant interne du provider (custom) : ");
-    expect(session.transcript).toContain("+ GATEWAY_API_KEY détectée.");
-    expect(session.transcript).not.toContain("Clé API à configurer");
-    const saved = await readSavedConfig();
-    expect(saved.defaultModel).toBe("vendor/model-x");
-    expect(saved.providers).toEqual({
-      gateway: {
-        type: "openai-compatible",
-        name: "Gateway",
-        baseUrl: "https://gateway.example.test/v1",
-        apiKeyEnv: "GATEWAY_API_KEY",
-      },
-    });
-    expect(JSON.stringify(saved)).not.toContain(gatewayKey);
-  });
-
-  it("explains how to set an unset key variable, without offering secure storage", async () => {
-    const session = await runSetup([
-      pick("OpenAI Compatible"),
-      ENTER, // internal id
-      ENTER, // name
-      "https://gateway.example.test/v1",
-      "GATEWAY_API_KEY",
-      ENTER, // no custom headers
-      "vendor/model-x",
-      ...KEEP_PREFERENCES,
-      SAVE,
-      NO,
-    ]);
-
-    expect(session.transcript).toMatch(/Clé API\s+non détectée dans GATEWAY_API_KEY/u);
-    expect(session.transcript).toContain('$ export GATEWAY_API_KEY="votre-clé"');
-    // `rp auth login` only stores keys of the built-in providers.
-    expect(session.transcript).not.toContain("rp auth login");
-    expect((await readSavedConfig()).providers).toEqual({
-      custom: {
-        type: "openai-compatible",
-        name: "OpenAI Compatible",
-        baseUrl: "https://gateway.example.test/v1",
-        apiKeyEnv: "GATEWAY_API_KEY",
-      },
-    });
-  });
-
-  it("proposes a local model id rather than the Anthropic default for a new local server", async () => {
-    const session = await runSetup([
-      pick("Serveur local compatible OpenAI"),
-      ...Array<Answer>(5).fill(ENTER), // id, name, base URL, key variable, headers
-      ENTER, // model, as proposed
-      ...KEEP_PREFERENCES,
-      SAVE,
-      NO,
-    ]);
-
-    expect(session.prompts).toContain("Identifiant du modèle (local-model) : ");
-    expect((await readSavedConfig()).defaultModel).toBe("local-model");
-  });
-
-  it("asks a hosted endpoint for its model rather than proposing one of another provider", async () => {
-    const session = await runSetup([
-      pick("OpenAI Compatible"),
-      "gateway",
-      ENTER, // name
-      "https://gateway.example.test/v1",
-      ENTER, // no key variable
-      ENTER, // no custom headers
-      ENTER, // no model proposed
-      "vendor/model-x",
-      ...KEEP_PREFERENCES,
-      SAVE,
-      NO,
-    ]);
-
-    expect(session.prompts).toContain("Identifiant du modèle : ");
-    expect(occurrences(session.transcript, "x Indique l'identifiant du modèle à utiliser.")).toBe(
-      1,
-    );
-    expect((await readSavedConfig()).defaultModel).toBe("vendor/model-x");
   });
 });
 
@@ -853,7 +573,7 @@ describe("rp init, Enter while modifying", () => {
     expect((await readSavedConfig()).providers).toEqual({ gateway });
     // A header may carry a token: the question names the saved headers only.
     expect(session.prompts).toContain(
-      "Headers personnalisés JSON (optionnel) (X-Team, Authorization) : ",
+      "Headers personnalisés JSON (optionnel, écrits en clair dans config.json) (X-Team, Authorization) : ",
     );
     expect(session.transcript).not.toContain("gateway-test-token");
   });
@@ -1012,7 +732,7 @@ describe("rp init, connection test", () => {
     const session = await runSetup([...LOCAL_OLLAMA, ...KEEP_PREFERENCES, SAVE, YES]);
 
     expect(session.transcript).toContain(
-      "x Test de connexion échoué : Ollama est inaccessible. Vérifie la connexion réseau et la base URL du provider, puis réessaie.",
+      "x Test de connexion échoué : Ollama est inaccessible. Vérifier la connexion réseau et la base URL du provider, puis réessayer.",
     );
     expect(await readSavedConfig()).toMatchObject({
       defaultProvider: "openai-compatible",
@@ -1031,18 +751,83 @@ describe("rp init, connection test", () => {
     });
 
     expect(session.transcript).toContain(
-      "x Test de connexion échoué : La clé API anthropic a été refusée.",
+      "x Test de connexion échoué : La clé API Anthropic a été refusée.",
     );
     const [url, init] = fetchMock.mock.calls[0] ?? [];
     expect(url).toBe("https://api.anthropic.com/v1/messages");
     expect(init?.headers).toMatchObject({ "x-api-key": ANTHROPIC_KEY });
     expect(await readFile(configPath(), "utf8")).not.toContain(ANTHROPIC_KEY);
   });
+
+  // The check goes through the adapter a rewrite uses, so it follows the
+  // model's rules: Claude Sonnet 5 refuses a temperature, and thinks unless
+  // told not to.
+  it("checks a Claude model with the request that model accepts", async () => {
+    const fetchMock = vi.fn<typeof fetch>(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ content: [{ type: "text", text: "OK" }] }), { status: 200 }),
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const session = await runSetup(
+      [ENTER, pickModel("claude-sonnet-5"), ...KEEP_PREFERENCES, SAVE, YES],
+      { env: ANTHROPIC_ENV },
+    );
+
+    expect(session.transcript).toContain("+ Connexion réussie");
+    const body = requestBody(fetchMock.mock.calls[0]?.[1]);
+    expect(body).toMatchObject({
+      model: "claude-sonnet-5",
+      max_tokens: REPROMPT_POLICY.runtime.connectionCheckMaxOutputTokens,
+      thinking: { type: "disabled" },
+    });
+    expect(body).not.toHaveProperty("temperature");
+  });
+
+  it.each([
+    { provider: "OpenAI", envName: "OPENAI_API_KEY" },
+    { provider: "DeepSeek", envName: "DEEPSEEK_API_KEY" },
+    { provider: "Mistral", envName: "MISTRAL_API_KEY" },
+  ])("asks $provider for the JSON its adapter requires", async ({ provider, envName }) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>((_url, init) => {
+        const body = requestBody(init) as { messages: unknown; response_format?: unknown };
+        // OpenAI's JSON mode refuses a conversation that never mentions JSON.
+        const refused = body.response_format && !/json/i.test(JSON.stringify(body.messages));
+        return Promise.resolve(
+          refused ? new Response("", { status: 400 }) : chatCompletion('{"ok":true}'),
+        );
+      }),
+    );
+
+    const session = await runSetup([pick(provider), ENTER, ...KEEP_PREFERENCES, SAVE, YES], {
+      env: { [envName]: "provider-test-key" },
+    });
+
+    expect(session.transcript).toContain("+ Connexion réussie");
+  });
+
+  it("succeeds when the model was reached but only had room to think", async () => {
+    const answer = { content: [{ type: "thinking", thinking: "" }], stop_reason: "max_tokens" };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(() => Promise.resolve(new Response(JSON.stringify(answer)))),
+    );
+    const alwaysThinks = [pick("Saisir un identifiant manuellement"), "claude-opus-5-5"];
+
+    const session = await runSetup([ENTER, ...alwaysThinks, ...KEEP_PREFERENCES, SAVE, YES], {
+      env: ANTHROPIC_ENV,
+    });
+
+    expect(session.transcript).toContain("+ Connexion réussie");
+  });
 });
 
 describe("rp init, unusable environment", () => {
   it("refuses to start while an environment key holds a placeholder", async () => {
-    const { session, finished } = startSetup([], { env: { OPENAI_API_KEY: "votre-clé" } });
+    const { session, finished } = startSetup([], { env: { OPENAI_API_KEY: "ta-clé" } });
 
     await expect(finished).rejects.toMatchObject({
       errorCode: "credential.placeholder",
@@ -1053,7 +838,7 @@ describe("rp init, unusable environment", () => {
   });
 
   it("releases the input when an environment key holds a placeholder", async () => {
-    const { session, finished } = startSetup([], { env: { OPENAI_API_KEY: "votre-clé" } });
+    const { session, finished } = startSetup([], { env: { OPENAI_API_KEY: "ta-clé" } });
 
     await expect(finished).rejects.toMatchObject({ errorCode: "credential.placeholder" });
     // Nothing keeps reading the terminal once the setup has given up.
@@ -1082,5 +867,28 @@ describe("rp init, unusable environment", () => {
       "Une configuration Reqraft existe déjà. Confirmer l'écrasement avec les valeurs par défaut ? (o/N) : ",
     );
     expect(await readSavedConfig()).toEqual(DEFAULT_CHOICES);
+  });
+});
+
+/** `rp agents`, offered once the rest is settled: it asks in a terminal of its own. */
+describe("rp init, the agents step", () => {
+  const CHOICES: readonly Answer[] = [ENTER, ENTER, ...KEEP_PREFERENCES];
+
+  it("comes last, once the configuration is saved", async () => {
+    const agentsStep = vi.fn(() => {
+      expect(existsSync(configPath())).toBe(true);
+      return Promise.resolve();
+    });
+    await runSetup([...CHOICES, SAVE, NO], { env: ANTHROPIC_ENV, agentsStep });
+    expect(agentsStep).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    { what: "a cancelled setup", answers: [...CHOICES, CANCEL] },
+    { what: "an input that closes on the last question", answers: [...CHOICES, SAVE, INPUT_ENDS] },
+  ])("does not come after $what", async ({ answers }) => {
+    const agentsStep = vi.fn(() => Promise.resolve());
+    await runSetup(answers, { env: ANTHROPIC_ENV, agentsStep });
+    expect(agentsStep).not.toHaveBeenCalled();
   });
 });

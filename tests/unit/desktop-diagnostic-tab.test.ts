@@ -51,7 +51,7 @@ describe("desktop diagnostic summary", () => {
     hasReport: true,
     running: false,
     failed: false,
-    copyStatus: "idle" as const,
+    copying: false,
     failing: 0,
   };
 

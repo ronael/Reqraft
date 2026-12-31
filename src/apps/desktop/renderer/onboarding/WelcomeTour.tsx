@@ -29,8 +29,9 @@ import {
   formatAccelerator,
   formatCapsuleShortcut,
 } from "../shared/shortcut-labels.js";
-import type { DesktopPlatform } from "@/apps/desktop/shared/ipc-contract.js";
+import { shortcutPresets, type DesktopPlatform } from "@/apps/desktop/shared/ipc-contract.js";
 import { Button } from "../shared/Button.js";
+import { WindowTitleBar } from "../shared/WindowTitleBar.js";
 import { version } from "@/version.js";
 
 export const WELCOME_TOUR_SLIDES = [
@@ -239,11 +240,9 @@ export function WelcomeTour({
   const SlideIcon = slide.icon;
   return (
     <main className="onboarding onboarding-tour-shell">
-      <div className="settings-titlebar">
-        <div className="settings-titlebar-spacer" aria-hidden />
-        <div className="settings-title">Reqraft</div>
+      <WindowTitleBar>
         <span className="onboarding-badge">{t("onboarding.tour.badge")}</span>
-      </div>
+      </WindowTitleBar>
 
       <section className="onboarding-tour" aria-live="polite" aria-atomic="true">
         <div
@@ -359,7 +358,7 @@ function TourVisual({
         {visual === "mail" ? <MailVisual t={t} platform={platform} /> : null}
         {visual === "chat" ? <ChatVisual t={t} platform={platform} /> : null}
         {visual === "code" ? <CodeVisual t={t} platform={platform} /> : null}
-        {visual === "agents" ? <AgentsVisual t={t} /> : null}
+        {visual === "agents" ? <AgentsVisual t={t} platform={platform} /> : null}
         {visual === "profiles" ? <ProfilesVisual t={t} platform={platform} /> : null}
         {visual === "providers" ? <ProvidersVisual t={t} platform={platform} /> : null}
         {visual === "privacy" ? <PrivacyVisual t={t} platform={platform} /> : null}
@@ -368,7 +367,11 @@ function TourVisual({
   );
 }
 
-function WindowControls(): React.JSX.Element {
+/** Les feux d'une fenêtre macOS, dessinés seulement là où ils existent. */
+function WindowControls({
+  platform,
+}: Readonly<{ platform: DesktopPlatform }>): React.JSX.Element | null {
+  if (platform !== "darwin") return null;
   return (
     <span className="tour-window-controls">
       <i />
@@ -378,14 +381,40 @@ function WindowControls(): React.JSX.Element {
   );
 }
 
+/**
+ * Le raccourci de capture réellement enregistré, sinon le défaut du système.
+ *
+ * La présentation affichait « CommandOrControl+Alt+R » écrit en dur : ⌘⌥R sur
+ * Mac, où le défaut est ⌘⌃R, et jamais le repli qu'une autre application a pu
+ * imposer. Elle apprenait donc un raccourci qui ne répondait pas.
+ */
+function useCaptureAccelerator(platform: DesktopPlatform): string {
+  const [registered, setRegistered] = useState<string | null>(null);
+  useEffect(() => {
+    let current = true;
+    Promise.resolve()
+      .then(() => window.reqraft.shortcutsState())
+      .then((state) => {
+        const capture = state.registered.find((shortcut) => shortcut.intent === "capture");
+        if (current && capture !== undefined) setRegistered(capture.accelerator);
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, []);
+  return registered ?? shortcutPresets(platform).capture[0] ?? "CommandOrControl+Alt+R";
+}
+
 function TourShortcut({
   t,
   platform,
 }: Readonly<{ t: Translate; platform: DesktopPlatform }>): React.JSX.Element {
+  const accelerator = useCaptureAccelerator(platform);
   return (
     <div className="tour-shortcut">
       <BrandMark />
-      <kbd>{formatAccelerator("CommandOrControl+Alt+R", t, platform)}</kbd>
+      <kbd>{formatAccelerator(accelerator, t, platform)}</kbd>
     </div>
   );
 }
@@ -477,7 +506,7 @@ function MailVisual({
     <>
       <div className="tour-app-window tour-mail-window">
         <div className="tour-app-titlebar">
-          <WindowControls />
+          <WindowControls platform={platform} />
           <Mail size={12} />
           <span>{t("onboarding.tour.mail.compose")}</span>
           <em>{t("onboarding.tour.mail.draft")}</em>
@@ -520,7 +549,7 @@ function ChatVisual({
     <>
       <div className="tour-app-window tour-chat-window">
         <div className="tour-app-titlebar">
-          <WindowControls />
+          <WindowControls platform={platform} />
           <MessageSquareText size={12} />
           <span>{t("onboarding.tour.chat.workspace")}</span>
           <em>{t("onboarding.tour.chat.newChat")}</em>
@@ -602,7 +631,7 @@ function CodeVisual({
     <>
       <div className="tour-app-window tour-code-window">
         <div className="tour-app-titlebar">
-          <WindowControls />
+          <WindowControls platform={platform} />
           <Code2 size={12} />
           <span>Header.tsx</span>
           <em>TypeScript React</em>
@@ -637,12 +666,15 @@ function CodeVisual({
  * Codex in a terminal: the draft, Ctrl+G, then `rp edit` asking before the
  * rewritten text goes back into the composer.
  */
-function AgentsVisual({ t }: Readonly<{ t: Translate }>): React.JSX.Element {
+function AgentsVisual({
+  t,
+  platform,
+}: Readonly<{ t: Translate; platform: DesktopPlatform }>): React.JSX.Element {
   return (
     <>
       <div className="tour-app-window tour-terminal-window">
         <div className="tour-app-titlebar">
-          <WindowControls />
+          <WindowControls platform={platform} />
           <SquareTerminal size={12} />
           <span>codex</span>
           <em>~/projet</em>
@@ -708,7 +740,7 @@ function ProductSettingsFrame({
   return (
     <div className="tour-product-settings">
       <div className="tour-product-settings-titlebar">
-        <WindowControls />
+        <WindowControls platform={platform} />
         <strong>Reqraft</strong>
         <em>{t("settings.ready")}</em>
       </div>
@@ -928,7 +960,7 @@ function PrivacyVisual({
     <>
       <div className="tour-app-window tour-privacy-backdrop">
         <div className="tour-app-titlebar">
-          <WindowControls />
+          <WindowControls platform={platform} />
           <FileText size={12} />
           <span>specification.md</span>
           <em>{t("onboarding.tour.capture.editing")}</em>
@@ -952,7 +984,7 @@ function PrivacyVisual({
         profile="auto"
         sourceKey="onboarding.tour.privacy.example"
         resultKey="onboarding.tour.privacy.example"
-        sourceApp="TextEdit"
+        sourceApp={t(`platform.textEditor.${platform}`)}
         className="tour-product-capsule-privacy"
         platform={platform}
       />

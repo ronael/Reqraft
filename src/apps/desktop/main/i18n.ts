@@ -7,8 +7,9 @@ import { resolveUiLocale, systemLocaleCandidates, type UiLocale } from "@/i18n/l
  * Le menu de la barre, l'infobulle, les messages de permission et les erreurs
  * levées par l'IPC sont écrits ici puis lus dans le renderer : les faire
  * traverser en clair est le seul moyen de ne pas dupliquer le catalogue côté
- * fenêtre. La langue est résolue une fois au démarrage — la changer demande un
- * redémarrage, comme le prévoit le réglage.
+ * fenêtre. La langue est résolue au démarrage. La configuration du premier
+ * lancement peut encore la changer (`showChosenLocale` dans `index.ts`) ; dans
+ * les Réglages, la changer relance l'application.
  *
  * L'anglais est en place avant même la lecture de la configuration : un
  * démarrage qui échoue doit encore pouvoir dire pourquoi.
@@ -25,8 +26,24 @@ export function mainLocale(): UiLocale {
   return currentLocale;
 }
 
+/**
+ * Les mots du système, offerts à chaque libellé comme dans les fenêtres
+ * (`renderer/shared/platform-words.ts`) : le diagnostic dit « zone de
+ * notification » sous Windows, pas « barre de menus ».
+ *
+ * Ceux du système qui fait tourner le processus, sauf quand l'appelant en
+ * décrit un autre : un rapport établi pour une plateforme injectée doit en
+ * parler la langue, pas celle de la machine qui l'écrit.
+ */
+export function platformWords(
+  platform: NodeJS.Platform = process.platform,
+): Record<string, string> {
+  const family = platform === "darwin" || platform === "win32" ? platform : "linux";
+  return { trayArea: current(`platform.trayArea.${family}`) };
+}
+
 /** Le traducteur du processus principal, stable à l'import. */
-export const t: Translate = (key, params) => current(key, params);
+export const t: Translate = (key, params) => current(key, { ...platformWords(), ...params });
 
 /** La langue déduite de la configuration, de l'environnement puis du système. */
 export function resolveMainLocale(

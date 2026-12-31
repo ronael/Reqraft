@@ -37,6 +37,8 @@ export function describeProviderSource(
       return t("settings.keyFromEnv", { envName: provider.envName ?? "" });
     case "keychain":
       return t("settings.keyInKeychain");
+    case "memory":
+      return t("settings.keyInMemory");
     default:
       return provider.supportsSecureAuth
         ? t("settings.noKeyStored")
@@ -150,8 +152,10 @@ export function describeProviderTest(
       return result.missing && result.missing.length > 0
         ? t("settings.providerTestMissing", { list: result.missing.join(", ") })
         : t("settings.providerTestMissingUnknown");
+    case "key_locked":
+      return t("settings.providerTestLocked");
     case "invalid_configuration":
-      return t("settings.providerTestInvalid");
+      return t("settings.baseUrlScheme");
     case "unreachable":
       return t("settings.providerTestUnreachable");
     default:
@@ -230,6 +234,8 @@ interface BuiltinProviderRowProps {
 export function BuiltinProviderRow(props: Readonly<BuiltinProviderRowProps>): React.JSX.Element {
   const t = useT();
   const { provider } = props;
+  const isLostOnQuit = provider.source === "memory";
+  const isRemovable = provider.source === "keychain" || isLostOnQuit;
   let editCredentialButton: React.JSX.Element | null = null;
   if (provider.supportsSecureAuth) {
     editCredentialButton = (
@@ -246,7 +252,9 @@ export function BuiltinProviderRow(props: Readonly<BuiltinProviderRowProps>): Re
           <span className="provider-name-text">{provider.label}</span>
           {props.isDefault && <DefaultProviderBadge kind="builtin" />}
         </span>
-        <span className="settings-row-detail">{describeProviderSource(provider, t)}</span>
+        <span className={isLostOnQuit ? "settings-row-warning" : "settings-row-detail"}>
+          {describeProviderSource(provider, t)}
+        </span>
         {provider.source === "environment" && provider.supportsSecureAuth && (
           <span className="settings-row-detail">{t("settings.replaceEnvInApp")}</span>
         )}
@@ -255,7 +263,9 @@ export function BuiltinProviderRow(props: Readonly<BuiltinProviderRowProps>): Re
         )}
         {props.confirming && (
           <span className="settings-row-detail provider-confirm">
-            {t("settings.confirmDeleteKey", { provider: provider.label })}
+            {t(isLostOnQuit ? "settings.confirmForgetKey" : "settings.confirmDeleteKey", {
+              provider: provider.label,
+            })}
           </span>
         )}
       </span>
@@ -279,7 +289,8 @@ export function BuiltinProviderRow(props: Readonly<BuiltinProviderRowProps>): Re
           >
             {t("settings.verify")}
           </Button>
-          <Button variant="neutral" onClick={props.onCancel}>
+          {/* A key being saved is saved whatever is pressed here. */}
+          <Button variant="neutral" disabled={props.busy} onClick={props.onCancel}>
             {t(CANCEL_KEY)}
           </Button>
         </span>
@@ -309,7 +320,7 @@ export function BuiltinProviderRow(props: Readonly<BuiltinProviderRowProps>): Re
                 />
               )}
               {editCredentialButton}
-              {provider.source === "keychain" && (
+              {isRemovable && (
                 <button
                   type="button"
                   className="chip"

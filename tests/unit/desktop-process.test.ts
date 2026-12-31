@@ -71,11 +71,24 @@ describe("desktop E2E process isolation", () => {
     expect(env.HOME).toBe(home);
   });
 
+  it("keeps the machine's own API keys away from the tests", () => {
+    const env = desktopTestEnvironment(home, {
+      OPENAI_API_KEY: "real-key",
+      Anthropic_Api_Key: "real-key",
+      RP_OPENAI_COMPATIBLE_API_KEY: "real-key",
+      PATH: "kept",
+    });
+
+    expect(Object.values(env)).not.toContain("real-key");
+    expect(env.PATH).toBe("kept");
+  });
+
   it("launches the installed Electron executable directly, without a shell shim", () => {
     const executable = desktopExecutable();
     expect(path.isAbsolute(executable)).toBe(true);
     expect(existsSync(executable)).toBe(true);
     expect(executable).not.toContain(`${path.sep}.bin${path.sep}`);
     expect(executable).not.toMatch(/\.(cmd|bat)$/i);
-  });
+    // After a fresh install, Electron downloads itself the first time it is asked for.
+  }, 300_000);
 });

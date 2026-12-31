@@ -1,10 +1,11 @@
-import { useId, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import {
   Compass,
   Gauge,
   Globe,
   Hash,
   Languages,
+  LogIn,
   PanelTop,
   Pin,
   RefreshCw,
@@ -22,12 +23,16 @@ import {
   shortcutPresets,
   type ConfigWriteRequest,
   type DesktopFidelityMode,
+  type DesktopPlatform,
+  type LoginItemState,
   type ShortcutIntent,
 } from "@/apps/desktop/shared/ipc-contract.js";
 import { formatAccelerator } from "../shared/shortcut-labels.js";
 import { Button } from "../shared/Button.js";
 import { InlineMessage } from "../shared/InlineMessage.js";
+import { loginItemProblem } from "../shared/login-item.js";
 import { Select } from "../shared/Select.js";
+import { useNewestValue } from "../shared/useNewestValue.js";
 
 /** Le choix de langue tel qu'il est enregistré : « auto » en fait partie. */
 export type UiLocalePreference = "auto" | "en" | "fr";
@@ -37,16 +42,18 @@ export interface PreferencesTabProps {
   onChoose(intent: ShortcutIntent, accelerator: string): void;
   onResetShortcuts(): void;
   onRetestShortcuts(): void;
-  captureShortcut: string;
-  inputShortcut: string;
-  popoverShortcut: string;
-  replaceShortcut: string;
+  /** The accelerator in force, "" when there is none, null until that is known. */
+  captureShortcut: string | null;
+  inputShortcut: string | null;
+  popoverShortcut: string | null;
+  replaceShortcut: string | null;
   rejectedShortcuts: string[];
   conflictingShortcuts: string[];
   shortcutsSuspended: boolean;
   hasNoShortcut: boolean;
   permissionDetail: string;
   canReplace: boolean | null;
+  permissionMissing: boolean;
   onAskPermissions: () => void;
   uiLocale: UiLocalePreference;
   onChooseLanguage(preference: UiLocalePreference): void;
@@ -213,17 +220,24 @@ export function PreferencesTab(props: Readonly<PreferencesTabProps>): React.JSX.
         </div>
         <div className="settings-group">
           <div className="settings-group-rows">
+            <LoginItemRow />
             <div className="settings-group-row">
               <span className="settings-row-icon">
                 <ShieldCheck size={18} strokeWidth={1.7} aria-hidden />
               </span>
               <span className="settings-group-copy">
-                <span className="settings-row-title">{t("settings.macosPermissions")}</span>
+                <span className="settings-row-title">
+                  {t(
+                    platform === "darwin" ? "settings.macosPermissions" : "settings.captureAccess",
+                  )}
+                </span>
                 <span className="settings-row-detail">{props.permissionDetail}</span>
               </span>
               <span className="settings-row-control">
                 <PermissionControl
+                  platform={platform}
                   canReplace={props.canReplace}
+                  permissionMissing={props.permissionMissing}
                   onAskPermissions={props.onAskPermissions}
                 />
               </span>
@@ -235,8 +249,133 @@ export function PreferencesTab(props: Readonly<PreferencesTabProps>): React.JSX.
   );
 }
 
+/**
+ * Opens Reqraft when the session opens.
+ *
+ * Without it, the shortcuts no longer answer after a restart, until someone
+ * starts the application again. The state is read again after each choice:
+ * macOS may accept the request and wait for the person's approval, and this is
+ * what the line must say. It is read on coming back to the window too, since
+ * that approval is given in the system's settings. The Microsoft Store edition
+ * leaves Windows in charge of its start-up task: the line leads there instead
+ * of offering a choice that would have no effect.
+ */
+function LoginItemRow(): React.JSX.Element | null {
+  const t = useT();
+  const controlId = useId();
+  const { value: state, showSaved, showRead } = useNewestValue<LoginItemState | null>(null);
+  const [unreadable, setUnreadable] = useState(false);
+  const [errorKey, setErrorKey] = useState<string | null>(null);
+
+  const read = useCallback(() => {
+    // Dans la chaîne de la promesse : un processus principal qui ne connaît
+    // pas ce canal cache la ligne au lieu de casser l'onglet.
+    showRead(Promise.resolve().then(() => window.reqraft.loginItemState()))
+      .then((isNewest) => {
+        if (isNewest) setErrorKey(null);
+      })
+      .catch(() => {
+        setUnreadable(true);
+      });
+  }, [showRead]);
+
+  useEffect(() => {
+    read();
+    window.addEventListener("focus", read);
+    return () => {
+      window.removeEventListener("focus", read);
+    };
+  }, [read]);
+
+  // Once read, the last state stays when a later reading fails.
+  if (state === null ? unreadable : !state.available) return null;
+
+  const openSystem = (): void => {
+    window.reqraft.openLoginItemSettings().catch(() => {
+      setErrorKey("settings.remedy.actionFailed");
+    });
+  };
+
+  const choose = (enabled: boolean): void => {
+    setErrorKey(null);
+    window.reqraft
+      .setLoginItem(enabled)
+      .then((next) => {
+        showSaved(next);
+        if (loginItemProblem(next, enabled) === "refused") setErrorKey("settings.loginItemFailed");
+      })
+      .catch(() => {
+        setErrorKey("settings.loginItemFailed");
+      });
+  };
+
+  function detail(): string {
+    if (state?.available !== true) return t("settings.loginItemDetail");
+    if (state.managedBy === "system") return t("settings.loginItemManagedBySystem");
+    return state.needsApproval
+      ? t("settings.loginItemNeedsApproval")
+      : t("settings.loginItemDetail");
+  }
+
+  function control(): React.JSX.Element {
+    if (state === null) {
+      return <span className="settings-state">{t("settings.permissionsChecking")}</span>;
+    }
+    if (!state.available) return <span />;
+    const toSystem = <Button onClick={openSystem}>{t("settings.loginItemOpenSystem")}</Button>;
+    if (state.managedBy === "system" || state.needsApproval) return toSystem;
+    return (
+      <>
+        <Select
+          id={controlId}
+          value={state.enabled ? "open" : "skip"}
+          ariaLabel={t("settings.loginItem")}
+          onChange={(value) => {
+            choose(value === "open");
+          }}
+          options={[
+            { value: "open", label: t("settings.loginItemOn") },
+            { value: "skip", label: t("settings.loginItemOff") },
+          ]}
+        />
+        {errorKey !== null && toSystem}
+      </>
+    );
+  }
+
+  return (
+    <div className="settings-group-row">
+      <span className="settings-row-icon">
+        <LogIn size={18} strokeWidth={1.7} aria-hidden />
+      </span>
+      <span className="settings-group-copy">
+        <span className="settings-row-title">{t("settings.loginItem")}</span>
+        <span className="settings-row-detail">{detail()}</span>
+        {errorKey !== null && (
+          <span className="settings-row-error" role="alert">
+            {t(errorKey)}
+          </span>
+        )}
+      </span>
+      <span className="settings-row-control">{control()}</span>
+    </div>
+  );
+}
+
+/**
+ * L'état de la capture, et la seule action qu'il appelle.
+ *
+ * Le bouton « Autoriser » n'est là que s'il reste une autorisation de macOS à
+ * accorder. Sinon, comme sous Windows et Linux qui n'en demandent aucune, la
+ * ligne dit seulement si la capture et le remplacement marchent.
+ */
 function PermissionControl(
-  props: Readonly<{ canReplace: boolean | null; onAskPermissions: () => void }>,
+  props: Readonly<{
+    platform: DesktopPlatform;
+    canReplace: boolean | null;
+    permissionMissing: boolean;
+    onAskPermissions: () => void;
+  }>,
 ): React.JSX.Element {
   const t = useT();
   if (props.canReplace === null) {
@@ -246,9 +385,12 @@ function PermissionControl(
     return (
       <span className="settings-state settings-state-ok">
         <ShieldCheck size={13} aria-hidden />
-        {t("settings.permissionsOk")}
+        {t(props.platform === "darwin" ? "settings.permissionsOk" : "settings.captureOk")}
       </span>
     );
+  }
+  if (!props.permissionMissing) {
+    return <span className="settings-state">{t("settings.captureUnavailable")}</span>;
   }
   return <Button onClick={props.onAskPermissions}>{t("settings.allow")}</Button>;
 }
@@ -438,6 +580,9 @@ function FidelityRow(
   );
 }
 
+/** What a Node timer can count: the engine waits no longer, whatever is saved. */
+const LONGEST_TIMEOUT_MS = 2 ** 31 - 1;
+
 function TimeoutRow(
   props: Readonly<{ timeoutMs: number; onCommit(timeoutMs: number): void }>,
 ): React.JSX.Element {
@@ -452,6 +597,10 @@ function TimeoutRow(
     const milliseconds = Math.round(seconds * 1000);
     if (draft.trim() === "" || !Number.isFinite(seconds) || milliseconds <= 0) {
       setError(t("settings.timeoutInvalid"));
+      return;
+    }
+    if (milliseconds > LONGEST_TIMEOUT_MS) {
+      setError(t("settings.timeoutTooLong"));
       return;
     }
     setError(null);
@@ -625,8 +774,11 @@ interface ShortcutRowProps {
   icon: LucideIcon;
   title: string;
   detail: string;
-  /** The accelerator actually in force right now, fallback included, raw. */
-  active: string;
+  /**
+   * The accelerator actually in force right now, fallback included, raw: ""
+   * when there is none, null until that is known.
+   */
+  active: string | null;
   presets: readonly string[];
   chosen: string;
   onChoose(accelerator: string): void;
@@ -644,9 +796,14 @@ function ShortcutRow(props: Readonly<ShortcutRowProps>): React.JSX.Element {
   const t = useT();
   const platform = window.reqraft.platform;
   const Icon = props.icon;
+  const active = props.active === null ? "…" : formatAccelerator(props.active, t, platform);
   // Raw against raw. Comparing formatted labels made this fire whenever the two
   // formatters disagreed, which is a bug report about a shortcut that works.
-  const overridden = props.chosen !== "" && props.chosen !== props.active;
+  const overridden =
+    props.active !== null &&
+    props.active !== "" &&
+    props.chosen !== "" &&
+    props.chosen !== props.active;
 
   // A value stored before the offered list changed still belongs in the list:
   // without it the select silently shows its first option, which is a choice
@@ -665,14 +822,12 @@ function ShortcutRow(props: Readonly<ShortcutRowProps>): React.JSX.Element {
         <span className="settings-row-detail">{props.detail}</span>
         {overridden && (
           <span className="settings-row-detail shortcut-overridden">
-            {t("settings.shortcutUnavailable", {
-              accelerator: formatAccelerator(props.active, t, platform),
-            })}
+            {t("settings.shortcutUnavailable", { accelerator: active })}
           </span>
         )}
       </span>
       <span className="settings-row-control shortcut-control">
-        <kbd>{formatAccelerator(props.active, t, platform)}</kbd>
+        <kbd>{active}</kbd>
         <Select
           value={props.chosen}
           ariaLabel={props.title}
