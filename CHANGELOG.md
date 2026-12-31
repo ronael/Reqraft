@@ -581,8 +581,8 @@
 - `rp --redact-secrets` and `rp --force` without a text do in the interactive
   interface what they do with one. They were forgotten there, and the interface
   advised a separate command to mask a secret.
-- In English, `rp` no longer puts a space before a colon, as French does:
-  “Error:”, “Changes:” and the questions of `rp init` and `rp profiles`.
+- In English, the errors, headings and questions of `rp` no longer have a space
+  before their colon, as French does: “Error:”, “Changes:”, “Your choice (1):”.
 - In French, the terminal says « tu » everywhere. It said « tu » in one sentence
   and « vous » in the next. The errors that the app shows too no longer say
   « tu » in windows that say « vous ».
@@ -735,7 +735,8 @@
 - A key restricted to some requests, as OpenAI lets you make one, can be saved.
   Reqraft checks a key with the list of models, which such a key may not read, and
   refused it although it can rewrite. When it may not rewrite, the message says to
-  check what the key may do, no longer that the key is wrong.
+  check what the key may do, no longer that the key is wrong, and `rp` exits with
+  code 4 as well.
 - The OpenAI models that came after GPT-5, such as `gpt-6.1-sol`, get no
   temperature, which OpenAI refuses from a model that reasons, and their answer
   has room for their thinking. Reqraft did not know them and treated them like

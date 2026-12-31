@@ -174,7 +174,7 @@ const STATUS_BY_ERROR_TYPE: ReadonlyMap<unknown, number> = new Map<unknown, numb
 
 /**
  * The `error` object of a JSON error body. Mistral and vLLM send it on its own,
- * and OpenAI sometimes sends its message alone.
+ * and OpenAI sometimes refuses a restricted key with the message alone.
  */
 function errorObjectOf(body: string): Record<string, unknown> | undefined {
   if (body.length > MAX_CLASSIFIED_BODY_CHARACTERS) {
@@ -185,7 +185,7 @@ function errorObjectOf(body: string): Record<string, unknown> | undefined {
     if (typeof parsed !== "object" || parsed === null) return undefined;
     const answer = parsed as Record<string, unknown>;
     const error = answer.object === "error" ? answer : answer.error;
-    if (typeof error === "string") return { message: error };
+    if (typeof error === "string" && MISSING_SCOPE.test(error)) return { message: error };
     return typeof error === "object" && error !== null
       ? (error as Record<string, unknown>)
       : undefined;

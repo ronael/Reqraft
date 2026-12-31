@@ -315,6 +315,14 @@ describe("a request the key was not allowed to make", () => {
       nextAction: expect.stringContaining("Vérifier les droits de la clé") as string,
     });
   });
+
+  it("reads no other message sent alone", () => {
+    const body = JSON.stringify({ error: "max_tokens is not supported" });
+
+    expect(httpFailure(400, "openai", body)).toMatchObject({
+      errorCode: "provider.request_failed",
+    });
+  });
 });
 
 describe("an account out of credit, whatever its status says", () => {
