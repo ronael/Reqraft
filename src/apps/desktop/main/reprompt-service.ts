@@ -15,6 +15,7 @@ import type {
   LastRun,
   RepromptStartRequest,
   RepromptStartResponse,
+  RunDeltaPayload,
   RunErrorPayload,
 } from "@/apps/desktop/shared/ipc-contract.js";
 import { mainLocale, t as desktopT } from "./i18n.js";
@@ -236,7 +237,6 @@ export class RepromptService {
       // here through `previewRewritten` (core/stream-preview.ts, REUSED, not
       // rewritten — DESKTOP.md lot 3) and pushed as displayable increments.
       let raw = "";
-      let sentPreviewLength = 0;
       const profileId = request.profileId ?? config.defaultProfile;
       const { result } = await this.dependencies.executeReprompt({
         input,
@@ -266,14 +266,12 @@ export class RepromptService {
           raw += chunk;
           const preview = previewRewritten(raw);
           const text = preview.kind === "pending" ? "" : preview.text;
-          if (text.length > sentPreviewLength) {
-            this.emit(sender, IPC_CHANNELS.runDelta, {
-              runId,
-              chunk: text.slice(sentPreviewLength),
-            });
-            sentPreviewLength = text.length;
-            shownText = text;
-          }
+          if (text.length <= shownText.length) return;
+          const delta: RunDeltaPayload = text.startsWith(shownText)
+            ? { runId, chunk: text.slice(shownText.length) }
+            : { runId, chunk: text, replaces: true };
+          this.emit(sender, IPC_CHANNELS.runDelta, delta);
+          shownText = text;
         },
       });
 

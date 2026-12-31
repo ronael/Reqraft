@@ -2,6 +2,7 @@ import process from "node:process";
 import readline from "node:readline";
 import { execFile, type ExecFileException } from "node:child_process";
 import { promisify } from "node:util";
+import { isKeyRestricted } from "@/providers/errors.js";
 import { createProvider } from "@/providers/registry.js";
 import { printScreen } from "@/shared/terminal/text.js";
 import { REPROMPT_POLICY } from "@/core/reprompt-policy.js";
@@ -276,13 +277,24 @@ export function isPlaceholderCredential(secret: string): boolean {
   return PLACEHOLDER_CREDENTIALS.has(secret.trim().toLowerCase());
 }
 
+/**
+ * Asks the provider whether it knows the key, with the list of its models.
+ *
+ * A key restricted to writing may not read that list, and rewrites all the
+ * same: the provider that says so knows it.
+ */
 async function validateCredential(provider: CredentialProvider, secret: string): Promise<void> {
   const envName = getProviderEnvName(provider);
   const adapter = createProvider(provider, { [envName]: secret });
   if (!adapter.listModels) {
     throw new Error(`Le provider ${provider} ne permet pas de vérifier la clé.`);
   }
-  await adapter.listModels(AbortSignal.timeout(REPROMPT_POLICY.runtime.connectionCheckTimeoutMs));
+  const signal = AbortSignal.timeout(REPROMPT_POLICY.runtime.connectionCheckTimeoutMs);
+  try {
+    await adapter.listModels(signal);
+  } catch (error) {
+    if (!isKeyRestricted(error)) throw error;
+  }
 }
 
 function service(provider: CredentialProvider): string {

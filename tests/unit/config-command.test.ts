@@ -154,7 +154,7 @@ describe("config set", () => {
 
     expect(await runConfig("set", key, value, output, en)).toBe(EXIT_CODES.INVALID_CONFIGURATION);
 
-    expect(errors).toEqual([`Error : Invalid value for ${key}. Expected: ${expected}.`]);
+    expect(errors).toEqual([`Error: Invalid value for ${key}. Expected: ${expected}.`]);
     expect(logs).toEqual([]);
   });
 
@@ -297,7 +297,7 @@ describe("a configuration file with a value this version does not know", () => {
 
     const { exitCode, errors } = await run("get");
 
-    expect(errors).toEqual([`Error : ${expected.replace("PATH", configPath())}`]);
+    expect(errors).toEqual([`Error: ${expected.replace("PATH", configPath())}`]);
     expect(exitCode).toBe(EXIT_CODES.INVALID_CONFIGURATION);
   });
 

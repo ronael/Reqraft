@@ -64,7 +64,7 @@ export async function askMenu(
 
   for (;;) {
     const answer = await io.question(
-      formatInitPrompt(io.t("init.yourChoice"), String(defaultIndex + 1), io.visual),
+      formatInitPrompt(io.t("init.yourChoice"), String(defaultIndex + 1), io.visual, io.t),
     );
     if (!answer) {
       return defaultIndex;
@@ -84,7 +84,7 @@ export async function askConfirm(
 ): Promise<boolean> {
   const suffix = io.t(defaultValue ? "init.yesByDefault" : "init.noByDefault");
   for (;;) {
-    const answer = await io.question(formatInitPrompt(question, suffix, io.visual));
+    const answer = await io.question(formatInitPrompt(question, suffix, io.visual, io.t));
     if (!answer) {
       return defaultValue;
     }
@@ -114,6 +114,6 @@ export async function askValidText(io: InitIo, asked: ValidTextQuestion): Promis
 }
 
 export async function askText(io: InitIo, question: string, defaultValue: string): Promise<string> {
-  const answer = await io.question(formatInitPrompt(question, defaultValue, io.visual));
+  const answer = await io.question(formatInitPrompt(question, defaultValue, io.visual, io.t));
   return answer ? answer : defaultValue;
 }

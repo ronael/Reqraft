@@ -1097,7 +1097,7 @@ async function askCustomHeaders(
   const savedNames = Object.keys(saved ?? {}).join(", ");
   for (;;) {
     const answer = await io.question(
-      formatInitPrompt(io.t("init.customHeaders"), savedNames, io.visual),
+      formatInitPrompt(io.t("init.customHeaders"), savedNames, io.visual, io.t),
     );
     if (!answer) {
       return saved;

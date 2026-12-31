@@ -69,6 +69,7 @@ export interface MessageParameters {
   "tui.command.focusPrevious": undefined;
   "tui.command.close": undefined;
   "common.error": undefined;
+  "common.label": { label: string };
   "common.version": undefined;
   "cli.help": undefined;
   "cli.help.usage": undefined;

@@ -6,7 +6,7 @@ import { loadConfig } from "@/config/loader.js";
 import { normalizeReqraftError } from "@/core/errors.js";
 import { findUiLocalePreference, resolveUiLocale, systemLocaleCandidates } from "@/i18n/locale.js";
 import { createTranslator } from "@/i18n/translate.js";
-import { formatUiError, providerNamedBy } from "@/shared/errors.js";
+import { formatErrorLine, formatUiError, providerNamedBy } from "@/shared/errors.js";
 import { loadProfileCatalog } from "@/profiles/catalog.js";
 import { reportProfileCatalogProblems } from "./commands/profiles.js";
 import { notifyCliUpdate, shouldRunCliUpdateNotifier } from "./update-notifier.js";
@@ -42,7 +42,7 @@ reportProfileCatalogProblems(await loadProfileCatalog(), console, t);
 const program = createCliProgram(t, uiLocale);
 
 function reportTopLevelError(message: string, exitCode: number): void {
-  console.error(`${t("common.error")} : ${message}`);
+  console.error(formatErrorLine(message, t));
   process.exitCode = exitCode;
 }
 

@@ -18,6 +18,7 @@ function frenchNumber(value: number): string {
 
 export const fr = {
   "common.error": () => "Erreur",
+  "common.label": ({ label }) => `${label} :`,
   "common.version": () => "Affiche la version",
   "cli.help": () => "Afficher l'aide de la commande",
   "cli.help.usage": () => "Utilisation",

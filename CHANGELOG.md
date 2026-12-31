@@ -166,6 +166,9 @@
   until someone relaunched the app.
 - The welcome tour shows the capture shortcut actually registered: on macOS
   it showed ⌘⌥R, while the default is ⌘⌃R.
+- In a low window, on a small screen or on Windows from the start, the drawings
+  of the welcome tour keep the request and the shortcut in sight. The window
+  drawn in front covered them.
 - The menu-bar or tray menu recalls the capture shortcut.
 - A failed rewrite no longer leaves only esc in the capsule. It offers to try
   again (⌘R, Ctrl+R elsewhere) and, when the fix is in Settings, ⏎ opens them on
@@ -228,10 +231,15 @@
   it back and reported a replacement that had failed.
 - A result copied instead of pasted stays readable until the capsule closes. It
   disappeared under the message, as if the text had been lost.
+- A selection that ends with a line break, as a whole paragraph often does, no
+  longer opens an empty line under “before”.
 - The comparison held with ⌥, or Alt, ends when you go to another application
   with that key down, as Alt+Tab does. The capsule stayed on the comparison.
 - esc hides the capsule and keeps what you were typing. It destroyed the window,
   the text with it, and the next opening had to build another one.
+- The capsule and the panel come back when their page has stopped, for want of
+  memory or in a crash. They opened empty until Reqraft was restarted. Any other
+  window closes, and opens as usual the next time.
 - esc, pressed before the capsule has read the selection, stops there. The
   rewrite still started once the text arrived, in a closed capsule, and was
   billed.
@@ -425,7 +433,8 @@
   interface on the draft and rewrites it at once: profile, level, model, diff
   and a draft to touch up are all there. Ctrl+Y sends the result back to the
   agent; Ctrl+C, or a failed rewrite, gives the agent its draft back unchanged.
-  Without Bun, a shorter before/after review takes its place.
+  Without Bun, a shorter before/after review takes its place, with what to check
+  in the result.
 - `rp init`'s connection check passes for a correct OpenAI setup. OpenAI refused
   the check's own request (HTTP 400), so every setup was reported as failed. It
   also passes when a model that thinks first had no room left to answer: the key
@@ -575,6 +584,8 @@
 - `rp --redact-secrets` and `rp --force` without a text do in the interactive
   interface what they do with one. They were forgotten there, and the interface
   advised a separate command to mask a secret.
+- In English, the errors, headings and questions of `rp` no longer have a space
+  before their colon, as French does: “Error:”, “Changes:”, “Your choice (1):”.
 - In French, the terminal says « tu » everywhere. It said « tu » in one sentence
   and « vous » in the next. The errors that the app shows too no longer say
   « tu » in windows that say « vous ».
@@ -724,6 +735,11 @@
 - A request refused with HTTP 403 no longer reads as a refused key: the key may be
   right, and the country, the text or the account's budget at fault. The message
   names all of them. `rp` then exits with code 4, no longer 3.
+- A key restricted to some requests, as OpenAI lets you make one, can be saved.
+  Reqraft checks a key with the list of models, which such a key may not read, and
+  refused it although it can rewrite. When it may not rewrite, the message says to
+  check what the key may do, no longer that the key is wrong, and `rp` exits with
+  code 4 as well.
 - The OpenAI models that came after GPT-5, such as `gpt-6.1-sol`, get no
   temperature, which OpenAI refuses from a model that reasons, and their answer
   has room for their thinking. Reqraft did not know them and treated them like

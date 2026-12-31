@@ -26,7 +26,7 @@ import { EXIT_CODES } from "@/utils/exit-codes.js";
 import { decodeText } from "@/utils/input.js";
 import { profileProblemLine } from "@/i18n/catalog-labels.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
-import { formatUiError } from "@/shared/errors.js";
+import { formatErrorLine, formatUiError } from "@/shared/errors.js";
 // One derivation rule for both surfaces: the CLI wizard and the TUI form must
 // suggest the same id for the same name.
 import { suggestProfileIdFromName } from "@/apps/cli/ui/profile-form.js";
@@ -72,7 +72,7 @@ function wizardQuestions(ask: ProfilesAddOptions["ask"]): Questions {
 }
 
 function reportError(error: unknown, output: ProfilesOutput, t: Translator): void {
-  output.error(`${t("common.error")} : ${formatUiError(error, "config", t)}`);
+  output.error(formatErrorLine(formatUiError(error, "config", t), t));
 }
 
 /**
@@ -93,14 +93,24 @@ export function reportProfileCatalogProblems(
   }
 }
 
+/** Asks one question, with the colon the language puts after it. */
+async function askLine(
+  ask: (question: string) => Promise<string>,
+  question: string,
+  t: Translator,
+): Promise<string> {
+  return (await ask(`${t("common.label", { label: question })} `)).trim();
+}
+
 async function askUntilValid(
   ask: (question: string) => Promise<string>,
   output: ProfilesOutput,
   question: string,
   validate: (answer: string) => string | undefined,
+  t: Translator,
 ): Promise<string | undefined> {
   for (let attempt = 0; attempt < MAX_ANSWER_ATTEMPTS; attempt++) {
-    const answer = (await ask(`${question} : `)).trim();
+    const answer = await askLine(ask, question, t);
     const problem = validate(answer);
     if (problem === undefined) return answer;
     output.error(problem);
@@ -119,7 +129,7 @@ async function askProfileId(
   t: Translator,
 ): Promise<string | undefined> {
   for (let attempt = 0; attempt < MAX_ANSWER_ATTEMPTS; attempt++) {
-    const answer = (await ask(`${t("profiles.add.id")} : `)).trim();
+    const answer = await askLine(ask, t("profiles.add.id"), t);
     if (answer.length === 0) {
       output.error(t("profiles.add.required"));
     } else if (!isValidCustomProfileId(answer)) {
@@ -160,6 +170,7 @@ async function askLevel(
       (REPROMPT_LEVELS as readonly string[]).includes(value)
         ? undefined
         : t("profiles.add.levelInvalid", { allowed }),
+    t,
   );
   return answer as RepromptLevel | undefined;
 }
@@ -181,7 +192,7 @@ async function askProfileIdWithSuggestion(
   if (suggested === "") return askProfileId(ask, output, profilesDir, t);
 
   for (let attempt = 0; attempt < MAX_ANSWER_ATTEMPTS; attempt++) {
-    const typed = (await ask(`${t("profiles.add.idSuggested", { id: suggested })} : `)).trim();
+    const typed = await askLine(ask, t("profiles.add.idSuggested", { id: suggested }), t);
     const answer = typed.length === 0 ? suggested : typed;
     if (!isValidCustomProfileId(answer)) {
       output.error(t(ID_INVALID_KEY));
@@ -205,12 +216,10 @@ async function askBase(
   current?: string,
 ): Promise<{ value?: string } | undefined> {
   const allowed = BUILTIN_PROFILE_IDS.join(" | ");
+  const base = t("profiles.add.base", { allowed });
+  const question = current === undefined ? base : `${base} [${current}]`;
   for (let attempt = 0; attempt < MAX_ANSWER_ATTEMPTS; attempt++) {
-    const question =
-      current === undefined
-        ? `${t("profiles.add.base", { allowed })} : `
-        : `${t("profiles.add.base", { allowed })} [${current}] : `;
-    const answer = (await ask(question)).trim();
+    const answer = await askLine(ask, question, t);
     if (answer.length === 0) {
       return { value: current };
     }
@@ -237,7 +246,7 @@ async function runInteractiveAdd(
 
   // Name first: the id is derived from it, so asking the other way round would
   // make the suggestion impossible.
-  const name = await askUntilValid(ask, output, t("profiles.add.name"), requiredText(t));
+  const name = await askUntilValid(ask, output, t("profiles.add.name"), requiredText(t), t);
   if (name === undefined) return undefined;
   const id = await askProfileIdWithSuggestion(
     ask,
@@ -252,6 +261,7 @@ async function runInteractiveAdd(
     output,
     t("profiles.add.description"),
     requiredText(t),
+    t,
   );
   if (description === undefined) return undefined;
   const base = await askBase(ask, output, t);
@@ -263,6 +273,7 @@ async function runInteractiveAdd(
     output,
     t("profiles.add.instructions"),
     requiredText(t),
+    t,
   );
   if (instructions === undefined) return undefined;
 
@@ -462,8 +473,9 @@ async function askWithCurrent(
   ask: (question: string) => Promise<string>,
   label: string,
   current: string,
+  t: Translator,
 ): Promise<string> {
-  const answer = (await ask(`${label} [${current}] : `)).trim();
+  const answer = await askLine(ask, `${label} [${current}]`, t);
   // Empty means "keep". That is only ambiguous if the stored value were empty,
   // and the schema forbids that — so there is nothing to disambiguate and no
   // reason to ask again.
@@ -544,11 +556,12 @@ async function askChanges(
   printScreen(t("profiles.edit.title"), t("profiles.edit.subtitle", { id: existing.id }), output);
   output.log(t("profiles.edit.keepHint"));
 
-  const name = await askWithCurrent(ask, t("profiles.add.name"), existing.name);
+  const name = await askWithCurrent(ask, t("profiles.add.name"), existing.name, t);
   const description = await askWithCurrent(
     ask,
     t("profiles.add.description"),
     existing.description,
+    t,
   );
   const base = await askBase(ask, output, t, existing.extends);
   if (base === undefined) return undefined;
@@ -558,6 +571,7 @@ async function askChanges(
     askText,
     t("profiles.add.instructions"),
     existing.instructions,
+    t,
   );
 
   return {
@@ -578,8 +592,9 @@ async function askLevelWithCurrent(
   t: Translator,
 ): Promise<RepromptLevel | undefined> {
   const allowed = REPROMPT_LEVELS.join(" | ");
+  const question = `${t("profiles.add.level")} (${allowed}) [${current}]`;
   for (let attempt = 0; attempt < MAX_ANSWER_ATTEMPTS; attempt++) {
-    const answer = (await ask(`${t("profiles.add.level")} (${allowed}) [${current}] : `)).trim();
+    const answer = await askLine(ask, question, t);
     if (answer.length === 0) return current;
     if ((REPROMPT_LEVELS as readonly string[]).includes(answer)) return answer as RepromptLevel;
     output.error(t("profiles.add.levelInvalid", { allowed }));

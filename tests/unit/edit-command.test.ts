@@ -24,7 +24,7 @@ function setup(options: {
   app?: AppReview | "waits";
   interactive?: boolean;
   keys?: Key[];
-  results?: { code: number; text: string }[];
+  results?: { code: number; text: string; remarks?: string }[];
   draft?: string;
   /** The full interface: its exit code, and what it sent back, if anything. */
   ui?: { code: number; sends?: string };
@@ -317,5 +317,23 @@ describe("rp edit, l'éditeur que l'agent ouvre", () => {
 
   it("revient au début de ligne même dans un terminal laissé en mode brut", () => {
     expect(forTerminal("AVANT\nligne un\r\nAPRÈS\n")).toBe("AVANT\r\nligne un\r\nAPRÈS\r\n");
+  });
+});
+
+describe("la relecture dans le terminal", () => {
+  it("montre sous le texte ce que la réécriture en a dit", async () => {
+    const { deps, screen } = setup({
+      keys: ["enter"],
+      results: [{ code: 0, text: REWRITTEN, remarks: "Qualité à vérifier" }],
+    });
+    await runEdit(FILE, {}, t, deps);
+
+    // La relecture efface l'écran, où l'avertissement venait de s'écrire.
+    const review = screen.join("").split("\u001B[2J").at(-1) ?? "";
+    const places = [REWRITTEN, "Qualité à vérifier", t("edit.keep")].map((part) =>
+      review.indexOf(part),
+    );
+    expect(places).not.toContain(-1);
+    expect(places).toEqual([...places].sort((a, b) => a - b));
   });
 });
