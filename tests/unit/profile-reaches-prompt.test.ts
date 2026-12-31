@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import { rewrite } from "@/core/engine.js";
 import type { ProviderAdapter, ProviderRequest } from "@/core/types.js";
 import { buildPrompt, levelAwareProfileGuidance } from "@/core/prompt-builder.js";
+import { BASE_RULES, REWRITE_ROLE } from "@/profiles/base.js";
 import { BUILTIN_PROFILES, getBuiltinProfile } from "@/profiles/builtins.js";
 import { customProfileToPromptProfile } from "@/profiles/custom.js";
+import { expertProfile } from "@/profiles/expert.js";
 import type { PromptProfile } from "@/profiles/types.js";
 import type { RepromptLevel } from "@/core/types.js";
 
@@ -97,11 +99,13 @@ describe("a local profile reaches the model", () => {
   });
 });
 
-describe("built-in profiles keep their curated line", () => {
+describe("built-in profiles that rewrite keep their curated line", () => {
+  const rewriting = BUILTIN_PROFILES.filter((profile) => profile.purpose !== "develop");
+
   it("still overrides a built-in outright at minimal", () => {
     // The rule `minimal` exists for: stopping `code` or `web-design` from
     // enriching a request the user only wanted corrected.
-    for (const profile of BUILTIN_PROFILES) {
+    for (const profile of rewriting) {
       const guidance = levelAwareProfileGuidance(profile, "minimal");
       expect(guidance).not.toContain("Consignes du profil");
       expect(guidance).toContain("prioritaire sur le profil");
@@ -111,14 +115,14 @@ describe("built-in profiles keep their curated line", () => {
   it("never sends a built-in's full instructions block", () => {
     // Deliberate: `buildAutoDetectPrompt` sends one line per built-in, so the
     // long form would multiply the system prompt's size.
-    for (const profile of BUILTIN_PROFILES) {
+    for (const profile of rewriting) {
       const guidance = levelAwareProfileGuidance(profile, "complete");
       expect(guidance).not.toContain(profile.instructions.slice(0, 30));
     }
   });
 
   it("gives every built-in some guidance at every level", () => {
-    for (const profile of BUILTIN_PROFILES) {
+    for (const profile of rewriting) {
       for (const level of LEVELS) {
         // Not the id: `writing`'s line names the profile in French ("Profil
         // rédaction"). What matters is that a line exists and says something.
@@ -126,6 +130,39 @@ describe("built-in profiles keep their curated line", () => {
         expect(guidance.length).toBeGreaterThan(20);
       }
     }
+  });
+});
+
+describe("a profile that develops an idea", () => {
+  const child = customProfileToPromptProfile(
+    {
+      schemaVersion: 1,
+      id: "expert-jeux",
+      name: "Expert jeux",
+      description: "Expert, pour les jeux.",
+      extends: "expert",
+      defaultLevel: "standard",
+      instructions: "Vise toujours un jeu jouable au clavier.",
+    },
+    expertProfile,
+  );
+
+  it.each(LEVELS)("sends its whole instructions and no rewriting rule at %s", (level) => {
+    // "A short request stays short" next to these instructions brought back a
+    // single corrected sentence.
+    for (const profile of [expertProfile, child]) {
+      const prompt = systemPromptFor(profile, level);
+
+      expect(prompt).toContain(profile.instructions);
+      expect(prompt).not.toContain(REWRITE_ROLE);
+      for (const rule of BASE_RULES) expect(prompt).not.toContain(rule);
+      expect(prompt).not.toContain("prioritaire sur le profil");
+    }
+  });
+
+  it("passes what it does on to the profiles based on it", () => {
+    expect(child.purpose).toBe("develop");
+    expect(systemPromptFor(child, "standard")).toContain("jouable au clavier");
   });
 });
 

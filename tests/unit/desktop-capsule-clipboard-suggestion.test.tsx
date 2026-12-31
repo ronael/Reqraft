@@ -30,7 +30,7 @@ afterEach(() => {
 describe("suggestion du texte copié", () => {
   it("remplit le champ avec le texte copié, sans rien envoyer", async () => {
     const harness = monterCapsule({
-      capture: { empty: true, reason: "no selection", clipboardText: COPIED },
+      capture: { empty: true, sourceApp: "Notes", reason: "no selection", clipboardText: COPIED },
     });
 
     await waitFor(() => {
@@ -43,7 +43,7 @@ describe("suggestion du texte copié", () => {
 
   it("le reformule au raccourci de l'utilisateur", async () => {
     const harness = monterCapsule({
-      capture: { empty: true, reason: "no selection", clipboardText: COPIED },
+      capture: { empty: true, sourceApp: "Notes", reason: "no selection", clipboardText: COPIED },
     });
     await waitFor(() => {
       expect(champSaisie().value).toBe(COPIED);
@@ -59,7 +59,7 @@ describe("suggestion du texte copié", () => {
   });
 
   it("garde la raison seule quand le presse-papiers n'avait pas de texte", async () => {
-    monterCapsule({ capture: { empty: true, reason: "no selection" } });
+    monterCapsule({ capture: { empty: true, sourceApp: "Notes", reason: "no selection" } });
 
     await screen.findByText("No selection.");
     expect(texteDeLaNotice()).toBe("No selection.");
@@ -69,7 +69,13 @@ describe("suggestion du texte copié", () => {
   it("dit aussi pourquoi la capture a échoué quand une permission manque", async () => {
     const reason = "Accessibility access denied: allow Reqraft in System Settings";
     monterCapsule({
-      capture: { empty: true, reason, permission: "accessibility", clipboardText: COPIED },
+      capture: {
+        empty: true,
+        sourceApp: "Notes",
+        reason,
+        permission: "accessibility",
+        clipboardText: COPIED,
+      },
     });
 
     // La permission a sa propre notice (voir desktop-capsule-permission-notice) :

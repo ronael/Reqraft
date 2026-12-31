@@ -1,7 +1,14 @@
 import path from "node:path";
 import { createRequire } from "node:module";
+import { listCredentialProviders } from "@/providers/catalog.js";
 
 const require = createRequire(import.meta.url);
+
+/** With a real key of the machine, the tests of a failed rewrite would be billed. */
+const API_KEYS = [
+  ...listCredentialProviders().map((provider) => provider.apiKeyEnvName),
+  "RP_OPENAI_COMPATIBLE_API_KEY",
+];
 
 export function desktopExecutable(): string {
   // Electron's Node entry exports the installed binary path (also used by
@@ -24,7 +31,7 @@ export function desktopTestEnvironment(
     LOCALAPPDATA: path.join(home, "AppData", "Local"),
     XDG_CONFIG_HOME: path.join(home, ".config"),
   };
-  const replacedKeys = new Set([...Object.keys(isolated), "ELECTRON_RUN_AS_NODE"]);
+  const replacedKeys = new Set([...Object.keys(isolated), ...API_KEYS, "ELECTRON_RUN_AS_NODE"]);
   // On Windows environment names are case-insensitive. Remove every spelling
   // before setting the paths so spawn cannot select an inherited duplicate.
   const env = Object.fromEntries(

@@ -1,7 +1,7 @@
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { ConfigSchema } from "@/config/schema.js";
 import {
   buildApiKeyStatus,
@@ -15,6 +15,11 @@ import {
 import { saveConfig } from "@/config/loader.js";
 import { AUTO_PROFILE_ID } from "@/profiles/profile-ids.js";
 import { listProfiles } from "@/profiles/registry.js";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 describe("init assistant helpers", () => {
   it("does not expose the mock provider to users", () => {
@@ -45,9 +50,10 @@ describe("init assistant helpers", () => {
   });
 
   it("builds shell instructions without embedding a real key", () => {
+    vi.stubEnv("ZDOTDIR", undefined);
     const instructions = buildShellInstructions("ANTHROPIC_API_KEY", "/bin/zsh");
 
-    expect(instructions).toContain('export ANTHROPIC_API_KEY="votre-clé"');
+    expect(instructions).toContain('export ANTHROPIC_API_KEY="ta-clé"');
     expect(instructions).toContain("~/.zshrc");
     expect(instructions).not.toContain("secret-value");
   });
@@ -134,6 +140,23 @@ describe("init assistant helpers", () => {
     expect(summary).not.toContain("secret-value");
   });
 
+  it.each([
+    { defaultProvider: "openai-compatible", shown: true },
+    { defaultProvider: "anthropic", shown: false },
+  ])("shows the endpoint declared, for $defaultProvider: $shown", ({ defaultProvider, shown }) => {
+    const config = ConfigSchema.parse({
+      defaultProvider,
+      providers: {
+        local: { type: "openai-compatible", name: "Ollama", baseUrl: "http://localhost:11434/v1" },
+      },
+    });
+
+    const summary = buildSummary(config, { envName: "ANTHROPIC_API_KEY", detected: true });
+
+    expect(summary.includes("http://localhost:11434/v1")).toBe(shown);
+    expect(summary.includes("Ollama")).toBe(shown);
+  });
+
   it("persists language preferences from init without coupling UI and output languages", () => {
     const config = createInitConfig({
       provider: "openai",
@@ -173,6 +196,8 @@ describe("init assistant helpers", () => {
   });
 
   it("recommends secure credential storage after init", () => {
+    vi.spyOn(process, "platform", "get").mockReturnValue("darwin");
+
     const note = buildPostInitSecurityNote(
       {
         envName: "OPENAI_API_KEY",
@@ -186,6 +211,20 @@ describe("init assistant helpers", () => {
     expect(note).toContain("export OPENAI_API_KEY");
     expect(note).not.toContain("secret-value");
   });
+
+  // “unknown”: nothing in the environment says which shell started Reqraft.
+  it.each(["powershell", "unknown"])(
+    "gives Windows the PowerShell commands only: it has no secure storage for the terminal (%s)",
+    (shell) => {
+      vi.spyOn(process, "platform", "get").mockReturnValue("win32");
+
+      const note = buildPostInitSecurityNote({ envName: "OPENAI_API_KEY", detected: false }, shell);
+
+      expect(note).toContain('$env:OPENAI_API_KEY="ta-clé"');
+      expect(note).not.toContain("export ");
+      expect(note).not.toContain("auth login");
+    },
+  );
 
   it("does not recommend secure auth for unknown custom API key variables", () => {
     const note = buildPostInitSecurityNote(
@@ -240,6 +279,7 @@ describe("config schema and saving", () => {
 
   it("saves config atomically through a temporary file", async () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), "rp-config-"));
+    onTestFinished(() => rm(dir, { recursive: true, force: true }));
     const target = path.join(dir, "config.json");
 
     await saveConfig(
@@ -257,5 +297,25 @@ describe("config schema and saving", () => {
 
     const saved = JSON.parse(await readFile(target, "utf8")) as unknown;
     expect(ConfigSchema.parse(saved).defaultProvider).toBe("anthropic");
+  });
+});
+
+describe("the file that rp init sends a key to", () => {
+  it("sends the key where zsh reads its configuration", () => {
+    vi.stubEnv("ZDOTDIR", "/home/me/dotfiles");
+
+    expect(buildShellInstructions("ANTHROPIC_API_KEY", "/bin/zsh")).toContain(
+      `>> "$ZDOTDIR/.zshrc"`,
+    );
+  });
+
+  it.each([
+    { platform: "darwin", file: "~/.bash_profile" },
+    { platform: "linux", file: "~/.bashrc" },
+  ] as const)("sends the key where a new bash window reads it on $platform", (system) => {
+    vi.spyOn(process, "platform", "get").mockReturnValue(system.platform);
+    vi.stubEnv("HOME", path.join(os.tmpdir(), "reqraft-no-such-home"));
+
+    expect(buildShellInstructions("ANTHROPIC_API_KEY", "/bin/bash")).toContain(`>> ${system.file}`);
   });
 });

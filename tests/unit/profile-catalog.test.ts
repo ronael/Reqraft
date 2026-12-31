@@ -103,9 +103,9 @@ describe("shared profile catalogue", () => {
     const catalog = await loadProfileCatalog({ profilesDir });
 
     expect(catalog.local).toEqual([]);
-    expect(catalog.problems).toHaveLength(1);
-    expect(catalog.problems[0]?.id).toBe("web-designer");
-    expect(catalog.problems[0]?.detail).toContain("alias");
+    expect(catalog.problems).toMatchObject([
+      { id: "web-designer", reason: { code: "builtin", id: "web-designer" } },
+    ]);
     expect(getProfile("web-designer")?.id).toBe("web-design");
   });
 
@@ -114,8 +114,12 @@ describe("shared profile catalogue", () => {
     const catalog = await loadProfileCatalog({ profilesDir });
 
     expect(catalog.local).toEqual([]);
-    expect(catalog.problems).toHaveLength(1);
-    expect(catalog.problems[0]?.path).toContain("clean.reqraft-profile.json");
+    expect(catalog.problems).toMatchObject([
+      {
+        path: path.join(profilesDir, "clean.reqraft-profile.json"),
+        reason: { code: "builtin", id: "clean" },
+      },
+    ]);
     expect(getProfile("clean")?.name).toBe(getBuiltinProfile("clean")?.name);
   });
 
@@ -145,10 +149,7 @@ describe("shared profile catalogue", () => {
     expect(
       catalog.problems.map((problem) => problem.id).sort((a, b) => a.localeCompare(b)),
     ).toEqual(["broken-json", "mismatched", "no-version", "unknown-field"]);
-    for (const problem of catalog.problems) {
-      expect(problem.detail.length).toBeGreaterThan(0);
-      expect(problem.path).toContain(problem.id);
-    }
+    for (const problem of catalog.problems) expect(problem.path).toContain(problem.id);
   });
 
   it("ignores hidden files and JSON without the dedicated profile suffix", async () => {
@@ -214,7 +215,7 @@ describe("surfaces consuming the catalogue", () => {
     expect(report).toContain("Profils locaux");
     expect(report).toContain("support-client");
     expect(report).toContain("Support client");
-    expect(report).toContain("Fichiers locaux illisibles");
+    expect(report).toContain("Fichiers locaux non utilisés");
     expect(report).toContain("broken-json.reqraft-profile.json");
   });
 

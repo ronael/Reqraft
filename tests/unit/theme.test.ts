@@ -13,9 +13,10 @@ describe("colour detection", () => {
     expect(detectColor({}, false)).toBe(false);
   });
 
-  it("honours NO_COLOR whatever its value, including empty", () => {
+  it("honours NO_COLOR whatever its value, unless it is empty (no-color.org)", () => {
     expect(detectColor({ NO_COLOR: "1" }, true)).toBe(false);
-    expect(detectColor({ NO_COLOR: "" }, true)).toBe(false);
+    expect(detectColor({ NO_COLOR: "0" }, true)).toBe(false);
+    expect(detectColor({ NO_COLOR: "" }, true)).toBe(true);
   });
 
   it("stays monochrome on a dumb terminal", () => {
@@ -36,6 +37,12 @@ describe("unicode detection", () => {
   it("prefers the most specific locale variable", () => {
     expect(detectUnicode({ LC_ALL: "C", LANG: "en_US.UTF-8" }, "linux")).toBe(false);
     expect(detectUnicode({ LC_CTYPE: "en_US.UTF-8", LANG: "C" }, "linux")).toBe(true);
+  });
+
+  it("goes past a variable left empty", () => {
+    expect(detectUnicode({ LC_ALL: "", LANG: "fr_FR.UTF-8" }, "darwin")).toBe(true);
+    expect(detectUnicode({ LC_CTYPE: "", LANG: "fr_FR.UTF-8" }, "darwin")).toBe(true);
+    expect(detectUnicode({ WT_SESSION: "", TERM_PROGRAM: "vscode" }, "win32")).toBe(true);
   });
 
   it("distrusts the legacy Windows console but accepts Windows Terminal", () => {

@@ -98,6 +98,7 @@ export function ProfileForm({
           value={value}
           focused={isFocused && !state.saving}
           height={instructionRows}
+          maxHeight={instructionRows}
           onChange={onInstructionsChange}
         />
       );

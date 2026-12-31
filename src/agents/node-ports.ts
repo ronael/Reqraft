@@ -1,6 +1,7 @@
-import { access, mkdir, readFile, writeFile } from "node:fs/promises";
+import { access } from "node:fs/promises";
 import { constants } from "node:fs";
 import path from "node:path";
+import { readShellText, writeShellText } from "@/shell/startup-file.js";
 import type { AgentsPorts } from "./setup.js";
 
 /**
@@ -14,18 +15,8 @@ export function nodeAgentsPorts(
   pathExt: string | undefined = process.env.PATHEXT,
 ): AgentsPorts {
   return {
-    async readText(file) {
-      try {
-        return await readFile(file, "utf8");
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-        throw error;
-      }
-    },
-    async writeText(file, content) {
-      await mkdir(path.dirname(file), { recursive: true });
-      await writeFile(file, content, "utf8");
-    },
+    readText: readShellText,
+    writeText: writeShellText,
     findExecutable(command) {
       return findOnPath(command, searchPath, platform, pathExt);
     },

@@ -9,12 +9,21 @@ import { createShortcutSuspensionMenuItem } from "./tray-menu.js";
  * product. Three states — repos, busy, error — surfaced through the icon and
  * the tooltip; no notifications, no focus theft.
  *
- * The click toggles the popover; the menu stays for Quit and Settings.
+ * The click toggles the popover; the menu opens the Reqraft window and the
+ * settings, and quits.
  */
 export interface TrayActions {
   onTogglePopover: (anchorBounds: Electron.Rectangle) => void;
+  /** The popover's content in an ordinary window: see `windows/app-window.ts`. */
+  onOpenAppWindow: () => void;
   onOpenSettings: () => void;
   onShortcutsSuspendedChange: (suspended: boolean) => void;
+  /**
+   * The capture shortcut, as a label, or null when none is registered. The
+   * menu recalls it: the icon is often all someone sees of Reqraft, and the
+   * shortcut is the only way in to a capture.
+   */
+  captureShortcutLabel?: () => string | null;
 }
 
 export interface TrayController {
@@ -30,6 +39,12 @@ export interface TrayController {
    * panel in two different places.
    */
   getBounds(): Electron.Rectangle;
+  /**
+   * Sets the tooltip again, in the current language. The tray exists before
+   * the configuration is read, so it starts in the system's language; the
+   * menu is built at each click, but the tooltip only when the state changes.
+   */
+  relabel(): void;
   destroy(): void;
 }
 
@@ -39,8 +54,16 @@ export function createTray(actions: TrayActions): TrayController {
   let availableUpdate: { version: string; onOpen: () => void } | null = null;
   const tray = new Tray(createTrayImage(state));
 
+  const captureHint = (): Electron.MenuItemConstructorOptions[] => {
+    const shortcut = actions.captureShortcutLabel?.() ?? null;
+    return shortcut === null
+      ? []
+      : [{ label: t("main.trayCaptureHint", { shortcut }), enabled: false }, { type: "separator" }];
+  };
+
   const contextMenu = (): Electron.Menu =>
     Menu.buildFromTemplate([
+      ...captureHint(),
       ...(availableUpdate === null
         ? []
         : [
@@ -50,6 +73,7 @@ export function createTray(actions: TrayActions): TrayController {
             },
             { type: "separator" as const },
           ]),
+      { label: t("main.trayOpenWindow"), click: actions.onOpenAppWindow },
       { label: t("main.traySettings"), click: actions.onOpenSettings },
       createShortcutSuspensionMenuItem(shortcutsSuspended, setShortcutsSuspended),
       { type: "separator" },
@@ -90,6 +114,9 @@ export function createTray(actions: TrayActions): TrayController {
     setShortcutsSuspended,
     areShortcutsSuspended: () => shortcutsSuspended,
     getBounds: () => tray.getBounds(),
+    relabel: () => {
+      applyState(state);
+    },
     destroy: () => {
       tray.destroy();
     },

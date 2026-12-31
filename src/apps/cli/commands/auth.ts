@@ -1,6 +1,10 @@
 import { credentialStatus, login, logout } from "@/auth/credentials.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
-import { isCredentialProvider, type CredentialProvider } from "@/providers/catalog.js";
+import {
+  isCredentialProvider,
+  listCredentialProviders,
+  type CredentialProvider,
+} from "@/providers/catalog.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
 
 interface AuthOutput {
@@ -28,21 +32,24 @@ export async function runAuth(
     return EXIT_CODES.SUCCESS;
   }
 
+  if (action !== "login" && action !== "logout") {
+    output.error(t("auth.invalidAction"));
+    return EXIT_CODES.INVALID_INPUT;
+  }
+
   if (!provider || !isCredentialProvider(provider)) {
-    output.error(t("auth.invalidProvider"));
+    const providers = listCredentialProviders()
+      .map(({ id }) => id)
+      .join(", ");
+    // Not repeated: a key may have been typed in its place.
+    output.error(t(provider ? "auth.invalidProvider" : "auth.missingProvider", { providers }));
     return EXIT_CODES.INVALID_INPUT;
   }
 
   if (action === "login") {
     await (dependencies.login ?? ((id) => login(id, {}, t)))(provider);
-    return EXIT_CODES.SUCCESS;
-  }
-
-  if (action === "logout") {
+  } else {
     await (dependencies.logout ?? ((id) => logout(id, {}, t)))(provider);
-    return EXIT_CODES.SUCCESS;
   }
-
-  output.error(t("auth.invalidAction"));
-  return EXIT_CODES.INVALID_INPUT;
+  return EXIT_CODES.SUCCESS;
 }

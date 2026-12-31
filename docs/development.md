@@ -16,6 +16,9 @@ pnpm lint             # run ESLint
 pnpm format           # run Prettier
 pnpm typecheck        # run tsc --noEmit
 pnpm quality          # local gate: typecheck, format check, lint, build, coverage
+pnpm dev:desktop      # build and start the desktop app
+pnpm test:desktop:e2e # drive the real Electron bundle; its windows take the focus
+pnpm test:windows     # use the packaged app on Windows; takes the keyboard and mouse
 pnpm benchmark        # run benchmark
 pnpm release          # push main, wait for green CI, create and push the version tag
 pnpm site:sync        # point the website downloads at a published release
@@ -75,8 +78,13 @@ The default interactive entry path launches `src/opentui/`.
 ## Adding a profile
 
 1. Create `src/profiles/<id>.ts` exporting a `PromptProfile`.
-2. Add it to `src/profiles/registry.ts`.
-3. Add preservation/regression tests in `tests/unit/profiles.test.ts`.
+2. Add it to `src/profiles/builtins.ts`, and its id to
+   `src/profiles/profile-ids.ts`: among the candidates if `auto` may pick it.
+3. Give it a condensed line in `levelAwareProfileGuidance`
+   (`src/core/prompt-builder.ts`), unless its purpose is `develop`.
+4. Describe it in both languages (`profile.<id>.description`) and list the key
+   in `src/i18n/catalog-labels.ts`.
+5. Add preservation/regression tests in `tests/unit/profiles.test.ts`.
 
 ## Adding a provider
 
@@ -95,8 +103,16 @@ label or env maps.
 - Unit tests: `tests/unit/`
 - Integration tests: `tests/integration/`
 - E2E tests: `tests/e2e/`
+- On Windows: `tests/windows/`
 
 All tests must pass before a commit.
+
+`tests/windows/system.test.ts` runs with the others, on Windows only.
+`tests/windows/native.test.ts` runs through `pnpm test:windows` alone: for a few
+minutes it types, clicks and copies on the computer it runs on. It leaves its
+screenshots and timings in `release/desktop/windows-report/`. The rest of the
+Windows pass is in the
+[Windows checklist](desktop-windows-manual-checklist.md).
 
 For quality-gated work, run:
 

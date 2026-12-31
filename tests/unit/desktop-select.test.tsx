@@ -66,4 +66,26 @@ describe("desktop Select", () => {
     expect(onChange).not.toHaveBeenCalled();
     expect(screen.queryByRole("listbox")).toBeNull();
   });
+
+  it.each([
+    ["Tab", "{Tab}", "after"],
+    ["Shift+Tab", "{Shift>}{Tab}{/Shift}", "before"],
+  ])("closes when %s leaves it, without changing the value", async (_name, keys, next) => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <>
+        <button type="button">before</button>
+        <Select value="one" options={OPTIONS} onChange={onChange} ariaLabel="Model" />
+        <button type="button">after</button>
+      </>,
+    );
+    await user.click(screen.getByRole("combobox", { name: "Model" }));
+
+    await user.keyboard(`{ArrowDown}${keys}`);
+
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: next }));
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+  });
 });

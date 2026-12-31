@@ -11,18 +11,21 @@ export function hasRewriteInstructionWrapper(input: string, output: string): boo
 
   const rewritten = normalize(output);
   if (hasExplicitDelegation(rewritten)) return true;
+  // Asked before looking for the source: that search rereads a long run of one
+  // repeated character from every position, and most answers stop here.
+  if (
+    !/^(?:please )?(?:clarifie|clarify|reformule|reformuler|reecris|rewrite|rephrase|corrige|corriger|correct|proofread)\b/u.test(
+      rewritten,
+    )
+  ) {
+    return false;
+  }
   const sourceIndex = rewritten.lastIndexOf(source);
   if (sourceIndex <= 0) return false;
 
   const prefix = rewritten.slice(0, sourceIndex);
   const suffix = rewritten.slice(sourceIndex + source.length);
-  return (
-    /^(?:please )?(?:clarifie|clarify|reformule|reformuler|reecris|rewrite|rephrase|corrige|corriger|correct|proofread)\b/u.test(
-      prefix,
-    ) &&
-    endsWithSourceDelimiter(prefix) &&
-    /^[\s"'»”`.!?]*$/u.test(suffix)
-  );
+  return endsWithSourceDelimiter(prefix) && /^[\s"'»”`.!?]*$/u.test(suffix);
 }
 
 function hasExplicitDelegation(output: string): boolean {

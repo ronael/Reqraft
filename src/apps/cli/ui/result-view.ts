@@ -1,4 +1,5 @@
 import type { RepromptResult } from "@/core/types.js";
+import { ansi, ANSI, type AnsiStyleOptions } from "./ansi.js";
 import { describeQualitySignal, visibleQualitySignals } from "./quality.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
 
@@ -21,9 +22,15 @@ export function formatResultView(
   }
 }
 
-export function formatDiff(original: string, rewritten: string): string {
-  const originalLines = original.split("\n");
-  const rewrittenLines = rewritten.split("\n");
+/** Line by line, whatever ends them: a file written on Windows is not all changes. */
+export function formatDiff(
+  original: string,
+  rewritten: string,
+  options: AnsiStyleOptions = {},
+): string {
+  const color = options.color ?? false;
+  const originalLines = original.split(/\r?\n/);
+  const rewrittenLines = rewritten.split(/\r?\n/);
   const output: string[] = [];
   const maxLines = Math.max(originalLines.length, rewrittenLines.length);
 
@@ -31,22 +38,25 @@ export function formatDiff(original: string, rewritten: string): string {
     const originalLine = originalLines[i] ?? "";
     const rewrittenLine = rewrittenLines[i] ?? "";
     if (originalLine !== rewrittenLine) {
-      output.push(`- ${originalLine}`);
-      output.push(`+ ${rewrittenLine}`);
+      output.push(ansi(`- ${originalLine}`, ANSI.danger, color));
+      output.push(ansi(`+ ${rewrittenLine}`, ANSI.success, color));
     } else {
-      output.push(`  ${originalLine}`);
+      output.push(ansi(`  ${originalLine}`, ANSI.dim, color));
     }
   }
 
   return output.join("\n");
 }
 
-export function formatExplain(result: RepromptResult, t: Translator = DEFAULT_TRANSLATOR): string {
+export function formatExplain(
+  result: Pick<RepromptResult, "changes"> & Partial<Pick<RepromptResult, "quality">>,
+  t: Translator = DEFAULT_TRANSLATOR,
+): string {
   const lines = [`${t("explain.changes")} :`];
   for (const change of result.changes) {
     lines.push(`- ${change}`);
   }
-  const signals = visibleQualitySignals(result.quality);
+  const signals = result.quality === undefined ? [] : visibleQualitySignals(result.quality);
   if (signals.length > 0) {
     lines.push("");
     lines.push(`${t("explain.warnings")} :`);

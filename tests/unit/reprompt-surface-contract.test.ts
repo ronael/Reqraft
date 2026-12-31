@@ -4,6 +4,7 @@ import { DEFAULT_CONFIG } from "@/config/loader.js";
 import type { Config } from "@/config/schema.js";
 import { createUiRepromptInput } from "@/apps/cli/ui/app-actions.js";
 import { createInitialAppState } from "@/apps/cli/ui/app-state.js";
+import { openSession } from "@/apps/cli/tui/app/session.js";
 
 describe("reprompt surface contract", () => {
   it("keeps the quick CLI and TUI aligned for the same configured request", () => {
@@ -106,5 +107,35 @@ describe("reprompt surface contract", () => {
         {},
       ).requestedModel,
     ).toBe("claude-sonnet-5");
+  });
+
+  it.each([
+    {},
+    { level: "complete" },
+    { profile: "clean" },
+    { profile: "clean", level: "complete" },
+    { provider: "mistral" },
+    { provider: "anthropic", model: "claude-sonnet-5" },
+    { fidelity: "strict", stream: false, timeout: "5000", maxOutputTokens: "300" },
+    { outputLanguage: "en" },
+  ] as const)("runs the same rewrite with %j, with a text or from the interface", (options) => {
+    const input = "corrige ce prompt";
+    const config: Config = {
+      ...DEFAULT_CONFIG,
+      defaultProvider: "openai",
+      defaultModel: "gpt-5-mini",
+      defaultProfile: "writing",
+      outputLanguage: "fr",
+    };
+
+    const session = openSession(config, options);
+    const state = { ...createInitialAppState(DEFAULT_CONFIG), ...session.start, input };
+
+    // The interface hands over the settings it runs on, and the model it shows.
+    expect(createUiRepromptInput(state, session.config, {})).toEqual({
+      ...createCliRepromptInput(input, config, options, {}),
+      config: session.config,
+      defaultModel: state.model,
+    });
   });
 });

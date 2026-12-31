@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import process from "node:process";
+import { namesReqraftEditor } from "@/agents/shell.js";
 import { normalizeReqraftError, ReqraftError } from "@/core/errors.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
 import { formatUiError } from "@/shared/errors.js";
@@ -63,7 +64,7 @@ export function isAgentDraft(file: string): boolean {
 /** The editor to hand a non-draft file to: `EDITOR`, unless it is Reqraft itself. */
 export function fallbackEditor(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): string {
   const configured = env.EDITOR?.trim();
-  if (configured !== undefined && configured !== "" && !/\brp\s+edit\b/.test(configured)) {
+  if (configured !== undefined && configured !== "" && !namesReqraftEditor(configured)) {
     return configured;
   }
   return platform === "win32" ? "notepad" : "vi";
@@ -90,6 +91,10 @@ export function defaultEditDependencies(t: Translator): EditDependencies {
           profile: options.profile,
           level: options.level,
           stream: false,
+          // The rewrite goes back to the agent: not to the clipboard, nor
+          // through a screen that shows only the before and the after.
+          copy: false,
+          stats: false,
           skipAgentsTip: true,
         },
         {

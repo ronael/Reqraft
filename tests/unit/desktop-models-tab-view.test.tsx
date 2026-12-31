@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { userEvent, type UserEvent } from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi, type Mock } from "vitest";
 import { ModelsTab } from "@/apps/desktop/renderer/settings/ModelsTab.js";
@@ -88,7 +88,8 @@ function catalogue(
 }
 
 function ready(count: number): string {
-  return t("settings.modelCatalogReady", { count: String(count) });
+  const key = count === 1 ? "settings.modelCatalogReadyOne" : "settings.modelCatalogReady";
+  return t(key, { count: String(count) });
 }
 
 /** Une macrotâche : tout ce qui s'enchaîne sur une réponse a eu lieu. */
@@ -175,6 +176,11 @@ function modelIdField(): HTMLInputElement {
 
 function refreshButton(): HTMLButtonElement {
   return screen.getByRole<HTMLButtonElement>("button", { name: EN["settings.refreshModels"] });
+}
+
+async function chooseProvider(user: UserEvent, label: string): Promise<void> {
+  await user.click(combobox(EN["settings.defaultProvider"]));
+  await user.click(screen.getByRole("option", { name: label }));
 }
 
 function optionLabels(): (string | null)[] {
@@ -283,6 +289,11 @@ describe("ModelsTab — le catalogue du fournisseur", () => {
       message: EN["settings.modelCatalogMissingUnknown"],
     },
     {
+      cas: "une clé que le trousseau n'a pas donnée",
+      response: catalogue([], { outcome: "key_locked" }),
+      message: EN["settings.modelCatalogLocked"],
+    },
+    {
       cas: "un fournisseur injoignable",
       response: catalogue([], { outcome: "unreachable" }),
       message: EN["settings.modelCatalogError"],
@@ -385,19 +396,25 @@ describe("ModelsTab — fournisseur et niveau par défaut", () => {
   });
 
   it.each([
-    { cas: "son modèle recommandé", label: "OpenAI", id: "openai", model: GPT.id },
+    {
+      cas: "son modèle recommandé",
+      current: SONNET.id,
+      label: "OpenAI",
+      id: "openai",
+      model: GPT.id,
+    },
     {
       cas: "l'identifiant en place, faute de catalogue",
+      current: "mon-modele-local",
       label: "OpenAI Compatible",
       id: "openai-compatible",
-      model: SONNET.id,
+      model: "mon-modele-local",
     },
-  ])("change de fournisseur et prend $cas", async ({ label, id, model }) => {
-    const { onPatchConfig, user } = renderTab();
+  ])("change de fournisseur et prend $cas", async ({ current, label, id, model }) => {
+    const { onPatchConfig, user } = renderTab({ config: config({ defaultModel: current }) });
     await screen.findByText(ready(2));
 
-    await user.click(combobox(EN["settings.defaultProvider"]));
-    await user.click(screen.getByRole("option", { name: label }));
+    await chooseProvider(user, label);
 
     expect(onPatchConfig).toHaveBeenCalledWith({ defaultProvider: id, defaultModel: model });
   });
@@ -412,5 +429,169 @@ describe("ModelsTab — fournisseur et niveau par défaut", () => {
     await user.click(screen.getByRole("option", { name: "complete" }));
 
     expect(onPatchConfig).toHaveBeenCalledWith({ defaultLevel: "complete" });
+  });
+});
+
+describe("ModelsTab — jamais un modèle qui ferait échouer chaque demande", () => {
+  const LOCAL: ModelCatalogEntry = { id: "llama3.1", name: "Llama 3.1" };
+  const WITH_ENDPOINT = config({
+    providers: { local: { type: "openai-compatible", baseUrl: "https://llm.example.test/v1" } },
+  });
+
+  /** Anthropic publie Claude, l'endpoint son propre modèle. */
+  function catalogues(anthropic = catalogue([SONNET, HAIKU])): Mock<ListModels> {
+    return vi.fn<ListModels>((request) =>
+      Promise.resolve(
+        request.kind === "endpoint" ? catalogue([LOCAL], { id: "local" }) : anthropic,
+      ),
+    );
+  }
+
+  it("refuse un identifiant vide, le dit, et garde celui qui est enregistré", async () => {
+    const { onPatchConfig, user } = renderTab({
+      config: config({ defaultModel: "claude-custom-finetune" }),
+    });
+    await screen.findByText(ready(2));
+
+    await user.clear(modelIdField());
+    await user.type(modelIdField(), "   ");
+    await user.tab();
+
+    expect(onPatchConfig).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toBe(EN["onboarding.modelRequired"]);
+    expect(modelIdField().getAttribute("aria-invalid")).toBe("true");
+
+    await user.clear(modelIdField());
+    await user.type(modelIdField(), " claude-opus-4-1 ");
+    expect(screen.queryByRole("alert")).toBeNull();
+    await user.tab();
+
+    expect(onPatchConfig.mock.calls).toEqual([[{ defaultModel: "claude-opus-4-1" }]]);
+  });
+
+  it("prévient quand le fournisseur n'annonce pas l'identifiant enregistré", async () => {
+    const { showConfig } = renderTab({ config: config({ defaultModel: "claude" }) });
+    await screen.findByText(ready(2));
+
+    expect(screen.getByText(t("settings.modelNotListed", { model: "claude" }))).toBeTruthy();
+    expect(modelIdField().getAttribute("aria-describedby")).toBeTruthy();
+
+    showConfig(config({ defaultModel: SONNET.id }));
+    expect(screen.queryByText(t("settings.modelNotListed", { model: "claude" }))).toBeNull();
+  });
+
+  it.each([
+    ["une liste raccourcie", catalogue([SONNET, HAIKU], { truncated: true })],
+    ["une liste vide", catalogue([])],
+    ["une liste illisible", catalogue([], { outcome: "unreachable" })],
+    [
+      "le nom court d'un modèle daté",
+      catalogue([{ id: "claude-20260101", name: "Claude" }, HAIKU]),
+    ],
+    [
+      "le nom court qu'accepte Ollama",
+      catalogue([{ id: "claude:latest", name: "claude:latest" }, HAIKU]),
+    ],
+  ])("ne dit rien devant %s", async (_quoi, response) => {
+    renderTab({
+      config: config({ defaultModel: "claude" }),
+      listModels: vi.fn<ListModels>(() => Promise.resolve(response)),
+    });
+    await waitFor(() => {
+      expect(screen.queryByText(EN["settings.modelCatalogLoading"])).toBeNull();
+    });
+
+    expect(screen.queryByText(t("settings.modelNotListed", { model: "claude" }))).toBeNull();
+  });
+
+  it("n'enregistre pas un fournisseur sans modèle à lui, et demande lequel prendre", async () => {
+    const { onPatchConfig, user } = renderTab({ config: WITH_ENDPOINT, listModels: catalogues() });
+    await screen.findByText(ready(2));
+
+    await chooseProvider(user, "OpenAI Compatible");
+
+    expect(await screen.findByText(ready(1))).toBeTruthy();
+    expect(combobox(EN["settings.defaultProvider"]).textContent).toBe("OpenAI Compatible");
+    expect(modelIdField().value).toBe("");
+    expect(screen.getByText(EN["settings.modelIdNeeded"])).toBeTruthy();
+    // Rien n'est encore choisi : rien ne manque à la liste.
+    expect(screen.queryByText(t("settings.modelNotListed", { model: "" }))).toBeNull();
+    expect(onPatchConfig).not.toHaveBeenCalled();
+
+    await user.type(modelIdField(), "mistral-nemo{Enter}");
+
+    expect(onPatchConfig.mock.calls).toEqual([
+      [{ defaultProvider: "openai-compatible", defaultModel: "mistral-nemo" }],
+    ]);
+  });
+
+  // Les listes que l'application embarque n'ont qu'un modèle ou deux par
+  // fournisseur : la plupart des modèles choisis viennent de sa réponse à lui.
+  const OPUS: ModelCatalogEntry = { id: "claude-opus-5-5", name: "Claude Opus 5.5" };
+  const ON_OPUS = { ...WITH_ENDPOINT, defaultModel: OPUS.id };
+
+  it.each([
+    ["que seul l'autre fournisseur annonce", ready(2), catalogue([SONNET, OPUS])],
+    [
+      // Sans clé ou hors ligne, rien ne dit à qui est ce modèle.
+      "inconnu, faute de lire la liste de l'autre",
+      EN["settings.modelCatalogMissingUnknown"],
+      catalogue([], { outcome: "missing_configuration" }),
+    ],
+  ])("ne lui donne pas non plus un modèle %s", async (_quel, annonce, anthropic) => {
+    const listModels = catalogues(anthropic);
+    const { onPatchConfig, user } = renderTab({ config: ON_OPUS, listModels });
+    await screen.findByText(annonce);
+
+    await chooseProvider(user, "OpenAI Compatible");
+
+    expect(onPatchConfig).not.toHaveBeenCalled();
+    expect(await screen.findByText(ready(1))).toBeTruthy();
+    expect(modelIdField().value).toBe("");
+  });
+
+  it("rend son modèle au fournisseur enregistré quand on y revient", async () => {
+    const listModels = catalogues(catalogue([SONNET, OPUS]));
+    const { onPatchConfig, user } = renderTab({ config: ON_OPUS, listModels });
+    await screen.findByText(ready(2));
+    await chooseProvider(user, "OpenAI Compatible");
+    await screen.findByText(EN["settings.modelIdNeeded"]);
+
+    await chooseProvider(user, "Anthropic");
+
+    expect(await screen.findByText(ready(2))).toBeTruthy();
+    expect(modelSelect().textContent).toBe(OPUS.name);
+    expect(onPatchConfig).not.toHaveBeenCalled();
+  });
+
+  it("enregistre ce fournisseur avec un modèle pris dans son catalogue", async () => {
+    const { onPatchConfig, showConfig, user } = renderTab({
+      config: WITH_ENDPOINT,
+      listModels: catalogues(),
+    });
+    await screen.findByText(ready(2));
+    await chooseProvider(user, "OpenAI Compatible");
+    await screen.findByText(ready(1));
+
+    await user.click(modelSelect());
+    await user.click(screen.getByRole("option", { name: LOCAL.name }));
+
+    const saved = { defaultProvider: "openai-compatible", defaultModel: LOCAL.id } as const;
+    expect(onPatchConfig.mock.calls).toEqual([[saved]]);
+    showConfig({ ...WITH_ENDPOINT, ...saved });
+    expect(modelSelect().textContent).toBe(LOCAL.name);
+    expect(screen.queryByText(EN["settings.modelIdNeeded"])).toBeNull();
+  });
+
+  it("revient au fournisseur enregistré quand on le choisit de nouveau", async () => {
+    const { user } = renderTab({ config: WITH_ENDPOINT, listModels: catalogues() });
+    await screen.findByText(ready(2));
+    await chooseProvider(user, "OpenAI Compatible");
+    await screen.findByText(ready(1));
+
+    await chooseProvider(user, "Anthropic");
+
+    expect(await screen.findByText(ready(2))).toBeTruthy();
+    expect(modelSelect().textContent).toBe(SONNET.name);
   });
 });

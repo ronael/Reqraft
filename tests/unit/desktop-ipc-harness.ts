@@ -88,9 +88,20 @@ export function streamingExecute(
   });
 }
 
+export interface FakeClipboard {
+  writeText: ReturnType<typeof vi.fn<(text: string) => void>>;
+  readText: () => string;
+}
+
+/** Un presse-papiers qui rend ce qu'on y a écrit. */
+export function fakeClipboard(): FakeClipboard {
+  const writeText = vi.fn<(text: string) => void>();
+  return { writeText, readText: () => writeText.mock.lastCall?.[0] ?? "" };
+}
+
 export interface Harness {
   ipcMain: FakeIpcMain;
-  clipboard: { writeText: ReturnType<typeof vi.fn<(text: string) => void>> };
+  clipboard: FakeClipboard;
   execute: (input: ExecuteRepromptInput) => Promise<ExecuteRepromptResult>;
   saveConfig: ReturnType<typeof vi.fn>;
   relaunchApp: ReturnType<typeof vi.fn>;
@@ -106,6 +117,8 @@ export function setup(options: {
   config?: Config;
   env?: NodeJS.ProcessEnv;
   hydrateCredentials?: (env: NodeJS.ProcessEnv) => Promise<void>;
+  /** The provider whose key secure storage has. */
+  storedKey?: string;
 }): Harness {
   const config = options.config ?? MOCK_CONFIG;
   const env = options.env ?? {};
@@ -124,7 +137,7 @@ export function setup(options: {
   });
 
   const ipcMain = new FakeIpcMain();
-  const clipboard = { writeText: vi.fn<(text: string) => void>() };
+  const clipboard = fakeClipboard();
   registerIpcHandlers({
     ipcMain,
     clipboard,
@@ -135,6 +148,7 @@ export function setup(options: {
     onShortcutsChanged,
     onKeepOpenOnBlurChanged,
     hydrateCredentials: options.hydrateCredentials ?? (() => Promise.resolve()),
+    isCredentialStored: (provider) => Promise.resolve(provider === options.storedKey),
     env,
   });
   return {

@@ -6,8 +6,11 @@ export function getConfigDir(): string {
   const platform = process.platform;
 
   if (platform === "win32") {
-    const appData = process.env.APPDATA ?? path.join(os.homedir(), "AppData", "Roaming");
-    return path.join(appData, "rp");
+    const appData = process.env.APPDATA;
+    if (appData) {
+      return path.join(appData, "rp");
+    }
+    return path.join(os.homedir(), "AppData", "Roaming", "rp");
   }
 
   if (platform === "darwin") {

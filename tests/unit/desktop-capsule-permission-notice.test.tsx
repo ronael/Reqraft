@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { cleanup, screen, waitFor } from "@testing-library/react";
+import { shownLabel } from "./desktop-shown-label.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { arriveAuResultat, EN, monterCapsule } from "./desktop-capsule-harness.js";
 
@@ -23,6 +24,7 @@ describe("la notice d'une permission refusée", () => {
     monterCapsule({
       capture: {
         empty: true,
+        sourceApp: null,
         reason: "Automation access denied: allow Reqraft in System Settings",
         permission: "automation",
         clipboardText: COPIED,
@@ -40,7 +42,7 @@ describe("la notice d'une permission refusée", () => {
 
   it("ouvre le volet de cette permission, puis s'efface pour ne pas le couvrir", async () => {
     const harness = monterCapsule({
-      capture: { empty: true, reason: "denied", permission: "automation" },
+      capture: { empty: true, sourceApp: null, reason: "denied", permission: "automation" },
     });
 
     await harness.user.click(await screen.findByRole("button", { name: OPEN }));
@@ -53,7 +55,7 @@ describe("la notice d'une permission refusée", () => {
 
   it("reste ouverte, bouton rendu, quand le volet n'a pas pu s'ouvrir", async () => {
     const harness = monterCapsule({
-      capture: { empty: true, reason: "denied", permission: "accessibility" },
+      capture: { empty: true, sourceApp: "Notes", reason: "denied", permission: "accessibility" },
     });
     harness.bridge.openPermissionSettings.mockRejectedValueOnce(new Error("ipc down"));
 
@@ -68,7 +70,9 @@ describe("la notice d'une permission refusée", () => {
   });
 
   it("une capture vide sans permission en cause n'offre aucun bouton", async () => {
-    monterCapsule({ capture: { empty: true, reason: "no selection", clipboardText: COPIED } });
+    monterCapsule({
+      capture: { empty: true, sourceApp: "Notes", reason: "no selection", clipboardText: COPIED },
+    });
 
     await screen.findByText(`No selection. ${EN["capsule.clipboardSuggested"]}`);
     expect(screen.queryByRole("button", { name: OPEN })).toBeNull();
@@ -90,7 +94,7 @@ describe("la notice d'une permission refusée", () => {
     const alerte = await screen.findByRole("alert");
     expect(alerte.textContent).toContain(EN["capsule.permission.replaceBlocked"]);
     expect(alerte.textContent).toContain(EN["capsule.permission.allowAccessibility"]);
-    expect(alerte.textContent).toContain(EN["capsule.permission.resultCopied"]);
+    expect(alerte.textContent).toContain(shownLabel("capsule.permission.resultCopied"));
     expect(harness.bridge.acceptResult).toHaveBeenCalledWith("run-1", "copy", undefined);
     expect(harness.closed).not.toHaveBeenCalled();
 

@@ -38,7 +38,7 @@ export function joindreProcessusPrincipal(dependances: DependancesPrincipal): Ca
         handlers.set(canal, handler);
       },
     },
-    clipboard: { writeText: () => undefined },
+    clipboard: { writeText: () => undefined, readText: () => "" },
   });
   return async (canal, charge) => {
     const handler = handlers.get(canal);
@@ -64,6 +64,7 @@ export function dependancesSansTrousseau(): DependancesPrincipal {
     loadConfig: loadUserConfig,
     saveConfig: () => Promise.resolve(),
     hydrateCredentials: () => Promise.resolve(),
+    isCredentialStored: () => Promise.resolve(false),
     secureCredentialStorageAvailable: true,
     configFileExists: () => true,
     storeCredential: () => Promise.resolve(),

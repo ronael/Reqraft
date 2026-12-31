@@ -153,6 +153,12 @@ describe("BuiltinProviderRow — ce que la ligne dit de la clé", () => {
       actions: [EN["settings.providerTest"], EN["settings.replaceKey"], EN["settings.remove"]],
     },
     {
+      cas: "une clé que le trousseau n'a plus",
+      provider: anthropic({ source: "memory" }),
+      lines: [EN["settings.keyInMemory"]],
+      actions: [EN["settings.providerTest"], EN["settings.replaceKey"], EN["settings.remove"]],
+    },
+    {
       cas: "une clé lue dans l'environnement",
       provider: anthropic({ source: "environment" }),
       lines: [FROM_ENVIRONMENT, EN["settings.replaceEnvInApp"]],
@@ -266,9 +272,14 @@ describe("BuiltinProviderRow — vérifier la configuration", () => {
       verdict: EN["settings.providerTestMissingUnknown"],
     },
     {
-      cas: "une configuration refusée",
-      result: { id: "anthropic", outcome: "invalid_configuration" },
-      verdict: EN["settings.providerTestInvalid"],
+      cas: "une clé que le trousseau n'a pas donnée",
+      result: { id: "anthropic", outcome: "key_locked" },
+      verdict: EN["settings.providerTestLocked"],
+    },
+    {
+      cas: "une adresse sans http://",
+      result: { id: "local", outcome: "invalid_configuration" },
+      verdict: EN["settings.baseUrlScheme"],
     },
     {
       cas: "un fournisseur injoignable",
@@ -357,6 +368,17 @@ describe("BuiltinProviderRow — retirer une clé du trousseau", () => {
 
     expect(onStartRemove).toHaveBeenCalledTimes(1);
     expect(onRemove).not.toHaveBeenCalled();
+  });
+
+  it("ne parle pas du trousseau quand la clé n'y est plus", async () => {
+    renderRow({ provider: anthropic({ source: "memory" }), confirming: true });
+
+    expect(
+      await screen.findByText(t("settings.confirmForgetKey", { provider: "Anthropic" })),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText(t("settings.confirmDeleteKey", { provider: "Anthropic" })),
+    ).toBeNull();
   });
 
   it("pose la question, puis supprime ou renonce", async () => {

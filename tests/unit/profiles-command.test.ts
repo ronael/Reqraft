@@ -2,6 +2,7 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { commandName } from "@/i18n/command-name.js";
 import { runProfilesAdd, runProfilesRemove } from "@/apps/cli/commands/profiles.js";
 import { loadProfileCatalog, resetProfileCatalog } from "@/profiles/catalog.js";
 import { getProfile } from "@/profiles/registry.js";
@@ -204,6 +205,51 @@ describe("rp profiles add — interactive wizard", () => {
 });
 
 describe("rp profiles add --file — non-interactive import", () => {
+  it("refuses a file in an older encoding, whose accents would be lost", async () => {
+    const file = path.join(importDir, "tech-lead.json");
+    const saved = JSON.stringify({ ...IMPORTABLE_PROFILE, name: "Rédaction" });
+    await writeFile(file, saved, "latin1");
+    const { output, errors } = captureOutput();
+
+    const exitCode = await runProfilesAdd({ file, output, profilesDir });
+
+    expect(exitCode).toBe(EXIT_CODES.INVALID_INPUT);
+    expect(errors).toEqual([
+      `${file} n'est pas un fichier texte, ou n'est pas enregistré en UTF-8. Enregistre-le en UTF-8, puis recommence.`,
+    ]);
+    await expect(storedProfile("tech-lead")).rejects.toThrow();
+  });
+
+  it("names the entry to correct, not the schema's own report", async () => {
+    const file = await writeImportFile("tech-lead.json", {
+      ...IMPORTABLE_PROFILE,
+      defaultLevel: "medium",
+    });
+    const { output, errors } = captureOutput();
+
+    const exitCode = await runProfilesAdd({ file, output, profilesDir });
+
+    expect(exitCode).toBe(EXIT_CODES.INVALID_INPUT);
+    expect(errors).toEqual([
+      `Profil invalide dans ${file} : Reqraft ne peut pas utiliser ce fichier. À corriger ou à compléter dedans : defaultLevel.`,
+    ]);
+  });
+
+  it.each(["utf16le", "utf8"] as const)(
+    "imports a profile whose file starts with a %s mark, as Windows writes it",
+    async (encoding) => {
+      const file = path.join(importDir, "tech-lead.json");
+      await writeFile(file, `\uFEFF${JSON.stringify(IMPORTABLE_PROFILE)}`, encoding);
+      const { output, errors } = captureOutput();
+
+      const exitCode = await runProfilesAdd({ file, output, profilesDir });
+
+      expect(errors).toEqual([]);
+      expect(exitCode).toBe(EXIT_CODES.SUCCESS);
+      await expect(storedProfile("tech-lead")).resolves.toEqual(IMPORTABLE_PROFILE);
+    },
+  );
+
   it("imports a strict JSON profile without asking anything", async () => {
     const { output, logs, errors } = captureOutput();
     const file = await writeImportFile("tech-lead.reqraft-profile.json", IMPORTABLE_PROFILE);
@@ -280,7 +326,7 @@ describe("rp profiles add --file — non-interactive import", () => {
 
     expect(exitCode).toBe(EXIT_CODES.INVALID_CONFIGURATION);
     expect(logs).toEqual([]);
-    expect(errors.length).toBeGreaterThan(0);
+    expect(errors).toEqual(["Erreur : Le profil local « tech-lead » existe déjà."]);
     expect((await storedProfile("tech-lead")).name).toBe("Tech lead");
   });
 });
@@ -292,17 +338,17 @@ describe("rp profiles remove", () => {
     expect(exitCode).toBe(EXIT_CODES.SUCCESS);
   }
 
-  const notTheDefault = (): Promise<string> => Promise.resolve("auto");
+  const notTheDefault = (): Promise<string[]> => Promise.resolve(["auto"]);
 
-  it("deletes a local profile once confirmed", async () => {
+  it.each(["y", "oui", " O "])("deletes a local profile once %j is answered", async (answer) => {
     await seedLocalProfile();
     const { output, logs, errors } = captureOutput();
 
     const exitCode = await runProfilesRemove("tech-lead", {
       output,
       profilesDir,
-      confirm: () => Promise.resolve("y"),
-      readDefaultProfile: notTheDefault,
+      confirm: () => Promise.resolve(answer),
+      readDefaultProfiles: notTheDefault,
     });
 
     expect(exitCode).toBe(EXIT_CODES.SUCCESS);
@@ -320,7 +366,7 @@ describe("rp profiles remove", () => {
       output,
       profilesDir,
       confirm: () => Promise.resolve("n"),
-      readDefaultProfile: notTheDefault,
+      readDefaultProfiles: notTheDefault,
     });
 
     expect(exitCode).toBe(EXIT_CODES.SUCCESS);
@@ -340,7 +386,7 @@ describe("rp profiles remove", () => {
           asked = true;
           return Promise.resolve("y");
         },
-        readDefaultProfile: notTheDefault,
+        readDefaultProfiles: notTheDefault,
       });
 
       expect(exitCode, id).toBe(EXIT_CODES.INVALID_INPUT);
@@ -349,18 +395,23 @@ describe("rp profiles remove", () => {
     }
   });
 
-  it("refuses an unknown local profile", async () => {
+  it("refuses an unknown local profile without asking", async () => {
     const { output, errors } = captureOutput();
+    const questions: string[] = [];
 
     const exitCode = await runProfilesRemove("never-created", {
       output,
       profilesDir,
-      confirm: () => Promise.resolve("y"),
-      readDefaultProfile: notTheDefault,
+      confirm: (question) => {
+        questions.push(question);
+        return Promise.resolve("y");
+      },
+      readDefaultProfiles: notTheDefault,
     });
 
     expect(exitCode).toBe(EXIT_CODES.INVALID_INPUT);
-    expect(errors.length).toBeGreaterThan(0);
+    expect(errors).toEqual(["Aucun profil local « never-created »."]);
+    expect(questions).toEqual([]);
   });
 
   it("reports the usage when no id is given", async () => {
@@ -369,7 +420,7 @@ describe("rp profiles remove", () => {
     const exitCode = await runProfilesRemove(undefined, { output, profilesDir });
 
     expect(exitCode).toBe(EXIT_CODES.INVALID_INPUT);
-    expect(errors.join("\n")).toContain("rp profiles remove");
+    expect(errors.join("\n")).toContain(`${commandName()} profiles remove`);
   });
 
   it("refuses to leave defaultProfile pointing at a deleted profile", async () => {
@@ -384,7 +435,7 @@ describe("rp profiles remove", () => {
         asked = true;
         return Promise.resolve("y");
       },
-      readDefaultProfile: () => Promise.resolve("tech-lead"),
+      readDefaultProfiles: () => Promise.resolve(["auto", "tech-lead"]),
     });
 
     expect(exitCode).toBe(EXIT_CODES.INVALID_CONFIGURATION);
@@ -403,7 +454,7 @@ describe("rp profiles remove", () => {
       output,
       profilesDir,
       confirm: () => Promise.resolve("yes"),
-      readDefaultProfile: notTheDefault,
+      readDefaultProfiles: notTheDefault,
     });
 
     expect(exitCode).toBe(EXIT_CODES.SUCCESS);

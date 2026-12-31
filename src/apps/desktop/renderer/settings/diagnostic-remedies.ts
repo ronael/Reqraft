@@ -69,6 +69,13 @@ const OPEN_SHORTCUTS_ACTION: DiagnosticAction = {
   primary: true,
 };
 
+/** Une clé absente et une clé qui va se perdre se règlent au même endroit. */
+const OPEN_PROVIDERS_ACTION: DiagnosticAction = {
+  kind: "open-providers",
+  labelKey: "settings.remedy.openProviders",
+  primary: false,
+};
+
 const REMEDIES: Record<DoctorRemedy, DiagnosticRemedyView> = {
   // L'invite d'abord, le volet système ensuite : macOS n'affiche l'invite
   // qu'une fois par installation, et après un refus elle ne revient plus. Sans
@@ -101,6 +108,12 @@ const REMEDIES: Record<DoctorRemedy, DiagnosticRemedyView> = {
     guidanceKey: "settings.remedy.waylandFloor",
     actions: [],
   },
+  // Rien à ouvrir : le détail de la ligne est ce qu'il faut transmettre, et la
+  // copie du rapport est déjà en tête de page.
+  "restart-or-report": {
+    guidanceKey: "settings.remedy.restartOrReport",
+    actions: [],
+  },
   "pick-shortcut": {
     guidanceKey: "settings.remedy.pickShortcut",
     actions: [OPEN_SHORTCUTS_ACTION],
@@ -119,9 +132,17 @@ const REMEDIES: Record<DoctorRemedy, DiagnosticRemedyView> = {
   },
   "configure-provider": {
     guidanceKey: "settings.remedy.configureProvider",
-    actions: [
-      { kind: "open-providers", labelKey: "settings.remedy.openProviders", primary: false },
-    ],
+    actions: [OPEN_PROVIDERS_ACTION],
+  },
+  "save-key-again": {
+    guidanceKey: "settings.remedy.saveKeyAgain",
+    actions: [OPEN_PROVIDERS_ACTION],
+  },
+  // La clé est à sa place : rien à changer dans Reqraft, et le bouton qui
+  // relance le diagnostic est déjà en tête de page.
+  "unlock-keychain": {
+    guidanceKey: "settings.remedy.unlockKeychain",
+    actions: [],
   },
 };
 

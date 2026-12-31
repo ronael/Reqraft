@@ -96,7 +96,7 @@ describe("rp edit, l'éditeur que l'agent ouvre", () => {
     });
     expect(await runEdit(FILE, {}, t, failing.deps)).toBe(EXIT_CODES.SUCCESS);
     expect(failing.files[FILE]).toBe(DRAFT);
-    expect(failing.screen.join("")).toContain("Entrée pour revenir à votre brouillon");
+    expect(failing.screen.join("")).toContain("Entrée pour revenir à ton brouillon");
 
     const piped = setup({
       interactive: false,
@@ -127,6 +127,7 @@ describe("rp edit, l'éditeur que l'agent ouvre", () => {
   it("prend EDITOR comme éditeur de repli, sauf s'il désigne Reqraft", () => {
     expect(fallbackEditor({ EDITOR: "nvim" }, "darwin")).toBe("nvim");
     expect(fallbackEditor({ EDITOR: "rp edit" }, "darwin")).toBe("vi");
+    expect(fallbackEditor({ EDITOR: "reprompt edit" }, "win32")).toBe("notepad");
     expect(fallbackEditor({}, "win32")).toBe("notepad");
   });
 

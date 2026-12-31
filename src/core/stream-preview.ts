@@ -1,9 +1,12 @@
+import { WRAPPER_FIRST_LINE } from "./result-parser.js";
+
 /**
  * Turns a partially received provider response into displayable text.
  *
  * Providers answer with a JSON envelope, not prose, so streaming the raw bytes
  * shows `{"rewritten":"…\n\n– Objectif…"}` with literal escapes. The prompt
- * declares `rewritten` first, so its value can be read out as it arrives.
+ * asks for `rewritten` first, or right after the short `plan` of a profile that
+ * develops an idea, so its value can be read out as it arrives.
  */
 export type StreamPreview =
   /** The provider ignored the JSON instruction; its text is already prose. */
@@ -32,7 +35,7 @@ export function previewRewritten(partial: string): StreamPreview {
     return { kind: "pending" };
   }
   if (!looksLikeEnvelope(trimmed)) {
-    return { kind: "prose", text: partial };
+    return { kind: "prose", text: proseSoFar(partial) };
   }
 
   const start = findValueStart(trimmed);
@@ -43,9 +46,33 @@ export function previewRewritten(partial: string): StreamPreview {
   return { kind: "envelope", text: decodeUntilClosingQuote(trimmed, start) };
 }
 
-/** A JSON object, possibly still wrapped in an opening markdown fence. */
+/**
+ * A JSON object, alone or after an opening markdown fence.
+ *
+ * A text can begin with code too. A beginning too short to tell counts as an
+ * envelope: what has been shown cannot be taken back.
+ */
 function looksLikeEnvelope(trimmed: string): boolean {
-  return trimmed.startsWith("{") || trimmed.startsWith("`");
+  if (!trimmed.startsWith("`")) return trimmed.startsWith("{");
+  const afterFence = trimmed.replace(/^`+\w*\s*/, "");
+  return afterFence === "" || afterFence.startsWith("{");
+}
+
+/**
+ * The prose so far, without the fence around it.
+ *
+ * `stripMarkdownFences` takes it off the result too, unless another fence comes
+ * further on: only the end tells, and nothing shown can be taken back.
+ */
+function proseSoFar(partial: string): string {
+  const trimmed = partial.trimStart();
+  const [firstLine] = WRAPPER_FIRST_LINE.exec(trimmed) ?? [];
+  if (firstLine === undefined) return partial;
+
+  const body = trimmed.slice(firstLine.length).trimStart();
+  // A line of backticks may close the fence: it waits for what follows.
+  const lastLine = body.trimEnd().lastIndexOf("\n") + 1;
+  return /^`+\s*$/.test(body.slice(lastLine)) ? body.slice(0, lastLine) : body;
 }
 
 /** Index just after the opening quote of the `rewritten` value. */

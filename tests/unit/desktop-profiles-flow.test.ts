@@ -15,7 +15,9 @@ import {
 import { RepromptService } from "@/apps/desktop/main/reprompt-service.js";
 import { IPC_CHANNELS } from "@/apps/desktop/shared/ipc-channels.js";
 import type { ProfileCatalogResponse } from "@/apps/desktop/shared/ipc-contract.js";
-import { resetProfileCatalog } from "@/profiles/catalog.js";
+import { loadProfileCatalog, resetProfileCatalog } from "@/profiles/catalog.js";
+import type { CustomProfile } from "@/profiles/custom.js";
+import { createLocalProfile, updateLocalProfile } from "@/profiles/local-store.js";
 import { getProfile } from "@/profiles/registry.js";
 import { findFormProblem, suggestId } from "@/apps/desktop/renderer/settings/ProfilesTab.js";
 import { createDesktopTranslator } from "@/i18n/desktop/index.js";
@@ -79,18 +81,20 @@ function harness(): void {
 
   registerIpcHandlers({
     ipcMain,
-    clipboard: { writeText: vi.fn() },
+    clipboard: { writeText: vi.fn(), readText: () => "" },
     loadConfig: () => Promise.resolve(config),
     saveConfig: (next) => {
       config = next;
       return Promise.resolve();
     },
     hydrateCredentials: () => Promise.resolve(),
+    isCredentialStored: () => Promise.resolve(false),
     env: {},
     profilesDir,
     service: new RepromptService({
       executeReprompt: execute,
       loadConfig: () => Promise.resolve(config),
+      loadProfiles: () => loadProfileCatalog({ profilesDir, projectProfilesDir: null }),
       env: {},
       createRunId: () => "run-1",
     }),
@@ -310,5 +314,46 @@ describe("aides du formulaire renderer", () => {
         t,
       ),
     ).toBeUndefined();
+  });
+});
+
+describe("un profil que la commande écrit pendant que l'application tourne", () => {
+  const SAV: CustomProfile = {
+    schemaVersion: 1,
+    id: "sav",
+    name: "SAV",
+    description: "Support après-vente.",
+    defaultLevel: "standard",
+    instructions: "Cite toujours le numéro de ticket.",
+  };
+
+  async function reformuler(request: { profileId?: string }): Promise<unknown> {
+    const response = await ipcMain.invoke(IPC_CHANNELS.repromptStart, {
+      input: "brut",
+      ...request,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    return response;
+  }
+
+  it("s'applique dès la demande suivante, choisi ou par défaut", async () => {
+    await createLocalProfile(SAV, { profilesDir });
+
+    expect(await reformuler({ profileId: "sav" })).toMatchObject({ requestedProfile: "sav" });
+    resetProfileCatalog();
+    config = { ...config, defaultProfile: "sav" };
+    expect(await reformuler({})).toMatchObject({ requestedProfile: "sav" });
+
+    expect(executed).toHaveLength(2);
+  });
+
+  it("s'applique avec ses instructions du moment", async () => {
+    await createLocalProfile(SAV, { profilesDir });
+    await reformuler({ profileId: "sav" });
+
+    await updateLocalProfile({ ...SAV, instructions: "Tutoie." }, { profilesDir });
+    await reformuler({ profileId: "sav" });
+
+    expect(getProfile("sav")?.instructions).toContain("Tutoie.");
   });
 });

@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { commandName } from "@/i18n/command-name.js";
 import {
   assertCredentialIsNotPlaceholder,
   assertEnvironmentCredentials,
@@ -10,6 +11,11 @@ import {
 import { ProviderError } from "@/providers/errors.js";
 import { formatUiError } from "@/shared/errors.js";
 import type { CredentialProvider } from "@/providers/catalog.js";
+import { EXIT_CODES } from "@/utils/exit-codes.js";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("secure credentials", () => {
   it("keeps the existing native credential backends on macOS and Linux", () => {
@@ -109,9 +115,32 @@ describe("secure credentials", () => {
     expect(setCredential).not.toHaveBeenCalled();
   });
 
+  it("says that no key was typed", async () => {
+    await expect(
+      login("openai", {
+        output: { log: vi.fn(), write: vi.fn() },
+        readSecret: () => Promise.resolve("  "),
+        setCredential: vi.fn(),
+      }),
+    ).rejects.toMatchObject({
+      errorCode: "credential.empty",
+      exitCode: EXIT_CODES.GENERAL_ERROR,
+    });
+  });
+
+  it("says that Windows has no secure storage before asking for the key", async () => {
+    vi.spyOn(process, "platform", "get").mockReturnValue("win32");
+    const readSecret = vi.fn<() => Promise<string>>();
+
+    await expect(
+      login("openai", { output: { log: vi.fn(), write: vi.fn() }, readSecret }),
+    ).rejects.toMatchObject({ errorCode: "credential.storage_unavailable" });
+    expect(readSecret).not.toHaveBeenCalled();
+  });
+
   it("deletes credentials through an injectable secure storage boundary", async () => {
     const logs: string[] = [];
-    const deleteCredential = vi.fn().mockResolvedValue(undefined);
+    const deleteCredential = vi.fn().mockResolvedValue(true);
 
     await logout("openai", {
       output: {
@@ -123,18 +152,33 @@ describe("secure credentials", () => {
     });
 
     expect(deleteCredential).toHaveBeenCalledWith("openai");
-    expect(logs).toEqual(["Clé openai supprimée du stockage sécurisé."]);
+    expect(logs).toEqual(["Clé OpenAI supprimée du stockage sécurisé."]);
   });
 });
 
 describe("TUI provider errors", () => {
+  const WHERE_TO_PUT_A_KEY = supportsSecureCredentialStorage()
+    ? "rp auth login openai"
+    : "OPENAI_API_KEY";
+
+  it("names the variable on Windows, where the terminal version stores no key", () => {
+    vi.spyOn(process, "platform", "get").mockReturnValue("win32");
+    const error = new ProviderError("Provider error 401: redacted", 3, undefined, {
+      httpStatus: 401,
+    });
+
+    expect(formatUiError(error, "openai")).toBe(
+      "La clé API OpenAI a été refusée. Mets une clé valide dans la variable d’environnement OPENAI_API_KEY, puis réessaie.",
+    );
+  });
+
   it("turns provider authentication errors into an actionable message", () => {
     const error = new ProviderError("Provider error 401: redacted", 3, undefined, {
       httpStatus: 401,
     });
     const message = formatUiError(error, "openai");
 
-    expect(message).toContain("rp auth login openai");
+    expect(message).toContain(WHERE_TO_PUT_A_KEY);
     expect(message).not.toContain("Incorrect API key");
   });
 
@@ -145,7 +189,7 @@ describe("TUI provider errors", () => {
     const message = formatUiError(error, "openai");
 
     expect(message).toContain("HTTP 400");
-    expect(message).toContain("rp doctor");
+    expect(message).toContain(`${commandName()} doctor`);
     expect(message).not.toContain("secret-detail");
   });
 
@@ -153,7 +197,7 @@ describe("TUI provider errors", () => {
     const error = new Error('Provider error 401: {"error":{"message":"Incorrect API key"}}');
     const message = formatUiError(error, "openai");
 
-    expect(message).toContain("rp auth login openai");
+    expect(message).toContain(WHERE_TO_PUT_A_KEY);
     expect(message).not.toContain("Incorrect API key");
   });
 });

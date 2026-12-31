@@ -6,7 +6,7 @@ import { KeyHint } from "@/apps/cli/tui/primitives/KeyHint.js";
 import { theme } from "@/apps/cli/tui/theme/index.js";
 import { Rail } from "@/apps/cli/tui/primitives/Rail.js";
 import { Spinner } from "@/apps/cli/tui/primitives/Spinner.js";
-import { formatDiff, type ResultViewMode } from "@/apps/cli/ui/result-view.js";
+import { formatDiff, formatExplain, type ResultViewMode } from "@/apps/cli/ui/result-view.js";
 import type { ResultState } from "@/apps/cli/tui/model/result-state.js";
 import { COMMANDS, type CommandContext, type CommandId } from "@/apps/cli/tui/model/commands.js";
 import type { Translator } from "@/i18n/translate.js";
@@ -48,12 +48,12 @@ function toneFor(state: ResultState): "accent" | "error" {
 
 type SuccessState = Extract<ResultState, { kind: "success" }>;
 
-function viewLines(state: SuccessState, view: ResultViewMode): string[] {
+function viewLines(state: SuccessState, view: ResultViewMode, t: Translator): string[] {
   if (view === "diff" && state.original !== undefined) {
     return formatDiff(state.original, state.text).split("\n");
   }
   if (view === "explain" && state.changes !== undefined) {
-    return state.changes.map((change) => `- ${change}`);
+    return formatExplain({ changes: state.changes, quality: state.quality }, t).split("\n");
   }
   return state.text.split("\n");
 }
@@ -102,8 +102,8 @@ function successBody(
 
   return (
     <Stack direction="column" gap="xs">
-      <Stack direction="column" gap="xs">
-        {viewLines(state, view).map((line, index) => (
+      <Stack direction="column" gap="none">
+        {viewLines(state, view, t).map((line, index) => (
           <text key={index} fg={isDiff ? diffColor(line) : color.text}>
             {line}
           </text>

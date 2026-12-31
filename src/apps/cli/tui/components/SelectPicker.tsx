@@ -21,8 +21,10 @@ export interface SelectPickerProps {
    * picker offered no way to discover that it manages profiles at all.
    */
   hint?: string;
-  /** Ce qui a été tapé pour filtrer. La liste arrive déjà filtrée. */
-  query?: string;
+  /** The first line: what typing does here, or what was typed. The list arrives filtered. */
+  typing?: string;
+  /** Said when nothing matches. Absent where whatever is typed is a value. */
+  noMatch?: string;
   t: Translator;
   /** Same command a click would raise, so mouse and keyboard converge. */
   onSelect?(value: string): void;
@@ -45,7 +47,8 @@ export function SelectPicker({
   terminalWidth,
   terminalHeight,
   hint,
-  query,
+  typing,
+  noMatch,
   t,
   onSelect,
 }: Readonly<SelectPickerProps>): React.ReactNode {
@@ -57,12 +60,12 @@ export function SelectPicker({
   // index space stays the list of selectable rows: adding a group cannot make
   // Enter land on a title. They still cost a row, hence the taller `contentRows`.
   const sections = new Set(options.map((option) => option.section).filter(Boolean));
-  const hasNoMatches = !options.some((option) => option.kind !== "action");
+  const hasNoMatches = noMatch !== undefined && !options.some((option) => option.kind !== "action");
 
   // Ce que la liste peut montrer sans repasser sous le défilement du dialogue,
   // qui lui n'a aucune idée de la ligne surlignée : la recherche, le compteur,
   // le pied, et une ligne réservée par groupe.
-  const searchRows = query === undefined ? 0 : 1;
+  const searchRows = typing === undefined ? 0 : 1;
   const hintRows = hint === undefined ? 0 : 2;
   const noMatchRows = hasNoMatches ? 1 : 0;
   const capacity = Math.max(
@@ -89,16 +92,12 @@ export function SelectPicker({
       contentRows={contentRows}
     >
       <Stack direction="column" gap="none">
-        {query !== undefined && (
-          <text fg={color.textMuted}>
-            {query === "" ? t("tui.picker.searchHint") : `${t("tui.picker.search")} ${query}`}
-          </text>
-        )}
+        {typing !== undefined && <text fg={color.textMuted}>{typing}</text>}
         {hasNoMatches && (
           // Aucune valeur, mais pas forcément une liste vide : la ligne
           // d'action reste offerte, et sans un mot la recherche infructueuse
           // ressemblerait à un catalogue qui ne contient que « créer ».
-          <text fg={color.textMuted}>{t("tui.picker.noMatch")}</text>
+          <text fg={color.textMuted}>{noMatch}</text>
         )}
         {shown.map((option, offset) => {
           const index = window.start + offset;

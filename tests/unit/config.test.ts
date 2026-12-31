@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_CONFIG } from "@/config/loader.js";
 import { ConfigSchema, mergeConfig, parseConfigValue } from "@/config/schema.js";
 import { getConfigDir, getConfigPath } from "@/config/paths.js";
@@ -114,8 +116,23 @@ describe("model presets", () => {
 });
 
 describe("config paths", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
   it("returns absolute config paths", () => {
     expect(getConfigDir()).toContain("rp");
     expect(getConfigPath()).toContain("config.json");
+  });
+
+  it.each([
+    { platform: "win32", variable: "APPDATA", folder: ["AppData", "Roaming"] },
+    { platform: "linux", variable: "XDG_CONFIG_HOME", folder: [".config"] },
+  ] as const)("keeps to the account's folder when $variable is empty", (system) => {
+    vi.spyOn(process, "platform", "get").mockReturnValue(system.platform);
+    vi.stubEnv(system.variable, "");
+
+    expect(getConfigDir()).toBe(path.join(os.homedir(), ...system.folder, "rp"));
   });
 });

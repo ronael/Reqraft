@@ -29,6 +29,11 @@ describe("describeUpdateState", () => {
   it("dit la phrase complète en cas d'échec, pas son abrégé", () => {
     expect(describeUpdateState(state("error"), t)).toBe(t("settings.updates.error"));
   });
+
+  it("confie la version du Store au Store, sans parler d'échec", () => {
+    expect(describeUpdateState(state("store"), t)).toBe(t("settings.updates.store"));
+    expect(updateStateTone(state("store"))).toBe("info");
+  });
 });
 
 describe("updateStateTone", () => {

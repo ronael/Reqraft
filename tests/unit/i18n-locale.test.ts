@@ -51,6 +51,11 @@ describe("UI locale resolution", () => {
     expect(() => resolveUiLocale({ env: "fr_FR" })).toThrow("uiLocale");
   });
 
+  it("takes a variable left empty for one that is not set", () => {
+    expect(resolveUiLocale({ env: "", systemLocales: ["fr_FR.UTF-8"] })).toBe("fr");
+    expect(() => resolveUiLocale({ cli: "" })).toThrow("uiLocale");
+  });
+
   it("finds both root option syntaxes without consuming argv", () => {
     expect(findUiLocalePreference(["node", "rp", "--ui-locale", "fr", "doctor"])).toBe("fr");
     expect(findUiLocalePreference(["node", "rp", "--ui-locale=en", "doctor"])).toBe("en");

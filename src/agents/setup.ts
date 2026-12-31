@@ -1,15 +1,18 @@
 import { ReqraftError } from "@/core/errors.js";
+import type { KnownShell, ShellEnvironment } from "@/shell/detector.js";
+import { parseShellFile, type ShellFile } from "@/shell/startup-file.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 import { AGENTS, type AgentSpec } from "./catalog.js";
 import {
+  AGENT_MARKS,
+  commandState,
+  connectingLines,
   detectShellKind,
-  renderBlock,
   shellTarget,
-  withBlock,
-  wrappedCommands,
-  type ShellEnvironment,
-  type ShellKind,
+  withAgents,
+  withoutAgents,
   type ShellTarget,
+  type CommandState,
   type WrappedAgent,
 } from "./shell.js";
 
@@ -21,8 +24,8 @@ import {
  * because an app started from the Finder does not inherit it.
  */
 export interface AgentsPorts {
-  /** The file's text, or null when it does not exist. */
-  readText(path: string): Promise<string | null>;
+  /** The file's text, empty when it does not exist. */
+  readText(path: string): Promise<string>;
   writeText(path: string, content: string): Promise<void>;
   /** Where `command` runs from, or null when it is not installed. */
   findExecutable(command: string): Promise<string | null>;
@@ -30,21 +33,42 @@ export interface AgentsPorts {
 
 export interface AgentsOptions {
   /** Overrides the detected shell, for `rp agents --shell`. */
-  shell?: ShellKind;
+  shell?: KnownShell;
   agents?: readonly AgentSpec[];
+}
+
+/** Where the person gave an agent's command a meaning of their own. */
+export interface OwnDefinition extends WrappedAgent {
+  /** The start-up file, as people write it. */
+  path: string;
+  line: number;
 }
 
 export interface AgentState {
   spec: AgentSpec;
   /** Where the agent was found; null when it is not installed. */
   path: string | null;
+  /** Whether its editor is Reqraft, be it by the person's own definition. */
   enabled: boolean;
+  /** Reqraft leaves such a definition alone: its own would silently replace it. */
+  ownDefinition: OwnDefinition | null;
 }
 
 export interface AgentsStatus {
   /** Null when the shell is not one Reqraft can write for. */
   shell: ShellTarget | null;
+  /** Whether the start-up file holds Reqraft's block already. */
+  hasBlock: boolean;
   agents: AgentState[];
+}
+
+/** An agent as the start-up file knows it, or null when it opens no editor. */
+function wrappedAgent({ command, support }: AgentSpec): WrappedAgent | null {
+  return support.kind === "editor" ? { command, variable: support.variable } : null;
+}
+
+async function readShellFile(ports: AgentsPorts, { file }: ShellTarget): Promise<ShellFile> {
+  return parseShellFile(await ports.readText(file), AGENT_MARKS, file);
 }
 
 export async function readAgentsStatus(
@@ -54,22 +78,31 @@ export async function readAgentsStatus(
 ): Promise<AgentsStatus> {
   const kind = options.shell ?? detectShellKind(environment);
   const shell = kind === null ? null : shellTarget(kind, environment);
-  const content = shell === null ? "" : ((await ports.readText(shell.file)) ?? "");
-  const wrapped = new Set(wrappedCommands(content));
+  const file = shell === null ? null : await readShellFile(ports, shell);
+  const inFile = (spec: AgentSpec): Pick<AgentState, "enabled" | "ownDefinition"> => {
+    const agent = wrappedAgent(spec);
+    if (shell === null || file === null || agent === null) {
+      return { enabled: false, ownDefinition: null };
+    }
+    const state = commandState(file, shell.kind, agent);
+    return {
+      enabled: state.kind === "own" ? state.connected : state.kind === "connected",
+      ownDefinition: ownDefinition(state, shell, agent),
+    };
+  };
   const agents = await Promise.all(
     (options.agents ?? AGENTS).map(async (spec) => ({
       spec,
       path: await ports.findExecutable(spec.command),
-      enabled: spec.support.kind === "editor" && wrapped.has(spec.command),
+      ...inFile(spec),
     })),
   );
-  return { shell, agents };
+  return { shell, hasBlock: file !== null && file.block !== null, agents };
 }
 
 /**
- * Turns `agentIds` on or off and rewrites the shell's start-up file once.
- * The block lists the agents in catalogue order, so the file does not change
- * when nothing changed.
+ * Turns `agentIds` on or off and rewrites the shell's start-up file once, or
+ * not at all when nothing changes.
  */
 export async function setAgentsEnabled(
   ports: AgentsPorts,
@@ -78,58 +111,69 @@ export async function setAgentsEnabled(
   enabled: boolean,
   options: AgentsOptions = {},
 ): Promise<AgentsStatus> {
-  const catalogue = options.agents ?? AGENTS;
-  const status = await readAgentsStatus(ports, environment, options);
-  const shell = status.shell;
+  const kind = options.shell ?? detectShellKind(environment);
+  const shell = kind === null ? null : shellTarget(kind, environment);
   if (shell === null) {
     throw new ReqraftError("agents.shell_unknown", EXIT_CODES.INVALID_CONFIGURATION);
   }
 
-  const wrapped = new Set(
-    status.agents.filter((agent) => agent.enabled).map((a) => a.spec.command),
-  );
-  for (const id of agentIds) {
-    const spec = catalogue.find((agent) => agent.id === id);
-    if (spec === undefined) {
-      throw new ReqraftError("agents.unknown", EXIT_CODES.INVALID_INPUT, { params: { agent: id } });
-    }
-    if (spec.support.kind !== "editor") {
-      throw new ReqraftError("agents.unsupported", EXIT_CODES.INVALID_INPUT, {
-        params: { agent: spec.label },
-      });
-    }
-    if (enabled) wrapped.add(spec.command);
-    else wrapped.delete(spec.command);
-  }
-
-  const wrappedAgents = catalogue.flatMap((agent) =>
-    agent.support.kind === "editor" && wrapped.has(agent.command)
-      ? [{ command: agent.command, variable: agent.support.variable }]
-      : [],
-  );
-  await writeBlock(ports, shell, wrappedAgents);
-  return readAgentsStatus(ports, environment, options);
+  const agents = agentIds.map((id) => supportedAgent(id, options.agents ?? AGENTS));
+  // Read last, right before writing: the file is the person's, and may change
+  // while the agents are looked for.
+  const file = await readShellFile(ports, shell);
+  if (enabled) refuseOwnDefinitions(file, shell, agents);
+  const change = enabled ? withAgents : withoutAgents;
+  const content = change(file, shell.kind, agents);
+  if (content !== file.lines.join("")) await ports.writeText(shell.file, file.mark + content);
+  return await readAgentsStatus(ports, environment, options);
 }
 
-async function writeBlock(
-  ports: AgentsPorts,
+function supportedAgent(id: string, catalogue: readonly AgentSpec[]): WrappedAgent {
+  const spec = catalogue.find((agent) => agent.id === id);
+  if (spec === undefined) {
+    throw new ReqraftError("agents.unknown", EXIT_CODES.INVALID_INPUT, { params: { agent: id } });
+  }
+  const agent = wrappedAgent(spec);
+  if (agent === null) {
+    throw new ReqraftError("agents.unsupported", EXIT_CODES.INVALID_INPUT, {
+      params: { agent: spec.label },
+    });
+  }
+  return agent;
+}
+
+function ownDefinition(
+  state: CommandState,
+  { displayFile }: ShellTarget,
+  agent: WrappedAgent,
+): OwnDefinition | null {
+  return state.kind === "own" ? { ...agent, path: displayFile, line: state.line } : null;
+}
+
+function refuseOwnDefinitions(
+  file: ShellFile,
   shell: ShellTarget,
   agents: readonly WrappedAgent[],
-): Promise<void> {
-  const content = (await ports.readText(shell.file)) ?? "";
-  const next = withBlock(content, agents.length === 0 ? null : renderBlock(shell.kind, agents));
-  if (next !== content) await ports.writeText(shell.file, next);
+): void {
+  for (const agent of agents) {
+    const definition = ownDefinition(commandState(file, shell.kind, agent), shell, agent);
+    if (definition === null) continue;
+    throw new ReqraftError("agents.command_defined", EXIT_CODES.INVALID_CONFIGURATION, {
+      params: { ...definition },
+    });
+  }
 }
 
-/** The block Enable would write for these agents, for people who paste it themselves. */
-export function blockFor(shell: ShellTarget, agents: readonly AgentSpec[]): string {
-  return renderBlock(
+/** What Enable would add for these agents, for people who paste it themselves. */
+export function linesToAdd(
+  shell: ShellTarget,
+  status: AgentsStatus,
+  agents: readonly AgentSpec[],
+): string {
+  return connectingLines(
     shell.kind,
-    agents.flatMap((agent) =>
-      agent.support.kind === "editor"
-        ? [{ command: agent.command, variable: agent.support.variable }]
-        : [],
-    ),
+    agents.map(wrappedAgent).filter((agent) => agent !== null),
+    status.hasBlock,
   );
 }
 
@@ -148,9 +192,12 @@ export function otherSupportedAgents(status: AgentsStatus): AgentSpec[] {
     .map((agent) => agent.spec);
 }
 
-/** Installed, supported and not yet enabled: what `rp agents --enable` would add. */
+/** Supported, not enabled yet, and with a command the person has not defined themselves. */
+export function canBeAdded({ spec, enabled, ownDefinition }: AgentState): boolean {
+  return spec.support.kind === "editor" && !enabled && ownDefinition === null;
+}
+
+/** Installed as well: what `rp agents --enable` would add. */
 export function enableCandidates(status: AgentsStatus): AgentState[] {
-  return status.agents.filter(
-    (agent) => agent.spec.support.kind === "editor" && agent.path !== null && !agent.enabled,
-  );
+  return status.agents.filter((agent) => agent.path !== null && canBeAdded(agent));
 }
