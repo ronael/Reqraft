@@ -11,6 +11,7 @@ import { getFallbackModelForProvider } from "@/models/presets.js";
 import { listProfiles } from "@/profiles/registry.js";
 import { BUILTIN_PROVIDER_IDS } from "@/providers/catalog.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
+import { JOINED_NAMES } from "./key-variable-names.js";
 
 function captureOutput(): {
   output: { log(message: string): void; error(message: string): void };
@@ -111,6 +112,20 @@ describe("config, without a key", () => {
         local: { baseUrl: "http://localhost:11434/v1", apiKeyEnv: "***" },
       },
     });
+  });
+
+  it.each(JOINED_NAMES)("names the variable %s of an endpoint", async (apiKeyEnv) => {
+    const baseUrl = "https://gateway.example.test/v1";
+    await mkdir(path.dirname(configPath()), { recursive: true });
+    await writeFile(
+      configPath(),
+      JSON.stringify({ providers: { gateway: { type: "openai-compatible", baseUrl, apiKeyEnv } } }),
+    );
+    const { output, logs } = captureOutput();
+
+    expect(await runConfig(undefined, undefined, undefined, output)).toBe(EXIT_CODES.SUCCESS);
+
+    expect(JSON.parse(logs.join("\n"))).toMatchObject({ providers: { gateway: { apiKeyEnv } } });
   });
 });
 

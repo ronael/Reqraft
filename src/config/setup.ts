@@ -6,6 +6,7 @@ import {
   getProviderDefinition,
   OPENAI_COMPATIBLE_PROVIDER_ID,
 } from "@/providers/catalog.js";
+import { shownKeyVariable } from "@/providers/endpoint-rules.js";
 
 /**
  * What "this installation is configured" means, and how a configuration is
@@ -41,6 +42,7 @@ export interface InitConfigInput {
 }
 
 export interface ApiKeyStatus {
+  /** As it may be shown: `***` for a saved one that might be a key. */
   envName?: string;
   detected: boolean;
   optional?: boolean;
@@ -64,7 +66,7 @@ export function buildApiKeyStatus(
   if (!envName) {
     return { detected: false, optional };
   }
-  return { envName, detected: Boolean(env[envName]), optional };
+  return { envName: shownKeyVariable(envName), detected: Boolean(env[envName]), optional };
 }
 
 type CompatibleProviders = NonNullable<Config["providers"]>;

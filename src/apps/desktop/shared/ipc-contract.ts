@@ -19,7 +19,12 @@ import {
   CREDENTIAL_PROVIDER_IDS,
   OPENAI_COMPATIBLE_PROVIDER_ID,
 } from "@/providers/catalog.js";
-import { isEndpointAddress, isEndpointId, isKeyVariableName } from "@/providers/endpoint-rules.js";
+import {
+  HIDDEN_VALUE,
+  isEndpointAddress,
+  isEndpointId,
+  isKeyVariableName,
+} from "@/providers/endpoint-rules.js";
 import type { SetupBlocker } from "@/config/setup.js";
 import {
   FIDELITY_MODE_IDS,
@@ -37,7 +42,7 @@ export { AUTO_PROFILE_ID };
 export { isTakenByReqraft, isValidCustomProfileId };
 
 /** What an endpoint's settings may hold, for the forms to say it first. */
-export { isEndpointAddress, isEndpointId, isKeyVariableName };
+export { HIDDEN_VALUE, isEndpointAddress, isEndpointId, isKeyVariableName };
 
 /**
  * IPC contract (DESKTOP.md §8.1): payload types and the Zod schemas validating
@@ -386,7 +391,8 @@ export interface ResultAcceptResponse {
  * `Config` as the renderer is allowed to see it: custom provider definitions
  * keep their name and URL but never their headers, which may carry an
  * Authorization token. API keys never appear in `Config` at all — they live
- * in the environment and the keychain (DESKTOP.md §2.2).
+ * in the environment and the keychain (DESKTOP.md §2.2). `apiKeyEnv` reads
+ * `***` when the saved name might be a key.
  *
  * Built with `Pick` over the known keys: `Config` is a passthrough schema
  * (string index signature), and `Omit` would widen every field to `unknown`.
@@ -627,10 +633,20 @@ const EndpointAddressSchema = z
   .refine(isEndpointAddress, { error: "The base URL must start with http:// or https://." });
 
 /** The message never repeats the value: it may be the key itself. */
+const KEY_VARIABLE_ERROR = "The name of the variable is expected, not the key.";
+
 const KeyVariableSchema = z
   .string()
   .trim()
-  .refine(isKeyVariableName, { error: "The name of the variable is expected, not the key." });
+  .refine(isKeyVariableName, { error: KEY_VARIABLE_ERROR });
+
+/** The name typed in the form, or what stood for the saved one, left as it was. */
+const SavedKeyVariableSchema = z
+  .string()
+  .trim()
+  .refine((name) => name === HIDDEN_VALUE || isKeyVariableName(name), {
+    error: KEY_VARIABLE_ERROR,
+  });
 
 const PROFILE_ID_ERROR =
   "A profile identifier must be normalised: lowercase letters, digits and hyphens only.";
@@ -796,7 +812,7 @@ export const ProviderSaveRequestSchema = z
     id: SavedEndpointIdSchema,
     name: z.string().trim().min(1).optional(),
     baseUrl: EndpointAddressSchema,
-    apiKeyEnv: KeyVariableSchema.optional(),
+    apiKeyEnv: SavedKeyVariableSchema.optional(),
   })
   .strict();
 export type ProviderSaveRequest = z.infer<typeof ProviderSaveRequestSchema>;

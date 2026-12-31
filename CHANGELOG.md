@@ -340,7 +340,10 @@
   identifier can be tested, changed and removed in Settings, and its models
   listed. Each of these ended on an error.
 - Where Settings ask for the name of the variable that holds a key, the key itself
-  is refused, with the reason. It was saved in plain text in the settings file.
+  is refused, with the reason. It was saved in plain text in the settings file. A
+  name saved earlier that might be a key is kept, and shows as `***`.
+- Setting up a saved endpoint again keeps the variable that holds its key and its
+  custom headers. The setup window does not ask for them, and erased both.
 - A key that `rp auth login` replaces while the desktop app or the interactive
   interface is open is used as soon as the provider refuses the earlier one, for
   the list of models too. Every request failed until a restart.
@@ -443,7 +446,8 @@
   holds it. The key was saved in plain text in `config.json`, and shown in the
   summary. One saved that way earlier stays in the file until you change it, and
   `rp init`, `rp config` and the desktop app no longer show it. Nor do the first
-  two show the values of custom headers, where a token may be.
+  two show the values of custom headers, where a token may be. A name that might
+  be a key shows as `***`, and Enter keeps it.
 - `rp init` asks again for the address of a compatible endpoint without `http://`
   or `https://`, and for an identifier the desktop app could not use. An address
   such as `localhost:11434/v1` was saved, `rp doctor` found it right, and every

@@ -18,6 +18,7 @@ import {
   type CredentialSaveResponse,
   type OnboardingCompleteResponse,
 } from "@/apps/desktop/shared/ipc-contract.js";
+import { JOINED_NAMES } from "./key-variable-names.js";
 
 /**
  * The onboarding contract, exercised the way the renderer drives it.
@@ -427,6 +428,40 @@ describe("onboarding:complete", () => {
 
     expect(saved[0]?.providers?.local).toMatchObject({ baseUrl: "http://localhost:11434/v1" });
     expect(response.state.required).toBe(false);
+  });
+
+  it.each(JOINED_NAMES)("records an endpoint whose key is in %s", async (apiKeyEnv) => {
+    const baseUrl = "https://gateway.example.test/v1";
+    await ipcMain.invoke(IPC_CHANNELS.onboardingComplete, {
+      ...request,
+      provider: "openai-compatible",
+      model: "vendor/model-x",
+      compatibleProvider: { id: "gateway", baseUrl, apiKeyEnv },
+    });
+
+    expect(saved[0]?.providers?.gateway).toMatchObject({ baseUrl, apiKeyEnv });
+  });
+
+  // The window asks for neither, and a header may carry a token.
+  const unasked = { apiKeyEnv: JOINED_NAMES[0], customHeaders: { "X-Team": "prompts" } };
+
+  it.each([
+    ["keeps the key variable and the headers of an endpoint set up again", "gateway", unasked],
+    ["gives them to no other server under the same identifier", "other", {}],
+  ])("%s", async (_what, server, kept) => {
+    const type = "openai-compatible" as const;
+    const gateway = { type, baseUrl: "https://gateway.example.test/v1", ...unasked };
+    harness({ configFileExists: true, config: { ...DEFAULT_CONFIG, providers: { gateway } } });
+
+    const baseUrl = `https://${server}.example.test/v1/`;
+    await ipcMain.invoke(IPC_CHANNELS.onboardingComplete, {
+      ...request,
+      provider: type,
+      model: "vendor/model-x",
+      compatibleProvider: { id: "gateway", baseUrl },
+    });
+
+    expect(saved[0]?.providers?.gateway).toEqual({ type, baseUrl, ...kept });
   });
 
   it("preserves settings the wizard never asks about", async () => {
