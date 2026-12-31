@@ -1,5 +1,5 @@
+import path from "node:path";
 import process from "node:process";
-import readline from "node:readline";
 import { existsSync } from "node:fs";
 import type { Readable, Writable } from "node:stream";
 import { ConfigSchema, type Config } from "@/config/schema.js";
@@ -10,11 +10,12 @@ import {
   type CompatibleProviderInput,
   type InitConfigInput,
 } from "@/config/setup.js";
+import { withoutSecrets } from "@/config/display.js";
 import { configPath, loadUserConfig, saveConfig, DEFAULT_CONFIG } from "@/config/loader.js";
 import { getPresetModels } from "@/models/presets.js";
 import { createProvider } from "@/providers/registry.js";
 import { hydrateCredentials, supportsSecureCredentialStorage } from "@/auth/credentials.js";
-import { detectShell } from "@/apps/cli/aliases/detector.js";
+import { detectShell, getShellConfigPath } from "@/apps/cli/aliases/detector.js";
 import { commandName } from "@/i18n/command-name.js";
 import { formatUiError } from "@/shared/errors.js";
 import type { AnsiStyleOptions } from "@/apps/cli/ui/ansi.js";
@@ -44,9 +45,13 @@ import {
   listProviderDefinitions,
   OPENAI_COMPATIBLE_PROVIDER_ID,
 } from "@/providers/catalog.js";
+import { isEndpointAddress, isEndpointId, isKeyVariableName } from "@/providers/endpoint-rules.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
 import { modelDescription } from "@/i18n/catalog-labels.js";
 import type { UiLocalePreference } from "@/i18n/locale.js";
+import { EXIT_CODES } from "@/utils/exit-codes.js";
+import { readYesOrNo } from "./confirmation.js";
+import { InputClosedError, openQuestions } from "./questions.js";
 
 interface InitProviderChoice {
   label: string;
@@ -100,6 +105,12 @@ function formatApiKeyStatus(status: ApiKeyStatus, t: Translator): string {
     : t("init.keyNotDetected", { envName: status.envName });
 }
 
+/** The file a shell reads in every window, as one writes it in a command. */
+function shellFile(shell: string): string {
+  if (shell.includes("bash")) return `~/${path.basename(getShellConfigPath("bash") ?? ".bashrc")}`;
+  return process.env.ZDOTDIR ? '"$ZDOTDIR/.zshrc"' : "~/.zshrc";
+}
+
 export function buildShellInstructions(
   envName: string,
   shell: string = detectShell(),
@@ -119,7 +130,8 @@ export function buildShellInstructions(
     ].join("\n");
   }
 
-  if (lowerShell.includes("powershell") || lowerShell.includes("pwsh")) {
+  const unnamedOnWindows = shell === "unknown" && process.platform === "win32";
+  if (lowerShell.includes("powershell") || lowerShell.includes("pwsh") || unnamedOnWindows) {
     return [
       formatInitSection(t("init.currentSession"), visual),
       "",
@@ -137,7 +149,6 @@ export function buildShellInstructions(
     ].join("\n");
   }
 
-  const rcFile = lowerShell.includes("bash") ? "~/.bashrc" : "~/.zshrc";
   return [
     formatInitSection(t("init.currentSession"), visual),
     "",
@@ -145,7 +156,10 @@ export function buildShellInstructions(
     "",
     formatInitSection(t("init.permanent"), visual),
     "",
-    formatInitCommand(`echo 'export ${envName}="${placeholderKey}"' >> ${rcFile}`, visual),
+    formatInitCommand(
+      `echo 'export ${envName}="${placeholderKey}"' >> ${shellFile(lowerShell)}`,
+      visual,
+    ),
     "",
     restartTerminal,
   ].join("\n");
@@ -204,7 +218,10 @@ export function buildSummary(
     formatInitMetric(t("init.telemetry"), t("init.disabled"), "success", visual),
   ];
 
-  const compatible = firstCompatibleProvider(config);
+  const compatible =
+    config.defaultProvider === OPENAI_COMPATIBLE_PROVIDER_ID
+      ? firstCompatibleProvider(config)
+      : undefined;
   if (compatible) {
     lines.splice(5, 0, formatInitMetric("Base URL", compatible.baseUrl, "text", visual));
     lines.splice(
@@ -327,7 +344,7 @@ async function resolveBaseConfig(io: InitIo, reset: boolean): Promise<Config | n
     return null;
   }
   if (action === "show") {
-    io.write(`${JSON.stringify(existingConfig, null, 2)}\n`);
+    io.write(`${JSON.stringify(withoutSecrets(existingConfig), null, 2)}\n`);
     return null;
   }
   if (action === "reset") {
@@ -373,7 +390,10 @@ async function runConfigurationLoop(
     if (securityNote) {
       io.write(`\n${securityNote}\n`);
     }
-    await maybeRunConnectionTest(config, keyStatus, io, env);
+    await maybeRunConnectionTest(config, keyStatus, io, env).catch((error: unknown) => {
+      // The configuration is saved: an input that closes here only declines the test.
+      if (!(error instanceof InputClosedError)) throw error;
+    });
     return;
   }
 }
@@ -381,7 +401,7 @@ async function runConfigurationLoop(
 export async function runFirstRunSetup(
   options: RunFirstRunOptions = {},
   t: Translator = DEFAULT_TRANSLATOR,
-): Promise<void> {
+): Promise<number> {
   const env = options.env ?? process.env;
   // Checked before the terminal is opened: a refused key would otherwise leave
   // an interface reading the input after the setup has given up.
@@ -391,10 +411,14 @@ export async function runFirstRunSetup(
 
   try {
     const baseConfig = await resolveBaseConfig(io, options.reset ?? false);
-    if (!baseConfig) {
-      return;
+    if (baseConfig) {
+      await runConfigurationLoop(io, baseConfig, env, shell);
     }
-    await runConfigurationLoop(io, baseConfig, env, shell);
+    return EXIT_CODES.SUCCESS;
+  } catch (error) {
+    if (!(error instanceof InputClosedError)) throw error;
+    writeCancellation(io);
+    return EXIT_CODES.INVALID_INPUT;
   } finally {
     io.close();
   }
@@ -519,7 +543,7 @@ async function askProvider(io: InitIo, defaults: Config): Promise<InitProviderCh
   );
   const fallback = choices[0];
   if (!fallback) {
-    throw new Error(io.t("init.noProvider"));
+    throw new ReqraftError("provider.none_available", EXIT_CODES.GENERAL_ERROR);
   }
   return choices[index] ?? fallback;
 }
@@ -531,7 +555,13 @@ async function askCompatibleProvider(
 ): Promise<CompatibleProviderInput> {
   const existing = firstCompatibleProvider(defaults);
   const idDefault = local ? "local" : "custom";
-  const id = await askText(io, io.t("init.internalProviderId"), existing?.id ?? idDefault);
+  const id = await askValidText(io, {
+    question: io.t("init.internalProviderId"),
+    proposed: existing?.id ?? idDefault,
+    // The saved one stays, whatever an earlier version accepted.
+    accepts: (answer) => answer === existing?.id || isEndpointId(answer),
+    refusal: io.t("init.idInvalid"),
+  });
   const name = await askText(
     io,
     io.t("init.customProviderName"),
@@ -540,12 +570,20 @@ async function askCompatibleProvider(
         ? io.t("init.localServer")
         : getProviderDefinition(OPENAI_COMPATIBLE_PROVIDER_ID).label),
   );
-  const baseUrl = await askText(
-    io,
-    "Base URL",
-    existing?.baseUrl ?? (local ? "http://localhost:11434/v1" : "https://example.com/v1"),
-  );
-  const apiKeyEnv = await askText(io, io.t("init.apiKeyEnv"), existing?.apiKeyEnv ?? "");
+  const baseUrl = await askValidText(io, {
+    question: "Base URL",
+    proposed: existing?.baseUrl ?? (local ? "http://localhost:11434/v1" : "https://example.com/v1"),
+    accepts: isEndpointAddress,
+    refusal: io.t("init.baseUrlInvalid"),
+  });
+  const savedVariable = existing?.apiKeyEnv ?? "";
+  const apiKeyEnv = await askValidText(io, {
+    question: io.t("init.apiKeyEnv"),
+    // An earlier version saved a key typed here: proposing it would show it.
+    proposed: isKeyVariableName(savedVariable) ? savedVariable : "",
+    accepts: (answer) => answer === "" || isKeyVariableName(answer),
+    refusal: io.t("init.apiKeyEnvInvalid"),
+  });
   const customHeaders = await askCustomHeaders(io, existing?.customHeaders);
   return {
     id,
@@ -681,7 +719,7 @@ async function verifySavedConfig(
     saved.defaultProfile !== expected.defaultProfile ||
     saved.defaultLevel !== expected.defaultLevel
   ) {
-    throw new Error(io.t("init.savedMismatch"));
+    throw new ReqraftError("config.not_saved", EXIT_CODES.GENERAL_ERROR);
   }
 
   io.write(`\n${formatInitStatus(io.t("init.saved"), "success", io.visual)}\n\n`);
@@ -874,7 +912,7 @@ function createIo(
   env: NodeJS.ProcessEnv,
   t: Translator,
 ): InitIo {
-  const rl = readline.createInterface({ input, output });
+  const questions = openQuestions(input, output);
   const visual = detectCapabilities(env, Boolean((output as Writable & { isTTY?: boolean }).isTTY));
   return {
     visual,
@@ -882,15 +920,11 @@ function createIo(
     write(message: string): void {
       output.write(message);
     },
-    question(prompt: string): Promise<string> {
-      return new Promise((resolve) => {
-        rl.question(prompt, (answer) => {
-          resolve(answer.trim());
-        });
-      });
+    async question(prompt: string): Promise<string> {
+      return (await questions.ask(prompt)).trim();
     },
     close(): void {
-      rl.close();
+      questions.close();
     },
   };
 }
@@ -925,19 +959,34 @@ async function askMenu(
 }
 
 async function askConfirm(io: InitIo, question: string, defaultValue: boolean): Promise<boolean> {
-  const suffix = defaultValue ? "O/n" : "o/N";
+  const suffix = io.t(defaultValue ? "init.yesByDefault" : "init.noByDefault");
   for (;;) {
-    const answer = (await io.question(formatInitPrompt(question, suffix, io.visual))).toLowerCase();
+    const answer = await io.question(formatInitPrompt(question, suffix, io.visual));
     if (!answer) {
       return defaultValue;
     }
-    if (["o", "oui", "y", "yes"].includes(answer)) {
-      return true;
-    }
-    if (["n", "non", "no"].includes(answer)) {
-      return false;
+    const decided = readYesOrNo(answer);
+    if (decided !== undefined) {
+      return decided;
     }
     io.write(`${formatInitStatus(io.t("init.yesNo"), "error", io.visual)}\n`);
+  }
+}
+
+interface ValidTextQuestion {
+  question: string;
+  /** What Enter answers. */
+  proposed: string;
+  accepts: (answer: string) => boolean;
+  refusal: string;
+}
+
+/** Asks until the answer is accepted; a refusal never repeats what was typed. */
+async function askValidText(io: InitIo, asked: ValidTextQuestion): Promise<string> {
+  for (;;) {
+    const answer = await askText(io, asked.question, asked.proposed);
+    if (asked.accepts(answer)) return answer;
+    io.write(`${formatInitStatus(asked.refusal, "error", io.visual)}\n`);
   }
 }
 

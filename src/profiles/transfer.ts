@@ -1,6 +1,7 @@
 import { ReqraftError } from "@/core/errors.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 import { getBuiltinProfile, getBuiltinProfileByAlias } from "./builtins.js";
+import { getProfileCatalog, getProfileOrigin } from "./catalog.js";
 import {
   CUSTOM_PROFILE_SCHEMA_VERSION,
   serializeCustomProfile,
@@ -10,8 +11,8 @@ import { createLocalProfile, readLocalProfile } from "./local-store.js";
 import type { PromptProfile } from "./types.js";
 
 /**
- * Moving a profile between the built-in set, the local files and the outside
- * world.
+ * Moving a profile between the built-in set, the project's files, the local
+ * ones and the outside world.
  *
  * Duplication and export are the same operation seen from two ends — both turn
  * a profile into a standalone JSON document — so they share one snapshot rule
@@ -33,7 +34,7 @@ export interface ProfileSnapshot {
 function unknownProfile(id: string): ReqraftError {
   return new ReqraftError(ERROR_PROFILE_UNKNOWN, EXIT_CODES.INVALID_INPUT, {
     params: { profile: id },
-    detail: `No built-in or local profile answers to "${id}".`,
+    detail: `No built-in, project or local profile answers to "${id}".`,
   });
 }
 
@@ -60,10 +61,12 @@ export function snapshotBuiltin(profile: PromptProfile, targetId: string): Custo
 }
 
 /**
- * Reads a profile of either origin as a custom profile carrying `targetId`.
+ * Reads a profile of any origin as a custom profile carrying `targetId`.
  *
- * A local source keeps its `extends`, because the parent is a built-in that the
- * reader also has; a built-in source is flattened by `snapshotBuiltin`.
+ * It is the one that applies here: a project's profile wins over a local one of
+ * the same id, as it does for a rewrite. Both keep their `extends`, because the
+ * parent is a built-in that the reader also has; a built-in source is flattened
+ * by `snapshotBuiltin`.
  */
 export async function snapshotProfile(
   sourceId: string,
@@ -75,9 +78,11 @@ export async function snapshotProfile(
     return { profile: snapshotBuiltin(builtin, targetId), fromBuiltin: true };
   }
 
+  const directory =
+    getProfileOrigin(sourceId) === "project" ? getProfileCatalog().projectDirectory : profilesDir;
   let stored: CustomProfile;
   try {
-    stored = await readLocalProfile(sourceId, profilesDir);
+    stored = await readLocalProfile(sourceId, directory);
   } catch (error) {
     if (error instanceof ReqraftError && error.errorCode === ERROR_PROFILE_UNKNOWN) {
       throw unknownProfile(sourceId);
@@ -125,7 +130,7 @@ export interface ExportProfileResult {
   profile: CustomProfile;
   /** The id the export carries, which differs from the source for a built-in. */
   exportedId: string;
-  /** Set when the id had to change for the document to be importable. */
+  /** Set for a built-in, whose id has to change for the document to be importable. */
   renamedFrom?: string;
 }
 
@@ -151,6 +156,6 @@ export async function exportProfile(
     json: serializeCustomProfile(snapshot.profile),
     profile: snapshot.profile,
     exportedId,
-    renamedFrom: exportedId === sourceId ? undefined : sourceId,
+    renamedFrom: builtin && exportedId !== sourceId ? sourceId : undefined,
   };
 }

@@ -6,11 +6,12 @@ import type {
   ModelInfo,
 } from "@/core/types.js";
 import { assertNotFailed, consumeChatCompletionStream } from "./openai-stream.js";
+import { isEndpointAddress } from "./endpoint-rules.js";
 import { emptyAnswerError, raiseProviderError } from "./errors.js";
-import { parseModelList, parseProviderJson, providerFetch, readBody } from "./http.js";
+import { answerText, parseModelList, parseProviderJson, providerFetch, readBody } from "./http.js";
 
 interface OpenAICompatibleChoice {
-  message?: { role: string; content: string | null };
+  message?: { role: string; content: unknown };
   finish_reason?: string;
 }
 
@@ -26,13 +27,17 @@ export interface OpenAICompatibleOptions {
   customHeaders?: Record<string, string>;
   responseFormat?: { type: "json_object" };
   extraBody?: Record<string, unknown>;
-  /** The provider this adapter serves, which its errors name. A custom endpoint has none. */
+  /**
+   * The provider this adapter serves, which its errors name. A custom endpoint
+   * has none: they give the name the person chose.
+   */
   id?: string;
 }
 
 export class OpenAICompatibleProvider implements ProviderAdapter {
   readonly id: string;
   readonly name: string;
+  private readonly errorName: string;
   /** The base URL as configured, without trailing slashes: paths are joined to it. */
   private readonly baseUrl: string;
 
@@ -42,6 +47,7 @@ export class OpenAICompatibleProvider implements ProviderAdapter {
   ) {
     this.id = options.id ?? "openai-compatible";
     this.name = name;
+    this.errorName = options.id ?? name;
     this.baseUrl = withoutTrailingSlashes(options.baseUrl);
   }
 
@@ -50,11 +56,13 @@ export class OpenAICompatibleProvider implements ProviderAdapter {
    * the configured key, which wins over a stale Authorization header.
    */
   private authHeaders(): Record<string, string> {
-    const headers: Record<string, string> = { ...this.options.customHeaders };
-    if (this.options.apiKey) {
-      headers.Authorization = `Bearer ${this.options.apiKey}`;
-    }
-    return headers;
+    const { apiKey, customHeaders = {} } = this.options;
+    if (!apiKey) return { ...customHeaders };
+    // In any case: `authorization` beside `Authorization` would send both keys.
+    const others = Object.entries(customHeaders).filter(
+      ([name]) => name.toLowerCase() !== "authorization",
+    );
+    return { ...Object.fromEntries(others), Authorization: `Bearer ${apiKey}` };
   }
 
   async generate(request: ProviderRequest): Promise<ProviderResponse> {
@@ -79,7 +87,10 @@ export class OpenAICompatibleProvider implements ProviderAdapter {
     });
 
     if (!response.ok) {
-      raiseProviderError(this.id, response, await readBody(this.name, response));
+      raiseProviderError(this.errorName, response, await readBody(this.name, response), {
+        model: request.model,
+        isCustomAddress: this.options.id === undefined,
+      });
     }
 
     if (request.stream && response.body) {
@@ -100,7 +111,7 @@ export class OpenAICompatibleProvider implements ProviderAdapter {
     }
 
     return {
-      text: choice.message?.content ?? "",
+      text: answerText(choice.message?.content),
       usage: {
         inputTokens: data.usage?.prompt_tokens,
         outputTokens: data.usage?.completion_tokens,
@@ -117,7 +128,7 @@ export class OpenAICompatibleProvider implements ProviderAdapter {
     });
     const text = await readBody(this.name, response);
     if (!response.ok) {
-      raiseProviderError(this.id, response, text);
+      raiseProviderError(this.errorName, response, text);
     }
     return parseModelList(this.name, text).map((m) => ({
       id: m.id,
@@ -133,6 +144,9 @@ export class OpenAICompatibleProvider implements ProviderAdapter {
         code: "missing_configuration",
         missingConfiguration: ["baseUrl"],
       });
+    }
+    if (!isEndpointAddress(this.baseUrl)) {
+      return Promise.resolve({ ok: false, code: "invalid_configuration" });
     }
     return Promise.resolve({ ok: true });
   }

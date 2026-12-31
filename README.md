@@ -44,6 +44,10 @@ pnpm add -g @reqraft/cli
 
 After `pnpm setup`, restart the terminal before running the global installation.
 
+The interactive interface, opened by `rp` on its own, also needs
+[Bun](https://bun.sh). Every other command, `rp "your request"` included, only
+needs Node.js 20 or later.
+
 Two commands are provided and point to the same program:
 
 ```bash
@@ -66,7 +70,7 @@ rp
 
 `rp init` chooses the provider, model, profile, level and local preferences.
 Replace `openai` in the authentication command with the provider selected during
-setup. The final `rp` command opens the interactive interface.
+setup. The final `rp` command opens the interactive interface, which needs Bun.
 
 To start the wizard again from its defaults, use `rp init --reset`.
 
@@ -78,11 +82,19 @@ To start the wizard again from its defaults, use `rp init --reset`.
 rp "fix the form on mobile"
 ```
 
+The quotes are optional for a plain sentence. Keep them when it holds an
+apostrophe, `?`, `*` or a word that starts with `-`, which your shell or `rp`
+would read as something else. When the text itself starts with `-`, put a space
+before it: `rp " - fix this"`.
+
 ### Pipe input
 
 ```bash
 echo "fix this without changing anything else" | rp
 ```
+
+A request has one source. In `cat error.log | rp "explain this"`, only the
+sentence is rewritten, and `rp` says that the file is not read.
 
 ### Read from file
 
@@ -268,6 +280,12 @@ rp --level standard  # default: clarify and structure
 rp --level complete  # rigorous brief, flag missing info
 ```
 
+Without a text, as here, the interactive interface opens at that level. The
+profile, the provider, the model and the other settings of a request work the
+same way. The options that only change what is printed, such as `--diff` or
+`--stats`, need a text: in the interface, `Ctrl+D` shows the changes and
+`Ctrl+E` explains them.
+
 ## Providers
 
 Reqraft supports multiple providers using native `fetch`:
@@ -307,7 +325,7 @@ rp init                      # recommended first-run wizard
 rp init --reset              # restart from defaults, with confirmation
 rp config                    # show config
 rp config get defaultProvider
-rp config set defaultProvider openai
+rp config set defaultProvider openai   # and a model of that provider
 rp config path
 rp config setup              # compatibility alias for rp init
 rp config setup --reset      # compatibility alias for rp init --reset
@@ -354,6 +372,9 @@ rp alias list
 rp alias remove p
 ```
 
+The alias goes in your shell's configuration file, once you have said yes. If the
+name already means something there, you see the line before the question.
+
 ## Security
 
 Reqraft looks for common secrets locally before sending text to a provider:
@@ -365,7 +386,7 @@ Reqraft looks for common secrets locally before sending text to a provider:
 - Private keys, as whole armored blocks
 - Values assigned to a name that ends with `SECRET`, `TOKEN`, `PASSWORD`, `PASSWD`, `PWD`, `API_KEY`, `ACCESS_KEY`, `SECRET_KEY`, `PRIVATE_KEY` or `CLIENT_SECRET` as a word of its own, such as `DB_PASSWORD=…`, `apiKey: …` or `refresh_token=…` (not `max_tokens=…`, nor the shell's own `PWD=…`). A reference (`$TOKEN`, `process.env.API_KEY`), `null` or a placeholder (`<your-key>`) is not a secret.
 
-If a secret is detected, nothing is sent: `rp "…"` stops and suggests `--redact-secrets` or `--force`, the interactive editor refuses to send until the secret is removed, and the desktop app offers to redact it and continue. Redaction replaces only the secret, so an assignment keeps its name: `DB_PASSWORD="[REDACTED]"`.
+If a secret is detected, nothing is sent: `rp "…"` stops and suggests `--redact-secrets` or `--force`, the interactive editor refuses to send until the secret is removed, unless one of these two options opened it, and the desktop app offers to redact it and continue. Redaction replaces only the secret, so an assignment keeps its name: `DB_PASSWORD="[REDACTED]"`.
 
 Detection is pattern-based and best effort: a secret in a format it does not know can still get through.
 

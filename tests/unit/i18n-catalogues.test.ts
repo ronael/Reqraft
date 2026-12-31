@@ -88,6 +88,13 @@ describe("CLI message catalogues", () => {
     }
   });
 
+  // The setup and the errors say « tu »: another voice beside them reads as a mistake.
+  it("speaks French the same way everywhere", () => {
+    const formal = /(?<!\p{L})(?:vous|votre|vos|(?!chez|assez)\p{L}+ez)(?!\p{L})/iu;
+
+    expect(KEYS.filter((key) => formal.test(render(fr[key]).text))).toEqual([]);
+  });
+
   it("agrees line and word counts in number", () => {
     expect(en["input.linesWords"]({ lines: 1, words: 1 })).toBe("1 line · 1 word");
     expect(en["input.linesWords"]({ lines: 3, words: 12 })).toBe("3 lines · 12 words");

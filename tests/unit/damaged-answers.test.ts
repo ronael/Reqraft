@@ -5,7 +5,8 @@ import { DeepSeekProvider } from "@/providers/deepseek.js";
 import { MistralProvider } from "@/providers/mistral.js";
 import { OpenAICompatibleProvider } from "@/providers/openai-compatible.js";
 import { OpenAIProvider } from "@/providers/openai.js";
-import { formatUiError } from "@/shared/errors.js";
+import { OPENAI_COMPATIBLE_PROVIDER_ID } from "@/providers/catalog.js";
+import { describeUiError, formatUiError } from "@/shared/errors.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 
 const REQUEST: ProviderRequest = {
@@ -118,7 +119,8 @@ describe.each([
     fetchMock.mockImplementation(() => Promise.resolve(new Response("{}", { status: 401 })));
     const refusal = {
       errorCode: "provider.authentication_failed",
-      params: { provider: adapter.id },
+      // Nobody signs in to a compatible endpoint: it keeps the name it was given.
+      params: { provider: adapter.id === "openai-compatible" ? name : adapter.id },
     };
 
     await expect(adapter.listModels()).rejects.toMatchObject(refusal);
@@ -208,7 +210,7 @@ describe("an error sent inside an answer", () => {
     {
       error: { type: "invalid_request_error", code: "context_length_exceeded" },
       httpStatus: 400,
-      errorCode: "provider.request_failed",
+      errorCode: "provider.text_too_long",
     },
     {
       error: { type: "authentication_error" },
@@ -224,16 +226,25 @@ describe("an error sent inside an answer", () => {
     {
       error: { type: "permission_error" },
       httpStatus: 403,
-      errorCode: "provider.authentication_failed",
-      exitCode: EXIT_CODES.AUTHENTICATION,
+      errorCode: "provider.access_denied",
     },
     { error: { type: "not_found_error" }, httpStatus: 404, errorCode: "provider.request_failed" },
-    { error: { type: "request_too_large" }, httpStatus: 413, errorCode: "provider.request_failed" },
+    { error: { type: "request_too_large" }, httpStatus: 413, errorCode: "provider.text_too_long" },
     { error: { type: "rate_limit_error" }, httpStatus: 429, errorCode: "provider.rate_limited" },
     {
       error: { type: "requests", code: "rate_limit_exceeded" },
       httpStatus: 429,
       errorCode: "provider.rate_limited",
+    },
+    {
+      error: { type: "mystery", code: "project_spend_limit_exceeded" },
+      httpStatus: 429,
+      errorCode: "provider.spend_limit_reached",
+    },
+    {
+      error: { type: "mystery", code: "credit_balance_exhausted" },
+      httpStatus: 429,
+      errorCode: "provider.insufficient_credit",
     },
     {
       error: { type: "insufficient_quota", code: "insufficient_quota" },
@@ -306,6 +317,59 @@ describe("an error sent inside an answer", () => {
       answer([
         event({ error: null, choices: [{ delta: { content: "Bon" }, finish_reason: "stop" }] }),
       ]),
+    );
+
+    await expect(localServer().generate(REQUEST)).resolves.toMatchObject({ text: "Bon" });
+  });
+});
+
+// A request that asks for a stream may get a plain JSON body all the same.
+describe("a whole answer where a stream was asked for", () => {
+  // LM Studio's, for an address without its `/v1`.
+  const WRONG_ADDRESS = '{"error":"Unexpected endpoint or method. (POST /chat/completions)"}';
+
+  it.each([true, false])("says that the address is wrong (stream: %s)", async (stream) => {
+    fetchMock.mockResolvedValue(answer([WRONG_ADDRESS]));
+
+    const failure: unknown = await localServer()
+      .generate({ ...REQUEST, stream })
+      .catch((error: unknown) => error);
+
+    expect(failure).toMatchObject({
+      errorCode: "provider.endpoint_not_found",
+      exitCode: EXIT_CODES.PROVIDER_NETWORK,
+      httpStatus: undefined,
+    });
+    expect(describeUiError(failure, OPENAI_COMPATIBLE_PROVIDER_ID)).toMatchObject({
+      title: "Adresse introuvable",
+      message: "Ollama ne trouve rien à l’adresse configurée.",
+    });
+  });
+
+  it("is read, from a server that does not stream", async () => {
+    fetchMock.mockResolvedValue(
+      answer([
+        JSON.stringify({
+          model: "served",
+          choices: [{ message: { role: "assistant", content: "Bon" }, finish_reason: "stop" }],
+          usage: { prompt_tokens: 4, completion_tokens: 1 },
+        }),
+      ]),
+    );
+    const onDelta = vi.fn();
+
+    await expect(localServer().generate({ ...REQUEST, onDelta })).resolves.toEqual({
+      text: "Bon",
+      usage: { inputTokens: 4, outputTokens: 1, visibleOutputTokens: 1 },
+      model: "served",
+      finishReason: "stop",
+    });
+    expect(onDelta).toHaveBeenCalledExactlyOnceWith("Bon");
+  });
+
+  it("does not make a stray line stop a stream", async () => {
+    fetchMock.mockResolvedValue(
+      answer([CHAT_COMPLETIONS.text, "{ not json\n\n", CHAT_COMPLETIONS.end]),
     );
 
     await expect(localServer().generate(REQUEST)).resolves.toMatchObject({ text: "Bon" });

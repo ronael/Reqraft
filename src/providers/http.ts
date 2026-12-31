@@ -1,4 +1,10 @@
-import { requestFailedError } from "./errors.js";
+import { networkError, requestFailedError } from "./errors.js";
+
+/**
+ * Bun too gives up on a silent connection after five minutes, but lets a
+ * request ask for no such limit: `timeoutMs` then stands alone. Node ignores it.
+ */
+const NO_SILENCE_LIMIT = { timeout: false };
 
 /**
  * Runs one step of an exchange with a provider: the request, then each read of
@@ -16,7 +22,7 @@ export async function overNetwork<T>(providerName: string, step: () => Promise<T
       throw error;
     }
 
-    throw requestFailedError(providerName, error);
+    throw networkError(providerName, error);
   }
 }
 
@@ -25,7 +31,7 @@ export function providerFetch(
   url: string,
   init?: RequestInit,
 ): Promise<Response> {
-  return overNetwork(providerName, () => fetch(url, init));
+  return overNetwork(providerName, () => fetch(url, { ...init, ...NO_SILENCE_LIMIT }));
 }
 
 /** The whole body of an answer. */
@@ -45,6 +51,25 @@ export function parseProviderJson(providerName: string, text: string): object {
     throw requestFailedError(providerName);
   }
   return parsed;
+}
+
+interface AnswerPart {
+  type?: string;
+  text?: string;
+}
+
+/**
+ * The text of an answer's `content`, or of a streamed fragment of it.
+ *
+ * It is a string, or a list of typed parts: always one at Anthropic, and at
+ * Mistral for the models that think, whose thoughts stand beside the text.
+ */
+export function answerText(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return (content as (AnswerPart | null)[])
+    .map((part) => (part?.type === "text" ? (part.text ?? "") : ""))
+    .join("");
 }
 
 interface ListedModel {

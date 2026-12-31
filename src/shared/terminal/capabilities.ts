@@ -17,9 +17,10 @@ const UTF8_LOCALE = /utf-?8/i;
  * console still renders box drawing as mojibake in several code pages.
  */
 export function detectUnicode(env: NodeJS.ProcessEnv, platform: string): boolean {
-  const locale = env.LC_ALL ?? env.LC_CTYPE ?? env.LANG ?? "";
+  // A variable left empty is not set, here and below: POSIX says so of the locale.
+  const locale = [env.LC_ALL, env.LC_CTYPE, env.LANG].find(Boolean) ?? "";
   if (platform === "win32") {
-    return Boolean(env.WT_SESSION ?? env.TERM_PROGRAM);
+    return Boolean(env.WT_SESSION) || Boolean(env.TERM_PROGRAM);
   }
   if (env.TERM === "dumb") {
     return false;
@@ -38,7 +39,7 @@ export function detectUnicode(env: NodeJS.ProcessEnv, platform: string): boolean
  * undefined off a TTY, even though @types/node declares it a boolean.
  */
 export function detectColor(env: NodeJS.ProcessEnv, isTty = false): boolean {
-  if (env.NO_COLOR !== undefined) {
+  if (env.NO_COLOR) {
     return false;
   }
   if (env.TERM === "dumb") {

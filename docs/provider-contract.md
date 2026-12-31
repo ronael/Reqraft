@@ -68,8 +68,24 @@ An answer can go wrong after its HTTP 200. Streamed or not, every adapter:
   reason. The engine then takes the answer as cut, unless its JSON envelope is
   complete: some servers never send an end signal.
 
+A server asked for a stream may answer with one line of JSON instead: the whole
+answer, when it does not stream, or an error. `consumeChatCompletionStream`
+reads both.
+
+A refusal goes through `raiseProviderError`, with the model asked for and
+whether the person typed the address. That is what tells a model the provider
+does not have (`provider.model_unknown`) from an address that leads nowhere
+(`provider.endpoint_not_found`), and lets the message name the model.
+
+Only a 401 means that the key is refused (`provider.authentication_failed`). A
+403 (`provider.access_denied`) can come from what the key may do, but also from
+a country, a text or a budget that the provider does not accept.
+
 Cancellation and the generation timeout stay with the engine, which reads its
-own signals.
+own signals. One limit is not the engine's: `fetch` gives up on a connection
+that stays silent for five minutes, whatever the request's signal allows. Bun
+lets a request lift that limit, which `providerFetch` does. Node does not: the
+adapters raise `provider.silent` there, not an unreachable provider.
 
 ## OpenAI Reference Behavior
 
@@ -88,7 +104,9 @@ Current payload decisions:
   reprompt level and optional reasoning reserve. A user override replaces it,
   and a limit the model registry knows caps either.
 - `response_format: { type: "json_object" }` because the common engine currently expects structured `rewritten` and `warnings` fields from all providers. OpenAI answers HTTP 400 in this mode when no message mentions JSON, so every request asks for it, `rp init`'s connection check included.
-- `temperature` omitted for `gpt-5*` models.
+- `temperature` sent only to the GPT-3.5 and GPT-4 models. The later ones refuse
+  it when they reason, and an id Reqraft does not know is taken for one of them:
+  its output limit gets the reasoning reserve too.
 - `reasoning_effort` sent only for supported model families.
 - The request timeout is propagated with `AbortSignal`; adapters do not own
   timeout policy.

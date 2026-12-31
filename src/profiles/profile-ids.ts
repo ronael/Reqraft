@@ -25,4 +25,14 @@ export const AUTO_CANDIDATE_PROFILE_IDS = [
 
 export const BUILTIN_PROFILE_IDS = [...AUTO_CANDIDATE_PROFILE_IDS, "expert"] as const;
 
+/** The other names built-in profiles answer to, taken as much as their ids. */
+export const BUILTIN_PROFILE_ALIASES = ["web-designer"] as const;
+
+/** Whether a name already means something: a built-in profile, or `auto`. */
+export function isTakenByReqraft(name: string): boolean {
+  return (
+    [AUTO_PROFILE_ID, ...BUILTIN_PROFILE_IDS, ...BUILTIN_PROFILE_ALIASES] as string[]
+  ).includes(name);
+}
+
 export type BuiltinProfileId = (typeof BUILTIN_PROFILE_IDS)[number];

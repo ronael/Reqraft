@@ -127,6 +127,21 @@ describe("chat completion accumulator", () => {
     expect(accumulator.consume(chunk({ choices: [{ delta: { content: "jour" } }] }))).toBe("jour");
   });
 
+  // Mistral's reasoning models: their thoughts, a list that ends them and opens the
+  // answer, then plain fragments.
+  it("publishes the text of a list of parts, without what the model thought", () => {
+    const thinking = { type: "thinking", thinking: [{ type: "text", text: "Hmm." }] };
+    const accumulator = createChatCompletionAccumulator("Mistral");
+    const contents = [[thinking], [thinking, { type: "text", text: "Bon" }], "jour"];
+
+    const published = contents.map((content) =>
+      accumulator.consume(chunk({ choices: [{ delta: { content } }] })),
+    );
+
+    expect(published).toEqual([undefined, "Bon", "jour"]);
+    expect(accumulator.finish("mistral-large-4-0").text).toBe("Bonjour");
+  });
+
   it("ignores the closing sentinel", () => {
     const accumulator = createChatCompletionAccumulator("OpenAI");
     accumulator.consume(chunk({ choices: [{ delta: { content: "ok" } }] }));

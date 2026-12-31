@@ -16,18 +16,49 @@
 - A local profile can do the same, with `"extends": "expert"` or as a copy of
   `expert`. The copy's file carries a new optional field, `purpose`, which
   earlier versions refuse.
+- An identifier already used by one of your profiles is refused with those
+  words, by `rp profiles duplicate`, `rp profiles add --file`, the interface and
+  the desktop app. The message said that the existing file was invalid, which
+  could lead to deleting a good profile.
+- A profile that comes with a project can be copied with
+  `rp profiles duplicate`, exported with `rp profiles export`, and both from the
+  interface. Reqraft gave that very advice, then answered that the profile did
+  not exist, or took your own profile of the same id. The interface now says
+  “project profile” beside what it cannot do, not “built-in profile”.
 - A local profile file that has the id of a built-in profile is ignored, as
   before, but the message now says what to do with it. If you already have a
   profile called `expert`, rename it to keep it.
+- A local profile Reqraft cannot use is explained in the language of the
+  interface, by `rp` as in Settings, with the entries to correct. The reason was
+  in English, or a page of raw JSON.
+- A profile file that is a symbolic link, to a synced folder for example, is
+  used like any other. It was neither listed nor reported.
+- A profile file saved in an older encoding is reported. It was used with its
+  accents lost.
+- A personal profile that a project replaces with its own no longer prints a
+  warning before every command. `rp profiles` still says which one is used.
 
 ### Rewriting
 
 - A model that gets its list of changes or warnings wrong no longer costs the
   rewrite, and one that returns an empty rewrite gets a clear message. The raw
   JSON of its answer used to be pasted as the prompt.
+- A text that holds a block of code reaches the model in one piece. The first
+  block closed the frame that Reqraft puts around your text, so what came after
+  it could be taken for an instruction instead of text to rewrite.
+- An answer that begins with code, from a model that ignores the format Reqraft
+  asks for, shows while it arrives. The screen stayed empty until the end, and
+  when the answer was cut by the output limit, its text was lost.
+- When such an answer begins and ends with a block of code, the blocks stay
+  whole. The first and last fences were removed, as if they wrapped the answer.
+  A fence that does wrap it is removed with its name: `markdown` was left alone
+  at the top.
 
 ### Quality checks
 
+- A block of code that comes back changed, or not at all, is now reported.
+  `if (total > 100)` could return as `if (total >= 10)` with the verdict "good",
+  even with `--fidelity strict --fail-on-quality`.
 - A tool named in a sentence, such as "the existing npm scripts" or "test it
   with curl or Postman", is no longer reported as an invented command. Nor is
   `Node.js` as an invented file, or `Cart.tsx` when the request gives
@@ -216,11 +247,31 @@
   the check's own request (HTTP 400), so every setup was reported as failed. It
   also passes when a model that thinks first had no room left to answer: the key
   and the model were accepted.
+- `rp init` refuses a key typed where it asks for the name of the variable that
+  holds it. The key was saved in plain text in `config.json`, and shown in the
+  summary. One saved that way earlier stays in the file until you change it, and
+  `rp init`, `rp config` and the desktop app no longer show it. Nor do the first
+  two show the values of custom headers, where a token may be.
+- `rp init` asks again for the address of a compatible endpoint without `http://`
+  or `https://`, and for an identifier the desktop app could not use. An address
+  such as `localhost:11434/v1` was saved, `rp doctor` found it right, and every
+  request then said that the provider could not be reached. `rp doctor` and the
+  requests now name the address.
 - `--max-output-tokens` goes above 8,192, and so does the same setting in the
   configuration file and the desktop app. A higher value was lowered to 8,192
   without a word.
 - `rp` stops waiting for the macOS keychain after 10 seconds, when it is locked
   and nobody answers its prompt, and says to unlock it instead of hanging.
+- On Linux, a locked keyring that nobody unlocks no longer blocks `rp` for ever:
+  after 30 seconds, it says to unlock the keyring and try again.
+- When the system keychain has a key but refuses to give it, `rp`, `rp doctor`
+  and `rp auth status` say that the key is locked. They said that it was missing,
+  and to add it.
+- `rp auth logout` says when there was no key to remove, and exits with code 0. It
+  answered, as the desktop app did, that secure storage was unavailable, and
+  advised an environment variable.
+- `printf "$KEY" | rp auth login openai` saves the key. Without a line break at
+  the end, or after Ctrl+C, only a Node.js warning used to appear.
 - On macOS, saving a key, with `rp auth login` or in the app, no longer puts it
   on another program's command line, where any account on the Mac could read it
   for a moment, nor in the error when saving fails. A key with a line break or
@@ -232,7 +283,21 @@
   `rp`, and was written to a file that Windows PowerShell 5.1 does not read. Set
   an earlier alias again to repair it.
 - Changing an alias refuses a shell file that is not saved as UTF-8, instead of
-  garbling it.
+  garbling it, and says which line to look at.
+- A file saved as UTF-16, which is what `>` writes in Windows PowerShell, is read
+  as it should be, with `--file`, on standard input and with
+  `rp profiles add --file`. It used to be sent garbled. An image, or a text in an
+  older encoding that would lose its accents, is refused before anything is
+  sent, with the reason.
+- `rp alias` no longer deletes lines of your shell file. An alias you had given
+  options to inside its block, such as `alias p="rp --copy"`, went away at the
+  next change, and so did every line after the block when its last line was
+  missing. Lines it did not write now stay as they are, and a block that is
+  incomplete or there twice is refused, with the line to look at.
+- `rp alias` replaces the shell file in one go, so an interruption can no longer
+  cut it short. The file keeps its permissions, one you made read-only is left
+  alone, and a symbolic link stays a link. The settings file and local profiles
+  stay links too: the first change used to put a plain file in their place.
 - On Windows, `reprompt alias set` says how to let PowerShell run its profile.
   The default policy refuses every script, so each new window opened on an error
   about the file the command had just written.
@@ -242,6 +307,156 @@
   missing or refused key names the environment variable to fill. Both used to
   suggest `rp auth login`, which has nowhere to store a key on Windows and only
   said so after asking for it.
+- In the interface, typing fast no longer loses letters or freezes the screen. A
+  key that landed right after the screen was drawn could be erased, and now and
+  then nothing answered any more, Ctrl+C included. It happened most while `rp`
+  was opening: what you type before it is ready is now kept.
+- In the interface, a copy or a paste that fails no longer takes the result off
+  the screen, where nothing but another run could bring it back.
+- In the profile form, Enter adds a line to the instructions. It saved the
+  profile with the first line alone; `^S` saves it.
+- In the interface, `^V` pastes at the cursor, no longer at the end of the text.
+  With `^V` or the terminal's own paste, the short fields of a profile and the
+  filters of the lists take a pasted text too. They took nothing.
+- With a compatible endpoint, such as Ollama or LM Studio, `^O` takes the name of
+  the model you type. The list was empty and said that no profile matched.
+- A profile action that fails in the interface says why: a file that cannot be
+  written or deleted, or that no application opens. It showed “Error” alone, and
+  on Linux without a desktop the file was announced as open. An export never
+  replaces a file that already has its name.
+- Going back to `auto`, or to a profile without a level of its own, brings back
+  the level of your settings. The one of the previous profile stayed.
+- A result in the interface no longer has a blank line between every two lines.
+- In the interface, the form of a profile with long instructions stays on screen.
+  They pushed its fields and its keys out of the terminal.
+- In the interface, Backspace takes a whole emoji out of a field or a filter, and
+  typing no longer alters the identifier of an existing profile, which cannot
+  change.
+- `^E` also says why a result needs checking, as the command line does.
+- `rp` on its own, on a machine without Bun, says that the interactive interface
+  needs it, where to get it, and that `rp "your request"` works without it. It
+  answered "An unexpected error occurred", and the installation steps did not
+  mention Bun. `rp auth login` with no key typed, and `rp init` when the file it
+  saved does not match, now give their reason too.
+- `rp fix the page title`, typed without quotes, rewrites the whole sentence.
+  Only its first word was sent. A command given something it does not take now
+  refuses it and names it, with exit code 7: `rp profiles delete mine` listed the
+  profiles, with exit code 0, and deleted nothing.
+- `rp config set defaultProvider openai` also sets a model of that provider, and
+  says which. The model of the previous one was kept, so every request that
+  followed failed with HTTP 404. `rp doctor` points out a model that belongs to
+  another provider, and so does `rp config set defaultModel`.
+- `rp profiles remove`, and the interface, refuse to delete your default profile
+  from inside a project that has its own. Only the project's was protected, and
+  every request outside it then failed.
+- Without a key for the provider, nothing is sent any more: the message says
+  that the key is missing and how to add it, in the command, the interface and
+  the desktop app. The text used to leave with an empty key, and the message
+  blamed a refused key. A compatible endpoint without an address is told the
+  same way, with exit code 2 instead of 4.
+- `rp config --reset` starts the setup over from its defaults, as its help says.
+  It showed your settings and changed nothing.
+- `rp profiles export --as "My profile"` and `rp profiles duplicate … --name ""`
+  say what is wrong with the name. They answered “An unexpected error occurred.”
+- `rp profiles edit`, `export` and `duplicate` name the profile file they cannot
+  read, and what is wrong in it. They blamed the configuration file.
+- `rp config set` names the values a setting accepts when it refuses one, such as
+  `rp config set defaultLevel max`: it answered “An unexpected error occurred.”
+  A default profile that does not exist is refused too, and so is an empty
+  model, instead of making every later request fail.
+- When `config.json` holds a value this version does not know, such as a provider
+  added by a newer one, the message names its key and how to get out of it.
+  `rp config set` can now replace that value: it was refused along with every
+  other command.
+- Answering `oui` or `o` confirms, in every question of the terminal. Two of them
+  took it for a no. `rp init` shows `Y/n` in English, no longer `O/n`.
+- A `config.json` or a profile saved by Notepad with a UTF-8 mark is read. It was
+  reported as invalid.
+- Ctrl+C or Ctrl+D at a question of `rp init`, `rp profiles add` or
+  `rp profiles edit` says that it is cancelled, saves nothing and exits with
+  code 7. It ended on a Node.js warning, and so did `rp init < /dev/null`.
+- `rp profiles add` and `rp profiles edit` keep every line of the instructions,
+  up to an empty one. Only the first line of a pasted text was saved, and the
+  command said that it had worked.
+- `copyAfterGeneration`, the setting `rp init` asks about, copies the result
+  after each rewrite, on the command line and in the interactive interface. It
+  did nothing: only `--copy` copied.
+- `rp "…"` follows the `stream` setting. It streamed even with `stream` set to
+  `false`, which a server without streaming refuses; only `--no-stream` was
+  heard.
+- `rp --level complete` without a text opens the interactive interface at that
+  level. The level, profile, provider, model and other settings given with the
+  command were forgotten. A value that does not exist is now refused before the
+  interface opens, and `rp --json` without a text answers in JSON. The interface
+  also starts at the level of your default profile, as `rp "…"` does.
+- `rp --redact-secrets` and `rp --force` without a text do in the interactive
+  interface what they do with one. They were forgotten there, and the interface
+  advised a separate command to mask a secret.
+- In French, the terminal says « tu » everywhere. It said « tu » in one sentence
+  and « vous » in the next. The errors that the app shows too no longer say
+  « tu » in windows that say « vous ».
+- `rp " "` answers that there is nothing to rewrite, like an empty file or an
+  empty clipboard. The blanks went to the provider. `rp ""`, what a script runs
+  when its variable is empty, gets the same answer instead of opening the
+  interactive interface.
+- `--fidelity` refuses a mode it does not know, such as `strct`, and lists the
+  three it takes. It fell back to `balanced` without a word, so a check with
+  `--fail-on-quality` passed when it should not.
+- A mistyped command says what is wrong: `rp --levl complete "…"` answers
+  `Unknown option: --levl. Did you mean --level?` instead of
+  `Invalid command or option`. An option without its value, a missing argument
+  and a text that starts with a dash are explained too. An unknown provider or
+  profile comes with where to find the existing ones.
+- `rp "…" --json --copy` prints one JSON document even when the copy fails, for
+  example on a server without a clipboard: the failure goes to the error output,
+  and the exit code still tells it. A second document made the output unreadable
+  for a script.
+- `cat error.log | rp "explain this"` says that the file is not read. Only the
+  sentence was rewritten, without a word about the rest. The same goes for a
+  text given next to `--file` or `--clipboard`.
+- `rp config get maxOutputTokens` answers `auto` when no limit is set, instead
+  of `undefined`, and `rp config set maxOutputTokens auto` returns to it. Once a
+  limit was set, no command removed it.
+- `rp doctor` ends with what stops your requests, and with the exit code they
+  would have: no key for the provider in use, no address for a compatible
+  endpoint, a default profile that does not exist. It listed the provider in use
+  among the others and always succeeded. A refused configuration file or an
+  example key no longer hides the rest of the report.
+- `rp --file request.md --diff` compares the lines of a file written on Windows,
+  not their endings, and so does `^D` in the interactive interface. Every line
+  was shown as changed.
+- `rp "…" --stats 2> notes.txt` no longer writes colour codes in the file, and
+  `rp "…" --stats > prompt.txt` keeps the colours of what stays on the screen.
+- The summary of `rp init` shows the address and the name of a compatible
+  endpoint only when it is the provider you chose. With Anthropic chosen, an
+  endpoint declared earlier appeared below it as if they went together.
+- Behind a firewall or without a network, one command a day at most waits a
+  second to look for a new version. Every command did.
+- An environment variable left empty counts as not set. An empty
+  `REQRAFT_UI_LOCALE` made every command fail, an empty `LC_ALL` replaced the
+  frames with plain characters, and an empty `NO_COLOR` took the colours away.
+- `rp --stats` no longer has a line for the estimated cost: Reqraft does not
+  compute it, and the line always read "unavailable".
+- `rp alias set p` looks for `p` in the whole file first. An alias of that name,
+  such as `alias p="pnpm"`, used to change meaning without a word: its line is
+  now shown before the question. When the new alias could not work, because `p`
+  is a function or is defined again further down, the name is refused. So are the
+  names that your shell keeps for itself, such as `gp` in PowerShell or `test`,
+  `do` and `export` elsewhere: the alias took their place, or each new window
+  opened on an error.
+- `rp alias` and the instructions of `rp init` follow `ZDOTDIR` for zsh, and
+  `rp alias` follows `XDG_CONFIG_HOME` for fish and for PowerShell outside
+  Windows. With one of them set, the alias went to a file that the shell never
+  reads.
+- With bash on macOS, `rp alias` and the instructions of `rp init` name the file
+  that a new Terminal window reads: `~/.bash_profile`, or the profile you
+  already have. `~/.bashrc` is only read there when that profile asks for it, so
+  the alias was unknown in the next window.
+- The command that `rp alias` gives to read your shell file again works when its
+  path holds a space, and in Git Bash on Windows: the path is now quoted.
+- `showChanges` is no longer a setting. `rp config set showChanges true`
+  answered that it was set, but nothing read it. A configuration file that still
+  holds it loads as before.
 
 ### Secret detection
 
@@ -262,8 +477,11 @@
   private key's whole block instead of its BEGIN line only, and only the value
   of an assignment: `PASSWORD="correct horse battery"` becomes
   `PASSWORD="[REDACTED]"` instead of leaving `horse battery"` in the text.
+- `--redact-secrets` given with `--force` masks the secrets. They were sent.
 - Checking a very long text, or one holding thousands of secrets, takes
   milliseconds instead of seconds.
+- A DeepSeek key, the token of an `Authorization: Bearer` header and the password
+  of an address such as `postgres://admin:…@host` are detected too.
 
 ### Providers
 
@@ -284,10 +502,10 @@
   temperature nor a thinking setting, and the same room. `rp init`'s
   connection check follows the same rules.
 - An account with no credit left is reported as such, in the terminal and the
-  desktop app alike: OpenAI's exhausted quota (HTTP 429 `insufficient_quota`,
-  also from OpenAI-compatible endpoints) used to read as a rate limit to wait
-  out, and Anthropic's "credit balance is too low" (HTTP 400) as a request
-  rejected for its model. The provider's answer is still never shown.
+  desktop app alike: OpenAI's exhausted quota or balance (HTTP 429, also from
+  OpenAI-compatible endpoints) used to read as a rate limit to wait out, and
+  Anthropic's "credit balance is too low" (HTTP 400) as a request rejected for
+  its model. The provider's answer is still never shown.
 - An error the provider sends in the middle of its answer is reported for what
   it is: an overload, a rate limit, missing credit. The beginning of the answer
   used to come back as the result, or the error to read as a network problem.
@@ -300,6 +518,52 @@
   connection closed early shows the text received so far, marked as incomplete,
   like one cut by the output limit. It used to show raw JSON. When no text came
   at all, the message no longer blames the output limit.
+- A key copied with an invisible character is refused with that reason, typed or
+  set as a variable. The network was blamed. `your-key`, the example that
+  `rp init` shows, is no longer taken for a key.
+- A time limit above 24 days no longer stops every request at once.
+- The key of a compatible endpoint replaces an `authorization` header written in
+  lower case. Both were sent.
+- A model that the provider does not have, that the account may not use or that
+  does not write text is named, with what to do: choose another one. The message
+  only said "Request rejected (HTTP 404)", or that the key was refused, and sent
+  you to a diagnostic that found nothing wrong. When a compatible endpoint finds
+  nothing, you are told to check its address, which often ends with `/v1`, then
+  the model.
+- A text too long for the model says so, and what to do: shorten it, choose a
+  model that accepts more, or lower the output limit, whose room counts too.
+  OpenAI, Anthropic, DeepSeek and Mistral each refuse it in their own way, and
+  the answer was to check the model and the configuration, or to wait a few
+  seconds.
+- An output limit above what the model can write is named, with where to lower it.
+  The advice was to check the model and the configuration, or to try another
+  model.
+- A request refused with HTTP 403 no longer reads as a refused key: the key may be
+  right, and the country, the text or the account's budget at fault. The message
+  names all of them. `rp` then exits with code 4, no longer 3.
+- The OpenAI models that came after GPT-5, such as `gpt-6.1-sol`, get no
+  temperature, which OpenAI refuses from a model that reasons, and their answer
+  has room for their thinking. Reqraft did not know them and treated them like
+  GPT-4.
+- The models that show their thinking at Mistral can be read. Their answer comes
+  as a list of parts, thoughts and text: streamed, its beginning was lost, and
+  otherwise the request ended in "An unexpected error occurred". Anthropic
+  answers in several blocks are joined; only the first was kept without
+  streaming.
+- An OpenAI or Anthropic account that has reached its spending limit says so.
+  Depending on the limit, the advice was to wait a few seconds or to check the
+  model and the configuration, and neither could help.
+- A compatible server that answers in one piece when asked for a stream is read.
+  It was said to be unreachable, and so was LM Studio when its address lacked
+  `/v1`: the message now says to check the address.
+- A provider that sends nothing for five minutes, such as a slow model on your
+  own machine, is no longer said to be unreachable. `rp "…"` and the desktop app
+  cannot wait longer than that, even with a higher `timeoutMs`, and now say so.
+  The interactive interface waits for as long as `timeoutMs` says; it gave up
+  after five minutes too.
+- Messages call a provider by its name, "OpenAI" and not `openai`, and a
+  compatible endpoint by the one you gave it. An endpoint had two: its own when
+  it could not be reached, `openai-compatible` when it refused a request.
 
 ### Reliability and distribution
 
@@ -318,7 +582,8 @@
 - `rp` finds Bun on the PATH and where Bun's own installer puts it
   (`$BUN_INSTALL/bin`, `~/.bun/bin`), not only in Homebrew and system folders.
   A Bun installed with its script no longer reads as missing, and Windows
-  finds `bun.exe`. A relative PATH entry is never used.
+  finds `bun.exe`, also when npm installed it. A relative PATH entry is never
+  used.
 - Releases also build the Windows app as an MSIX package for the Microsoft
   Store, which signs it at submission. The package is kept as a workflow
   artifact for Partner Center and never attached to the GitHub release

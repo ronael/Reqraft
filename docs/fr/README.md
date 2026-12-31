@@ -13,6 +13,10 @@ pnpm add -g @reqraft/cli
 
 Après `pnpm setup`, relancez le terminal avant l'installation globale.
 
+L'interface interactive, ouverte par `rp` seul, a aussi besoin de
+[Bun](https://bun.sh). Toutes les autres commandes, `rp "ma demande"` comprise,
+ne demandent que Node.js 20 ou plus récent.
+
 ## Utilisation rapide
 
 ```bash

@@ -14,6 +14,15 @@ const DEFAULT_CAPABILITIES: ModelCapabilities = {
   reasoningEfforts: [],
 };
 
+/**
+ * The OpenAI models that take a temperature: those from before GPT-5, with
+ * their snapshots and fine-tuned versions.
+ *
+ * The others refuse one when they reason, which most do by default. An id
+ * Reqraft does not know yet is one of those, since only newer models come out.
+ */
+const SAMPLED_OPENAI_MODEL = /^(?:ft:)?(?:chat)?gpt-(?:3\.5|4)/;
+
 export function resolveModelCapabilities(provider: string, model: string): ModelCapabilities {
   const preset = findPreset(provider, model);
   const outputLimit =
@@ -27,7 +36,7 @@ export function resolveModelCapabilities(provider: string, model: string): Model
     };
   }
 
-  if (provider !== "openai") {
+  if (provider !== "openai" || SAMPLED_OPENAI_MODEL.test(model)) {
     return { ...DEFAULT_CAPABILITIES, ...outputLimit };
   }
 
@@ -39,15 +48,11 @@ export function resolveModelCapabilities(provider: string, model: string): Model
     };
   }
 
-  if (model.startsWith("gpt-5") || model.startsWith("o")) {
-    return {
-      supportsTemperature: false,
-      reasoningEfforts: ["low", "medium", "high"],
-      ...outputLimit,
-    };
-  }
-
-  return { ...DEFAULT_CAPABILITIES, ...outputLimit };
+  return {
+    supportsTemperature: false,
+    reasoningEfforts: ["low", "medium", "high"],
+    ...outputLimit,
+  };
 }
 
 /**

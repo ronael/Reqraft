@@ -3,10 +3,11 @@ import type { ExecuteRepromptInput, ExecuteRepromptResult } from "@/application/
 import { setMainLocale } from "@/apps/desktop/main/i18n.js";
 import { IPC_CHANNELS } from "@/apps/desktop/shared/ipc-channels.js";
 import type { RunErrorPayload } from "@/apps/desktop/shared/ipc-contract.js";
+import { ReqraftError } from "@/core/errors.js";
 import { DESKTOP_MESSAGES, type DesktopMessageKey } from "@/i18n/desktop/index.js";
 import type { UiLocale } from "@/i18n/locale.js";
 import { createTranslator } from "@/i18n/translate.js";
-import { ProviderError, raiseProviderError } from "@/providers/errors.js";
+import { ProviderError, raiseProviderError, type RefusedRequest } from "@/providers/errors.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 import { sentChannels, setup } from "./desktop-ipc-harness.js";
 
@@ -29,6 +30,13 @@ function refusal(status: number, provider: string): ProviderError {
     undefined,
     { httpStatus: status, provider },
   );
+}
+
+/** Ce qu'un run lève quand il manque au fournisseur de quoi être appelé. */
+function missingConfiguration(provider: string, missing: string): ReqraftError {
+  return new ReqraftError("provider.missing_configuration", EXIT_CODES.AUTHENTICATION, {
+    params: { provider, missing },
+  });
 }
 
 async function runErrorFor(error: Error, providerId: string): Promise<RunErrorPayload> {
@@ -55,12 +63,6 @@ const CASES: { cas: string; error: Error; providerId: string; advice: DesktopMes
     advice: "main.keyRejectedAction",
   },
   {
-    cas: "une clé interdite (403)",
-    error: refusal(403, "anthropic"),
-    providerId: "anthropic",
-    advice: "main.keyRejectedAction",
-  },
-  {
     cas: "la clé refusée d'un endpoint compatible",
     error: refusal(401, "openai-compatible"),
     providerId: "openai-compatible",
@@ -68,15 +70,54 @@ const CASES: { cas: string; error: Error; providerId: string; advice: DesktopMes
   },
   {
     cas: "une clé absente",
-    error: new Error("Clé API OpenAI manquante : définis OPENAI_API_KEY."),
+    error: missingConfiguration("openai", "OPENAI_API_KEY"),
     providerId: "openai",
     advice: "main.keyMissingAction",
   },
   {
-    cas: "une autre requête refusée (404)",
-    error: refusal(404, "openai"),
+    cas: "l'adresse absente d'un endpoint compatible",
+    error: missingConfiguration("openai-compatible", "baseUrl"),
+    providerId: "openai-compatible",
+    advice: "main.endpointMissingAction",
+  },
+  {
+    cas: "l'adresse d'un endpoint compatible sans http://",
+    error: new ReqraftError("provider.endpoint_invalid", EXIT_CODES.INVALID_CONFIGURATION, {
+      params: { provider: "openai-compatible" },
+    }),
+    providerId: "openai-compatible",
+    advice: "main.endpointInvalidAction",
+  },
+  {
+    cas: "une autre requête refusée (400)",
+    error: refusal(400, "openai"),
     providerId: "openai",
     advice: "main.requestRejectedAction",
+  },
+  {
+    cas: "un modèle introuvable (404)",
+    error: refusalWithBody(404, "openai", "{}", { model: "gpt" }),
+    providerId: "openai",
+    advice: "main.modelUnknownAction",
+  },
+  {
+    cas: "une adresse d'endpoint qui ne mène à rien (404)",
+    error: refusalWithBody(404, "Ollama", "404 page not found", {
+      model: "llama3",
+      isCustomAddress: true,
+    }),
+    providerId: "openai-compatible",
+    advice: "main.endpointNotFoundAction",
+  },
+  {
+    cas: "une limite de sortie que le modèle n'accepte pas (400)",
+    error: refusalWithBody(
+      400,
+      "openai",
+      '{"error":{"message":"max_tokens is too large: 200000.","param":"max_tokens"}}',
+    ),
+    providerId: "openai",
+    advice: "main.outputLimitRefusedAction",
   },
 ];
 
@@ -101,14 +142,49 @@ describe.each<UiLocale>(["en", "fr"])("le refus d'un fournisseur, en %s", (local
 });
 
 /** Le refus tel que l'adaptateur le lève, corps compris. */
-function refusalWithBody(status: number, provider: string, body: string): ProviderError {
+function refusalWithBody(
+  status: number,
+  provider: string,
+  body: string,
+  request?: RefusedRequest,
+): ProviderError {
   try {
-    raiseProviderError(provider, new Response(body, { status }), body);
+    raiseProviderError(provider, new Response(body, { status }), body, request);
   } catch (error) {
     if (error instanceof ProviderError) return error;
     throw error;
   }
 }
+
+// La clé est peut-être bonne : le compte se regarde chez le fournisseur.
+it("une demande interdite (403) ne renvoie vers aucun onglet", async () => {
+  const payload = await runErrorFor(refusal(403, "anthropic"), "anthropic");
+
+  const t = createTranslator("en");
+  expect(payload.error).toEqual({
+    title: t("error.rejected.title"),
+    message: t("error.rejected.message", { provider: "Anthropic", httpStatus: 403 }),
+    nextAction: t("error.accessDenied.action", { provider: "Anthropic" }),
+  });
+  expect(payload).not.toHaveProperty("settingsTab");
+});
+
+// La clé est là : la fenêtre ne doit pas envoyer en ajouter une autre.
+it("une clé gardée par le trousseau ne renvoie vers aucun onglet", async () => {
+  const locked = new ReqraftError("credential.storage_locked", EXIT_CODES.INVALID_CONFIGURATION, {
+    params: { provider: "openai" },
+  });
+
+  const payload = await runErrorFor(locked, "openai");
+
+  const t = createTranslator("en");
+  expect(payload.error).toEqual({
+    title: t("error.keyLocked.title"),
+    message: t("error.keyLocked.message", { provider: "OpenAI" }),
+    nextAction: t("error.keyLocked.action"),
+  });
+  expect(payload).not.toHaveProperty("settingsTab");
+});
 
 describe("un compte sans crédit", () => {
   beforeEach(() => {
@@ -126,6 +202,7 @@ describe("un compte sans crédit", () => {
         '{"error":{"message":"You exceeded your current quota.","type":"insufficient_quota"}}',
       ),
       providerId: "openai",
+      name: "OpenAI",
     },
     {
       cas: "le solde trop bas d'Anthropic (400)",
@@ -135,14 +212,15 @@ describe("un compte sans crédit", () => {
         '{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API."}}',
       ),
       providerId: "anthropic",
+      name: "Anthropic",
     },
-  ])("$cas s'affiche comme un crédit épuisé", async ({ error, providerId }) => {
+  ])("$cas s'affiche comme un crédit épuisé", async ({ error, providerId, name }) => {
     const payload = await runErrorFor(error, providerId);
     const t = createTranslator("en");
 
     expect(payload.error).toEqual({
       title: t("error.credit.title"),
-      message: t("error.credit.message", { provider: providerId }),
+      message: t("error.credit.message", { provider: name }),
       nextAction: t("error.credit.action"),
     });
     expect(JSON.stringify(payload)).not.toMatch(/quota|balance/i);

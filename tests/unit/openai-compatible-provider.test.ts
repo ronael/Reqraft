@@ -147,16 +147,19 @@ describe("OpenAI-compatible completions", () => {
     });
   });
 
-  it("lets the configured API key win over a custom Authorization header", async () => {
-    fetchMock.mockResolvedValue(jsonResponse(ANSWER));
+  it.each(["Authorization", "authorization"])(
+    "lets the configured API key win over a custom %s header",
+    async (name) => {
+      fetchMock.mockResolvedValue(jsonResponse(ANSWER));
 
-    await localServer({
-      apiKey: "current-test-key",
-      customHeaders: { Authorization: "Bearer stale-test-key" },
-    }).generate(rewriteRequest());
+      await localServer({
+        apiKey: "current-test-key",
+        customHeaders: { [name]: "Bearer stale-test-key" },
+      }).generate(rewriteRequest());
 
-    expect(sentRequest().headers.authorization).toBe("Bearer current-test-key");
-  });
+      expect(sentRequest().headers.authorization).toBe("Bearer current-test-key");
+    },
+  );
 
   it("asks for JSON output and adds the provider's extra body fields", async () => {
     fetchMock.mockResolvedValue(jsonResponse(ANSWER));
@@ -178,6 +181,20 @@ describe("OpenAI-compatible completions", () => {
     await expect(localServer().generate(rewriteRequest())).resolves.toEqual({
       text: "Fix the login bug.",
       usage: {},
+    });
+  });
+
+  it("reads the text of an answer made of parts, without what the model thought", async () => {
+    const content = [
+      { type: "thinking", thinking: [{ type: "text", text: "They want a login fix." }] },
+      { type: "text", text: "Fix the " },
+      { type: "reference", reference_ids: [1] },
+      { type: "text", text: "login bug." },
+    ];
+    fetchMock.mockResolvedValue(jsonResponse({ choices: [{ message: { content } }] }));
+
+    await expect(localServer().generate(rewriteRequest())).resolves.toMatchObject({
+      text: "Fix the login bug.",
     });
   });
 
@@ -236,8 +253,8 @@ describe("OpenAI-compatible HTTP errors", () => {
     },
     {
       status: 403,
-      errorCode: "provider.authentication_failed",
-      exitCode: EXIT_CODES.AUTHENTICATION,
+      errorCode: "provider.access_denied",
+      exitCode: EXIT_CODES.PROVIDER_NETWORK,
     },
     {
       status: 402,
@@ -246,7 +263,12 @@ describe("OpenAI-compatible HTTP errors", () => {
     },
     { status: 429, errorCode: "provider.rate_limited", exitCode: EXIT_CODES.PROVIDER_NETWORK },
     { status: 503, errorCode: "provider.unavailable", exitCode: EXIT_CODES.PROVIDER_NETWORK },
-    { status: 404, errorCode: "provider.request_failed", exitCode: EXIT_CODES.PROVIDER_NETWORK },
+    {
+      status: 404,
+      errorCode: "provider.endpoint_not_found",
+      exitCode: EXIT_CODES.PROVIDER_NETWORK,
+    },
+    { status: 422, errorCode: "provider.request_failed", exitCode: EXIT_CODES.PROVIDER_NETWORK },
   ])("turns HTTP $status into $errorCode", async ({ status, errorCode, exitCode }) => {
     fetchMock.mockResolvedValue(jsonResponse({ error: { message: "denied" } }, status));
 
@@ -255,8 +277,21 @@ describe("OpenAI-compatible HTTP errors", () => {
       errorCode,
       exitCode,
       httpStatus: status,
-      params: { provider: "openai-compatible", httpStatus: status },
+      params: { provider: "Ollama", httpStatus: status },
     });
+  });
+
+  // `openai-compatible` appeared here, and "Ollama" when it could not be reached.
+  it("calls the server that refuses by the name the person gave it", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ error: "unauthorized" }, 401));
+
+    const failure: unknown = await localServer()
+      .generate(rewriteRequest())
+      .catch((error: unknown) => error);
+
+    expect(formatUiError(failure, "openai-compatible")).toBe(
+      "La clé API Ollama a été refusée. Vérifie la variable qui contient la clé de cet endpoint : celle que nomme apiKeyEnv dans config.json, ou RP_OPENAI_COMPATIBLE_API_KEY.",
+    );
   });
 
   it("reads an exhausted quota as missing credit, not as a rate limit", async () => {
@@ -358,7 +393,7 @@ describe("OpenAI-compatible streaming", () => {
       params: { provider: "Ollama" },
     });
     expect(formatUiError(failure, "Ollama")).toBe(
-      "Le modèle n’a renvoyé aucun texte exploitable. Réessaie, avec une limite de sortie supérieure ou un autre modèle si besoin.",
+      "Le modèle n’a renvoyé aucun texte exploitable. Réessayer, avec une limite de sortie supérieure ou un autre modèle si besoin.",
     );
   });
 });
@@ -402,6 +437,7 @@ describe("OpenAI-compatible model listing", () => {
     await expect(localServer().listModels()).rejects.toMatchObject({
       errorCode: "provider.authentication_failed",
       httpStatus: 401,
+      params: { provider: "Ollama" },
     });
   });
 
@@ -430,6 +466,15 @@ describe("OpenAI-compatible configuration check", () => {
       missingConfiguration: ["baseUrl"],
     });
   });
+
+  it.each(["localhost:11434/v1", "example.test/v1", "ftp://example.test"])(
+    "refuses an address no request can be sent to: %s",
+    async (baseUrl) => {
+      await expect(
+        new OpenAICompatibleProvider("Custom", { baseUrl }).validateConfiguration(),
+      ).resolves.toEqual({ ok: false, code: "invalid_configuration" });
+    },
+  );
 
   it("accepts a local server without an API key, offline", async () => {
     await expect(localServer().validateConfiguration()).resolves.toEqual({ ok: true });

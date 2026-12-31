@@ -1,5 +1,4 @@
 import { REPROMPT_LEVELS, type RepromptLevel } from "@/core/levels.js";
-import { isBuiltinProfileAlias } from "@/profiles/builtins.js";
 import {
   CUSTOM_PROFILE_ID_MAX_LENGTH,
   CUSTOM_PROFILE_SCHEMA_VERSION,
@@ -92,7 +91,7 @@ export function suggestProfileIdFromName(name: string): string {
     .slice(0, CUSTOM_PROFILE_ID_MAX_LENGTH);
   // The join never produces a doubled dash, so the cut leaves at most one.
   const suggestion = slug.endsWith("-") ? slug.slice(0, -1) : slug;
-  return isValidCustomProfileId(suggestion) && !isBuiltinProfileAlias(suggestion) ? suggestion : "";
+  return isValidCustomProfileId(suggestion) ? suggestion : "";
 }
 
 export function createProfileForm(): ProfileFormState {
@@ -211,7 +210,7 @@ export function findProfileFormProblem(state: ProfileFormState): ProfileFormProb
 
   if (name.trim() === "") return { field: "name", key: "required" };
   if (id.trim() === "") return { field: "id", key: "required" };
-  if (!isValidCustomProfileId(id.trim()) || isBuiltinProfileAlias(id.trim())) {
+  if (!isValidCustomProfileId(id.trim())) {
     return { field: "id", key: "idInvalid" };
   }
   if (description.trim() === "") return { field: "description", key: "required" };

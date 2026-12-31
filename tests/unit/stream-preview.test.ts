@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { parseResult } from "@/core/result-parser.js";
 import { previewRewritten } from "@/core/stream-preview.js";
 
 /** Feeds a payload one character at a time, as a real stream would. */
@@ -78,12 +79,40 @@ describe("previewRewritten", () => {
     });
   });
 
-  it("treats a fenced envelope as an envelope, not as prose", () => {
-    expect(previewRewritten('```json\n{"rewritten":"Salut')).toEqual({
-      kind: "envelope",
-      text: "Salut",
-    });
-  });
+  it.each(["`npm install` échoue, trouve la cause.", "```js\nlet a = 1;\n```\nAjoute un test."])(
+    "shows a text that begins with code while it arrives: %j",
+    (text) => {
+      const steps = previewAtEveryStep(text);
+
+      expect(steps.at(-1)).toEqual({ kind: "prose", text });
+      expect(steps[Math.floor(text.length / 2)]?.kind).toBe("prose");
+    },
+  );
+
+  it.each(["", "json", "markdown", "md", "text", "txt"])(
+    "leaves out a fence named %j around the whole answer, as the result does",
+    (name) => {
+      const payload = `\`\`\`${name}\nCorrige le bug, puis lance :\n\`npm test\`\n\`\`\``;
+      const { rewritten } = parseResult(payload);
+
+      const shown = previewAtEveryStep(payload).flatMap((step) =>
+        step.kind === "pending" ? [] : [step.text],
+      );
+
+      expect(shown.at(-1)?.trimEnd()).toBe(rewritten);
+      for (const text of shown) expect(`${rewritten}\n`.startsWith(text)).toBe(true);
+    },
+  );
+
+  it.each(['```json\n{"rewritten":"Salut"}\n```', '```\n{"rewritten":"Salut"}\n```'])(
+    "treats a fenced envelope as an envelope, never as prose: %j",
+    (payload) => {
+      const steps = previewAtEveryStep(payload);
+
+      expect(steps.at(-1)).toEqual({ kind: "envelope", text: "Salut" });
+      expect(steps.map((step) => step.kind)).not.toContain("prose");
+    },
+  );
 
   it("waits rather than leaking JSON when the fields arrive out of order", () => {
     expect(previewRewritten('{"changes":["une correction"],"rewri')).toEqual({ kind: "pending" });

@@ -9,12 +9,30 @@ describe("model capabilities", () => {
     expect(capabilities.reasoningEfforts).toContain("low");
   });
 
-  it("keeps legacy OpenAI chat models on temperature without reasoning", () => {
-    const capabilities = resolveModelCapabilities("openai", "gpt-4.1-mini");
+  it.each([
+    "gpt-4.1-mini",
+    "gpt-4o-2024-08-06",
+    "gpt-4",
+    "gpt-3.5-turbo",
+    "chatgpt-4o-latest",
+    "ft:gpt-4o-mini-2024-07-18:me::abc",
+  ])("keeps the legacy OpenAI chat model %s on temperature without reasoning", (model) => {
+    const capabilities = resolveModelCapabilities("openai", model);
 
     expect(capabilities.supportsTemperature).toBe(true);
     expect(capabilities.reasoningEfforts).toEqual([]);
   });
+
+  // The models since GPT-5 refuse a temperature when they reason.
+  it.each(["gpt-6.1-sol", "chatgpt-6-latest", "ft:gpt-6-luna:me::abc", "o4-mini", "next-preview"])(
+    "takes the OpenAI model %s for one that reasons",
+    (model) => {
+      const capabilities = resolveModelCapabilities("openai", model);
+
+      expect(capabilities.supportsTemperature).toBe(false);
+      expect(capabilities.reasoningEfforts).not.toEqual([]);
+    },
+  );
 
   it("supports the explicit none reasoning mode for GPT-5.1", () => {
     const capabilities = resolveModelCapabilities("openai", "gpt-5.1");

@@ -85,6 +85,7 @@ or lower, which only the known limit of the model can reduce:
 
 ```bash
 rp config set maxOutputTokens 2000
+rp config set maxOutputTokens auto   # back to the adaptive budget
 rp "..." --max-output-tokens 2000
 ```
 
@@ -98,6 +99,11 @@ request through `AbortSignal`. Credential and setup checks use a shorter
 rp config set timeoutMs 45000
 rp "..." --timeout 45000
 ```
+
+Past five minutes, a longer timeout only helps while the provider keeps sending
+something: Node closes a connection that stays silent for that long, and says
+so. The terminal interface runs on Bun and waits for as long as `timeoutMs`
+says.
 
 `rp init`'s connection check is a real generation of a few tokens, which tests
 the key, the model and the credit at once. An empty answer passes: a model that
@@ -234,6 +240,19 @@ Common prose and business vocabulary are deliberately excluded; deciding whether
 a synonym preserves those would require a semantic judge and would make a local
 warning overconfident. The same extractor contributes to the benchmark's term
 preservation score, whose version is incremented when that rule changes.
+
+#### Code blocks preserved
+
+The policy asks the model to leave fenced code alone, and a changed operator
+reads like the original. Each fenced block of the request must therefore come
+back line for line, or it is reported by its first line. What does not change
+the code is accepted: line endings, trailing spaces, another fence or language
+tag, the margin a list adds.
+
+A fence that frames prose is ignored, since that text is there to be rewritten:
+without a language tag, a block counts as code only if it holds a mark prose
+does not use, such as a brace, a bracket or an equals sign. A fence that is
+never closed is ignored too.
 
 ## Quality states
 

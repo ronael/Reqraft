@@ -30,13 +30,32 @@ describe("auth command", () => {
     await expect(runAuth("login", "openai-compatible", { output })).resolves.toBe(
       EXIT_CODES.INVALID_INPUT,
     );
-    expect(errors).toEqual(["Provider invalide."]);
+    expect(errors).toEqual([
+      "Provider inconnu, ou qui ne prend pas de clé. Ceux qui en prennent une : anthropic, openai, deepseek, mistral.",
+    ]);
   });
 
-  it("rejects invalid actions", async () => {
+  it("does not repeat a key typed in place of the provider", async () => {
     const { output, errors } = captureErrors();
 
-    await expect(runAuth("rotate", "openai", { output })).resolves.toBe(EXIT_CODES.INVALID_INPUT);
+    await runAuth("login", "sk-fake-typed-in-the-wrong-place", { output });
+
+    expect(errors.join()).not.toContain("sk-fake");
+  });
+
+  it("asks for the provider when the command names none", async () => {
+    const { output, errors } = captureErrors();
+
+    await expect(runAuth("login", undefined, { output })).resolves.toBe(EXIT_CODES.INVALID_INPUT);
+    expect(errors).toEqual([
+      "Précise le provider. Ceux qui prennent une clé : anthropic, openai, deepseek, mistral.",
+    ]);
+  });
+
+  it.each(["openai", undefined])("rejects invalid actions, provider: %s", async (provider) => {
+    const { output, errors } = captureErrors();
+
+    await expect(runAuth("rotate", provider, { output })).resolves.toBe(EXIT_CODES.INVALID_INPUT);
     expect(errors).toEqual(["Action invalide : login, logout ou status."]);
   });
 

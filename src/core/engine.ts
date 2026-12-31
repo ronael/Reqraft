@@ -118,6 +118,9 @@ function readAnswer(response: ProviderResponse): { parsed: ParsedResult; truncat
   };
 }
 
+/** What a Node timer can count, 24 days. Past it, the timer fires at once. */
+const LONGEST_TIMER_MS = 2 ** 31 - 1;
+
 export async function rewrite(options: EngineOptions): Promise<RepromptResult> {
   const start = Date.now();
   // `auto` only ever picks among the profiles that rewrite.
@@ -141,7 +144,7 @@ export async function rewrite(options: EngineOptions): Promise<RepromptResult> {
         });
 
   const timeoutMs = options.timeoutMs ?? REPROMPT_POLICY.runtime.defaultTimeoutMs;
-  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  const timeoutSignal = AbortSignal.timeout(Math.min(timeoutMs, LONGEST_TIMER_MS));
   const signal = options.signal ? AbortSignal.any([timeoutSignal, options.signal]) : timeoutSignal;
   const modelCapabilities = resolveModelCapabilities(options.provider.id, options.model);
   const providerRequest: ProviderRequest = {

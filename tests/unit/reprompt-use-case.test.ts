@@ -4,6 +4,8 @@ import { MockProvider } from "@/providers/mock.js";
 import type { EngineOptions } from "@/core/engine.js";
 import { REPROMPT_POLICY, resolveOutputTokenBudget } from "@/core/reprompt-policy.js";
 import type { RepromptResult } from "@/core/types.js";
+import { getProviderEnvName, listCredentialProviders } from "@/providers/catalog.js";
+import { EXIT_CODES } from "@/utils/exit-codes.js";
 
 function makeResult(overrides: Partial<RepromptResult> = {}): RepromptResult {
   return {
@@ -183,7 +185,7 @@ describe("reprompt use case, room for the model to think", () => {
         providerId,
         requestedModel: model,
         defaultModel: model,
-        env: {},
+        env: { OPENAI_API_KEY: "test-key", ANTHROPIC_API_KEY: "test-key" },
       },
       { hydrateCredentials: vi.fn().mockResolvedValue(undefined) },
     );
@@ -199,6 +201,7 @@ describe("reprompt use case, room for the model to think", () => {
     // Always think, and no preset says how much: only their capabilities tell.
     { providerId: "openai", model: "gpt-5-2025-08-07", reserve: RESERVE },
     { providerId: "openai", model: "o4-mini", reserve: RESERVE },
+    { providerId: "openai", model: "gpt-6.1-sol", reserve: RESERVE },
     // The reserve comes with the preset's effort, then from the adapter: once each.
     { providerId: "openai", model: "gpt-5-mini", reserve: RESERVE },
     { providerId: "anthropic", model: "claude-opus-5-5", reserve: RESERVE },
@@ -210,5 +213,98 @@ describe("reprompt use case, room for the model to think", () => {
     const visible = resolveOutputTokenBudget({ input: INPUT, level: "standard" });
 
     expect(await outputLimitSent(providerId, model)).toBe(visible + reserve);
+  });
+});
+
+/** A request that can only be refused keeps the person's text on their machine. */
+describe("reprompt use case, before anything is sent", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** `isStored`: what secure storage says of the provider's key. */
+  async function run(providerId: string, env: NodeJS.ProcessEnv, isStored = false) {
+    const text = '{"rewritten":"ok"}';
+    const fetchMock = vi.fn<typeof fetch>(() =>
+      Promise.resolve(new Response(JSON.stringify({ choices: [{ message: { content: text } }] }))),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const outcome = await executeReprompt(
+      {
+        input: "corrige ça",
+        profileId: "clean",
+        level: "standard",
+        providerId,
+        defaultModel: "m",
+        env,
+      },
+      {
+        hydrateCredentials: vi.fn().mockResolvedValue(undefined),
+        isCredentialStored: () => Promise.resolve(isStored),
+      },
+    ).catch((error: unknown) => error);
+    return { outcome, requests: fetchMock.mock.calls.length };
+  }
+
+  it.each(listCredentialProviders().map(({ id }) => id))(
+    "stops a request to %s without a key, and names the key",
+    async (providerId) => {
+      const { outcome, requests } = await run(providerId, {});
+
+      expect(requests).toBe(0);
+      expect(outcome).toMatchObject({
+        errorCode: "provider.missing_configuration",
+        exitCode: EXIT_CODES.AUTHENTICATION,
+        params: { provider: providerId, missing: getProviderEnvName(providerId) },
+      });
+    },
+  );
+
+  // A locked keychain, or a refusal to the prompt of the system.
+  it("tells a key that secure storage kept to itself from one it does not have", async () => {
+    const { outcome, requests } = await run("openai", {}, true);
+
+    expect(requests).toBe(0);
+    expect(outcome).toMatchObject({
+      errorCode: "credential.storage_locked",
+      exitCode: EXIT_CODES.INVALID_CONFIGURATION,
+      params: { provider: "openai" },
+    });
+    expect((await run("openai", {}, false)).outcome).toMatchObject({
+      errorCode: "provider.missing_configuration",
+    });
+  });
+
+  it("stops a request to a compatible endpoint without an address", async () => {
+    const { outcome, requests } = await run("openai-compatible", {});
+
+    expect(requests).toBe(0);
+    expect(outcome).toMatchObject({
+      errorCode: "provider.missing_configuration",
+      exitCode: EXIT_CODES.INVALID_CONFIGURATION,
+      params: { provider: "openai-compatible", missing: "baseUrl" },
+    });
+  });
+
+  it("stops a request to an address without http://, which nothing can reach", async () => {
+    const { outcome, requests } = await run("openai-compatible", {
+      RP_OPENAI_COMPATIBLE_BASE_URL: "localhost:11434/v1",
+    });
+
+    expect(requests).toBe(0);
+    expect(outcome).toMatchObject({
+      errorCode: "provider.endpoint_invalid",
+      exitCode: EXIT_CODES.INVALID_CONFIGURATION,
+      params: { provider: "openai-compatible" },
+    });
+  });
+
+  it("lets a local endpoint answer without a key", async () => {
+    const { outcome, requests } = await run("openai-compatible", {
+      RP_OPENAI_COMPATIBLE_BASE_URL: "http://localhost:11434/v1",
+    });
+
+    expect(requests).toBe(1);
+    expect(outcome).toMatchObject({ result: { rewritten: "ok" } });
   });
 });

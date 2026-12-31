@@ -1,4 +1,3 @@
-import type { Config } from "@/config/schema.js";
 import type { RepromptLevel, RepromptResult } from "@/core/types.js";
 import type { ResultViewMode } from "./result-view.js";
 import type { UiError } from "@/shared/errors.js";
@@ -50,38 +49,24 @@ export function createInitialAppState(defaults: AppDefaults): AppState {
   };
 }
 
-export function applyLoadedConfig(
-  state: AppState,
-  config: Config,
-  error: UiError | null,
-): AppState {
-  return {
-    ...state,
-    provider: config.defaultProvider,
-    model: config.defaultModel,
-    profile: config.defaultProfile,
-    level: config.defaultLevel,
-    error: error ?? state.error,
-  };
-}
-
 export function closeModal(state: AppState): AppState {
   return { ...state, modal: null };
 }
 
 /**
- * Selects a profile, adopting the level it declares.
+ * Selects a profile, and the level it runs at (`profiles/level.ts`): its own,
+ * or the configured one for a profile that declares none.
  *
- * The profile only suggests: a level the user set by hand stays put. That order
- * matches the prompt itself, which tells the model the requested level outranks
- * the profile.
+ * That level is only a suggestion: one the user set by hand stays put. The
+ * order matches the prompt itself, which tells the model the requested level
+ * outranks the profile.
  */
 export function selectProfile(
   state: AppState,
   profile: string,
-  profileLevel?: RepromptLevel,
+  profileLevel: RepromptLevel,
 ): AppState {
-  const level = state.levelPinned ? state.level : (profileLevel ?? state.level);
+  const level = state.levelPinned ? state.level : profileLevel;
   return { ...state, profile, level, modal: null };
 }
 

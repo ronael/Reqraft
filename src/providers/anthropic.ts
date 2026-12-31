@@ -14,17 +14,12 @@ import {
   raiseProviderError,
   requestFailedError,
 } from "./errors.js";
-import { parseModelList, parseProviderJson, providerFetch, readBody } from "./http.js";
+import { answerText, parseModelList, parseProviderJson, providerFetch, readBody } from "./http.js";
 
 const PROVIDER_NAME = "Anthropic";
 
-interface AnthropicContent {
-  type: string;
-  text?: string;
-}
-
 interface AnthropicResponse {
-  content?: AnthropicContent[];
+  content?: unknown;
   error?: unknown;
   usage?: {
     input_tokens?: number;
@@ -57,7 +52,8 @@ export class AnthropicProvider implements ProviderAdapter {
     });
 
     if (!response.ok) {
-      raiseProviderError(this.id, response, await readBody(this.name, response));
+      const body = await readBody(this.name, response);
+      raiseProviderError(this.id, response, body, { model: request.model });
     }
 
     if (request.stream && response.body) {
@@ -73,17 +69,13 @@ export class AnthropicProvider implements ProviderAdapter {
     if (data.error) {
       raiseAnswerError(this.name, data.error);
     }
-    const firstContent = data.content?.find((content) => content.type === "text");
-    if (!firstContent) {
-      throw emptyAnswerError(this.name, "Anthropic returned no content");
-    }
-    const firstText = firstContent.text;
-    if (!firstText) {
-      throw emptyAnswerError(this.name, "Anthropic returned an empty text block");
+    const answer = answerText(data.content);
+    if (!answer) {
+      throw emptyAnswerError(this.name, "Anthropic returned no text");
     }
 
     return {
-      text: firstText,
+      text: answer,
       usage: {
         inputTokens: data.usage?.input_tokens,
         outputTokens: data.usage?.output_tokens,
@@ -95,7 +87,8 @@ export class AnthropicProvider implements ProviderAdapter {
   }
 
   async listModels(signal?: AbortSignal): Promise<ModelInfo[]> {
-    const response = await providerFetch(this.name, `${this.baseUrl}/models`, {
+    // The most a page holds: twenty by default, which leaves the older models out.
+    const response = await providerFetch(this.name, `${this.baseUrl}/models?limit=1000`, {
       signal,
       headers: { "x-api-key": this.apiKey, "anthropic-version": "2023-06-01" },
     });
