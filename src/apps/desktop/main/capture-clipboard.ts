@@ -1,4 +1,5 @@
 import type { CaptureClipboard, ClipboardSnapshot } from "./capture.js";
+import { fromSystemLineBreaks, toSystemLineBreaks } from "./line-breaks.js";
 
 /** The part of Electron's clipboard the capture uses, injectable in tests. */
 export type ElectronClipboard = Pick<
@@ -21,12 +22,18 @@ export type ElectronClipboard = Pick<
  * alone turned a rich-text copy from Word or a web page into plain text each
  * time the capture had to fall back on ⌘C. Other formats, such as files copied
  * in the Finder, still cannot be put back.
+ *
+ * Text goes in and out with `\n`; the clipboard itself holds what the system's
+ * applications expect. The snapshot puts back exactly what was there.
  */
-export function createCaptureClipboard(clipboard: ElectronClipboard): CaptureClipboard {
+export function createCaptureClipboard(
+  clipboard: ElectronClipboard,
+  platform: NodeJS.Platform = process.platform,
+): CaptureClipboard {
   return {
-    readText: () => clipboard.readText(),
+    readText: () => fromSystemLineBreaks(clipboard.readText()),
     writeText: (text) => {
-      clipboard.writeText(text);
+      clipboard.writeText(toSystemLineBreaks(text, platform));
     },
     availableFormats: () => clipboard.availableFormats(),
     snapshot: () => snapshotOf(clipboard),
@@ -46,7 +53,7 @@ function snapshotOf(clipboard: ElectronClipboard): ClipboardSnapshot {
   if (!image.isEmpty()) data.image = image;
 
   return {
-    text,
+    text: fromSystemLineBreaks(text),
     restore: () => {
       if (Object.keys(data).length === 0) {
         clipboard.clear();

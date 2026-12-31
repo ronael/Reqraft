@@ -9,6 +9,7 @@ import {
   IPC_CHANNELS,
   PUSH_CHANNELS,
   REQUEST_CHANNELS,
+  type IpcChannel,
 } from "@/apps/desktop/shared/ipc-channels.js";
 import { mainLocale, setMainLocale } from "@/apps/desktop/main/i18n.js";
 import { DESKTOP_MESSAGES } from "@/i18n/desktop/index.js";
@@ -30,6 +31,7 @@ describe("contrat IPC desktop (DESKTOP.md §8.1)", () => {
       repromptCancel: "reprompt:cancel",
       captureSelection: "capture:selection",
       resultAccept: "result:accept",
+      resultCopied: "result:copied",
       configRead: "config:read",
       configWrite: "config:write",
       providersStatus: "providers:status",
@@ -51,8 +53,13 @@ describe("contrat IPC desktop (DESKTOP.md §8.1)", () => {
       localeRead: "locale:read",
       capsulePending: "capsule:pending",
       capsuleResize: "capsule:resize",
+      capsulePainted: "capsule:painted",
+      capsuleHide: "capsule:hide",
       windowOpenSettings: "window:open-settings",
       windowOpenWelcomeTour: "window:open-welcome-tour",
+      windowOpenApp: "window:open-app",
+      appWindowPending: "app-window:pending",
+      appWindowAnswer: "app-window:answer",
       shortcutsState: "shortcuts:state",
       shortcutsResume: "shortcuts:resume",
       onboardingState: "onboarding:state",
@@ -67,17 +74,27 @@ describe("contrat IPC desktop (DESKTOP.md §8.1)", () => {
       agentsState: "agents:state",
       agentsSet: "agents:set",
       agentsCopy: "agents:copy",
-      agentsReviewInApp: "agents:review-in-app",
       announcementsRead: "announcements:read",
       announcementsDismiss: "announcements:dismiss",
+      providerOpenKeyPage: "provider:open-key-page",
+      settingsDrafts: "settings:drafts",
+      settingsKeepDrafts: "settings:keep-drafts",
+      loginItemState: "login-item:state",
+      loginItemSet: "login-item:set",
+      loginItemOpenSystemSettings: "login-item:open-system-settings",
+      capsuleOpenInput: "capsule:open-input",
       runDelta: "run:delta",
       runDone: "run:done",
       runError: "run:error",
       runCancelled: "run:cancelled",
+      appWindowOffered: "app-window:offered",
+      profilesChanged: "profiles:changed",
       capsuleOpened: "capsule:opened",
+      replaceNotice: "replace:notice",
+      localeChanged: "locale:changed",
     });
-    expect(REQUEST_CHANNELS).toHaveLength(44);
-    expect(PUSH_CHANNELS).toHaveLength(5);
+    expect(REQUEST_CHANNELS).toHaveLength(56);
+    expect(PUSH_CHANNELS).toHaveLength(9);
   });
 
   it("enregistre un handler pour chaque canal requête du contrat", () => {
@@ -85,6 +102,25 @@ describe("contrat IPC desktop (DESKTOP.md §8.1)", () => {
     for (const channel of REQUEST_CHANNELS) {
       expect(harness.ipcMain.registeredChannels()).toContain(channel);
     }
+  });
+});
+
+describe("settings:keep-drafts", () => {
+  it("n'a pas de place pour une clé, et garde alors ce qu'il avait", async () => {
+    const harness = setup({});
+    const call = (channel: IpcChannel, payload?: unknown): Promise<unknown> =>
+      harness.ipcMain.invoke(channel, payload, harness.sender);
+    const endpoint = { mode: "create", id: "local", name: "", baseUrl: "", apiKeyEnv: "" };
+    await call(IPC_CHANNELS.settingsKeepDrafts, { profile: null, endpoint });
+
+    await expect(
+      call(IPC_CHANNELS.settingsKeepDrafts, {
+        profile: null,
+        endpoint: { ...endpoint, apiKey: "sk-secret" },
+      }),
+    ).rejects.toThrow();
+
+    expect(await call(IPC_CHANNELS.settingsDrafts)).toEqual({ profile: null, endpoint });
   });
 });
 
@@ -123,6 +159,41 @@ describe("locale:read", () => {
     await expect(
       harness.ipcMain.invoke(IPC_CHANNELS.localeRead, { locale: "es" }, harness.sender),
     ).rejects.toThrow();
+  });
+});
+
+describe("capsule:hide", () => {
+  it("hides the window: closed by its page, it would be destroyed", async () => {
+    const harness = setup({});
+    const hideCapsule = vi.fn();
+    registerIpcHandlers({
+      ipcMain: harness.ipcMain,
+      clipboard: harness.clipboard,
+      hideCapsule,
+    });
+
+    await harness.ipcMain.invoke(IPC_CHANNELS.capsuleHide, undefined, harness.sender);
+
+    expect(hideCapsule).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("capsule:painted", () => {
+  it("dit quelle ouverture est dessinée, et par quelle fenêtre", async () => {
+    const harness = setup({});
+    const capsulePainted = vi.fn();
+    registerIpcHandlers({
+      ipcMain: harness.ipcMain,
+      clipboard: harness.clipboard,
+      capsulePainted,
+    });
+
+    await harness.ipcMain.invoke(IPC_CHANNELS.capsulePainted, { id: 3 }, harness.sender);
+    await expect(
+      harness.ipcMain.invoke(IPC_CHANNELS.capsulePainted, { id: 0 }, harness.sender),
+    ).rejects.toThrow();
+
+    expect(capsulePainted.mock.calls).toEqual([[3, harness.sender]]);
   });
 });
 
@@ -186,6 +257,26 @@ describe("cycle de vie reprompt via IPC", () => {
     };
     expect(done.runId).toBe("run-1");
     expect(done.result.rewritten).toBe("demande reformulée");
+  });
+
+  it("transmet la langue de l'interface, pour une idée dont les mots ne disent pas la leur", async () => {
+    setMainLocale("fr");
+    try {
+      const harness = setup({});
+      await harness.ipcMain.invoke(
+        IPC_CHANNELS.repromptStart,
+        { input: "portfolio", profileId: "expert" },
+        harness.sender,
+      );
+
+      await vi.waitFor(() => {
+        expect(harness.execute).toHaveBeenCalledWith(
+          expect.objectContaining({ fallbackLanguage: "français" }),
+        );
+      });
+    } finally {
+      setMainLocale("en");
+    }
   });
 
   it("décode l'enveloppe provider : le renderer ne reçoit que du texte affichable", async () => {
@@ -424,8 +515,24 @@ describe("config via IPC", () => {
 
     expect(harness.onKeepOpenOnBlurChanged).toHaveBeenCalledOnce();
     expect(harness.onKeepOpenOnBlurChanged).toHaveBeenCalledWith(false);
+    expect(harness.onReviewAgentDraftsChanged).not.toHaveBeenCalled();
     expect(harness.saveConfig).toHaveBeenCalledWith(
       expect.objectContaining({ desktopKeepOpenOnBlur: false }),
+    );
+  });
+
+  it("ouvre ou ferme aussitôt l'app aux brouillons des agents, puis enregistre le choix", async () => {
+    const harness = setup({});
+
+    await harness.ipcMain.invoke(
+      IPC_CHANNELS.configWrite,
+      { desktopReviewAgentDrafts: false },
+      harness.sender,
+    );
+
+    expect(harness.onReviewAgentDraftsChanged).toHaveBeenCalledExactlyOnceWith(false);
+    expect(harness.saveConfig).toHaveBeenCalledWith(
+      expect.objectContaining({ desktopReviewAgentDrafts: false }),
     );
   });
 
@@ -441,7 +548,7 @@ describe("providers:status", () => {
       target.ANTHROPIC_API_KEY = "sk-ant-never-leaks";
       return Promise.resolve();
     });
-    const harness = setup({ env, hydrateCredentials });
+    const harness = setup({ env, hydrateCredentials, storedKey: "anthropic" });
     const statuses = (await harness.ipcMain.invoke(
       IPC_CHANNELS.providersStatus,
       undefined,
@@ -480,7 +587,7 @@ describe("canaux capture et permissions (lot 2)", () => {
       undefined,
       harness.sender,
     );
-    expect(response).toEqual({ empty: true });
+    expect(response).toEqual({ empty: true, sourceApp: null });
   });
 
   it("capture:selection relaie le stash du service quand il existe", async () => {
@@ -524,6 +631,7 @@ describe("canaux capture et permissions (lot 2)", () => {
     expect(response).toEqual({
       accessibility: true,
       canReplace: false,
+      permissionMissing: true,
       reason: "Accessibilité accordée, Automatisation refusée.",
     });
   });
@@ -563,6 +671,7 @@ describe("canaux capture et permissions (lot 2)", () => {
     expect(state).toEqual({
       accessibility: false,
       canReplace: false,
+      permissionMissing: false,
       reason: "Permissions not probed yet.",
     });
     const request = await harness.ipcMain.invoke(
@@ -676,6 +785,35 @@ describe("canaux capture et permissions (lot 2)", () => {
   });
 });
 
+describe("les raccourcis avant leur premier enregistrement", () => {
+  it("attend que les raccourcis soient enregistrés avant d'en parler, diagnostic compris", async () => {
+    const harness = setup({});
+    const state = {
+      registered: [{ accelerator: "Alt+R", label: "Alt+R", intent: "capture" as const }],
+      rejected: [],
+      conflicts: [],
+      suspended: false,
+    };
+    registerIpcHandlers({
+      ipcMain: harness.ipcMain,
+      clipboard: harness.clipboard,
+      loadConfig: () => Promise.resolve(MOCK_CONFIG),
+      // Le premier enregistrement attend Windows : la réponse vient après lui.
+      shortcutState: () => Promise.resolve(state),
+    });
+
+    await expect(
+      harness.ipcMain.invoke(IPC_CHANNELS.shortcutsState, undefined, harness.sender),
+    ).resolves.toEqual(state);
+    const { checks } = (await harness.ipcMain.invoke(
+      IPC_CHANNELS.doctorRun,
+      undefined,
+      harness.sender,
+    )) as DoctorReport;
+    expect(checks.find((check) => check.id === "shortcuts:capture")).toMatchObject({ ok: true });
+  });
+});
+
 /**
  * Le rapport partagé dans une issue GitHub.
  *
@@ -693,6 +831,7 @@ describe("doctor:copy", () => {
     const harness = setup({
       env,
       hydrateCredentials,
+      storedKey: "openai",
       config: {
         ...MOCK_CONFIG,
         defaultProvider: "openai",
@@ -751,6 +890,19 @@ describe("doctor:copy", () => {
     expect(copied).toContain("- [fail] provider:openai: OPENAI_API_KEY");
     // Le dossier personnel ne part pas dans une issue publique.
     expect(copied).not.toContain("prenom.nom");
+  });
+
+  it("échoue quand un autre programme garde le presse-papiers", async () => {
+    const harness = setup({});
+    registerIpcHandlers({
+      ipcMain: harness.ipcMain,
+      clipboard: { ...harness.clipboard, readText: () => "copié par un autre programme" },
+      runDoctorReport: () => Promise.resolve({ checks: [] }),
+    });
+
+    await expect(
+      harness.ipcMain.invoke(IPC_CHANNELS.doctorCopy, undefined, harness.sender),
+    ).rejects.toThrow("another program is using the clipboard");
   });
 
   it("refuse toute charge utile : le renderer ne dicte jamais ce qui est copié", async () => {

@@ -33,7 +33,9 @@ export function normalizeSystemLocale(value: string | undefined): UiLocale | und
 }
 
 export function resolveUiLocale(input: LocaleResolutionInput): UiLocale {
-  for (const value of [input.cli, input.config, input.env]) {
+  // `REQRAFT_UI_LOCALE= rp` asks for nothing: a variable left empty is not set.
+  const env = input.env === "" ? undefined : input.env;
+  for (const value of [input.cli, input.config, env]) {
     const preference = parseExplicitPreference(value);
     if (preference && preference !== "auto") return preference;
   }

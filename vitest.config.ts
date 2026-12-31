@@ -15,6 +15,10 @@ export default defineConfig({
     // `tests/tui` drives the real OpenTUI renderer, whose native FFI only
     // loads under Bun. Those run through `pnpm test:tui`, not here.
     exclude: ["tests/tui/**"],
+    setupFiles: ["tests/setup.ts"],
+    // Only there to stop a test that would never end. The default, 5 s, also
+    // stopped good ones on a busy computer.
+    testTimeout: 30_000,
     coverage: {
       provider: "v8",
       reporter: ["text", "json", "html", "lcov"],

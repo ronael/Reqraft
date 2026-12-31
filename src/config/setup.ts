@@ -119,7 +119,6 @@ export function createInitConfig(input: InitConfigInput): Config {
     uiLocale: input.uiLocale ?? input.existing?.uiLocale ?? DEFAULT_CONFIG.uiLocale,
     outputLanguage:
       input.outputLanguage ?? input.existing?.outputLanguage ?? DEFAULT_CONFIG.outputLanguage,
-    showChanges: input.existing?.showChanges ?? DEFAULT_CONFIG.showChanges,
     showStats: input.existing?.showStats ?? DEFAULT_CONFIG.showStats,
     telemetry: false,
     providers: Object.keys(providers).length > 0 ? providers : undefined,

@@ -56,6 +56,7 @@ let stored: { provider: string; secret: string }[];
 let fileExists: boolean;
 let completed: number;
 let tourCompleted: number;
+let chosenLocales: { locale: Config["uiLocale"]; saved: Config["uiLocale"] | undefined }[];
 
 interface HarnessOptions {
   env?: NodeJS.ProcessEnv;
@@ -71,12 +72,13 @@ function harness(options: HarnessOptions = {}): void {
   stored = [];
   completed = 0;
   tourCompleted = 0;
+  chosenLocales = [];
   fileExists = options.configFileExists ?? false;
   config = options.config ?? { ...DEFAULT_CONFIG };
 
   registerIpcHandlers({
     ipcMain,
-    clipboard: { writeText: vi.fn() },
+    clipboard: { writeText: vi.fn(), readText: () => "" },
     env: options.env ?? {},
     secureCredentialStorageAvailable: true,
     loadConfig: () => Promise.resolve(config),
@@ -90,6 +92,7 @@ function harness(options: HarnessOptions = {}): void {
     // by the auth suite, and what matters here is that it is handed the secret
     // and that nothing else is.
     hydrateCredentials: () => Promise.resolve(),
+    isCredentialStored: () => Promise.resolve(false),
     configFileExists: () => fileExists,
     storeCredential:
       options.storeCredential ??
@@ -97,6 +100,9 @@ function harness(options: HarnessOptions = {}): void {
         stored.push({ provider, secret });
         return Promise.resolve();
       }),
+    onUiLocaleChosen: (locale) => {
+      chosenLocales.push({ locale, saved: saved.at(-1)?.uiLocale });
+    },
     onOnboardingComplete: () => {
       completed += 1;
     },
@@ -158,6 +164,18 @@ describe("onboarding:state", () => {
     expect(saved.at(-1)?.desktopWelcomeTourVersion).toBe(CURRENT_WELCOME_TOUR_VERSION);
     expect(next.welcomeTourRequired).toBe(false);
     expect(tourCompleted).toBe(1);
+  });
+
+  it("does not take the end of the tour for the end of the setup", async () => {
+    // A key already on the machine is all a written file needs to look usable:
+    // the window closed on the tour, before the first question.
+    harness({ env: { ANTHROPIC_API_KEY: SECRET } });
+
+    const next = await ipcMain.invoke(IPC_CHANNELS.onboardingTourComplete);
+
+    expect(next).toMatchObject({ required: true, blocker: "config_missing" });
+    expect(tourCompleted).toBe(0);
+    expect(saved).toEqual([]);
   });
 
   it("reports a saved configuration whose key never arrived", async () => {
@@ -225,6 +243,27 @@ describe("credential:save", () => {
     expect(response.providers.some((provider) => provider.id === "anthropic")).toBe(true);
   });
 
+  it("leaves the setup to finish when the key arrives before its end", async () => {
+    harness({ env: { ANTHROPIC_API_KEY: SECRET } });
+
+    await ipcMain.invoke(IPC_CHANNELS.credentialSave, {
+      provider: "anthropic",
+      secret: SECRET,
+      preferKeychain: true,
+    });
+    expect(saved).toEqual([]);
+    expect(await state()).toMatchObject({ required: true, blocker: "config_missing" });
+
+    await ipcMain.invoke(IPC_CHANNELS.onboardingComplete, {
+      provider: "anthropic",
+      model: "claude-haiku-4-5",
+      profile: "auto",
+      level: "standard",
+    });
+    expect(saved).toHaveLength(1);
+    expect(saved[0]?.desktopKeychainProviders).toEqual(["anthropic"]);
+  });
+
   it("words a refused key in the main process's language, without the provider's reply", async () => {
     harness({
       storeCredential: () =>
@@ -260,7 +299,7 @@ describe("credential:save", () => {
         provider: "openai-compatible",
         secret: SECRET,
       }),
-    ).rejects.toThrow(/keychain/);
+    ).rejects.toThrow(/secure storage/);
     expect(stored).toEqual([]);
   });
 
@@ -315,6 +354,21 @@ describe("onboarding:complete", () => {
     expect(response.config.defaultProvider).toBe("anthropic");
   });
 
+  it("remembers the tour that came before the form", async () => {
+    harness({ env: { ANTHROPIC_API_KEY: SECRET } });
+    await ipcMain.invoke(IPC_CHANNELS.onboardingTourComplete);
+    await ipcMain.invoke(IPC_CHANNELS.onboardingComplete, request);
+
+    expect(await state()).toMatchObject({ required: false, welcomeTourRequired: false });
+  });
+
+  it("applies the language chosen in the form, once it is saved", async () => {
+    harness({ env: { ANTHROPIC_API_KEY: SECRET } });
+    await ipcMain.invoke(IPC_CHANNELS.onboardingComplete, { ...request, uiLocale: "fr" });
+
+    expect(chosenLocales).toEqual([{ locale: "fr", saved: "fr" }]);
+  });
+
   it("leaves the installation usable and says so", async () => {
     harness({ env: { ANTHROPIC_API_KEY: SECRET } });
     const response = (await ipcMain.invoke(
@@ -359,7 +413,7 @@ describe("onboarding:complete", () => {
         provider: "openai-compatible",
         compatibleProvider: { id: "local", baseUrl: "localhost:11434" },
       }),
-    ).rejects.toThrow(/URL/);
+    ).rejects.toMatchObject({ cause: { message: expect.stringContaining("URL") as string } });
     expect(saved).toEqual([]);
   });
 

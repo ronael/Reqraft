@@ -1,14 +1,22 @@
 import net from "node:net";
-import { readMessage, reviewSocketPath, ReviewResponseSchema } from "./review-protocol.js";
-import type { ReviewResponse } from "./review-protocol.js";
+import {
+  findReviewAddress,
+  readMessage,
+  reviewPlace,
+  ReviewResponseSchema,
+  type ReviewPlace,
+  type ReviewResponse,
+} from "./review-protocol.js";
 
 /** What the app answered, or that no app could take the draft. */
 export type AppReview = ReviewResponse | { result: "unavailable" };
 
 export interface AppReviewOptions {
-  socketPath?: string;
+  place?: ReviewPlace;
   /** Called once the app took the connection: the review is now on screen. */
   onConnected?: () => void;
+  /** The person gave up from the terminal: the draft stays as it was. */
+  signal?: AbortSignal;
   /** How long to wait for an app that may not be running. */
   connectTimeoutMs?: number;
 }
@@ -21,24 +29,32 @@ export interface AppReviewOptions {
  * `rp edit` then reviews in the terminal. There is no timeout once connected:
  * the person may take their time in the capsule.
  */
-export function requestAppReview(
+export async function requestAppReview(
   draft: string,
   options: AppReviewOptions = {},
 ): Promise<AppReview> {
+  const address = await findReviewAddress(options.place ?? reviewPlace());
+  if (address === null) return { result: "unavailable" };
   return new Promise((resolve) => {
-    let settled = false;
     let buffer = "";
-    const socket = net.createConnection(options.socketPath ?? reviewSocketPath());
+    const socket = net.createConnection(address);
+    // Several ends can come in a row; a promise keeps the first.
     const finish = (answer: AppReview): void => {
-      if (settled) return;
-      settled = true;
       clearTimeout(connectTimer);
       socket.destroy();
       resolve(answer);
     };
-    const connectTimer = setTimeout(() => {
+    const unavailable = (): void => {
       finish({ result: "unavailable" });
-    }, options.connectTimeoutMs ?? 1500);
+    };
+    const connectTimer = setTimeout(unavailable, options.connectTimeoutMs ?? 1500);
+    options.signal?.addEventListener(
+      "abort",
+      () => {
+        finish({ result: "cancelled" });
+      },
+      { once: true },
+    );
 
     socket.setEncoding("utf8");
     socket.on("connect", () => {
@@ -52,11 +68,7 @@ export function requestAppReview(
       if (end === -1) return;
       finish(readMessage(buffer.slice(0, end), ReviewResponseSchema) ?? { result: "unavailable" });
     });
-    socket.on("error", () => {
-      finish({ result: "unavailable" });
-    });
-    socket.on("close", () => {
-      finish({ result: "unavailable" });
-    });
+    socket.on("error", unavailable);
+    socket.on("close", unavailable);
   });
 }

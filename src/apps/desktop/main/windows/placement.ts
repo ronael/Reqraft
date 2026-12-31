@@ -23,6 +23,31 @@ export interface Point {
 /** Electron's `Display.workArea`: the screen minus menu bar and Dock. */
 export interface WorkArea extends Point, Size {}
 
+/** What an ordinary window takes on a screen: its size, and the least it accepts. */
+export interface SizeOnScreen extends Size {
+  minWidth: number;
+  minHeight: number;
+}
+
+/**
+ * The size and the minimum an ordinary window takes on this screen.
+ *
+ * A laptop screen with large text can be shorter than the minimum itself: the
+ * end of the window, and its buttons, stayed below the edge, out of reach.
+ */
+export function sizeOnScreen(wanted: Size, min: Size, available: Size): SizeOnScreen {
+  return {
+    width: within(Math.max(wanted.width, min.width), available.width),
+    height: within(Math.max(wanted.height, min.height), available.height),
+    minWidth: within(min.width, available.width),
+    minHeight: within(min.height, available.height),
+  };
+}
+
+function within(value: number, available: number): number {
+  return Math.min(value, Math.max(available, 1));
+}
+
 /** Margin kept between the capsule and the work-area edges. */
 export const EDGE_MARGIN = 12;
 /** Vertical gap below the cursor, so the capsule does not cover the caret. */
@@ -125,6 +150,54 @@ export function placeCapsule(anchor: CapsuleAnchor, capsule: Size, workArea: Wor
     capsule,
     workArea,
   );
+}
+
+/** Un rectangle d'écran, tel que `BrowserWindow.getBounds()` le rend. */
+export interface Rect extends Point, Size {}
+
+/** Où la capsule se tenait : son rectangle, le côté de son ancre, son écran. */
+export interface CapsulePlacement {
+  bounds: Rect;
+  side: CapsuleSide;
+  workArea: WorkArea;
+}
+
+/**
+ * Où va la fenêtre du bandeau de remplacement : là où était la capsule.
+ *
+ * La pastille se pose sur le bord de la capsule qui touchait l'ancre — le haut
+ * quand elle s'ouvrait sous le curseur, le bas quand elle s'ouvrait au-dessus —,
+ * donc au plus près du texte remplacé, sans en couvrir plus que la capsule.
+ * Horizontalement, elle reste centrée sur la capsule. La fenêtre déborde de la
+ * pastille pour porter son ombre : on place la pastille, puis la fenêtre autour
+ * d'elle, calée dans la zone de travail.
+ */
+export function placeReplaceNotice(
+  capsule: CapsulePlacement,
+  pillHeight: number,
+  notice: Size,
+): Point {
+  const { bounds, workArea } = capsule;
+  const centerX = bounds.x + bounds.width / 2;
+  const centerY = noticeCenterY(capsule, pillHeight);
+  return {
+    x: clamp(
+      Math.round(centerX - notice.width / 2),
+      workArea.x,
+      workArea.x + workArea.width - notice.width,
+    ),
+    y: clamp(
+      Math.round(centerY - notice.height / 2),
+      workArea.y,
+      workArea.y + workArea.height - notice.height,
+    ),
+  };
+}
+
+function noticeCenterY({ bounds, side }: CapsulePlacement, pillHeight: number): number {
+  if (side === "below") return bounds.y + pillHeight / 2;
+  if (side === "above") return bounds.y + bounds.height - pillHeight / 2;
+  return bounds.y + bounds.height / 2;
 }
 
 /** Under the tray icon, horizontally centred on it, clamped to the screen. */

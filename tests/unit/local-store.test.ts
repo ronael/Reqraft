@@ -1,20 +1,23 @@
-import { mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import process from "node:process";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  PROFILE_FILE_EXTENSION,
   createLocalProfile,
   loadLocalProfileEntries,
   deleteLocalProfile,
   getCustomProfilePath,
   listLocalProfiles,
   readLocalProfile,
+  updateLocalProfile,
   validateCustomProfileId,
 } from "@/profiles/local-store.js";
 import type { CustomProfile } from "@/profiles/custom.js";
 import { AUTO_PROFILE_ID, BUILTIN_PROFILE_IDS } from "@/profiles/profile-ids.js";
 import { ReqraftError } from "@/core/errors.js";
+import { createTranslator } from "@/i18n/translate.js";
+import { describeUiError } from "@/shared/errors.js";
 
 const SAMPLE_PROFILE: CustomProfile = {
   schemaVersion: 1,
@@ -155,13 +158,16 @@ describe("local profile store - atomic creation, permissions, and collision prev
   it("rejects collisions when creating an existing profile without overwrite", async () => {
     await createLocalProfile(SAMPLE_PROFILE, { profilesDir: tempDir });
 
-    await expect(createLocalProfile(SAMPLE_PROFILE, { profilesDir: tempDir })).rejects.toThrow(
-      ReqraftError,
-    );
+    // Not `config.invalid`: the file in place is a good one, and nobody should
+    // be led to delete it.
+    const taken = { errorCode: "profile.id_taken", params: { profile: SAMPLE_PROFILE.id } };
+    await expect(
+      createLocalProfile(SAMPLE_PROFILE, { profilesDir: tempDir }),
+    ).rejects.toMatchObject(taken);
 
     await expect(
       createLocalProfile({ ...SAMPLE_PROFILE, name: "Another name" }, { profilesDir: tempDir }),
-    ).rejects.toThrow(ReqraftError);
+    ).rejects.toMatchObject(taken);
   });
 
   it("keeps the first write when concurrent creations race for the same id", async () => {
@@ -178,7 +184,7 @@ describe("local profile store - atomic creation, permissions, and collision prev
     for (const result of results) {
       if (result.status === "rejected") {
         expect(result.reason).toBeInstanceOf(ReqraftError);
-        expect((result.reason as ReqraftError).errorCode).toBe("config.invalid");
+        expect((result.reason as ReqraftError).errorCode).toBe("profile.id_taken");
       }
     }
 
@@ -344,6 +350,59 @@ describe("local profile store - deletion", () => {
   });
 });
 
+// Windows has no folder closed to its owner through these rights.
+describe.skipIf(process.platform === "win32")("a folder the system keeps closed", () => {
+  let tempDir: string;
+
+  beforeEach(async () => {
+    tempDir = await mkdtemp(path.join(os.tmpdir(), "rp-test-closed-"));
+    await createLocalProfile(SAMPLE_PROFILE, { profilesDir: tempDir });
+    await chmod(tempDir, 0o500);
+  });
+
+  afterEach(async () => {
+    await chmod(tempDir, 0o700);
+    await rm(tempDir, { recursive: true, force: true });
+  });
+
+  it.each([
+    [
+      "a creation",
+      () => createLocalProfile(SAMPLE_PROFILE_2, { profilesDir: tempDir }),
+      SAMPLE_PROFILE_2.id,
+      "profiles.export.unwritable",
+    ],
+    [
+      "a change",
+      () => updateLocalProfile({ ...SAMPLE_PROFILE, name: "Other" }, { profilesDir: tempDir }),
+      SAMPLE_PROFILE.id,
+      "profiles.export.unwritable",
+    ],
+    [
+      "a deletion",
+      () => deleteLocalProfile(SAMPLE_PROFILE.id, tempDir),
+      SAMPLE_PROFILE.id,
+      "error.profile.notDeleted",
+    ],
+  ] as const)(
+    "says which file %s left alone, in both languages",
+    async (_what, change, id, key) => {
+      const error: unknown = await change().then(
+        () => undefined,
+        (caught: unknown) => caught,
+      );
+
+      for (const locale of ["fr", "en"] as const) {
+        const t = createTranslator(locale);
+        expect(describeUiError(error, "openai", t).message).toBe(
+          t(key, { path: getCustomProfilePath(id, tempDir) }),
+        );
+      }
+      await expect(readLocalProfile(SAMPLE_PROFILE.id, tempDir)).resolves.toEqual(SAMPLE_PROFILE);
+    },
+  );
+});
+
 describe("files that are not profiles", () => {
   let tempDir: string;
 
@@ -369,7 +428,7 @@ describe("files that are not profiles", () => {
 
     expect(reported).toBeDefined();
     expect(reported?.profile).toBeUndefined();
-    expect(reported?.error?.detail).toContain(PROFILE_FILE_EXTENSION);
+    expect(reported?.error?.reason).toEqual({ code: "ending" });
   });
 
   it("stays quiet about files that were never meant to be profiles", async () => {

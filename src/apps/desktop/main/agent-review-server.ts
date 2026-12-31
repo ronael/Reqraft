@@ -1,17 +1,17 @@
-import { chmod, unlink } from "node:fs/promises";
+import { chmod } from "node:fs/promises";
 import net from "node:net";
 import {
+  claimReviewAddress,
   MAX_REVIEW_DRAFT_LENGTH,
   readMessage,
   ReviewRequestSchema,
+  type ReviewPlace,
   type ReviewResponse,
 } from "@/agents/review-protocol.js";
 
 /**
  * The desktop end of `rp edit`'s review: one connection per draft, one JSON
- * line in, one JSON line out. The socket lives in Reqraft's configuration
- * directory and is made readable by this account only; on Windows it is a
- * named pipe, which the same account owns.
+ * line in, one JSON line out (see `review-protocol.ts` for where).
  */
 
 export interface AgentReviewHandler {
@@ -23,63 +23,37 @@ export interface AgentReviewHandler {
 }
 
 export interface AgentReviewServer {
+  /** Stops listening. A review in progress ends there and goes on in its terminal. */
   close(): Promise<void>;
 }
 
 export async function startAgentReviewServer(
-  socketPath: string,
+  place: ReviewPlace,
   handler: AgentReviewHandler,
-  platform: NodeJS.Platform = process.platform,
 ): Promise<AgentReviewServer> {
-  // The app runs as a single instance: a socket file left here is stale.
-  if (platform !== "win32") await unlink(socketPath).catch(() => undefined);
-
+  const address = await claimReviewAddress(place);
+  const connections = new Set<net.Socket>();
   const server = net.createServer((socket) => {
-    const abort = new AbortController();
-    let buffer = "";
-    let handled = false;
-    socket.setEncoding("utf8");
-    socket.on("data", (chunk: string) => {
-      if (handled) return;
-      buffer += chunk;
-      // The draft is bounded by the schema; a line far longer is not ours.
-      if (buffer.length > MAX_REVIEW_DRAFT_LENGTH * 4) {
-        socket.destroy();
-        return;
-      }
-      const end = buffer.indexOf("\n");
-      if (end === -1) return;
-      handled = true;
-      const request = readMessage(buffer.slice(0, end), ReviewRequestSchema);
-      if (request === null) {
-        socket.destroy();
-        return;
-      }
-      void handler
-        .review(request.draft, abort.signal)
-        .then((response) => {
-          if (!socket.destroyed) socket.end(`${JSON.stringify(response)}\n`);
-        })
-        .catch(() => {
-          socket.destroy();
-        });
-    });
+    connections.add(socket);
     socket.on("close", () => {
-      abort.abort();
+      connections.delete(socket);
     });
-    socket.on("error", () => {
-      abort.abort();
-    });
+    answerOneDraft(socket, handler);
   });
 
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
-    server.listen(socketPath, () => {
+    server.listen(address, () => {
       server.off("error", reject);
       resolve();
     });
   });
-  if (platform !== "win32") await chmod(socketPath, 0o600);
+  // A connection the system refuses is lost; without a listener, it would take
+  // the application down with it.
+  server.on("error", (error) => {
+    console.error("Reqraft: an agent could not reach the app:", error);
+  });
+  if (place.platform !== "win32") await chmod(address, 0o600);
 
   return {
     close: () =>
@@ -87,6 +61,46 @@ export async function startAgentReviewServer(
         server.close(() => {
           resolve();
         });
+        // Or it would wait for the person to answer the draft on screen.
+        for (const socket of connections) socket.destroy();
       }),
   };
+}
+
+function answerOneDraft(socket: net.Socket, handler: AgentReviewHandler): void {
+  const gone = new AbortController();
+  let buffer = "";
+  let handled = false;
+  socket.setEncoding("utf8");
+  socket.on("data", (chunk: string) => {
+    if (handled) return;
+    buffer += chunk;
+    // The draft is bounded by the schema; a line far longer is not ours.
+    if (buffer.length > MAX_REVIEW_DRAFT_LENGTH * 4) {
+      socket.destroy();
+      return;
+    }
+    const end = buffer.indexOf("\n");
+    if (end === -1) return;
+    handled = true;
+    const request = readMessage(buffer.slice(0, end), ReviewRequestSchema);
+    if (request === null) {
+      socket.destroy();
+      return;
+    }
+    void handler
+      .review(request.draft, gone.signal)
+      .then((response) => {
+        if (!socket.destroyed) socket.end(`${JSON.stringify(response)}\n`);
+      })
+      .catch((error: unknown) => {
+        console.error("Reqraft: an agent's draft could not be shown:", error);
+        socket.destroy();
+      });
+  });
+  const leave = (): void => {
+    gone.abort();
+  };
+  socket.on("close", leave);
+  socket.on("error", leave);
 }

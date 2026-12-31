@@ -2,9 +2,11 @@ import { readFile, readdir, unlink } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import path from "node:path";
 import { getProfilesDir } from "@/config/paths.js";
+import { refusedConfigKeys } from "@/config/schema.js";
 import { ReqraftError } from "@/core/errors.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 import { writeAtomicFile } from "@/utils/atomic-write.js";
+import { decodeText } from "@/utils/input.js";
 import {
   CUSTOM_PROFILE_ID_MAX_LENGTH,
   CUSTOM_PROFILE_ID_REGEX,
@@ -14,7 +16,8 @@ import {
   serializeCustomProfile,
   type CustomProfile,
 } from "./custom.js";
-import { AUTO_PROFILE_ID, BUILTIN_PROFILE_IDS } from "./profile-ids.js";
+import { AUTO_PROFILE_ID, BUILTIN_PROFILE_IDS, isTakenByReqraft } from "./profile-ids.js";
+import type { ProfileProblemReason } from "./types.js";
 
 const ERROR_CONFIG_VALUE_INVALID = "config.value_invalid" as const;
 const ERROR_CONFIG_INVALID = "config.invalid" as const;
@@ -27,6 +30,34 @@ const ERROR_PROFILE_UNKNOWN = "profile.unknown" as const;
 export const PROFILE_FILE_EXTENSION = ".reqraft-profile.json";
 
 const JSON_EXTENSION = ".json";
+
+/** A stored file that cannot be used as a profile, and why. */
+export class ProfileFileError extends ReqraftError {
+  constructor(
+    readonly reason: ProfileProblemReason,
+    filePath: string,
+    cause?: unknown,
+  ) {
+    super(ERROR_CONFIG_INVALID, EXIT_CODES.INVALID_CONFIGURATION, {
+      params: { path: filePath },
+      cause,
+    });
+  }
+}
+
+/** The system's own words, for a terminal and a log. */
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** What `parseCustomProfile` refused: some entries, or the document as a whole. */
+export function refusedDocument(error: unknown): ProfileProblemReason {
+  const fields = refusedConfigKeys(error);
+  if (fields.length > 0) return { code: "fields", fields };
+  return error instanceof SyntaxError
+    ? { code: "content", detail: error.message }
+    : { code: "content" };
+}
 
 /**
  * A `.json` in the profiles directory that lacks the profile suffix — reported
@@ -42,7 +73,7 @@ async function misnamedEntry(name: string, profilesDir: string): Promise<LocalPr
   const filePath = path.join(profilesDir, name);
 
   try {
-    parseCustomProfile(await readFile(filePath, "utf8"));
+    parseCustomProfile(decodeText(await readFile(filePath)));
   } catch {
     // Not a profile, just a file that happens to end in `.json`.
     return null;
@@ -51,10 +82,7 @@ async function misnamedEntry(name: string, profilesDir: string): Promise<LocalPr
   return {
     id: name.slice(0, -JSON_EXTENSION.length),
     path: filePath,
-    error: new ReqraftError(ERROR_CONFIG_INVALID, EXIT_CODES.INVALID_CONFIGURATION, {
-      params: { path: filePath },
-      detail: `"${name}" looks like a profile but is ignored: the file must end with "${PROFILE_FILE_EXTENSION}". Rename it to load it.`,
-    }),
+    error: new ProfileFileError({ code: "ending" }, filePath),
   };
 }
 
@@ -62,11 +90,28 @@ function isErrnoCode(error: unknown, code: string): boolean {
   return (error as NodeJS.ErrnoException | undefined)?.code === code;
 }
 
+/** The system refused to change this file: its rights, a full disk. */
+export function refusedChange(
+  code: "profile.not_written" | "profile.not_deleted",
+  filePath: string,
+  cause: unknown,
+): ReqraftError {
+  return new ReqraftError(code, EXIT_CODES.INVALID_CONFIGURATION, {
+    params: { path: filePath },
+    cause,
+    detail: messageOf(cause),
+  });
+}
+
 function invalidId(expected: string, detail: string): ReqraftError {
   return new ReqraftError(ERROR_CONFIG_VALUE_INVALID, EXIT_CODES.INVALID_INPUT, {
     params: { key: "id", expected },
     detail,
   });
+}
+
+function isBuiltinId(id: string): boolean {
+  return (BUILTIN_PROFILE_IDS as readonly string[]).includes(id);
 }
 
 /**
@@ -100,7 +145,7 @@ export function validateCustomProfileId(id: string): void {
     );
   }
 
-  if ((BUILTIN_PROFILE_IDS as readonly string[]).includes(id)) {
+  if (isBuiltinId(id)) {
     throw invalidId("non-builtin profile id", `Profile id "${id}" is a built-in profile.`);
   }
 
@@ -137,13 +182,13 @@ export function getCustomProfilePath(id: string, profilesDir = getProfilesDir())
  * carrying its error instead of disappearing: callers decide whether to fail
  * or to report it, but no stored file is ever silently dropped.
  */
-export interface LocalProfileEntry {
+export type LocalProfileEntry = {
   /** The id derived from the file name, even when it is not a valid one. */
   id: string;
   path: string;
-  profile?: CustomProfile;
-  error?: ReqraftError;
-}
+} & (
+  { profile: CustomProfile; error?: undefined } | { profile?: undefined; error: ProfileFileError }
+);
 
 /**
  * Reads every local profile file in `profilesDir`, one entry per file.
@@ -167,6 +212,14 @@ async function collectMisnamed(
   return found;
 }
 
+/**
+ * A name Reqraft uses gets its own answer: the file was a working profile until
+ * a new version shipped one of the same name.
+ */
+function refusedFileName(id: string): ProfileProblemReason {
+  return isTakenByReqraft(id) ? { code: "builtin", id } : { code: "file-name" };
+}
+
 /** One entry per profile file, carrying either the profile or its failure. */
 async function collectProfiles(
   visible: readonly Dirent[],
@@ -185,10 +238,7 @@ async function collectProfiles(
       loaded.push({
         id,
         path: filePath,
-        error: new ReqraftError(ERROR_CONFIG_INVALID, EXIT_CODES.INVALID_CONFIGURATION, {
-          params: { path: filePath },
-          detail: `"${entry.name}" is not a valid local profile file name: "${id}" cannot be a custom profile id.`,
-        }),
+        error: new ProfileFileError(refusedFileName(id), filePath),
       });
       continue;
     }
@@ -199,14 +249,16 @@ async function collectProfiles(
       loaded.push({
         id,
         path: filePath,
+        // Anything else is a file gone since the folder was read, or a link
+        // that leads nowhere.
         error:
-          error instanceof ReqraftError
+          error instanceof ProfileFileError
             ? error
-            : new ReqraftError(ERROR_CONFIG_INVALID, EXIT_CODES.INVALID_CONFIGURATION, {
-                params: { path: filePath },
-                cause: error,
-                detail: error instanceof Error ? error.message : String(error),
-              }),
+            : new ProfileFileError(
+                { code: "access", detail: messageOf((error as Error).cause ?? error) },
+                filePath,
+                error,
+              ),
       });
     }
   }
@@ -226,7 +278,10 @@ export async function loadLocalProfileEntries(
     throw error;
   }
 
-  const visible = entries.filter((entry) => entry.isFile() && !entry.name.startsWith("."));
+  // A link too: a profile kept in a synced or versioned folder is a profile.
+  const visible = entries.filter(
+    (entry) => (entry.isFile() || entry.isSymbolicLink()) && !entry.name.startsWith("."),
+  );
 
   return [
     ...(await collectMisnamed(visible, profilesDir)),
@@ -246,7 +301,7 @@ export async function listLocalProfiles(profilesDir = getProfilesDir()): Promise
   const profiles: CustomProfile[] = [];
   for (const entry of entries) {
     if (entry.error) throw entry.error;
-    if (entry.profile) profiles.push(entry.profile);
+    profiles.push(entry.profile);
   }
   return profiles;
 }
@@ -262,9 +317,9 @@ export async function readLocalProfile(
 ): Promise<CustomProfile> {
   const filePath = getCustomProfilePath(id, profilesDir);
 
-  let content: string;
+  let content: string | undefined;
   try {
-    content = await readFile(filePath, "utf8");
+    content = decodeText(await readFile(filePath));
   } catch (error) {
     if (isErrnoCode(error, "ENOENT")) {
       throw new ReqraftError(ERROR_PROFILE_UNKNOWN, EXIT_CODES.INVALID_INPUT, {
@@ -273,28 +328,20 @@ export async function readLocalProfile(
         detail: `Local profile "${id}" not found at ${filePath}.`,
       });
     }
-    throw new ReqraftError(ERROR_CONFIG_INVALID, EXIT_CODES.INVALID_CONFIGURATION, {
-      params: { path: filePath },
-      cause: error,
-      detail: error instanceof Error ? error.message : String(error),
-    });
+    throw new ProfileFileError({ code: "access", detail: messageOf(error) }, filePath, error);
   }
+  if (content === undefined) throw new ProfileFileError({ code: "encoding" }, filePath);
 
+  let profile: CustomProfile;
   try {
-    const parsed = parseCustomProfile(content);
-    if (parsed.id !== id) {
-      throw new Error(
-        `Profile id inside file ("${parsed.id}") does not match filename id ("${id}").`,
-      );
-    }
-    return parsed;
+    profile = parseCustomProfile(content);
   } catch (error) {
-    throw new ReqraftError(ERROR_CONFIG_INVALID, EXIT_CODES.INVALID_CONFIGURATION, {
-      params: { path: filePath },
-      cause: error,
-      detail: error instanceof Error ? error.message : String(error),
-    });
+    throw new ProfileFileError(refusedDocument(error), filePath, error);
   }
+  if (profile.id !== id) {
+    throw new ProfileFileError({ code: "mismatch", id, declared: profile.id }, filePath);
+  }
+  return profile;
 }
 
 export interface CreateLocalProfileOptions {
@@ -322,13 +369,13 @@ export async function createLocalProfile(
     });
   } catch (error) {
     if (isErrnoCode(error, "EEXIST")) {
-      throw new ReqraftError(ERROR_CONFIG_INVALID, EXIT_CODES.INVALID_CONFIGURATION, {
-        params: { path: filePath },
+      throw new ReqraftError("profile.id_taken", EXIT_CODES.INVALID_CONFIGURATION, {
+        params: { profile: validated.id, path: filePath },
         cause: error,
         detail: `Local profile "${validated.id}" already exists at "${filePath}".`,
       });
     }
-    throw error;
+    throw refusedChange("profile.not_written", filePath, error);
   }
 
   return filePath;
@@ -353,13 +400,20 @@ export async function updateLocalProfile(
   const filePath = getCustomProfilePath(validated.id, profilesDir);
 
   // Throws profile.unknown when absent, which is exactly the wanted refusal.
-  await readLocalProfile(validated.id, profilesDir);
+  const stored = await readLocalProfile(validated.id, profilesDir);
+  // No form shows `purpose`, so none sends it back. Written as received, an
+  // edited copy of `expert` would silently start rewriting.
+  const updated = { ...validated, purpose: validated.purpose ?? stored.purpose };
 
-  await writeAtomicFile(filePath, serializeCustomProfile(validated), {
-    mode: 0o600,
-    dirMode: 0o700,
-    overwrite: true,
-  });
+  try {
+    await writeAtomicFile(filePath, serializeCustomProfile(updated), {
+      mode: 0o600,
+      dirMode: 0o700,
+      overwrite: true,
+    });
+  } catch (error) {
+    throw refusedChange("profile.not_written", filePath, error);
+  }
 
   return filePath;
 }
@@ -384,6 +438,6 @@ export async function deleteLocalProfile(
         detail: `Cannot delete profile "${id}": file not found at ${filePath}.`,
       });
     }
-    throw error;
+    throw refusedChange("profile.not_deleted", filePath, error);
   }
 }

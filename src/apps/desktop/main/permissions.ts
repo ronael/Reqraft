@@ -1,5 +1,7 @@
 import type { SystemPermissionPane } from "@/apps/desktop/shared/ipc-contract.js";
 import type { DesktopNativeBridge } from "./native-bridge.js";
+import { MacosNoAnswerError } from "./macos.js";
+import { permissionOf } from "./native-permission.js";
 import { t } from "./i18n.js";
 
 /**
@@ -9,8 +11,12 @@ import { t } from "./i18n.js";
  *  - Accessibility — posting keystrokes, probed through
  *    `systemPreferences.isTrustedAccessibilityClient(false)` ;
  *  - Automation — addressing System Events via osascript.
- * One without the other fails with error -1002, so the report always says
- * WHICH one is missing.
+ * One without the other is not enough, so the report always says WHICH one is
+ * missing.
+ *
+ * Both can be granted and the cycle still fail. The probe therefore asks the
+ * question every capture starts with, never another one that could succeed
+ * when that one fails.
  *
  * The app must work without them (§2.6): capture degrades to manual paste and
  * `⏎` copies instead of replacing. Under Wayland the injection is refused by
@@ -19,14 +25,22 @@ import { t } from "./i18n.js";
  * Electron-free by design: every probe is injected.
  */
 
-export type PermissionGap = "none" | "accessibility" | "automation" | "both" | "wayland";
+export type PermissionGap =
+  | "none"
+  | "accessibility"
+  | "automation"
+  | "both"
+  /** Nothing to grant, but the application in front cannot be read. */
+  | "reading"
+  | "linux"
+  | "wayland";
 
 export interface PermissionsProbe {
   platform: NodeJS.Platform;
   env: NodeJS.ProcessEnv;
   /** The real Accessibility check; never triggers the system prompt. */
   isTrustedAccessibilityClient(): boolean;
-  hasAutomation(): Promise<boolean>;
+  probe: DesktopNativeBridge["probe"];
 }
 
 export interface PermissionsReport {
@@ -44,66 +58,79 @@ export function isWayland(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): bo
 }
 
 export async function probePermissions(probe: PermissionsProbe): Promise<PermissionsReport> {
-  if (isWayland(probe.env, probe.platform)) {
+  if (probe.platform === "linux") {
+    const wayland = isWayland(probe.env, probe.platform);
     return {
       accessibility: false,
       automation: false,
       canReplace: false,
-      gap: "wayland",
-      message: t("main.permissionsWaylandDetail"),
+      gap: wayland ? "wayland" : "linux",
+      message: t(wayland ? "main.permissionsWaylandDetail" : "main.permissionsLinuxDetail"),
     };
   }
 
+  const failure = await probe.probe().then(
+    () => null,
+    (error: unknown) => (error instanceof Error ? error : new Error(String(error))),
+  );
+
   if (probe.platform !== "darwin") {
-    // Windows / X11: nothing to ask, injection is assumed available.
+    // Windows has nothing to grant.
     return {
       accessibility: true,
       automation: true,
-      canReplace: true,
-      gap: "none",
-      message: t("main.permissionsNotNeeded"),
+      canReplace: failure === null,
+      gap: failure === null ? "none" : "reading",
+      message: failure === null ? t("main.permissionsNotNeeded") : describeFailure(failure),
     };
   }
 
   const accessibility = probe.isTrustedAccessibilityClient();
-  const automation = await probe.hasAutomation();
-  const gap = macosGap(accessibility, automation);
+  // An error of System Events itself is an answer: the Automation is granted.
+  const automation = !(failure instanceof MacosNoAnswerError) && permissionOf(failure) === null;
+  const gap = macosGap(accessibility, automation, failure === null);
 
   return {
     accessibility,
     automation,
-    canReplace: accessibility && automation,
+    canReplace: gap === "none",
     gap,
-    message: describeGap(gap),
+    message: describeMacosGap(gap, failure),
   };
 }
 
-function macosGap(accessibility: boolean, automation: boolean): PermissionGap {
-  if (accessibility && automation) {
-    return "none";
-  }
-  if (accessibility) {
-    return "automation";
-  }
-  if (automation) {
-    return "accessibility";
-  }
-  return "both";
+/** Whether macOS has something left to allow, which nothing else can solve. */
+export function isPermissionMissing({ gap }: PermissionsReport): boolean {
+  return gap === "accessibility" || gap === "automation" || gap === "both";
 }
 
-function describeGap(gap: PermissionGap): string {
+type MacosGap = Exclude<PermissionGap, "linux" | "wayland">;
+
+function macosGap(accessibility: boolean, automation: boolean, reads: boolean): MacosGap {
+  if (!accessibility) return automation ? "accessibility" : "both";
+  if (!automation) return "automation";
+  return reads ? "none" : "reading";
+}
+
+function describeMacosGap(gap: MacosGap, failure: Error | null): string {
   switch (gap) {
     case "none":
       return t("main.permissionsGranted");
     case "accessibility":
       return t("main.permissionsAccessibilityMissing");
     case "automation":
-      return t("main.permissionsAutomationMissing");
+      return failure instanceof MacosNoAnswerError
+        ? failure.message
+        : t("main.permissionsAutomationMissing");
     case "both":
       return t("main.permissionsNoneGranted");
-    case "wayland":
-      return t("main.permissionsWayland");
+    case "reading":
+      return describeFailure(failure);
   }
+}
+
+function describeFailure(failure: Error | null): string {
+  return t("main.permissionsReadingFailed", { detail: failure?.message ?? "" });
 }
 
 /**
@@ -166,6 +193,6 @@ export function createSystemPermissionsProbe(
     env,
     isTrustedAccessibilityClient: () =>
       platform === "darwin" ? systemPreferences.isTrustedAccessibilityClient(false) : true,
-    hasAutomation: () => (platform === "darwin" ? bridge.hasAutomation() : Promise.resolve(true)),
+    probe: bridge.probe,
   };
 }

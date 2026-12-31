@@ -1,5 +1,7 @@
 import { execFile } from "node:child_process";
+import { t } from "./i18n.js";
 import type { DesktopNativeBridge } from "./native-bridge.js";
+import { permissionOf } from "./native-permission.js";
 
 /**
  * AppleScript bridges — the macOS keyboard-injection channel.
@@ -20,6 +22,23 @@ export interface OsascriptOptions {
 
 export type OsascriptRunner = (script: string, options?: OsascriptOptions) => Promise<string>;
 
+/**
+ * osascript was stopped before it answered.
+ *
+ * The first question ever asked to System Events ends here: macOS asks whether
+ * Reqraft may control it, and the question waits for the person.
+ */
+export class MacosNoAnswerError extends Error {
+  constructor() {
+    super(t("main.macosNoAnswer"));
+  }
+}
+
+/** `36:90: execution error: Error: …` only says where the script stopped. */
+function withoutPosition(message: string): string {
+  return message.replace(/^(?:\d+:\d+: )?execution error: (?:Error: )*/, "");
+}
+
 export function createOsascriptRunner(exec: typeof execFile = execFile): OsascriptRunner {
   return (script, { timeoutMs = 3000, language = "AppleScript" } = {}) =>
     new Promise((resolve, reject) => {
@@ -29,7 +48,11 @@ export function createOsascriptRunner(exec: typeof execFile = execFile): Osascri
         { timeout: timeoutMs },
         (error, stdout, stderr) => {
           if (error) {
-            reject(new Error(stderr.trim() || error.message));
+            // Stopped at the time limit, it wrote nothing, and Node's message
+            // is the command line: the whole script.
+            const stopped = error.killed === true;
+            const message = withoutPosition(stderr.trim()) || error.message;
+            reject(stopped ? new MacosNoAnswerError() : new Error(message));
             return;
           }
           resolve(stdout.trim());
@@ -95,21 +118,71 @@ function run() {
 `;
 }
 
+/**
+ * Prints `<process id>, <name>`: `osascript` separates list items with a comma.
+ *
+ * The parentheses carry the meaning. Without them, AppleScript reads the two
+ * properties of the first process it finds, then applies `whose` to that pair:
+ * the question fails whatever the application in front, and nothing is ever
+ * replaced.
+ */
+export const FRONTMOST_PROCESS_SCRIPT =
+  'tell application "System Events" to get {unix id, name} of (first application process whose frontmost is true)';
+
+/**
+ * Designates the process by its id, never by its name. Two running apps can
+ * share a name — every Electron app in development is "Electron" — and
+ * System Events would take the first. A name is also the application's own
+ * text: written into a script, its quotation marks would end the string and
+ * the rest would run with Reqraft's permissions.
+ */
+export function bringToFrontScript(processId: number): string {
+  return `tell application "System Events" to set frontmost of (first application process whose unix id is ${String(processId)}) to true`;
+}
+
+/** Programs named after nothing the person knows: Warp calls its own `stable`. */
+const APP_NAMES: ReadonlyMap<string, string> = new Map([["stable", "Warp"]]);
+
 export function createMacosBridge(
   run: OsascriptRunner,
   wait: (ms: number) => Promise<void> = delay,
 ): DesktopNativeBridge {
+  /** The process behind each name `frontmostApp` returned, for `activateApp`. */
+  const rememberedProcesses = new Map<string, number>();
+
+  async function frontmostProcess(): Promise<{ id: number; name: string }> {
+    const output = await run(FRONTMOST_PROCESS_SCRIPT);
+    const [, id, name] = /^(\d+), (.+)$/s.exec(output) ?? [];
+    if (id === undefined || name === undefined) {
+      throw new Error(t("main.macosNoActiveApp"));
+    }
+    return { id: Number(id), name };
+  }
+
   async function frontmostApp(): Promise<string> {
-    return await run(
-      'tell application "System Events" to get name of first application process whose frontmost is true',
-    );
+    const { id, name: program } = await frontmostProcess();
+    const name = APP_NAMES.get(program) ?? program;
+    rememberedProcesses.set(name, id);
+    return name;
   }
 
   async function activateApp(name: string, timeoutMs = 1500): Promise<boolean> {
-    await run(`tell application "System Events" to set frontmost of process "${name}" to true`);
+    const processId = rememberedProcesses.get(name);
+    if (processId === undefined) return false;
+
+    const isInFront = async (): Promise<boolean> => (await frontmostProcess()).id === processId;
+    try {
+      await run(bringToFrontScript(processId));
+    } catch (error) {
+      // What is in front decides, not this answer: the capsule never takes the
+      // front, so the application is usually there already. A missing
+      // permission would stop the paste as well, and has to be named.
+      if (permissionOf(error) !== null) throw error;
+      return await isInFront();
+    }
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
-      if ((await frontmostApp()) === name) {
+      if (await isInFront()) {
         return true;
       }
       await wait(20);
@@ -132,16 +205,11 @@ export function createMacosBridge(
     await run(keystrokeScript(letter), { language: "JavaScript" });
   }
 
-  async function hasAutomation(): Promise<boolean> {
-    try {
-      await run('tell application "System Events" to get name of first application process');
-      return true;
-    } catch {
-      return false;
-    }
+  async function probe(): Promise<void> {
+    await frontmostProcess();
   }
 
-  return { frontmostApp, activateApp, readSelection, sendKeystroke, hasAutomation };
+  return { frontmostApp, activateApp, readSelection, sendKeystroke, probe };
 }
 
 /** `{ "text": "…" }` from the read script; anything else counts as unreadable. */

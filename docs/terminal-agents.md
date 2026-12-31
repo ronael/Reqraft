@@ -27,8 +27,8 @@ plain-text files outside a `.git` directory.
 
 ```sh
 # >>> reqraft agents >>>
-codex() { VISUAL="rp edit" command codex "$@"; }
-claude() { VISUAL="rp edit" command claude "$@"; }
+function codex { VISUAL="rp edit" command codex "$@"; }
+function claude { VISUAL="rp edit" command claude "$@"; }
 # <<< reqraft agents <<<
 ```
 
@@ -41,8 +41,12 @@ the same way.
 When the Reqraft app is open, Ctrl+G shows the draft in the capsule instead of
 the terminal: before and after, the profile and level, and a result you can
 touch up. **Replace** sends it back to the agent and brings the terminal to the
-front; closing the capsule leaves your draft as it was. With the app closed, or
-an agent running over SSH, the review stays in the terminal.
+front. Your draft stays as it was when you close the capsule, open it for
+something else, or press Esc in the terminal. Copying the result does not end
+the review.
+
+The review stays in the terminal when the app is closed, when the agent runs
+over SSH, and when you give `rp edit` a profile or a level yourself.
 
 Settings › AI agents › Review chooses between the two.
 
@@ -61,8 +65,9 @@ draft back.
 
 ## Turning it on
 
-You need the command-line tool, `rp`. If you only have the desktop app, install
-it first:
+You need the command-line tool, `rp`, in version 0.7.0 or later: an older one
+gives your draft back unchanged. If you only have the desktop app, or an older
+`rp`, run this first:
 
 ```sh
 npm install -g @reqraft/cli
@@ -121,14 +126,27 @@ where the code is closed.
 ## Shells
 
 Reqraft writes for the shell named by `SHELL`, or PowerShell on Windows. Use
-`rp agents --shell <name>` to choose another one.
+`rp agents --shell <name>` to choose another one. On macOS and Linux, the
+desktop app asks your login shell where its files are, and writes to the same
+one. On Windows it writes for Windows PowerShell 5.1: run `rp agents` in
+PowerShell 7 to connect that one.
 
 | Shell | File | Line for Codex |
 |---|---|---|
-| zsh | `~/.zshrc` | `codex() { VISUAL="rp edit" command codex "$@"; }` |
-| bash | `~/.bashrc` | same as zsh |
+| zsh | `~/.zshrc`, or the one in `ZDOTDIR` | `function codex { VISUAL="rp edit" command codex "$@"; }` |
+| bash | `~/.bashrc`; on macOS, `~/.bash_profile` or the profile you already have, unless it reads `~/.bashrc` | same as zsh |
 | fish | `~/.config/fish/config.fish` | `function codex --wraps codex; VISUAL="rp edit" command codex $argv; end` |
-| PowerShell | `$PROFILE` (`Documents/PowerShell/Microsoft.PowerShell_profile.ps1`) | a `codex` function that sets `$env:VISUAL` for the call, then restores it |
+| PowerShell | the profile of the PowerShell that runs `rp`, 5.1 (`Documents/WindowsPowerShell`) or 7 (`Documents/PowerShell`) | a `codex` function that sets `$env:VISUAL` for the call, then restores it |
+
+An alias of yours such as `alias codex="codex --yolo"` keeps working in zsh and
+bash, and goes through Reqraft too. Any other definition of the command, a
+function or an alias to another program, stays as you wrote it: Reqraft names
+its line and adds nothing. To connect that agent, set `VISUAL` in your own
+definition:
+
+```sh
+alias claude='VISUAL="rp edit" ~/.claude/local/claude'
+```
 
 ## When something goes wrong
 
@@ -144,5 +162,12 @@ tmux, panes opened before the change keep their old shell: open a new window.
 back unchanged. In the shorter review, the reason stays on screen until you
 press Enter.
 
+**"The command is already defined on line …"** Your start-up file gives that
+command a meaning of its own: see [Shells](#shells).
+
+**"A Reqraft block in … is damaged."** One of the two marks around Reqraft's
+lines is missing, or the block is there twice. Reqraft changes nothing until
+the file holds one whole block, or none.
+
 **Removing it.** `rp agents --disable`, or **Disable** in Settings › AI agents,
-removes the block and leaves the rest of the file as it was.
+removes Reqraft's lines and leaves the rest of the file as it was.

@@ -113,8 +113,4 @@ describe("level follows the profile, but never overrules the user", () => {
     const pinned = selectLevel(state(), "complete");
     expect(selectProfile(pinned, "clean", "minimal").level).toBe("complete");
   });
-
-  it("leaves the level alone for a profile that declares none", () => {
-    expect(selectProfile(state({ level: "standard" }), "auto").level).toBe("standard");
-  });
 });

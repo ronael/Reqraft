@@ -1,14 +1,20 @@
-import { useCallback, useEffect, useState } from "react";
-import { useLocale, useT, type Translate } from "../shared/i18n.js";
+import { useEffect, useState } from "react";
+import { useLocale, useT, useWindowTitle, type Translate } from "../shared/i18n.js";
 import { Button } from "../shared/Button.js";
 import { Select, type SelectOption } from "../shared/Select.js";
-import { CheckCircle2, KeyRound, Loader2, TriangleAlert } from "lucide-react";
+import { CheckCircle2, ExternalLink, KeyRound, Loader2, TriangleAlert } from "lucide-react";
 import { groupProfiles } from "../shared/profiles.js";
 import { ipcFailureMessage } from "../shared/ipc-failure.js";
+import { useNewestValue } from "../shared/useNewestValue.js";
+import { useProfiles } from "../shared/useProfiles.js";
+import { WindowTitleBar } from "../shared/WindowTitleBar.js";
 import { shouldShowWelcomeTour, WelcomeTour } from "./WelcomeTour.js";
+import { OnboardingReady } from "./OnboardingReady.js";
 import {
+  isEndpointAddress,
+  isEndpointId,
+  isKeyPageProvider,
   REPROMPT_LEVEL_IDS,
-  type ProfileCatalogEntry,
   type CatalogProviderId,
   type OnboardingProviderOption,
   type OnboardingStateResponse,
@@ -64,11 +70,10 @@ export function findOnboardingProblem(
     if (!form.compatibleId.trim()) {
       return t("onboarding.idRequired");
     }
-    if (!/^[a-z0-9-]+$/.test(form.compatibleId.trim())) {
+    if (!isEndpointId(form.compatibleId.trim())) {
       return t("onboarding.idFormat");
     }
-    const parsed = URL.parse(form.compatibleBaseUrl.trim());
-    if (parsed?.protocol !== "http:" && parsed?.protocol !== "https:") {
+    if (!isEndpointAddress(form.compatibleBaseUrl.trim())) {
       return t("settings.baseUrlScheme");
     }
   }
@@ -102,6 +107,8 @@ export function describeCredentialSource(
       return t("onboarding.keyFromEnv", { envName: provider.envName ?? "" });
     case "keychain":
       return t("onboarding.keyInKeychain");
+    case "memory":
+      return t("onboarding.keyInMemory");
     case "config":
       return t("onboarding.providerDeclared");
     case "builtin":
@@ -111,12 +118,50 @@ export function describeCredentialSource(
   }
 }
 
+/**
+ * Où obtenir une clé, et ce qu'elle coûte.
+ *
+ * Sans clé, rien ne disait où en obtenir une, ni qu'elle se paie à part d'un
+ * abonnement ChatGPT ou Claude : la configuration était une impasse.
+ */
+function KeyHelp({
+  provider,
+  onFailed,
+}: Readonly<{ provider: OnboardingProviderOption; onFailed: () => void }>): React.JSX.Element {
+  const t = useT();
+  const id = provider.id;
+  return (
+    <span className="onboarding-key-help">
+      {provider.keyPage === true && isKeyPageProvider(id) && (
+        <button
+          type="button"
+          className="onboarding-link"
+          onClick={() => {
+            window.reqraft.openProviderKeyPage(id).catch(onFailed);
+          }}
+        >
+          {t("onboarding.getKey", { provider: provider.label })}
+          <ExternalLink size={11} aria-hidden />
+        </button>
+      )}
+      <span>{t("onboarding.keyCost")}</span>
+    </span>
+  );
+}
+
 export function OnboardingApp(): React.JSX.Element {
   const t = useT();
-  const [state, setState] = useState<OnboardingStateResponse | null>(null);
+  useWindowTitle("main.onboardingTitle");
+  const {
+    value: state,
+    showSaved: showState,
+    showRead: showStateRead,
+  } = useNewestValue<OnboardingStateResponse | null>(null);
+  /** Why the setup state could not be read. Only shown until it is read once. */
+  const [unreadable, setUnreadable] = useState<string | null>(null);
   // Read separately from the setup state: the profile catalogue is files on
   // disk, and a broken one must not stop the wizard from opening.
-  const [profiles, setProfiles] = useState<ProfileCatalogEntry[]>([]);
+  const { entries: profiles } = useProfiles();
   const [form, setForm] = useState<OnboardingForm | null>(null);
   const [secret, setSecret] = useState("");
   const [busy, setBusy] = useState<"credential" | "finish" | null>(null);
@@ -129,58 +174,54 @@ export function OnboardingApp(): React.JSX.Element {
   const { locale, previewLocale } = useLocale();
   const [chosenLocale, setChosenLocale] = useState<"en" | "fr" | null>(null);
   const [tourDismissed, setTourDismissed] = useState(false);
+  /** La configuration est enregistrée et utilisable : place au mode d'emploi. */
+  const [completed, setCompleted] = useState(false);
   // The tour's own failure, kept apart from `error`: the tour is what shows
   // it, and the form must never open on a failure it did not have.
   const [tourError, setTourError] = useState<string | null>(null);
   const forceWelcomeTour = new URLSearchParams(window.location.search).get("tour") === "1";
 
-  const refresh = useCallback(async (): Promise<OnboardingStateResponse> => {
-    const next = await window.reqraft.onboardingState();
-    setState(next);
-    return next;
-  }, []);
-
   useEffect(() => {
-    window.reqraft
-      .profileCatalog()
-      .then((catalog) => {
-        setProfiles(catalog.entries);
-      })
-      .catch(() => {
-        setProfiles([]);
+    const read = (): void => {
+      showStateRead(window.reqraft.onboardingState()).catch((cause: unknown) => {
+        setUnreadable(ipcFailureMessage(cause));
       });
-  }, []);
+    };
+    read();
+    // The key that was missing may have been saved meanwhile, by `rp auth login`
+    // in a terminal. What was chosen and typed here stays.
+    window.addEventListener("focus", read);
+    return () => {
+      window.removeEventListener("focus", read);
+    };
+  }, [showStateRead]);
 
+  // The form starts from what the first reading suggests, and then belongs to
+  // the person.
+  const suggested = state?.suggested;
   useEffect(() => {
-    void (async () => {
-      try {
-        const next = await refresh();
-        setForm(
-          (current) =>
-            current ?? {
-              provider: next.suggested.provider,
-              model: next.suggested.model,
-              profile: next.suggested.profile,
-              level: next.suggested.level,
-              compatibleId: "local",
-              compatibleName: "",
-              compatibleBaseUrl: "http://localhost:11434/v1",
-            },
-        );
-      } catch (cause) {
-        setError(ipcFailureMessage(cause));
-      }
-    })();
-  }, [refresh]);
+    if (suggested === undefined) return;
+    setForm(
+      (current) =>
+        current ?? {
+          provider: suggested.provider,
+          model: suggested.model,
+          profile: suggested.profile,
+          level: suggested.level,
+          compatibleId: "local",
+          compatibleName: "",
+          compatibleBaseUrl: "http://localhost:11434/v1",
+        },
+    );
+  }, [suggested]);
 
   if (!state || !form) {
-    // The error branch matters as much as the spinner: if the first read
-    // fails there is nothing to retry from, and an indefinite "loading" is
-    // the one state that tells the user nothing at all.
+    // The error branch matters as much as the spinner: an indefinite "loading"
+    // is the one state that tells the user nothing at all.
     return (
       <main className="onboarding">
         <div className="onboarding-loading">
-          {error === null ? (
+          {unreadable === null ? (
             <span className="muted">
               <Loader2 size={16} className="pulse" aria-hidden />
               {t("onboarding.loading")}
@@ -188,7 +229,7 @@ export function OnboardingApp(): React.JSX.Element {
           ) : (
             <div className="settings-warning" role="alert">
               <TriangleAlert size={13} aria-hidden />{" "}
-              {t("onboarding.unreadable", { reason: error })}
+              {t("onboarding.unreadable", { reason: unreadable })}
             </div>
           )}
         </div>
@@ -198,10 +239,11 @@ export function OnboardingApp(): React.JSX.Element {
 
   const provider = state.providers.find((candidate) => candidate.id === form.provider);
   const problem = findOnboardingProblem(form, provider, t);
+  // One that secure storage no longer has works until the app quits.
+  const hasLastingKey =
+    provider?.credentialConfigured === true && provider.credentialSource !== "memory";
   const needsKey =
-    provider?.requiresApiKey === true &&
-    !provider.credentialConfigured &&
-    provider.supportsSecureAuth;
+    provider?.requiresApiKey === true && !hasLastingKey && provider.supportsSecureAuth;
   const needsEnvironmentKey =
     provider?.requiresApiKey === true &&
     !provider.credentialConfigured &&
@@ -216,7 +258,7 @@ export function OnboardingApp(): React.JSX.Element {
           void window.reqraft
             .completeWelcomeTour()
             .then((next) => {
-              setState(next);
+              showState(next);
               setTourDismissed(true);
             })
             .catch((cause: unknown) => {
@@ -260,12 +302,15 @@ export function OnboardingApp(): React.JSX.Element {
     try {
       await window.reqraft.saveCredential({ provider: provider.id, secret });
       // Cleared at once: the field has done its job, and a key left in a
-      // rendered input is a key on screen.
-      setSecret("");
-      await refresh();
+      // rendered input is a key on screen. Only this one: another provider may
+      // have been chosen meanwhile, and its key pasted.
+      setSecret((current) => (current === secret ? "" : current));
+      showState(await window.reqraft.onboardingState());
       setNotice(t("onboarding.keySaved", { provider: provider.label }));
     } catch (cause) {
       setError(ipcFailureMessage(cause));
+      // The key is saved before the settings: it may be there all the same.
+      showStateRead(window.reqraft.onboardingState()).catch(() => undefined);
     } finally {
       setBusy(null);
     }
@@ -293,11 +338,13 @@ export function OnboardingApp(): React.JSX.Element {
             }
           : {}),
       });
-      setState(response.state);
+      showState(response.state);
       if (response.state.required) {
         // Saved, but still not runnable. The main process keeps the window
         // open in that case, so say what is still missing.
         setError(t("onboarding.savedIncomplete"));
+      } else {
+        setCompleted(true);
       }
     } catch (cause) {
       setError(ipcFailureMessage(cause));
@@ -306,13 +353,24 @@ export function OnboardingApp(): React.JSX.Element {
     }
   };
 
+  const titleBar = (
+    <WindowTitleBar>
+      <span className="onboarding-badge">{t("onboarding.badge")}</span>
+    </WindowTitleBar>
+  );
+
+  if (completed) {
+    return (
+      <main className="onboarding">
+        {titleBar}
+        <OnboardingReady />
+      </main>
+    );
+  }
+
   return (
     <main className="onboarding">
-      <div className="settings-titlebar">
-        <div className="settings-titlebar-spacer" aria-hidden />
-        <div className="settings-title">Reqraft</div>
-        <span className="onboarding-badge">{t("onboarding.badge")}</span>
-      </div>
+      {titleBar}
 
       <div className="onboarding-body">
         <header className="onboarding-header">
@@ -344,16 +402,22 @@ export function OnboardingApp(): React.JSX.Element {
           <div className="onboarding-field">
             <span id="onboarding-provider-label" className="onboarding-label">
               <span className="onboarding-label-title">{t("onboarding.provider")}</span>
-              <span className="onboarding-label-detail">{t("onboarding.providerDetail")}</span>
+              <span className="onboarding-label-detail">
+                {/* « OpenAI Compatible » ne dit pas qu'il s'agit aussi d'un
+                    modèle qui tourne sur cet ordinateur, sans clé. */}
+                {t(
+                  form.provider === COMPATIBLE_PROVIDER_ID
+                    ? "onboarding.compatibleDetail"
+                    : "onboarding.providerDetail",
+                )}
+              </span>
               {provider && (
                 <span
                   className={
-                    provider.credentialConfigured
-                      ? "onboarding-source onboarding-source-ok"
-                      : "onboarding-source"
+                    hasLastingKey ? "onboarding-source onboarding-source-ok" : "onboarding-source"
                   }
                 >
-                  {provider.credentialConfigured && <CheckCircle2 size={12} aria-hidden />}
+                  {hasLastingKey && <CheckCircle2 size={12} aria-hidden />}
                   {describeCredentialSource(provider, t)}
                 </span>
               )}
@@ -437,6 +501,12 @@ export function OnboardingApp(): React.JSX.Element {
                   {t("onboarding.verifyAndSave")}
                 </Button>
               </span>
+              <KeyHelp
+                provider={provider}
+                onFailed={() => {
+                  setError(t("settings.remedy.actionFailed"));
+                }}
+              />
             </label>
           )}
 

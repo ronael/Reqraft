@@ -49,8 +49,43 @@ interface ProviderResponse {
   };
   model?: string;
   finishReason?: string;
+  /** The stream stopped without any end signal. */
+  interrupted?: boolean;
 }
 ```
+
+## Damaged Answers
+
+An answer can go wrong after its HTTP 200. Streamed or not, every adapter:
+
+- reads the body through `readBody` or `streamLines`, so a connection lost on
+  the way raises the same `ProviderError` as one that never opened;
+- parses it through `parseProviderJson`, so a page that is not the provider's
+  (a captive portal, a proxy) and an unreadable event raise that error too;
+- raises an error sent inside the answer through `raiseAnswerError`, which
+  classifies it like the HTTP error of the same type;
+- sets `interrupted` on a stream that stops without a closing event or a finish
+  reason. The engine then takes the answer as cut, unless its JSON envelope is
+  complete: some servers never send an end signal.
+
+A server asked for a stream may answer with one line of JSON instead: the whole
+answer, when it does not stream, or an error. `consumeChatCompletionStream`
+reads both.
+
+A refusal goes through `raiseProviderError`, with the model asked for and
+whether the person typed the address. That is what tells a model the provider
+does not have (`provider.model_unknown`) from an address that leads nowhere
+(`provider.endpoint_not_found`), and lets the message name the model.
+
+Only a 401 means that the key is refused (`provider.authentication_failed`). A
+403 (`provider.access_denied`) can come from what the key may do, but also from
+a country, a text or a budget that the provider does not accept.
+
+Cancellation and the generation timeout stay with the engine, which reads its
+own signals. One limit is not the engine's: `fetch` gives up on a connection
+that stays silent for five minutes, whatever the request's signal allows. Bun
+lets a request lift that limit, which `providerFetch` does. Node does not: the
+adapters raise `provider.silent` there, not an unreachable provider.
 
 ## OpenAI Reference Behavior
 
@@ -66,10 +101,12 @@ Current payload decisions:
 - Chat Completions endpoint.
 - `max_completion_tokens`, not `max_tokens`.
 - The common engine computes an adaptive output budget from source size,
-  reprompt level and optional reasoning reserve, then caps it with the model
-  registry limit or the user override.
-- `response_format: { type: "json_object" }` because the common engine currently expects structured `rewritten` and `warnings` fields from all providers.
-- `temperature` omitted for `gpt-5*` models.
+  reprompt level and optional reasoning reserve. A user override replaces it,
+  and a limit the model registry knows caps either.
+- `response_format: { type: "json_object" }` because the common engine currently expects structured `rewritten` and `warnings` fields from all providers. OpenAI answers HTTP 400 in this mode when no message mentions JSON, so every request asks for it, `rp init`'s connection check included.
+- `temperature` sent only to the GPT-3.5 and GPT-4 models. The later ones refuse
+  it when they reason, and an id Reqraft does not know is taken for one of them:
+  its output limit gets the reasoning reserve too.
 - `reasoning_effort` sent only for supported model families.
 - The request timeout is propagated with `AbortSignal`; adapters do not own
   timeout policy.
@@ -124,11 +161,23 @@ The Anthropic adapter uses the Messages endpoint with these provider-only decisi
 
 - `POST /v1/messages`;
 - `x-api-key` and `anthropic-version: 2023-06-01` headers;
-- `max_tokens`, `temperature`, `system` and one user message;
+- `max_tokens`, `system` and one user message, plus what the model accepts, from
+  `resolveAnthropicCapabilities` in `src/models/capabilities.ts`:
+  - `temperature` only for the models that take one (Claude 3, the 4.x models up
+    to 4.6); Opus 4.7 and later, the Claude 5 family, Fable, Mythos and unknown
+    ids refuse a non-default value;
+  - `thinking` to turn off the thinking a model runs by default:
+    `{type: "disabled"}` for Sonnet 5, Opus 5 and Haiku 5.5,
+    `{type: "between_tools"}` for Sonnet 5.5;
+  - for the models that cannot stop thinking (Opus 5.5, Fable, Mythos),
+    `output_config: {effort: "low"}` and the reasoning reserve added to
+    `max_tokens`; an unknown id gets the reserve only;
+- `rp init`'s connection check goes through the same adapter, so it follows the
+  same rules;
 - `stream` is propagated from the common request;
 - SSE `text_delta` events are collected into the same final `text` field as non-streaming responses;
 - Message input and output usage map to common token fields; output tokens are visible tokens because Anthropic does not expose a separate reasoning-token field here;
-- error events emitted inside a successful SSE HTTP response become `ProviderError` instances.
+- error events emitted inside a successful SSE HTTP response become `ProviderError` instances, with the status of the same HTTP error.
 
 Anthropic validation must use `benchmark/fidelity-cases.ts` unchanged:
 

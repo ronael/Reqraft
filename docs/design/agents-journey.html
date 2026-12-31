@@ -177,14 +177,14 @@ figure > a.pop img { width: 62%; border: 1px solid rgba(255, 255, 255, 0.1); bor
         <div class="term rp">
           <div class="term-bar"><i></i><i></i><i></i><span>bash — ~/projet</span></div>
           <div class="term-body">
-            <p class="dim">Nouveau : Ctrl+G dans Codex et Claude Code. Activez-le avec rp agents.</p>
+            <p class="dim">Nouveau : Ctrl+G dans Codex et Claude Code. Active-le avec « rp agents ».</p>
             <p class="prompt" style="margin-top:8px">rp agents</p>
             <p class="row" style="margin-top:6px"><span class="ok">●</span><span>Codex</span><span class="dim">/usr/local/bin/codex · non activé</span></p>
             <p class="row"><span class="ok">●</span><span>Claude Code</span><span class="dim">~/.local/bin/claude · non activé</span></p>
             <p class="dim" style="margin-top:8px">Shell bash : ces lignes vont dans ~/.bashrc</p>
             <p class="block"># &gt;&gt;&gt; reqraft agents &gt;&gt;&gt;
-codex()  { VISUAL="rp edit" command codex "$@"; }
-claude() { VISUAL="rp edit" command claude "$@"; }
+function codex { VISUAL="rp edit" command codex "$@"; }
+function claude { VISUAL="rp edit" command claude "$@"; }
 # &lt;&lt;&lt; reqraft agents &lt;&lt;&lt;</p>
             <p class="opt on">› Les ajouter pour moi</p>
             <p class="opt">&nbsp; Je les copie moi-même</p>

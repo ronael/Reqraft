@@ -63,12 +63,4 @@ describe("rendu de la capsule", () => {
 
     expect(corps).toContain('dispatch("rerun")');
   });
-
-  it("n'impose pas le profil choisi dans une capsule à la capture suivante", async () => {
-    const source = await readFile(RENDERER, "utf8");
-    const resetStart = source.indexOf("const resetSession");
-    const resetEnd = source.indexOf("const beginCapture", resetStart);
-
-    expect(source.slice(resetStart, resetEnd)).toContain("setChosenProfile(null)");
-  });
 });

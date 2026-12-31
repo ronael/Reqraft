@@ -4,7 +4,9 @@ import React, { act, useCallback } from "react";
 import { testRender } from "@opentui/react/test-utils";
 import { registerRendererTeardown, trackRenderer } from "./harness.js";
 import { KeyCodes } from "@opentui/core/testing";
-import { OpenTuiApp, type TuiServices } from "@/apps/cli/tui/app/OpenTuiApp.js";
+import type { RepromptCliOptions } from "@/apps/cli/commands/reprompt.js";
+import { OpenTuiApp } from "@/apps/cli/tui/app/OpenTuiApp.js";
+import type { TuiServices } from "@/apps/cli/tui/app/services.js";
 import { DEFAULT_CONFIG } from "@/config/loader.js";
 import type { ExecuteRepromptInput, ExecuteRepromptResult } from "@/application/reprompt.js";
 import type { RepromptResult } from "@/core/types.js";
@@ -29,13 +31,13 @@ function makeResult(input: string): RepromptResult {
   };
 }
 
-interface FakeOverrides {
-  execute?: (input: ExecuteRepromptInput) => Promise<ExecuteRepromptResult>;
-}
+type FakeOverrides = Partial<
+  Pick<TuiServices, "bootstrap" | "execute" | "readClipboard" | "writeClipboard">
+>;
 
 function fakeServices(overrides: FakeOverrides = {}): TuiServices {
   return {
-    bootstrap: () => Promise.resolve({ config: { ...DEFAULT_CONFIG } }),
+    bootstrap: overrides.bootstrap ?? (() => Promise.resolve({ config: { ...DEFAULT_CONFIG } })),
     // These flows never touch a profile; the profile suite drives the real
     // services against a temporary directory.
     profiles: {
@@ -45,7 +47,7 @@ function fakeServices(overrides: FakeOverrides = {}): TuiServices {
       update: () => Promise.reject(new Error("not used")),
       remove: () => Promise.reject(new Error("not used")),
       exportToFile: () => Promise.reject(new Error("not used")),
-      defaultProfile: () => Promise.resolve("auto"),
+      defaultProfiles: () => Promise.resolve(["auto"]),
       openInEditor: () => Promise.reject(new Error("not used")),
     },
     execute:
@@ -54,8 +56,8 @@ function fakeServices(overrides: FakeOverrides = {}): TuiServices {
         input.onDelta?.(`streamed for ${input.input}`);
         return Promise.resolve({ result: makeResult(input.input), detectedProfile: false });
       }),
-    readClipboard: () => Promise.resolve("pasted-content"),
-    writeClipboard: () => Promise.resolve(),
+    readClipboard: overrides.readClipboard ?? (() => Promise.resolve("pasted-content")),
+    writeClipboard: overrides.writeClipboard ?? (() => Promise.resolve()),
     describeError: (error) => ({ title: "Generated error", message: String(error) }),
   };
 }
@@ -73,14 +75,14 @@ function cancellableExecute(input: ExecuteRepromptInput): Promise<ExecuteRepromp
   });
 }
 
-async function mountApp(services: TuiServices) {
+async function mountApp(services: TuiServices, options: RepromptCliOptions = {}) {
   const exitCalls: string[] = [];
 
   function Host(): React.ReactNode {
     const handleExit = useCallback(() => {
       exitCalls.push("exit");
     }, []);
-    return <OpenTuiApp t={t} services={services} onExit={handleExit} />;
+    return <OpenTuiApp t={t} services={services} options={options} onExit={handleExit} />;
   }
 
   // The mount itself has to sit inside `act`: bootstrap resolves on the first
@@ -134,9 +136,24 @@ async function mountApp(services: TuiServices) {
       });
       await settle();
     },
-    arrow: async (direction: "up" | "down"): Promise<void> => {
+    arrow: async (direction: "up" | "down" | "left" | "right"): Promise<void> => {
       await act(async () => {
         setup.mockInput.pressArrow(direction);
+        await setup.flush();
+      });
+      await settle();
+    },
+    /** What the terminal sends for Cmd+V or a right click: a bracketed paste. */
+    paste: async (text: string): Promise<void> => {
+      await act(async () => {
+        await setup.mockInput.pasteBracketedText(text);
+        await setup.flush();
+      });
+      await settle();
+    },
+    backspace: async (): Promise<void> => {
+      await act(async () => {
+        setup.mockInput.pressBackspace();
         await setup.flush();
       });
       await settle();
@@ -163,6 +180,47 @@ describe("OpenTuiApp · generation flow", () => {
     // The submitted prompt is the you turn and the result is rendered.
     expect(frame).toContain("REWRITTEN: hello");
     expect(frame).toContain(t("tui.turn.you"));
+  });
+
+  test("keeps what is typed and pasted while the settings load", async () => {
+    const { services, sent } = recordingServices();
+    let finishLoading!: (loaded: Awaited<ReturnType<TuiServices["bootstrap"]>>) => void;
+    const screen = await mountApp({
+      ...services,
+      bootstrap: () =>
+        new Promise((resolve) => {
+          finishLoading = resolve;
+        }),
+    });
+
+    await screen.type("fix the ");
+    await screen.paste("page");
+    // Its provider and its profile are not known yet: nothing may leave.
+    await screen.key("g", { ctrl: true });
+    await screen.key("k", { ctrl: true });
+    expect(sent).toEqual([]);
+    expect(screen.frame()).toContain("fix the page");
+    expect(screen.frame()).not.toContain(DEFAULT_CONFIG.defaultModel);
+
+    await act(async () => {
+      finishLoading({ config: { ...DEFAULT_CONFIG, defaultModel: "gpt-5.1" } });
+      await screen.setup.flush();
+    });
+    await screen.settle();
+    await screen.type(" title");
+    await screen.key("g", { ctrl: true });
+
+    expect(sent.map(({ input, defaultModel }) => [input, defaultModel])).toEqual([
+      ["fix the page title", "gpt-5.1"],
+    ]);
+  });
+
+  test("Ctrl+C quits while the settings load", async () => {
+    const screen = await mountApp(fakeServices({ bootstrap: () => new Promise(() => undefined) }));
+
+    await screen.key("c", { ctrl: true });
+
+    expect(screen.exitCalls).toEqual(["exit"]);
   });
 
   test("Ctrl+C asks the host to quit when nothing is running", async () => {
@@ -203,6 +261,46 @@ describe("OpenTuiApp · generation flow", () => {
 
     await screen.key("y", { ctrl: true });
     expect(screen.frame()).toContain(t("tui.toast.copied"));
+  });
+
+  test.each([
+    ["Ctrl+Y", "y"],
+    ["Ctrl+V", "v"],
+  ])("a clipboard that %s cannot reach leaves the result on screen", async (_, chord) => {
+    const refused = () => Promise.reject(new Error("no clipboard here"));
+    const screen = await mountApp(
+      fakeServices({ readClipboard: refused, writeClipboard: refused }),
+    );
+    await screen.type("hello");
+    await screen.key("g", { ctrl: true });
+    await screen.settle();
+
+    await screen.key(chord, { ctrl: true });
+
+    expect(screen.frame()).toContain("no clipboard here");
+    expect(screen.frame()).toContain("REWRITTEN: hello");
+  });
+
+  test("copies the result by itself when the configuration asks for it", async () => {
+    const copied: string[] = [];
+    const services = fakeServices({
+      writeClipboard: (text) => {
+        copied.push(text);
+        return Promise.resolve();
+      },
+    });
+    const config = { ...DEFAULT_CONFIG, copyAfterGeneration: true };
+    const screen = await mountApp({
+      ...services,
+      bootstrap: () => Promise.resolve({ config }),
+    });
+    await screen.type("hello");
+    await screen.key("g", { ctrl: true });
+    await screen.settle();
+
+    expect(copied).toEqual(["REWRITTEN: hello"]);
+    expect(screen.frame()).toContain(t("tui.toast.copied"));
+    expect(screen.frame()).toContain("REWRITTEN: hello");
   });
 
   test("Ctrl+R resets the session and clears the transcript", async () => {
@@ -341,6 +439,36 @@ describe("secondary views", () => {
     expect(app.frame()).toBe(app.frame());
   }, 120_000);
 
+  test("Ctrl+E says why the result needs checking", async () => {
+    const app = await mountApp(
+      fakeServices({
+        execute: ({ input }) =>
+          Promise.resolve({
+            result: {
+              ...makeResult(input),
+              quality: {
+                status: "review",
+                signals: [
+                  {
+                    code: "invented_paths",
+                    severity: "warning",
+                    params: { paths: ["src/auth/session.ts"] },
+                  },
+                ],
+              },
+            },
+            detectedProfile: false,
+          }),
+      }),
+    );
+    await app.type("un prompt");
+    await app.key("g", { ctrl: true });
+    await app.key("e", { ctrl: true });
+
+    expect(app.frame()).toContain("Clarified intent");
+    expect(app.frame()).toContain(t("quality.inventedPaths", { paths: "src/auth/session.ts" }));
+  }, 120_000);
+
   test("Ctrl+D from the explanation shows the diff rather than nothing", async () => {
     const app = await mountApp(fakeServices());
     await app.type("un prompt");
@@ -382,6 +510,48 @@ describe("OpenTuiApp · secrets", () => {
     // The prompt stays where it can be fixed.
     expect(frame).toContain("deploy with AKIAIOSFODNN7EXAMPLE");
   });
+
+  test("masks it before it leaves when opened with --redact-secrets", async () => {
+    const { services, sent } = recordingServices();
+    const screen = await mountApp(services, { redactSecrets: true });
+
+    await screen.type("deploy with AKIAIOSFODNN7EXAMPLE");
+    await screen.key("g", { ctrl: true });
+    await screen.settle();
+
+    expect(sent.map((request) => request.input)).toEqual(["deploy with [REDACTED]"]);
+    expect(screen.frame()).not.toContain(t("tui.secret.title"));
+  });
+});
+
+describe("OpenTuiApp · options of the command", () => {
+  test("opens on them, and keeps the level when a profile is picked", async () => {
+    const { services, sent } = recordingServices();
+    const screen = await mountApp(services, {
+      level: "complete",
+      provider: "openai",
+      model: "gpt-5-mini",
+      timeout: "5000",
+    });
+    expect(screen.frame()).toContain("complete");
+    expect(screen.frame()).toContain("gpt-5-mini");
+
+    await screen.key("p", { ctrl: true });
+    await screen.type("clean");
+    await screen.enter();
+    await screen.type("hello");
+    await screen.key("g", { ctrl: true });
+    await screen.settle();
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({
+      profileId: "clean",
+      level: "complete",
+      providerId: "openai",
+      requestedModel: "gpt-5-mini",
+      timeoutMs: 5000,
+    });
+  });
 });
 
 describe("OpenTuiApp · provider picker", () => {
@@ -406,5 +576,121 @@ describe("OpenTuiApp · provider picker", () => {
     // would send it, and never an empty one.
     expect(sent.at(-1)?.providerId).toBe("openai-compatible");
     expect(sent.at(-1)?.requestedModel).toBe(DEFAULT_CONFIG.defaultModel);
+  });
+});
+
+describe("OpenTuiApp · pasting", () => {
+  test("Ctrl+V pastes at the cursor, not at the end", async () => {
+    const { services, sent } = recordingServices();
+    const screen = await mountApp({ ...services, readClipboard: () => Promise.resolve("big ") });
+    await screen.type("a dog");
+    for (let step = 0; step < 3; step++) await screen.arrow("left");
+
+    await screen.key("v", { ctrl: true });
+    await screen.type("bad ");
+    await screen.key("g", { ctrl: true });
+
+    // Typing goes on from the end of what was pasted.
+    expect(sent.at(-1)?.input).toBe("a big bad dog");
+  });
+
+  test("the terminal's own paste reaches the prompt once the result has the focus", async () => {
+    const { services, sent } = recordingServices();
+    const screen = await mountApp(services);
+    await screen.type("first");
+    await screen.key("g", { ctrl: true });
+
+    await screen.paste(", then\nsecond");
+    await screen.key("g", { ctrl: true });
+
+    expect(sent.at(-1)?.input).toBe("first, then\nsecond");
+  });
+
+  test.each(["the terminal", "Ctrl+V"])("%s pastes into a filter, on one line", async (way) => {
+    const screen = await mountApp(
+      fakeServices({ readClipboard: () => Promise.resolve("  open\nprof ") }),
+    );
+    await screen.key("k", { ctrl: true });
+
+    if (way === "Ctrl+V") await screen.key("v", { ctrl: true });
+    else await screen.paste("  open\nprof ");
+
+    expect(screen.frame()).toContain("> open prof");
+  });
+
+  test("Backspace takes a whole emoji, in a filter", async () => {
+    const screen = await mountApp(fakeServices());
+    await screen.key("k", { ctrl: true });
+    // A family: four people, seven code points, one character on screen.
+    await screen.paste("ok 👨‍👩‍👧‍👦");
+
+    await screen.backspace();
+    await screen.type("!");
+
+    expect(screen.frame()).toContain("> ok !");
+  });
+});
+
+describe("OpenTuiApp · result", () => {
+  test("leaves no blank line between the lines of a result", async () => {
+    const screen = await mountApp(
+      fakeServices({
+        execute: ({ input }) =>
+          Promise.resolve({
+            result: { ...makeResult(input), rewritten: "Title\n\n- one\n- two" },
+            detectedProfile: false,
+          }),
+      }),
+    );
+    await screen.type("hello");
+    await screen.key("g", { ctrl: true });
+
+    const rows = screen.frame().split("\n");
+    const first = rows.findIndex((row) => row.includes("Title"));
+    const shown = rows.slice(first, first + 4).map((row) => row.replaceAll(/[│▍]/gu, "").trim());
+    expect(shown).toEqual(["Title", "", "- one", "- two"]);
+  });
+});
+
+describe("OpenTuiApp · model picker", () => {
+  test("takes the name typed for an endpoint, which has no list of models", async () => {
+    const { services, sent } = recordingServices();
+    const screen = await mountApp({
+      ...services,
+      bootstrap: () =>
+        Promise.resolve({
+          config: {
+            ...DEFAULT_CONFIG,
+            defaultProvider: "openai-compatible",
+            defaultModel: "llama3.2",
+          },
+        }),
+    });
+    await screen.type("hello");
+
+    await screen.key("o", { ctrl: true });
+    // The model in force is there, and the picker says that a name can be typed.
+    expect(screen.frame()).toContain("● llama3.2");
+    expect(screen.frame()).toContain(t("tui.picker.modelHint"));
+
+    // The start of the name in force: Enter takes what was typed all the same.
+    await screen.type("llama3");
+    expect(screen.frame()).toContain(t("tui.picker.useModel", { model: "llama3" }));
+    await screen.enter();
+    await screen.key("g", { ctrl: true });
+
+    expect(sent.at(-1)?.requestedModel).toBe("llama3");
+  });
+
+  test.each([
+    ["p", "tui.picker.noMatch.profile"],
+    ["l", "tui.picker.noMatch.level"],
+    ["o", "tui.picker.noMatch.model"],
+  ] as const)("Ctrl+%s says what it did not find", async (chord, message) => {
+    const screen = await mountApp(fakeServices());
+    await screen.key(chord, { ctrl: true });
+    await screen.type("zzzz");
+
+    expect(screen.frame()).toContain(t(message));
   });
 });

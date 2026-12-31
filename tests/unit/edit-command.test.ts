@@ -1,12 +1,16 @@
-import { describe, expect, it } from "vitest";
+import { PassThrough } from "node:stream";
+import { describe, expect, it, vi } from "vitest";
+import type { AppReview } from "@/agents/review-client.js";
 import {
   fallbackEditor,
   forTerminal,
   isAgentDraft,
+  isOverSsh,
   runEdit,
   type EditDependencies,
 } from "@/apps/cli/commands/edit.js";
-import type { Key } from "@/apps/cli/commands/keys.js";
+import { readKey, type Key } from "@/apps/cli/commands/keys.js";
+import { ReqraftError } from "@/core/errors.js";
 import { createTranslator } from "@/i18n/translate.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 
@@ -16,13 +20,16 @@ const DRAFT = "jveux que tu regarde pk le bouton marche pas";
 const REWRITTEN = "Trouve pourquoi le bouton ne réagit pas, puis corrige-le.";
 
 function setup(options: {
-  app?: { result: "kept"; text: string } | { result: "cancelled" } | { result: "busy" };
+  /** What the app answers; `waits`: nobody touches the capsule. Closed without it. */
+  app?: AppReview | "waits";
   interactive?: boolean;
   keys?: Key[];
   results?: { code: number; text: string }[];
   draft?: string;
   /** The full interface: its exit code, and what it sent back, if anything. */
   ui?: { code: number; sends?: string };
+  /** The agent's file refuses to be written. */
+  protectedFile?: boolean;
 }) {
   const files: Record<string, string> = { [FILE]: options.draft ?? DRAFT };
   const keys = [...(options.keys ?? [])];
@@ -34,6 +41,13 @@ function setup(options: {
   const deps: EditDependencies = {
     readText: (file) => Promise.resolve(files[file] ?? ""),
     writeText: (file, text) => {
+      if (options.protectedFile === true) {
+        return Promise.reject(
+          new ReqraftError("input.file_unwritable", EXIT_CODES.INVALID_INPUT, {
+            params: { path: file },
+          }),
+        );
+      }
       files[file] = text;
       return Promise.resolve();
     },
@@ -44,15 +58,30 @@ function setup(options: {
     screen: { write: (text) => screen.push(text) },
     interactive: options.interactive ?? true,
     color: false,
-    readKey: () => Promise.resolve(keys.shift() ?? "escape"),
+    readKey: (signal) => {
+      const key = keys.shift();
+      if (key !== undefined) return Promise.resolve(key);
+      if (signal === undefined) return Promise.resolve("escape");
+      return new Promise((resolve) => {
+        signal.addEventListener("abort", () => {
+          resolve("interrupt");
+        });
+      });
+    },
     openInEditor: (file) => {
       opened.push(file);
       return 0;
     },
-    reviewInApp: (_draft, onConnected) => {
-      if (options.app === undefined) return Promise.resolve({ result: "unavailable" as const });
+    reviewInApp: (_draft, { onConnected, signal }) => {
+      const { app } = options;
+      if (app === undefined) return Promise.resolve({ result: "unavailable" });
       onConnected();
-      return Promise.resolve(options.app);
+      if (app !== "waits") return Promise.resolve(app);
+      return new Promise((resolve) => {
+        signal.addEventListener("abort", () => {
+          resolve({ result: "cancelled" });
+        });
+      });
     },
     reviewInInterface: (file, editOptions) => {
       if (options.ui === undefined) return null;
@@ -111,7 +140,7 @@ describe("rp edit, l'éditeur que l'agent ouvre", () => {
     });
     expect(await runEdit(FILE, {}, t, failing.deps)).toBe(EXIT_CODES.SUCCESS);
     expect(failing.files[FILE]).toBe(DRAFT);
-    expect(failing.screen.join("")).toContain("Entrée pour revenir à votre brouillon");
+    expect(failing.screen.join("")).toContain("Entrée pour revenir à ton brouillon");
 
     const piped = setup({
       interactive: false,
@@ -142,6 +171,7 @@ describe("rp edit, l'éditeur que l'agent ouvre", () => {
   it("prend EDITOR comme éditeur de repli, sauf s'il désigne Reqraft", () => {
     expect(fallbackEditor({ EDITOR: "nvim" }, "darwin")).toBe("nvim");
     expect(fallbackEditor({ EDITOR: "rp edit" }, "darwin")).toBe("vi");
+    expect(fallbackEditor({ EDITOR: "reprompt edit" }, "win32")).toBe("notepad");
     expect(fallbackEditor({}, "win32")).toBe("notepad");
   });
 
@@ -158,24 +188,107 @@ describe("rp edit, l'éditeur que l'agent ouvre", () => {
     expect(closed.rewrites()).toBe(0);
   });
 
-  it("si l'app est occupée, relit dans le terminal", async () => {
-    const busy = setup({ app: { result: "busy" }, keys: ["enter"] });
-    await runEdit(FILE, {}, t, busy.deps);
-    expect(busy.rewrites()).toBe(1);
-    expect(busy.files[FILE]).toBe(REWRITTEN);
+  it.each(["busy", "unavailable"] as const)(
+    "si l'app répond « %s », relit dans le terminal, qui a de nouveau ses touches",
+    async (result) => {
+      const { deps, files, rewrites } = setup({ app: { result } });
+      const keys: (AbortSignal | undefined)[] = [];
+      const read = deps.readKey.bind(deps);
+      deps.readKey = (signal) => {
+        keys.push(signal);
+        return signal === undefined ? Promise.resolve("enter") : read(signal);
+      };
+      await runEdit(FILE, {}, t, deps);
+      expect(rewrites()).toBe(1);
+      expect(files[FILE]).toBe(REWRITTEN);
+      // The wait for Esc is over before the review reads its own keys.
+      expect(keys.map((signal) => signal?.aborted)).toEqual([true, undefined]);
+    },
+  );
+
+  it.each([
+    ["Échap", "escape"],
+    ["Ctrl+C", "interrupt"],
+  ] as const)("%s dans le terminal sort de la relecture dans l'app", async (_name, key) => {
+    const { deps, files, rewrites } = setup({ app: "waits", keys: ["enter", { char: "x" }, key] });
+    expect(await runEdit(FILE, {}, t, deps)).toBe(EXIT_CODES.SUCCESS);
+    expect(files[FILE]).toBe(DRAFT);
+    expect(rewrites()).toBe(0);
+  });
+
+  it("reste dans le terminal pour un profil ou un niveau demandé, que l'app n'aurait pas", async () => {
+    for (const asked of [{ profile: "writing" }, { level: "complete" }]) {
+      const { deps, rewrites } = setup({ app: "waits", keys: ["enter"] });
+      await runEdit(FILE, asked, t, deps);
+      expect(rewrites()).toBe(1);
+    }
+  });
+
+  it("reconnaît un terminal en SSH, dont l'écran n'est pas celui de l'app", () => {
+    expect(isOverSsh({ SSH_CONNECTION: "192.0.2.1 50000 192.0.2.2 22" })).toBe(true);
+    expect(isOverSsh({ SSH_TTY: "/dev/ttys003" })).toBe(true);
+    expect(isOverSsh({ SSH_AUTH_SOCK: "agent.sock" })).toBe(false);
+  });
+
+  it("rend le terminal comme il était quand il n'attend plus de touche", async () => {
+    const input = Object.assign(new PassThrough(), {
+      isRaw: false,
+      setRawMode: vi.fn((raw: boolean) => {
+        input.isRaw = raw;
+      }),
+    });
+    const answered = new AbortController();
+    const key = readKey(input as unknown as NodeJS.ReadStream, answered.signal);
+    expect(input.isRaw).toBe(true);
+    answered.abort();
+    await expect(key).resolves.toBe("interrupt");
+    expect(input.isRaw).toBe(false);
+    expect(input.isPaused()).toBe(true);
+    expect(input.listenerCount("keypress")).toBe(0);
   });
 
   it("sans l'app, ouvre l'interface complète, qui renvoie elle-même le résultat", async () => {
     const used = setup({ ui: { code: 0, sends: REWRITTEN } });
-    expect(await runEdit(FILE, { profile: "dev" }, t, used.deps)).toBe(EXIT_CODES.SUCCESS);
+    expect(await runEdit(FILE, { profile: "writing" }, t, used.deps)).toBe(EXIT_CODES.SUCCESS);
     expect(used.files[FILE]).toBe(REWRITTEN);
-    expect(used.interfaces).toEqual([{ file: FILE, options: { profile: "dev" } }]);
+    expect(used.interfaces).toEqual([{ file: FILE, options: { profile: "writing" } }]);
     expect(used.rewrites()).toBe(0);
 
     const left = setup({ ui: { code: 0 } });
     expect(await runEdit(FILE, {}, t, left.deps)).toBe(EXIT_CODES.SUCCESS);
     expect(left.files[FILE]).toBe(DRAFT);
     expect(left.rewrites()).toBe(0);
+  });
+
+  it.each([
+    ["un profil inconnu", { profile: "emial" }, "emial"],
+    ["un niveau inconnu", { level: "deep" }, "deep"],
+  ])(
+    "dit %s et rend le brouillon, plutôt que d'en prendre un autre",
+    async (_name, asked, said) => {
+      const { deps, files, screen, interfaces, rewrites } = setup({
+        ui: { code: 0 },
+        keys: ["enter"],
+      });
+      expect(await runEdit(FILE, asked, t, deps)).toBe(EXIT_CODES.SUCCESS);
+      expect(screen.join("")).toContain(said);
+      expect(files[FILE]).toBe(DRAFT);
+      expect(interfaces).toEqual([]);
+      expect(rewrites()).toBe(0);
+    },
+  );
+
+  it.each([
+    ["depuis la relecture courte", { keys: ["enter", "enter"] as Key[] }],
+    [
+      "depuis l'app",
+      { app: { result: "kept", text: "capsule" } as const, keys: ["enter"] as Key[] },
+    ],
+  ])("dit que le fichier refuse le texte gardé %s, puis rend le brouillon", async (_name, from) => {
+    const { deps, files, screen } = setup({ ...from, protectedFile: true });
+    expect(await runEdit(FILE, {}, t, deps)).toBe(EXIT_CODES.SUCCESS);
+    expect(screen.join("")).toContain(FILE);
+    expect(files[FILE]).toBe(DRAFT);
   });
 
   it("l'app passe avant l'interface, et --yes n'ouvre ni l'une ni l'autre", async () => {

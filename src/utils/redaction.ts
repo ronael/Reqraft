@@ -8,12 +8,15 @@ interface Span {
 }
 
 /**
- * Masks every detected secret.
+ * Masks every detected secret, and only the secret: an assignment keeps its
+ * name and its quotes (`DB_PASSWORD="[REDACTED]"`), so the rewritten prompt
+ * still says what was there.
  *
- * Matches overlap — `API_KEY=sk-ant-…` is a generic secret holding an
- * Anthropic key — so they are merged into disjoint spans first.
- * Replacing them one by one would use offsets the previous replacement
- * already shifted, and drop the text that follows the key.
+ * Matches overlap — an Anthropic key stops at a slash where an AWS-shaped run
+ * goes on, a quoted value can hold a key and more — so they are merged into
+ * disjoint spans first. Replacing them one by one would use offsets the
+ * previous replacement already shifted, and drop the text that follows the
+ * key.
  */
 export function redactSecrets(input: string): string {
   const spans = detectSecrets(input)

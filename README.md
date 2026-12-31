@@ -44,12 +44,20 @@ pnpm add -g @reqraft/cli
 
 After `pnpm setup`, restart the terminal before running the global installation.
 
+The interactive interface, opened by `rp` on its own, also needs
+[Bun](https://bun.sh). Every other command, `rp "your request"` included, only
+needs Node.js 20 or later.
+
 Two commands are provided and point to the same program:
 
 ```bash
 rp "your request"
 reprompt "your request"
 ```
+
+On Windows, type `reprompt` wherever this page says `rp`. PowerShell already has
+an `rp` of its own, which deletes registry values. For something shorter,
+`reprompt alias set rq` lets you type `rq` in the next PowerShell you open.
 
 Then run the guided setup and verify the resulting configuration:
 
@@ -62,7 +70,7 @@ rp
 
 `rp init` chooses the provider, model, profile, level and local preferences.
 Replace `openai` in the authentication command with the provider selected during
-setup. The final `rp` command opens the interactive interface.
+setup. The final `rp` command opens the interactive interface, which needs Bun.
 
 To start the wizard again from its defaults, use `rp init --reset`.
 
@@ -74,11 +82,19 @@ To start the wizard again from its defaults, use `rp init --reset`.
 rp "fix the form on mobile"
 ```
 
+The quotes are optional for a plain sentence. Keep them when it holds an
+apostrophe, `?`, `*` or a word that starts with `-`, which your shell or `rp`
+would read as something else. When the text itself starts with `-`, put a space
+before it: `rp " - fix this"`.
+
 ### Pipe input
 
 ```bash
 echo "fix this without changing anything else" | rp
 ```
+
+A request has one source. In `cat error.log | rp "explain this"`, only the
+sentence is rewritten, and `rp` says that the file is not read.
 
 ### Read from file
 
@@ -161,6 +177,26 @@ Use `--profile <name>` to tune the rewriting style:
 | `debug`      | Bugs and errors                          |
 | `review`     | Code audits and reviews                  |
 | `writing`    | Emails, messages, documents              |
+| `expert`     | A few words turned into a full prompt    |
+
+The other profiles keep your request what it is and write it better. `expert`
+starts from an idea and writes the prompt a specialist would give an AI:
+
+```bash
+rp --profile expert "create a coffee website"
+```
+
+That prompt asks for research on the field, then for the questions only you can
+answer, each with a recommendation, then for the foundations of this kind of
+project: web design, SEO and security for a website, game feel and difficulty
+for a game. A change to existing software gets what to read first, the usual
+traps and the proof to expect. Any other topic, from a recipe to a legal
+question, gets the questions that change the answer, and official sources where
+they matter.
+
+Nothing is decided for you: what you did not say becomes a question.
+`--level minimal` and `--level complete` give a shorter or a longer prompt, and
+`auto` never picks this profile.
 
 ### Local profiles
 
@@ -229,6 +265,9 @@ parent's instructions come first, yours follow, and your default level is kept:
 }
 ```
 
+A profile based on `expert` develops ideas as it does. So does a copy of it: the
+file then carries `"purpose": "develop"`, a field versions up to 0.6.5 refuse.
+
 Import is strict: an unknown field, a missing one or an id that collides with a
 built-in profile is refused with a message naming the problem, rather than being
 silently ignored.
@@ -240,6 +279,12 @@ rp --level minimal   # fix typos only
 rp --level standard  # default: clarify and structure
 rp --level complete  # rigorous brief, flag missing info
 ```
+
+Without a text, as here, the interactive interface opens at that level. The
+profile, the provider, the model and the other settings of a request work the
+same way. The options that only change what is printed, such as `--diff` or
+`--stats`, need a text: in the interface, `Ctrl+D` shows the changes and
+`Ctrl+E` explains them.
 
 ## Providers
 
@@ -280,7 +325,7 @@ rp init                      # recommended first-run wizard
 rp init --reset              # restart from defaults, with confirmation
 rp config                    # show config
 rp config get defaultProvider
-rp config set defaultProvider openai
+rp config set defaultProvider openai   # and a model of that provider
 rp config path
 rp config setup              # compatibility alias for rp init
 rp config setup --reset      # compatibility alias for rp init --reset
@@ -314,14 +359,15 @@ rp config set outputLanguage auto
 Changing `uiLocale` never changes the machine-readable JSON contract or the
 requested output language.
 
-`rp init` never stores API keys in `config.json`. When a key is missing, it recommends
-`rp auth login <provider>` for secure system storage and also prints shell-specific
-environment-variable instructions.
+`rp init` never stores API keys in `config.json`. When a key is missing, it prints the
+environment-variable instructions for your shell. On macOS and Linux it first recommends
+`rp auth login <provider>`, which uses the system's secure storage.
 
 ## In Codex and Claude Code
 
-Type your request in Codex or Claude Code, press **Ctrl+G**, and Reqraft rewrites
-it in place, with a before/after you keep, retry or cancel. Turn it on once:
+Type your request in Codex or Claude Code and press **Ctrl+G**: Reqraft opens on
+it and rewrites it. Send the result back with **Ctrl+Y**, or leave with **Ctrl+C**
+and keep your draft. It takes version 0.7.0 or later. Turn it on once:
 
 ```bash
 rp agents
@@ -340,17 +386,23 @@ rp alias list
 rp alias remove p
 ```
 
+The alias goes in your shell's configuration file, once you have said yes. If the
+name already means something there, you see the line before the question.
+
 ## Security
 
-Reqraft detects common secrets locally before sending text to a provider:
+Reqraft looks for common secrets locally before sending text to a provider:
 
-- GitHub tokens
-- OpenAI / Anthropic API keys
-- AWS credentials
-- Private keys
-- Variables named `SECRET`, `TOKEN`, `PASSWORD`, or `API_KEY`
+- GitHub tokens, classic and fine-grained
+- OpenAI keys (legacy, project, service account, admin) and Anthropic API keys
+- AWS access keys, temporary ones included, and secret keys
+- Slack tokens, Stripe live keys, Google API keys and JSON Web Tokens
+- Private keys, as whole armored blocks
+- Values assigned to a name that ends with `SECRET`, `TOKEN`, `PASSWORD`, `PASSWD`, `PWD`, `API_KEY`, `ACCESS_KEY`, `SECRET_KEY`, `PRIVATE_KEY` or `CLIENT_SECRET` as a word of its own, such as `DB_PASSWORD=…`, `apiKey: …` or `refresh_token=…` (not `max_tokens=…`, nor the shell's own `PWD=…`). A reference (`$TOKEN`, `process.env.API_KEY`), `null` or a placeholder (`<your-key>`) is not a secret.
 
-If a secret is detected, nothing is sent: `rp "…"` stops and suggests `--redact-secrets` or `--force`, the interactive editor refuses to send until the secret is removed, and the desktop app offers to redact it and continue.
+If a secret is detected, nothing is sent: `rp "…"` stops and suggests `--redact-secrets` or `--force`, the interactive editor refuses to send until the secret is removed, unless one of these two options opened it, and the desktop app offers to redact it and continue. Redaction replaces only the secret, so an assignment keeps its name: `DB_PASSWORD="[REDACTED]"`.
+
+Detection is pattern-based and best effort: a secret in a format it does not know can still get through.
 
 See [SECURITY.md](SECURITY.md) and [docs/privacy.md](docs/privacy.md).
 

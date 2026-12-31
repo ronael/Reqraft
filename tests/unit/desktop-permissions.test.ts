@@ -6,13 +6,24 @@ import {
   probePermissions,
   type PermissionsProbe,
 } from "@/apps/desktop/main/permissions.js";
+import { t } from "@/apps/desktop/main/i18n.js";
+import { MacosNoAnswerError } from "@/apps/desktop/main/macos.js";
+
+const answered = (): Promise<void> => Promise.resolve();
+/** Ce que le vrai osascript écrit quand l'Automatisation est refusée. */
+const refused = (): Promise<void> =>
+  Promise.reject(
+    new Error(
+      "36:74: execution error: Not authorized to send Apple events to System Events. (-1743)",
+    ),
+  );
 
 function createProbe(overrides: Partial<PermissionsProbe>): PermissionsProbe {
   return {
     platform: "darwin",
     env: {},
     isTrustedAccessibilityClient: () => false,
-    hasAutomation: () => Promise.resolve(false),
+    probe: refused,
     ...overrides,
   };
 }
@@ -22,7 +33,7 @@ describe("probePermissions (DESKTOP.md §5.9)", () => {
     const report = await probePermissions(
       createProbe({
         isTrustedAccessibilityClient: () => true,
-        hasAutomation: () => Promise.resolve(true),
+        probe: answered,
       }),
     );
 
@@ -38,7 +49,7 @@ describe("probePermissions (DESKTOP.md §5.9)", () => {
       platform: "darwin",
       env: {},
       isTrustedAccessibilityClient: () => false,
-      hasAutomation: () => Promise.resolve(false),
+      probe: refused,
     });
 
     expect(report.gap).toBe("both");
@@ -50,7 +61,7 @@ describe("probePermissions (DESKTOP.md §5.9)", () => {
     const report = await probePermissions(
       createProbe({
         isTrustedAccessibilityClient: () => true,
-        hasAutomation: () => Promise.resolve(false),
+        probe: refused,
       }),
     );
 
@@ -64,12 +75,44 @@ describe("probePermissions (DESKTOP.md §5.9)", () => {
     const report = await probePermissions(
       createProbe({
         isTrustedAccessibilityClient: () => false,
-        hasAutomation: () => Promise.resolve(true),
+        probe: answered,
       }),
     );
 
     expect(report.gap).toBe("accessibility");
     expect(report.message).toContain("Accessibility");
+  });
+
+  it("macOS : tout est accordé, mais la lecture échoue → pas de remplacement annoncé", async () => {
+    // La page Diagnostic annonçait un remplacement possible alors que chaque
+    // capture échouait : elle doit rapporter l'échec, sans accuser un réglage
+    // déjà accordé.
+    const report = await probePermissions(
+      createProbe({
+        isTrustedAccessibilityClient: () => true,
+        probe: () => Promise.reject(new Error("System Events got an error: … (-1728)")),
+      }),
+    );
+
+    expect(report).toMatchObject({
+      accessibility: true,
+      automation: true,
+      canReplace: false,
+      gap: "reading",
+    });
+    expect(report.message).toContain("(-1728)");
+  });
+
+  it("macOS : sans réponse à temps, l'Automatisation n'est pas dite accordée", async () => {
+    const report = await probePermissions(
+      createProbe({
+        isTrustedAccessibilityClient: () => true,
+        probe: () => Promise.reject(new MacosNoAnswerError()),
+      }),
+    );
+
+    expect(report).toMatchObject({ automation: false, canReplace: false, gap: "automation" });
+    expect(report.message).toBe(t("main.macosNoAnswer"));
   });
 
   it("macOS : aucune permission → mode dégradé explicite, jamais bloquant", async () => {
@@ -86,7 +129,7 @@ describe("probePermissions (DESKTOP.md §5.9)", () => {
         platform: "linux",
         env: { XDG_SESSION_TYPE: "wayland" },
         isTrustedAccessibilityClient: () => true,
-        hasAutomation: () => Promise.resolve(true),
+        probe: answered,
       }),
     );
 
@@ -95,15 +138,33 @@ describe("probePermissions (DESKTOP.md §5.9)", () => {
     expect(report.message).toContain("Wayland");
   });
 
-  it("X11 et Windows : aucune permission à demander", async () => {
-    for (const [platform, env] of [
-      ["linux", { XDG_SESSION_TYPE: "x11" }],
-      ["win32", {}],
-    ] as const) {
-      const report = await probePermissions(createProbe({ platform, env }));
-      expect(report.canReplace).toBe(true);
-      expect(report.gap).toBe("none");
-    }
+  it("Windows : aucune permission à demander, mais la lecture doit marcher", async () => {
+    const windows = { platform: "win32" } as const;
+
+    await expect(
+      probePermissions(createProbe({ ...windows, probe: answered })),
+    ).resolves.toMatchObject({ canReplace: true, gap: "none" });
+    await expect(
+      probePermissions(
+        createProbe({
+          ...windows,
+          probe: () => Promise.reject(new Error("Windows did not answer")),
+        }),
+      ),
+    ).resolves.toMatchObject({
+      canReplace: false,
+      gap: "reading",
+      message: expect.stringContaining("Windows did not answer") as string,
+    });
+  });
+
+  it("Linux : rien n'y colle encore, avec ou sans Wayland", async () => {
+    const report = await probePermissions(
+      createProbe({ platform: "linux", env: { XDG_SESSION_TYPE: "x11" }, probe: answered }),
+    );
+
+    expect(report).toMatchObject({ canReplace: false, gap: "linux" });
+    expect(report.message).toContain("Linux");
   });
 });
 

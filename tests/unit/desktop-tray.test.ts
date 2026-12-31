@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  createRunTrayState,
   suspendedTrayTooltip,
   trayIconPng,
   trayTooltip,
@@ -29,6 +30,28 @@ describe("tray icons (lot 4)", () => {
 
   it("la suspension remplace l'infobulle opérationnelle", () => {
     expect(suspendedTrayTooltip()).toBe("Reqraft — global shortcuts suspended");
+  });
+});
+
+describe("l'icône et les générations", () => {
+  it("reste occupée tant qu'une génération continue, puis dit comment la dernière a fini", () => {
+    // La capsule, le panneau et la fenêtre peuvent reformuler en même temps.
+    const stateAfter = createRunTrayState();
+
+    expect(stateAfter("start")).toBe("busy");
+    expect(stateAfter("start")).toBe("busy");
+    expect(stateAfter("done")).toBe("busy");
+    expect(stateAfter("start")).toBe("busy");
+    expect(stateAfter("cancelled")).toBe("busy");
+    expect(stateAfter("error")).toBe("error");
+  });
+
+  it("repart de zéro après chaque fin", () => {
+    const stateAfter = createRunTrayState();
+
+    expect(
+      (["start", "error", "start", "done", "start", "cancelled"] as const).map(stateAfter),
+    ).toEqual(["busy", "error", "busy", "repos", "busy", "repos"]);
   });
 });
 

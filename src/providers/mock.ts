@@ -28,7 +28,10 @@ export class MockProvider implements ProviderAdapter {
   }
 }
 
+/** The person's text, between the fences that `core/prompt-builder.ts` puts around it. */
 function extractOriginalInput(userPrompt: string): string {
-  const fenced = /```\n([\s\S]*?)\n```/.exec(userPrompt);
-  return (fenced?.[1] ?? userPrompt).trim();
+  const fence = /^`{3,}$/m.exec(userPrompt);
+  if (fence === null) return userPrompt.trim();
+  const [marks] = fence;
+  return userPrompt.slice(fence.index + marks.length, userPrompt.lastIndexOf(marks)).trim();
 }

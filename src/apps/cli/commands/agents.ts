@@ -1,11 +1,10 @@
-import os from "node:os";
 import process from "node:process";
-import readline from "node:readline";
 import { AGENTS, UNSUPPORTED_REASON_KEYS, type AgentSpec } from "@/agents/catalog.js";
 import { nodeAgentsPorts } from "@/agents/node-ports.js";
 import {
-  blockFor,
+  canBeAdded,
   enableCandidates,
+  linesToAdd,
   listedAgents,
   otherSupportedAgents,
   readAgentsStatus,
@@ -16,10 +15,9 @@ import {
 } from "@/agents/setup.js";
 import {
   displayPath,
+  EDIT_COMMAND_SINCE,
   isShellKind,
   shellLabel,
-  type ShellEnvironment,
-  type ShellKind,
   type ShellTarget,
 } from "@/agents/shell.js";
 import { writeClipboard } from "@/apps/cli/clipboard/clipboard.js";
@@ -27,8 +25,15 @@ import { normalizeReqraftError } from "@/core/errors.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
 import { formatUiError } from "@/shared/errors.js";
 import { detectColor } from "@/shared/terminal/capabilities.js";
+import {
+  currentShellEnvironment,
+  type KnownShell,
+  type ShellEnvironment,
+} from "@/shell/detector.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
+import { readYesOrNo } from "./confirmation.js";
 import { choose } from "./keys.js";
+import { InputClosedError, openQuestions } from "./questions.js";
 
 /**
  * `rp agents`: shows which terminal agents can hand their draft to Reqraft,
@@ -64,7 +69,7 @@ export function defaultAgentsDependencies(): AgentsCommandDependencies {
   const color = detectColor(process.env, process.stdout.isTTY);
   return {
     ports: nodeAgentsPorts(process.env.PATH),
-    environment: { env: process.env, platform: process.platform, home: os.homedir() || undefined },
+    environment: currentShellEnvironment(),
     output: console,
     interactive: process.stdin.isTTY && process.stdout.isTTY,
     color,
@@ -79,18 +84,18 @@ export function defaultAgentsDependencies(): AgentsCommandDependencies {
   };
 }
 
-function ask(question: string): Promise<boolean> {
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-  return new Promise((resolve) => {
-    rl.once("close", () => {
-      resolve(false);
-    });
-    rl.question(question, (answer) => {
-      const normalized = answer.trim().toLowerCase();
-      resolve(normalized === "" || ["o", "oui", "y", "yes"].includes(normalized));
-      rl.close();
-    });
-  });
+/** Enter accepts, as the question says. An input that closes gives no answer, and declines. */
+async function ask(question: string): Promise<boolean> {
+  const questions = openQuestions();
+  try {
+    const answer = await questions.ask(question);
+    return answer.trim() === "" || readYesOrNo(answer) === true;
+  } catch (error) {
+    if (error instanceof InputClosedError) return false;
+    throw error;
+  } finally {
+    questions.close();
+  }
 }
 
 export async function runAgents(
@@ -100,7 +105,7 @@ export async function runAgents(
 ): Promise<number> {
   const { output } = deps;
   if (options.prompt === true) {
-    output.log(t("agents.setupPrompt"));
+    output.log(t("agents.setupPrompt", { version: EDIT_COMMAND_SINCE }));
     return EXIT_CODES.SUCCESS;
   }
   if (options.shell !== undefined && !isShellKind(options.shell)) {
@@ -122,15 +127,7 @@ export async function runAgents(
       return EXIT_CODES.SUCCESS;
     }
     output.log("");
-    output.log(t("agents.linesFor", { file: status.shell.displayFile }));
-    output.log(
-      indent(
-        blockFor(
-          status.shell,
-          candidates.map((agent) => agent.spec),
-        ),
-      ),
-    );
+    showLines(status.shell, status, candidates, deps, t);
     output.log("");
     const choice = await deps.choose(t("agents.choose"), [
       t("agents.choice.write"),
@@ -180,6 +177,7 @@ function report(status: AgentsStatus, deps: AgentsCommandDependencies, t: Transl
       `  ${mark} ${agent.spec.label.padEnd(width)}  ${location}  ${stateOf(agent, t)}`.trimEnd(),
     );
   }
+  explainOwnDefinitions(shown, deps, t);
   const others = otherSupportedAgents(status);
   if (others.length > 0) {
     output.log(
@@ -196,14 +194,48 @@ function stateOf(agent: AgentState, t: Translator): string {
   if (agent.spec.support.kind !== "editor") {
     return t(UNSUPPORTED_REASON_KEYS[agent.spec.support.reason]);
   }
+  // Said of an agent that is not found too: the alias of its installer hides it.
+  if (agent.ownDefinition !== null && !agent.enabled) {
+    return t("agents.defined", agent.ownDefinition);
+  }
   if (agent.path === null) return "";
   return agent.enabled ? t("agents.on") : t("agents.off");
+}
+
+/** Why some agents are left out, and what the person can do about it. */
+function explainOwnDefinitions(
+  agents: readonly AgentState[],
+  { output }: AgentsCommandDependencies,
+  t: Translator,
+): void {
+  for (const { enabled, ownDefinition } of agents) {
+    if (ownDefinition !== null && !enabled) {
+      output.log(t("error.agents.commandDefined", ownDefinition));
+    }
+  }
+}
+
+/** What would be added to the shell's file, exactly. */
+function showLines(
+  shell: ShellTarget,
+  status: AgentsStatus,
+  agents: readonly AgentState[],
+  { output }: AgentsCommandDependencies,
+  t: Translator,
+): void {
+  const added = linesToAdd(
+    shell,
+    status,
+    agents.map((agent) => agent.spec),
+  );
+  output.log(t("agents.linesFor", { file: shell.displayFile }));
+  output.log(indent(added));
 }
 
 async function enable(
   status: AgentsStatus,
   deps: AgentsCommandDependencies,
-  settings: { shell?: ShellKind; agents: readonly AgentSpec[] },
+  settings: { shell?: KnownShell; agents: readonly AgentSpec[] },
   skipConfirmation: boolean,
   t: Translator,
 ): Promise<number> {
@@ -212,18 +244,11 @@ async function enable(
   const candidates = enableCandidates(status);
   if (candidates.length === 0) {
     deps.output.log(t("agents.nothingToEnable"));
+    explainOwnDefinitions(listedAgents(status), deps, t);
     return EXIT_CODES.SUCCESS;
   }
   if (!skipConfirmation && deps.interactive) {
-    deps.output.log(t("agents.linesFor", { file: shell.displayFile }));
-    deps.output.log(
-      indent(
-        blockFor(
-          shell,
-          candidates.map((agent) => agent.spec),
-        ),
-      ),
-    );
+    showLines(shell, status, candidates, deps, t);
     if (!(await deps.confirm(t("agents.confirm", { file: shell.displayFile })))) {
       return EXIT_CODES.SUCCESS;
     }
@@ -246,7 +271,7 @@ async function enable(
 async function disable(
   status: AgentsStatus,
   deps: AgentsCommandDependencies,
-  settings: { shell?: ShellKind; agents: readonly AgentSpec[] },
+  settings: { shell?: KnownShell; agents: readonly AgentSpec[] },
   t: Translator,
 ): Promise<number> {
   const shell = requireShell(status, deps, t);
@@ -265,17 +290,27 @@ async function disable(
 function printLines(status: AgentsStatus, deps: AgentsCommandDependencies, t: Translator): number {
   const shell = requireShell(status, deps, t);
   if (shell === null) return EXIT_CODES.INVALID_CONFIGURATION;
-  const installed = enableCandidates(status).map((agent) => agent.spec);
+  const installed = enableCandidates(status);
   // Nothing installed yet: the lines for every supported agent still work,
   // and do nothing until the agent arrives.
-  const agents = installed.length > 0 ? installed : status.agents.map((agent) => agent.spec);
-  deps.output.log(blockFor(shell, agents));
+  const agents = installed.length > 0 ? installed : status.agents.filter(canBeAdded);
+  if (agents.length === 0) {
+    deps.output.error(t("agents.nothingToEnable"));
+    return EXIT_CODES.SUCCESS;
+  }
+  deps.output.log(
+    linesToAdd(
+      shell,
+      status,
+      agents.map((agent) => agent.spec),
+    ),
+  );
   deps.output.error(t("agents.pasteHint", { file: shell.displayFile }));
   return EXIT_CODES.SUCCESS;
 }
 
 async function copyPrompt(deps: AgentsCommandDependencies, t: Translator): Promise<number> {
-  const prompt = t("agents.setupPrompt");
+  const prompt = t("agents.setupPrompt", { version: EDIT_COMMAND_SINCE });
   try {
     await deps.copy(prompt);
     deps.output.log(t("agents.promptCopied"));

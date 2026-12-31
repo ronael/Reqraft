@@ -13,6 +13,10 @@ pnpm add -g @reqraft/cli
 
 Après `pnpm setup`, relancez le terminal avant l'installation globale.
 
+L'interface interactive, ouverte par `rp` seul, a aussi besoin de
+[Bun](https://bun.sh). Toutes les autres commandes, `rp "ma demande"` comprise,
+ne demandent que Node.js 20 ou plus récent.
+
 ## Utilisation rapide
 
 ```bash
@@ -21,6 +25,12 @@ rp auth login openai  # si la clé choisie n'est pas déjà dans l'environnement
 rp doctor
 rp
 ```
+
+Sous Windows, tapez `reprompt` partout où cette page écrit `rp`. PowerShell a déjà
+sa propre commande `rp`, qui supprime des valeurs du registre. Pour un nom plus
+court, `reprompt alias set rq` permet de taper `rq` dans le prochain PowerShell
+ouvert. Les clés y passent par les variables d'environnement, `rp auth login`
+étant réservé à macOS et Linux.
 
 La dernière commande ouvre l'interface interactive. Pour une utilisation directe :
 
@@ -50,9 +60,10 @@ rp --profile frontend "améliore la card et fait qu'elle marche mobile"
 
 ## Dans Codex et Claude Code
 
-Tapez votre demande dans Codex ou Claude Code, appuyez sur **Ctrl+G**, et Reqraft
-la réécrit sur place, avec un avant/après que vous gardez, relancez ou annulez.
-Activez-le une fois :
+Tapez votre demande dans Codex ou Claude Code, puis appuyez sur **Ctrl+G** :
+Reqraft s'ouvre dessus et la réécrit. Renvoyez le résultat avec **Ctrl+Y**, ou
+quittez avec **Ctrl+C** en gardant votre brouillon. Il faut la version 0.7.0 ou
+une plus récente. Activez-le une fois :
 
 ```bash
 rp agents
@@ -72,6 +83,27 @@ consigne dans votre agent. Agents pris en charge, shells et dépannage :
 - `debug` — débogage
 - `review` — revue de code
 - `writing` — rédaction générale
+- `expert` — quelques mots deviennent un prompt complet
+
+Les autres profils gardent la demande telle qu'elle est et l'écrivent mieux.
+`expert` part d'une idée et écrit le prompt qu'un spécialiste donnerait à une
+IA :
+
+```bash
+rp --profile expert "créer un site de café"
+```
+
+Ce prompt demande une veille sur le domaine, puis les questions auxquelles vous
+seul pouvez répondre, chacune avec une recommandation, puis les bases de ce type
+de projet : webdesign, SEO et sécurité pour un site, sensations et difficulté
+pour un jeu. Une modification d'un logiciel existant reçoit ce qu'il faut lire
+d'abord, les pièges habituels et la preuve attendue. Tout autre sujet, d'une
+recette à une question juridique, reçoit les questions qui changent la réponse,
+et des sources officielles quand elles comptent.
+
+Rien n'est décidé à votre place : ce que vous n'avez pas dit devient une
+question. `--level minimal` et `--level complete` donnent un prompt plus court
+ou plus long, et `auto` ne choisit jamais ce profil.
 
 ## Providers
 

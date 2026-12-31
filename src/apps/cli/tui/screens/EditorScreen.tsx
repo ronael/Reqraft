@@ -12,6 +12,7 @@ import { Toast, type ToastTone } from "@/apps/cli/tui/components/Toast.js";
 import { ProfileActions } from "@/apps/cli/tui/components/ProfileActions.js";
 import { ProfileForm } from "@/apps/cli/tui/components/ProfileForm.js";
 import type { ProfileFormState } from "@/apps/cli/ui/profile-form.js";
+import type { ProfileOrigin } from "@/profiles/catalog.js";
 import { Stack } from "@/apps/cli/tui/primitives/Stack.js";
 import { theme, editorSurfaceOverhead } from "@/apps/cli/tui/theme/index.js";
 import { resolveLayout } from "@/apps/cli/tui/model/layout.js";
@@ -19,16 +20,11 @@ import { hasResult, isBusy, type ResultState } from "@/apps/cli/tui/model/result
 import {
   hasOverlay as isOverlayOpen,
   isActive,
+  isListOverlay,
   type OverlayState,
 } from "@/apps/cli/tui/model/overlay.js";
 import { isZoneFocused, type FocusState } from "@/apps/cli/tui/model/focus.js";
-import {
-  filterSelectOptions,
-  getModelOptions,
-  getProfileOptions,
-  getProviderOptions,
-  LEVEL_OPTIONS,
-} from "@/apps/cli/ui/modal-options.js";
+import { getPickerRows, takesTypedModel, type PickerId } from "@/apps/cli/ui/modal-options.js";
 import type { ResultViewMode } from "@/apps/cli/ui/result-view.js";
 import type { CommandId } from "@/apps/cli/tui/model/commands.js";
 import type { ToolbarValues } from "@/apps/cli/tui/components/Toolbar.js";
@@ -40,7 +36,13 @@ export interface ToastState {
   key: number;
 }
 
-export type PickerOverlayId = "profile" | "level" | "provider" | "model";
+/** What each picker is called, and what it says when nothing matches. */
+const PICKER_TEXTS = {
+  profile: { title: "tui.changeProfile", noMatch: "tui.picker.noMatch.profile" },
+  level: { title: "tui.changeLevel", noMatch: "tui.picker.noMatch.level" },
+  provider: { title: "tui.changeProvider", noMatch: "tui.picker.noMatch.provider" },
+  model: { title: "tui.changeModel", noMatch: "tui.picker.noMatch.model" },
+} as const satisfies Record<PickerId, unknown>;
 
 export interface EditorScreenProps {
   width: number;
@@ -54,6 +56,8 @@ export interface EditorScreenProps {
   overlay: OverlayState;
   settings: ToolbarValues;
   ready: boolean;
+  /** What it is busy with, when that is not a result. */
+  preparing?: string;
   toast: ToastState | null;
   /** Opened by `rp edit` on an agent's draft: the result goes back to the agent. */
   agentDraft?: boolean;
@@ -63,13 +67,13 @@ export interface EditorScreenProps {
   onFocusEditor?(): void;
   onCommand(id: CommandId): void;
   /** Selecting a value in a picker overlay, distinct from a CommandId. */
-  onOverlaySelect(overlay: PickerOverlayId, value: string): void;
+  onOverlaySelect(overlay: PickerId, value: string): void;
   /** Open form, or `null`. Owned by the app: this screen only draws it. */
   profileForm?: ProfileFormState | null;
   /** Profile the actions overlay applies to. */
   profileTarget?: string | null;
-  /** Whether that profile is local, and therefore writable. */
-  profileTargetIsLocal?: boolean;
+  /** Where that profile comes from: only a local one is writable. */
+  profileTargetOrigin?: ProfileOrigin;
   /** Id awaiting a delete confirmation. */
   pendingDelete?: string | null;
   onProfileInstructionsChange?(value: string): void;
@@ -94,6 +98,7 @@ export function EditorScreen({
   overlay,
   settings,
   ready,
+  preparing,
   toast,
   agentDraft = false,
   t,
@@ -103,7 +108,7 @@ export function EditorScreen({
   onOverlaySelect,
   profileForm = null,
   profileTarget = null,
-  profileTargetIsLocal = false,
+  profileTargetOrigin = "builtin",
   pendingDelete = null,
   onProfileInstructionsChange,
 }: Readonly<EditorScreenProps>): React.ReactNode {
@@ -185,6 +190,7 @@ export function EditorScreen({
         <Header
           values={settings}
           ready={ready}
+          preparing={preparing}
           t={t}
           compact={!layout.showMetadata}
           onActivate={onCommand}
@@ -219,14 +225,62 @@ export function EditorScreen({
           onOverlaySelect={onOverlaySelect}
           profileForm={profileForm}
           profileTarget={profileTarget}
-          profileTargetIsLocal={profileTargetIsLocal}
+          profileTargetOrigin={profileTargetOrigin}
           pendingDelete={pendingDelete}
           onProfileInstructionsChange={onProfileInstructionsChange}
         />
       )}
 
-      {toast !== null && <Toast key={toast.key} message={toast.message} tone={toast.tone} />}
+      {/* An open form says itself why it was refused. */}
+      {toast !== null && toast.message !== profileForm?.error && (
+        <Toast key={toast.key} message={toast.message} tone={toast.tone} terminalWidth={width} />
+      )}
     </box>
+  );
+}
+
+/** The four pickers: the same list, with other rows and other words. */
+function PickerOverlay({
+  picker,
+  overlay,
+  settings,
+  width,
+  height,
+  t,
+  onOverlaySelect,
+}: Readonly<{
+  picker: PickerId;
+  overlay: OverlayState;
+  settings: ToolbarValues;
+  width: number;
+  height: number;
+  t: Translator;
+  onOverlaySelect(overlay: PickerId, value: string): void;
+}>): React.ReactNode {
+  const typesModel = picker === "model" && takesTypedModel(settings.provider);
+  const search =
+    overlay.query === ""
+      ? t("tui.picker.searchHint")
+      : `${t("tui.picker.search")} ${overlay.query}`;
+  return (
+    <SelectPicker
+      title={t(PICKER_TEXTS[picker].title)}
+      open
+      options={getPickerRows(picker, settings, overlay.query, t)}
+      typing={typesModel ? t("tui.picker.modelHint") : search}
+      noMatch={typesModel ? undefined : t(PICKER_TEXTS[picker].noMatch)}
+      currentValue={settings[picker]}
+      highlighted={overlay.index}
+      terminalWidth={width}
+      terminalHeight={height}
+      // Only the profile picker manages anything; the other three are plain
+      // choices, and an action hint there would advertise a key that is inert.
+      hint={picker === "profile" ? t("tui.picker.profileHint") : undefined}
+      t={t}
+      onSelect={(value) => {
+        onOverlaySelect(picker, value);
+      }}
+    />
   );
 }
 
@@ -241,7 +295,7 @@ function Overlays({
   onOverlaySelect,
   profileForm,
   profileTarget,
-  profileTargetIsLocal,
+  profileTargetOrigin,
   pendingDelete,
   onProfileInstructionsChange,
 }: Readonly<{
@@ -253,47 +307,15 @@ function Overlays({
   width: number;
   t: Translator;
   onCommand(id: CommandId): void;
-  onOverlaySelect(overlay: PickerOverlayId, value: string): void;
+  onOverlaySelect(overlay: PickerId, value: string): void;
   // Always supplied by `EditorScreen`, which defaults them: this inner
   // component is not part of the screen's public surface.
   profileForm: ProfileFormState | null;
   profileTarget: string | null;
-  profileTargetIsLocal: boolean;
+  profileTargetOrigin: ProfileOrigin;
   pendingDelete: string | null;
   onProfileInstructionsChange?(value: string): void;
 }>): React.ReactNode {
-  const pickers: {
-    id: PickerOverlayId;
-    title: string;
-    options: { label: string; value: string }[];
-    current: string;
-  }[] = [
-    {
-      id: "profile",
-      title: t("tui.changeProfile"),
-      options: getProfileOptions(t),
-      current: settings.profile,
-    },
-    {
-      id: "level",
-      title: t("tui.changeLevel"),
-      options: LEVEL_OPTIONS,
-      current: settings.level,
-    },
-    {
-      id: "provider",
-      title: t("tui.changeProvider"),
-      options: getProviderOptions(),
-      current: settings.provider,
-    },
-    {
-      id: "model",
-      title: t("tui.changeModel"),
-      options: getModelOptions(settings.provider),
-      current: settings.model,
-    },
-  ];
-
   if (isActive(overlay, "profile-form") && profileForm !== null) {
     return (
       <ProfileForm
@@ -312,7 +334,7 @@ function Overlays({
       <ProfileActions
         open
         profileId={profileTarget}
-        isLocal={profileTargetIsLocal}
+        origin={profileTargetOrigin}
         highlighted={overlay.index}
         pendingDelete={pendingDelete}
         terminalWidth={width}
@@ -322,30 +344,16 @@ function Overlays({
     );
   }
 
-  const activePicker = pickers.find((picker) => isActive(overlay, picker.id));
-
-  if (activePicker) {
-    // Filtré ici ET dans `OpenTuiApp` : deux dérivations de la même fonction
-    // pure sur la même requête, donc le même tableau. Descendre la liste depuis
-    // l'app aurait été une troisième source de vérité à garder alignée.
-    const shown = filterSelectOptions(activePicker.options, overlay.query);
+  if (isListOverlay(overlay.active)) {
     return (
-      <SelectPicker
-        title={activePicker.title}
-        open
-        options={shown}
-        query={overlay.query}
-        currentValue={activePicker.current}
-        highlighted={overlay.index}
-        terminalWidth={width}
-        terminalHeight={height}
-        // Only the profile picker manages anything; the other three are plain
-        // choices, and an action hint there would advertise a key that is inert.
-        hint={activePicker.id === "profile" ? t("tui.picker.profileHint") : undefined}
+      <PickerOverlay
+        picker={overlay.active}
+        overlay={overlay}
+        settings={settings}
+        width={width}
+        height={height}
         t={t}
-        onSelect={(value) => {
-          onOverlaySelect(activePicker.id, value);
-        }}
+        onOverlaySelect={onOverlaySelect}
       />
     );
   }

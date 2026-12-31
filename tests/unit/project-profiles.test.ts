@@ -1,11 +1,17 @@
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { loadProfileCatalog, getProfileOrigin } from "@/profiles/catalog.js";
 import { getProfile, listProfiles } from "@/profiles/registry.js";
-import { PROFILE_FILE_EXTENSION } from "@/profiles/local-store.js";
-import { runProfilesEdit, runProfilesRemove } from "@/apps/cli/commands/profiles.js";
+import { PROFILE_FILE_EXTENSION, readLocalProfile } from "@/profiles/local-store.js";
+import {
+  runProfilesDuplicate,
+  runProfilesEdit,
+  runProfilesExport,
+  runProfilesRemove,
+} from "@/apps/cli/commands/profiles.js";
+import { createProfileServices } from "@/apps/cli/tui/app/profile-services.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 
 /**
@@ -182,5 +188,82 @@ describe("les surfaces refusent d'écrire dans le dépôt", () => {
 
     expect(exitCode).toBe(EXIT_CODES.INVALID_INPUT);
     expect(errors.join("\n")).toContain(".reqraft/profiles");
+  });
+});
+
+describe("a project's profile can be copied and exported, as its refusals advise", () => {
+  const TEAM = { ...profile("sav", "SAV équipe"), extends: "clean" };
+  let userDir: string;
+
+  /** What a command printed, with the project's `sav` hiding a personal one. */
+  function captured(): {
+    output: { log(message: string): void; error(message: string): void };
+    logs: string[];
+    errors: string[];
+  } {
+    const logs: string[] = [];
+    const errors: string[] = [];
+    return {
+      output: {
+        log: (message) => logs.push(message),
+        error: (message) => errors.push(message),
+      },
+      logs,
+      errors,
+    };
+  }
+
+  beforeEach(async () => {
+    userDir = await profileDirectory({ sav: profile("sav", "SAV perso") });
+    await loadProfileCatalog({
+      profilesDir: userDir,
+      projectProfilesDir: await profileDirectory({ sav: TEAM }),
+    });
+  });
+
+  it("copies the profile that applies here, with its base", async () => {
+    const { output, errors } = captured();
+
+    const exitCode = await runProfilesDuplicate("sav", "ma-copie", {
+      output,
+      profilesDir: userDir,
+    });
+
+    expect(errors).toEqual([]);
+    expect(exitCode).toBe(EXIT_CODES.SUCCESS);
+    await expect(readLocalProfile("ma-copie", userDir)).resolves.toEqual({
+      ...TEAM,
+      id: "ma-copie",
+    });
+    // The personal profile it hides is not the one that was asked for.
+    await expect(readLocalProfile("sav", userDir)).resolves.toMatchObject({ name: "SAV perso" });
+  });
+
+  it("exports it, under its own identifier or another", async () => {
+    const plain = captured();
+    const renamed = captured();
+
+    await runProfilesExport("sav", { output: plain.output, profilesDir: userDir });
+    await runProfilesExport("sav", {
+      output: renamed.output,
+      profilesDir: userDir,
+      exportId: "sav-equipe",
+    });
+
+    expect(JSON.parse(plain.logs[0] ?? "")).toEqual(TEAM);
+    expect(JSON.parse(renamed.logs[0] ?? "")).toEqual({ ...TEAM, id: "sav-equipe" });
+    // Nothing to explain: it is no built-in, and the new identifier was asked for.
+    expect([...plain.errors, ...renamed.errors]).toEqual([]);
+  });
+
+  it("gives the interface the same profile to copy and to export", async () => {
+    const exportDir = await profileDirectory({});
+    const services = createProfileServices({ profilesDir: userDir, exportDir });
+
+    await expect(services.read("sav")).resolves.toEqual(TEAM);
+    const file = await services.exportToFile("sav");
+    expect(JSON.parse(await readFile(file, "utf8"))).toEqual(TEAM);
+    // A built-in has no file: its copy starts from the whole profile.
+    await expect(services.read("clean")).resolves.toMatchObject({ id: "clean" });
   });
 });

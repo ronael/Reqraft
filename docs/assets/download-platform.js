@@ -19,7 +19,7 @@ export const DOWNLOAD_TARGETS = {
     releaseStatus: "Desktop Alpha",
     installTitle: "Before installing on Windows",
     installDetail:
-      "Without a verified publisher signature, Windows SmartScreen may show a security warning. Check the release notes before running the installer.",
+      "The installer is not signed yet, so Windows SmartScreen may stop it: choose More info, then Run anyway. The release notes have the full steps.",
   },
   linux: {
     label: "Download for Linux",

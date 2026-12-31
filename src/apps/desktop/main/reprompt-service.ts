@@ -8,16 +8,17 @@ import { createTranslator, type Translator } from "@/i18n/translate.js";
 import { AUTO_PROFILE_ID } from "@/profiles/profile-ids.js";
 import { resolveProfile } from "@/profiles/registry.js";
 import { resolveEffectiveLevel } from "@/profiles/level.js";
-import { describeUiError, type UiError } from "@/shared/errors.js";
+import type { UiError } from "@/shared/errors.js";
 import { redactSecrets } from "@/utils/redaction.js";
 import { IPC_CHANNELS } from "@/apps/desktop/shared/ipc-channels.js";
 import type {
+  LastRun,
   RepromptStartRequest,
   RepromptStartResponse,
   RunErrorPayload,
 } from "@/apps/desktop/shared/ipc-contract.js";
 import { mainLocale, t as desktopT } from "./i18n.js";
-import { DESKTOP_PROVIDER_ADVICE } from "./provider-advice.js";
+import { describeDesktopRunError } from "./provider-advice.js";
 
 /** Minimal slice of `WebContents`, injected so the service stays testable. */
 export interface RunEventSender {
@@ -28,6 +29,12 @@ export interface RunEventSender {
 export interface RepromptServiceDependencies {
   executeReprompt: typeof executeReprompt;
   loadConfig: () => Promise<Config>;
+  /**
+   * Reads the local profiles again before a run resolves one. `rp profiles`
+   * writes the same files: without it, a profile created there was unknown until
+   * the next launch, and a changed one kept its old instructions.
+   */
+  loadProfiles?: () => Promise<unknown>;
   env: NodeJS.ProcessEnv;
   translator?: Translator;
   createRunId?: () => string;
@@ -54,6 +61,14 @@ export class RepromptService {
   private readonly controllers = new Map<string, AbortController>();
   private readonly results = new Map<string, RepromptResult>();
   /**
+   * What an interrupted run had already shown, keyed by its runId.
+   *
+   * §8.2 leaves that text on screen, editable, so the window can still copy
+   * or replace it. Held under the same rule as `results`: one entry per
+   * window, dropped when the window starts another run.
+   */
+  private readonly partials = new Map<string, string>();
+  /**
    * The run each window started last, keyed by its event sender.
    *
    * A window only ever accepts the result of its latest run: the capsule and
@@ -62,11 +77,9 @@ export class RepromptService {
    * every run until the app quits.
    */
   private readonly latestRuns = new WeakMap<RunEventSender, string>();
-  private readonly translator: Translator;
   private readonly schedule: (callback: () => void) => void;
 
   constructor(private readonly dependencies: RepromptServiceDependencies) {
-    this.translator = dependencies.translator ?? createTranslator(mainLocale());
     this.schedule = dependencies.schedule ?? ((callback) => setTimeout(callback, 0));
   }
 
@@ -95,6 +108,7 @@ export class RepromptService {
     this.forgetPreviousRun(sender, runId);
 
     const config = await this.dependencies.loadConfig();
+    await this.dependencies.loadProfiles?.();
     const profileId = request.profileId ?? config.defaultProfile;
     const { profile } = resolveProfile(profileId);
 
@@ -117,11 +131,73 @@ export class RepromptService {
     return this.results.get(runId);
   }
 
+  /**
+   * The text `result:accept` may apply for this run: its result, or what it
+   * had shown before it was interrupted. `undefined` once the window has
+   * moved on, or when the run produced nothing.
+   */
+  acceptableText(runId: string): string | undefined {
+    return this.results.get(runId)?.rewritten ?? this.partials.get(runId);
+  }
+
+  /**
+   * Passes a window's last run to another window: its result, or what it had
+   * shown before it was interrupted.
+   *
+   * The panel continues in the Reqraft window, and the text it shows must stay
+   * copyable there: the run now belongs to the window that shows it, and the
+   * panel lets go of it, as it does when it starts another run. Null when there
+   * is nothing to pass — a run still in flight keeps talking to the window that
+   * started it.
+   */
+  handOver(from: RunEventSender, to: RunEventSender): LastRun | null {
+    const runId = this.latestRuns.get(from);
+    const run = runId === undefined ? null : this.leftBy(runId);
+    if (run === null) return null;
+    this.latestRuns.delete(from);
+    this.forgetPreviousRun(to, run.runId);
+    return run;
+  }
+
+  /** The text a run left in its window, whole or interrupted. */
+  private leftBy(runId: string): LastRun | null {
+    const result = this.results.get(runId);
+    if (result !== undefined) return { runId, result };
+    const partial = this.partials.get(runId);
+    return partial === undefined ? null : { runId, partial };
+  }
+
+  /**
+   * The person closed the window, which only hides: its run in progress stops,
+   * and what it holds stays acceptable, since reopening it shows that again.
+   *
+   * Left alone, the run would go on spending the provider's tokens for a window
+   * nobody sees any more.
+   */
+  stop(sender: RunEventSender): void {
+    const runId = this.latestRuns.get(sender);
+    if (runId !== undefined) this.cancel(runId);
+  }
+
+  /**
+   * A window is gone, with everything it showed: its run stops, and what it
+   * held is dropped, since nothing can accept it any more.
+   */
+  release(sender: RunEventSender): void {
+    const runId = this.latestRuns.get(sender);
+    if (runId === undefined) return;
+    this.latestRuns.delete(sender);
+    this.controllers.get(runId)?.abort();
+    this.results.delete(runId);
+    this.partials.delete(runId);
+  }
+
   /** The window moves on: the result of its previous run can no longer be accepted. */
   private forgetPreviousRun(sender: RunEventSender, runId: string): void {
     const previous = this.latestRuns.get(sender);
     if (previous !== undefined) {
       this.results.delete(previous);
+      this.partials.delete(previous);
     }
     this.latestRuns.set(sender, runId);
   }
@@ -133,8 +209,11 @@ export class RepromptService {
     controller: AbortController,
     config: Config,
   ): Promise<void> {
-    const t = this.translator;
+    // Read at each run: the setup can change the language while the app runs.
+    const t = this.dependencies.translator ?? createTranslator(mainLocale());
     const providerId = request.providerId ?? config.defaultProvider;
+    /** The text the window has received so far, delta after delta. */
+    let shownText = "";
     this.dependencies.onRunEvent?.("start");
     try {
       // The local secret policy applies before any text leaves the machine,
@@ -181,6 +260,7 @@ export class RepromptService {
         timeoutMs: config.timeoutMs,
         maxOutputTokens: config.maxOutputTokens,
         outputLanguage: config.outputLanguage === "auto" ? undefined : config.outputLanguage,
+        fallbackLanguage: t("reprompt.interfaceLanguage"),
         signal: controller.signal,
         onDelta: (chunk) => {
           raw += chunk;
@@ -192,6 +272,7 @@ export class RepromptService {
               chunk: text.slice(sentPreviewLength),
             });
             sentPreviewLength = text.length;
+            shownText = text;
           }
         },
       });
@@ -205,14 +286,22 @@ export class RepromptService {
       this.dependencies.onRunEvent?.("done");
     } catch (error) {
       if (controller.signal.aborted) {
+        // The window keeps what it received (§8.2): it must stay acceptable,
+        // or ⏎ and ⌘C would answer « failed » on a text still on screen.
+        if (shownText !== "" && this.latestRuns.get(sender) === runId) {
+          this.partials.set(runId, shownText);
+        }
         this.emit(sender, IPC_CHANNELS.runCancelled, { runId });
         this.dependencies.onRunEvent?.("cancelled");
         return;
       }
-      this.emit(sender, IPC_CHANNELS.runError, {
+      const { error: uiError, settingsTab } = describeDesktopRunError(error, providerId, t);
+      const failure: RunErrorPayload = {
         runId,
-        error: describeUiError(error, providerId, t, DESKTOP_PROVIDER_ADVICE),
-      });
+        error: uiError,
+        ...(settingsTab === undefined ? {} : { settingsTab }),
+      };
+      this.emit(sender, IPC_CHANNELS.runError, failure);
       this.dependencies.onRunEvent?.("error");
     } finally {
       this.controllers.delete(runId);

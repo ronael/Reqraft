@@ -29,8 +29,8 @@ dossier `.git`.
 
 ```sh
 # >>> reqraft agents >>>
-codex() { VISUAL="rp edit" command codex "$@"; }
-claude() { VISUAL="rp edit" command claude "$@"; }
+function codex { VISUAL="rp edit" command codex "$@"; }
+function claude { VISUAL="rp edit" command claude "$@"; }
 # <<< reqraft agents <<<
 ```
 
@@ -43,9 +43,12 @@ s'applique de la même façon.
 Quand l'app Reqraft est ouverte, Ctrl+G montre le brouillon dans la capsule
 plutôt que dans le terminal : l'avant et l'après, le profil et le niveau, et un
 résultat que vous pouvez retoucher. **Remplacer** le renvoie à l'agent et
-ramène le terminal au premier plan ; fermer la capsule laisse votre brouillon
-tel quel. App fermée, ou agent lancé en SSH, la relecture reste dans le
-terminal.
+ramène le terminal au premier plan. Votre brouillon reste tel quel si vous
+fermez la capsule, si vous l'ouvrez pour autre chose ou si vous appuyez sur
+Échap dans le terminal. Copier le résultat ne met pas fin à la relecture.
+
+La relecture reste dans le terminal quand l'app est fermée, quand l'agent tourne
+en SSH et quand vous donnez vous-même un profil ou un niveau à `rp edit`.
 
 Réglages › Agents IA › Relecture choisit entre les deux.
 
@@ -64,8 +67,9 @@ rend votre brouillon.
 
 ## L'activer
 
-Il faut l'outil en ligne de commande, `rp`. Si vous n'avez que l'app desktop,
-installez-le d'abord :
+Il faut l'outil en ligne de commande, `rp`, en version 0.7.0 ou plus récente :
+une version plus ancienne rend votre brouillon tel quel. Si vous n'avez que l'app
+desktop, ou un `rp` plus ancien, lancez d'abord ceci :
 
 ```sh
 npm install -g @reqraft/cli
@@ -124,14 +128,27 @@ documentation quand le code est fermé.
 ## Shells
 
 Reqraft écrit pour le shell nommé par `SHELL`, ou PowerShell sous Windows.
-`rp agents --shell <nom>` en choisit un autre.
+`rp agents --shell <nom>` en choisit un autre. Sous macOS et Linux, l'app
+desktop demande à votre shell de connexion où sont ses fichiers, et écrit dans
+le même. Sous Windows, elle écrit pour Windows PowerShell 5.1 : lancez
+`rp agents` dans PowerShell 7 pour brancher celui-là.
 
 | Shell | Fichier | Ligne pour Codex |
 |---|---|---|
-| zsh | `~/.zshrc` | `codex() { VISUAL="rp edit" command codex "$@"; }` |
-| bash | `~/.bashrc` | la même qu'en zsh |
+| zsh | `~/.zshrc`, ou celui de `ZDOTDIR` | `function codex { VISUAL="rp edit" command codex "$@"; }` |
+| bash | `~/.bashrc` ; sous macOS, `~/.bash_profile` ou le profil que vous avez déjà, sauf s'il lit `~/.bashrc` | la même qu'en zsh |
 | fish | `~/.config/fish/config.fish` | `function codex --wraps codex; VISUAL="rp edit" command codex $argv; end` |
-| PowerShell | `$PROFILE` (`Documents/PowerShell/Microsoft.PowerShell_profile.ps1`) | une fonction `codex` qui règle `$env:VISUAL` le temps de l'appel, puis le rétablit |
+| PowerShell | le profil du PowerShell qui lance `rp`, 5.1 (`Documents/WindowsPowerShell`) ou 7 (`Documents/PowerShell`) | une fonction `codex` qui règle `$env:VISUAL` le temps de l'appel, puis le rétablit |
+
+Un alias à vous comme `alias codex="codex --yolo"` marche toujours en zsh et en
+bash, et passe lui aussi par Reqraft. Toute autre définition de la commande,
+fonction ou alias vers un autre programme, reste telle que vous l'avez écrite :
+Reqraft donne sa ligne et n'ajoute rien. Pour brancher cet agent, réglez
+`VISUAL` dans votre propre définition :
+
+```sh
+alias claude='VISUAL="rp edit" ~/.claude/local/claude'
+```
 
 ## Quand ça ne marche pas
 
@@ -148,5 +165,12 @@ que `rp --version` marche dans ce terminal, puis lancez `rp doctor`.
 brouillon inchangé. Dans la relecture courte, la raison reste affichée jusqu'à
 ce que vous appuyiez sur Entrée.
 
+**« La commande est déjà définie ligne … »** : votre fichier de démarrage lui
+donne un sens à lui, voir [Shells](#shells).
+
+**« Un bloc de Reqraft est abîmé dans … »** : une des deux marques qui entourent
+les lignes de Reqraft manque, ou le bloc s'y trouve deux fois. Reqraft ne change
+rien tant que le fichier n'a pas un bloc entier, ou aucun.
+
 **Le retirer** : `rp agents --disable`, ou **Désactiver** dans Réglages ›
-Agents IA, retire le bloc et laisse le reste du fichier tel quel.
+Agents IA, retire les lignes de Reqraft et laisse le reste du fichier tel quel.

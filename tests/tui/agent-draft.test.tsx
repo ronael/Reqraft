@@ -3,7 +3,9 @@ import { describe, expect, test } from "bun:test";
 import { act } from "react";
 import { testRender } from "@opentui/react/test-utils";
 import { registerRendererTeardown, trackRenderer } from "./harness.js";
-import { OpenTuiApp, type TuiServices } from "@/apps/cli/tui/app/OpenTuiApp.js";
+import type { RepromptCliOptions } from "@/apps/cli/commands/reprompt.js";
+import { OpenTuiApp } from "@/apps/cli/tui/app/OpenTuiApp.js";
+import type { TuiServices } from "@/apps/cli/tui/app/services.js";
 import type { AgentDraftSession } from "@/apps/cli/tui/app/use-agent-draft.js";
 import { DEFAULT_CONFIG } from "@/config/loader.js";
 import type { ExecuteRepromptInput } from "@/application/reprompt.js";
@@ -25,7 +27,8 @@ function services(executed: ExecuteRepromptInput[], bootstrapFails = false): Tui
     bootstrap: () =>
       bootstrapFails
         ? Promise.reject(new Error("no provider"))
-        : Promise.resolve({ config: { ...DEFAULT_CONFIG } }),
+        : // Copying after a rewrite is a setting: it must not apply here.
+          Promise.resolve({ config: { ...DEFAULT_CONFIG, copyAfterGeneration: true } }),
     profiles: {
       reload: () => Promise.resolve(),
       read: () => Promise.reject(new Error("not used")),
@@ -33,7 +36,7 @@ function services(executed: ExecuteRepromptInput[], bootstrapFails = false): Tui
       update: () => Promise.reject(new Error("not used")),
       remove: () => Promise.reject(new Error("not used")),
       exportToFile: () => Promise.reject(new Error("not used")),
-      defaultProfile: () => Promise.resolve("auto"),
+      defaultProfiles: () => Promise.resolve(["auto"]),
       openInEditor: () => Promise.reject(new Error("not used")),
     },
     execute: (input) => {
@@ -59,17 +62,22 @@ function services(executed: ExecuteRepromptInput[], bootstrapFails = false): Tui
   };
 }
 
-async function mountDraft(options: { bootstrapFails?: boolean } = {}) {
+async function mountDraft(
+  options: { bootstrapFails?: boolean; useFails?: boolean; asked?: RepromptCliOptions } = {},
+) {
   const executed: ExecuteRepromptInput[] = [];
   const used: string[] = [];
   const exits: string[] = [];
   const session: AgentDraftSession = {
     draft: DRAFT,
     use: (text) => {
+      if (options.useFails === true) return Promise.reject(new Error("read-only file"));
       used.push(text);
       return Promise.resolve();
     },
   };
+  // What `rp edit` opens the interface with.
+  const asked: RepromptCliOptions = { ...options.asked, copy: false };
 
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   let mounted!: Awaited<ReturnType<typeof testRender>>;
@@ -78,6 +86,7 @@ async function mountDraft(options: { bootstrapFails?: boolean } = {}) {
       <OpenTuiApp
         t={t}
         services={services(executed, options.bootstrapFails)}
+        options={asked}
         agentDraft={session}
         onExit={() => exits.push("exit")}
       />,
@@ -121,11 +130,26 @@ describe("OpenTuiApp · an agent's draft", () => {
     expect(frame).toContain(t("tui.agentDraft.hint", { use: "^Y", exit: "^C" }));
   });
 
+  test("rewrites with the profile and the level given to `rp edit`", async () => {
+    const screen = await mountDraft({ asked: { profile: "writing", level: "minimal" } });
+    expect(screen.executed).toHaveLength(1);
+    expect(screen.executed[0]).toMatchObject({ profileId: "writing", level: "minimal" });
+  });
+
   test("^Y sends the rewrite back, then leaves", async () => {
     const screen = await mountDraft();
     await screen.key("y");
     expect(screen.used).toEqual([`REWRITTEN: ${DRAFT}`]);
     expect(screen.exits).toEqual(["exit"]);
+  });
+
+  test("a result that could not be sent stays there, with the reason", async () => {
+    const screen = await mountDraft({ useFails: true });
+    await screen.key("y");
+    expect(screen.exits).toEqual([]);
+    const frame = screen.frame();
+    expect(frame).toContain("read-only file");
+    expect(frame).toContain(`REWRITTEN: ${DRAFT}`);
   });
 
   test("^C leaves without sending anything", async () => {
