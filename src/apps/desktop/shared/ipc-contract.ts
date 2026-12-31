@@ -1066,6 +1066,12 @@ export interface CapsuleOpenedPayload {
   id: number;
   mode: "capture" | "input";
   /**
+   * The capsule was already on screen when the capture shortcut was pressed.
+   * With nothing to capture, what someone was writing in it stays; in a
+   * capsule that was closed, that text has no reason to come back.
+   */
+  wasOnScreen?: boolean;
+  /**
    * Opened by the direct-replace shortcut: the capture flow, whose result is
    * applied as soon as it is ready and judged safe — see
    * `renderer/capsule/auto-apply.ts` for when it is not.
@@ -1114,6 +1120,9 @@ export const CapsuleResizeRequestSchema = z
   .object({ height: z.number().int().min(80).max(4000) })
   .strict();
 export type CapsuleResizeRequest = z.infer<typeof CapsuleResizeRequestSchema>;
+
+/** The opening the capsule has just drawn, by the number it was announced with. */
+export const CapsulePaintedRequestSchema = z.object({ id: z.number().int().positive() }).strict();
 
 // Re-exported so the renderer gets fully typed payloads without ever
 // importing the core, even for types (DESKTOP.md §4.2).
@@ -1183,6 +1192,8 @@ export interface ReqraftBridge {
   capsulePending(): Promise<CapsulePendingResponse>;
   /** Propose une hauteur pour la fenêtre capsule ; le principal l'arbitre. */
   resizeCapsule(height: number): Promise<void>;
+  /** Dit que cette ouverture est dessinée : la fenêtre peut se montrer. */
+  capsulePainted(openingId: number): Promise<void>;
   /** Sans onglet, les Réglages s'ouvrent sur leur onglet par défaut. */
   openSettings(tab?: SettingsTabId): Promise<void>;
   openWelcomeTour(): Promise<void>;

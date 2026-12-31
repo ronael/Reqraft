@@ -111,6 +111,24 @@
   notification area is open, takes the selection of the application in front.
   The panel kept the keyboard, so the capsule rewrote the panel's last result
   as if it were that selection, and Enter would have pasted it there.
+- Nothing of the previous capsule comes back in the next one. After the empty
+  capsule, a selection could receive the answer of that earlier rewrite, or open
+  under the list of profiles left open; and the empty capsule opened on the text
+  of the last selection. Each opening now starts afresh, and stops the rewrite
+  it takes the place of.
+- What you type in the empty capsule is kept, with its profile and its level,
+  until its rewrite is pasted or copied. It comes back after a selection, or
+  after esc.
+- The capture shortcut, pressed while the empty capsule has the keyboard, takes
+  the selection behind it. It used to do nothing. With nothing selected, the
+  text being written stays.
+- With nothing selected, the capsule no longer offers a result Reqraft copied
+  itself as if it were the text you had copied.
+- On macOS, the capsule appears once it has drawn what it now holds. It could
+  show its previous text for a moment first.
+- Reqraft no longer uses the processor while it waits in the background. From
+  launch until the capsule was first opened, its hidden window kept an animation
+  running, for about a tenth of a processor core.
 - On Windows, the capture shortcut pressed over a terminal no longer stops the
   command running there. Reqraft copied with Ctrl+C, which interrupts a command
   when nothing is selected. It now uses Ctrl+Insert and Shift+Insert in the

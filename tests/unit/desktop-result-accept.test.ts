@@ -39,6 +39,35 @@ describe("result:accept", () => {
     expect(harness.clipboard.writeText).toHaveBeenCalledWith("demande reformulée");
   });
 
+  it("mode copy : retient ce qui est copié, et seulement si ça l'a été", async () => {
+    // Une capture sans sélection propose le texte copié : ce résultat n'est pas
+    // un texte de l'utilisateur à reformuler (voir `CaptureService`).
+    const harness = setup({});
+    const rememberCopy = vi.fn();
+    registerIpcHandlers({
+      ipcMain: harness.ipcMain,
+      clipboard: harness.clipboard,
+      service: new RepromptService({
+        executeReprompt: streamingExecute(),
+        loadConfig: () => Promise.resolve(MOCK_CONFIG),
+        env: {},
+        createRunId: () => "run-1",
+      }),
+      captureService: { rememberCopy } as never,
+    });
+    await finishRun(harness);
+    const copy = { runId: "run-1", mode: "copy", text: "repris à la main" };
+    await harness.ipcMain.invoke(IPC_CHANNELS.resultAccept, copy, harness.sender);
+    harness.clipboard.readText = () => "gardé par un autre programme";
+    await harness.ipcMain.invoke(
+      IPC_CHANNELS.resultAccept,
+      { ...copy, text: "pas copié" },
+      harness.sender,
+    );
+
+    expect(rememberCopy.mock.calls).toEqual([["repris à la main"]]);
+  });
+
   it("mode copy : le dit quand un autre programme garde le presse-papiers", async () => {
     const harness = setup({});
     await finishRun(harness);

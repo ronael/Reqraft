@@ -10,6 +10,7 @@ import { permissionField } from "./native-permission.js";
 import type { DesktopNativeBridge } from "./native-bridge.js";
 import type { CaptureSelectionResponse } from "@/apps/desktop/shared/ipc-contract.js";
 import { t } from "./i18n.js";
+import { fromSystemLineBreaks } from "./line-breaks.js";
 import { isTerminal } from "./terminals.js";
 
 /**
@@ -31,6 +32,8 @@ export class CaptureService {
   private stashed: CaptureSelectionResponse | null = null;
   private capturing = false;
   private pasting: Promise<ReplaceOutcome> | null = null;
+  /** The last result a window of Reqraft copied. */
+  private copiedResult: string | null = null;
 
   constructor(private readonly dependencies: CaptureServiceDependencies) {
     this.focus = dependencies.focus ?? new FocusTracker();
@@ -80,11 +83,30 @@ export class CaptureService {
             // « rien de sélectionné » de « permission refusée ».
             reason: outcome.reason,
             ...(outcome.permission === undefined ? {} : { permission: outcome.permission }),
-            ...(outcome.clipboardText === undefined
-              ? {}
-              : { clipboardText: outcome.clipboardText }),
+            ...(this.isUsersOwn(outcome.clipboardText)
+              ? { clipboardText: outcome.clipboardText }
+              : {}),
           };
     return this.stashed;
+  }
+
+  /**
+   * A result a window of Reqraft just copied. A capture that finds nothing
+   * offers the text the user had copied: that result is not theirs to rewrite
+   * again, and it read as the previous rewrite coming back in place of the
+   * selection.
+   */
+  rememberCopy(result: string): void {
+    this.copiedResult = fromSystemLineBreaks(result);
+  }
+
+  private isUsersOwn(clipboardText: string | undefined): clipboardText is string {
+    return clipboardText !== undefined && clipboardText !== this.copiedResult;
+  }
+
+  /** The capsule was given a selection, and still works on it. */
+  get holdsSelection(): boolean {
+    return this.capturedText() !== undefined;
   }
 
   /**
