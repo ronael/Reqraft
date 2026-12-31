@@ -103,7 +103,7 @@ export function AgentsTab(props: Readonly<AgentsTabProps>): React.JSX.Element {
   };
 
   const unread = loadError !== null && (
-    <InlineMessage tone="error" role="alert">
+    <InlineMessage tone="error" role="alert" className="settings-config-notice">
       {loadError}
     </InlineMessage>
   );
@@ -310,6 +310,9 @@ function AgentRow(
 ): React.JSX.Element {
   const { agent, t } = props;
   const logo = AGENT_LOGOS[agent.id];
+  // Pasted beside a definition of the person's own, it would replace it.
+  const lineToPaste =
+    props.lineShown && agent.reason === null && !agent.enabled ? agent.line : null;
   return (
     <div className="provider-row">
       {logo === undefined ? (
@@ -339,9 +342,9 @@ function AgentRow(
             ? t("settings.agents.notFound")
             : t("settings.agents.found", { path: agent.path })}
         </span>
-        {props.lineShown && agent.line !== null && !agent.enabled && (
+        {lineToPaste !== null && (
           <>
-            <code className="agents-command">{agent.line}</code>
+            <code className="agents-command">{lineToPaste}</code>
             <span className="settings-row-detail">
               {t("settings.agents.manualHint", { file: props.shellFile })}
             </span>

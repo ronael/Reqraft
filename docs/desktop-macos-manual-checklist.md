@@ -28,7 +28,7 @@ volontairement ni aux permissions, ni aux frappes système, ni au presse-papiers
 
 - [ ] Le `.dmg` monte, l'app se copie dans `/Applications`, se lance au premier
       double-clic (override Gatekeeper attendu tant que non signée/notarisée).
-- [ ] Installation vierge : les six écrans de découverte sont lisibles à la
+- [ ] Installation vierge : les sept écrans de découverte sont lisibles à la
       taille par défaut, les points de progression suivent la navigation, les
       flèches gauche/droite fonctionnent et « Passer » ouvre la configuration.
 - [ ] Configuration existante incomplète (clé retirée) : la réparation s'ouvre
@@ -258,3 +258,25 @@ Tester dans **trois applications différentes** (ex. Safari, Notes, VS Code).
       ralentissement progressif.
 - [ ] Reporter les valeurs mesurées dans `docs/internal/WORKLOG.md` avec la
       version testée et le matériel.
+
+## 14. Ctrl+G dans un agent du terminal
+
+Avec Codex ou Claude Code, et la commande `rp` de la même version que l'app.
+Tant que cette version n'est pas publiée, `pnpm pack` fabrique l'archive de la
+commande et `npm install -g` l'installe. Garder d'abord une copie du fichier de
+démarrage du shell.
+
+- [ ] Réglages › Agents IA : la commande `rp`, le shell, son fichier et les
+      agents installés sont les bons. Avec un `rp` plus ancien que la 0.7.0,
+      l'onglet demande sa mise à jour avant tout.
+- [ ] « Activer », puis un nouvel onglet de terminal : dans l'agent, taper une
+      demande et `Ctrl+G`. La capsule s'ouvre sur ce texte et le réécrit ;
+      « Remplacer » le remet dans l'agent, et le terminal revient devant.
+- [ ] Recommencer, et fermer la capsule ; recommencer, et appuyer sur `esc` dans
+      le terminal. L'agent retrouve son brouillon les deux fois.
+- [ ] Pendant une relecture, `⌘⌃R` sur une sélection d'une autre application :
+      l'agent retrouve son brouillon, et la capsule prend la sélection.
+- [ ] Reqraft quitté, `Ctrl+G` : l'interface de `rp` s'ouvre dans le terminal.
+      `Ctrl+Y` remet le résultat dans l'agent, `Ctrl+C` rend le brouillon.
+- [ ] Un `git commit` sans `-m`, lancé par l'agent, ouvre l'éditeur habituel.
+- [ ] « Désactiver » : le fichier de démarrage est comme avant.
