@@ -172,6 +172,17 @@ export function localEndpointView(
   };
 }
 
+/**
+ * What to say once nothing in the form blocks any more. A model still to
+ * install does not, but nothing can answer until it is there: "everything is
+ * ready" would be false.
+ */
+export function completeMessage(
+  view: LocalEndpointView,
+): "onboarding.ready" | "onboarding.modelMissingHint" {
+  return view.note === undefined ? "onboarding.ready" : "onboarding.modelMissingHint";
+}
+
 export interface ModelChoice {
   id: string;
   name: string;

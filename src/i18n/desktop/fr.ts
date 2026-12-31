@@ -421,6 +421,7 @@ export const DESKTOP_FR = {
   "onboarding.keyRequired":
     "Enregistrez une clé API pour {provider} : sans elle, l'application ne peut rien envoyer.",
   "onboarding.ready": "Tout est prêt : vous pouvez terminer.",
+  "onboarding.modelMissingHint": "Vous pouvez terminer, puis installer le modèle.",
   "main.trayCaptureHint": "Reformuler une sélection : {shortcut}",
   "onboarding.getKey": "Obtenir une clé chez {provider}",
   "onboarding.keyCost":
@@ -430,6 +431,9 @@ export const DESKTOP_FR = {
   "onboarding.readyTitle": "Reqraft est prêt",
   "onboarding.readyLede":
     "Il tourne en arrière-plan. Voici comment l'appeler depuis n'importe quelle application.",
+  "onboarding.modelMissingTitle": "Prochaine étape : installer le modèle",
+  "onboarding.modelMissingLede":
+    "Une fois le modèle installé, voici comment appeler Reqraft depuis n'importe quelle application.",
   "onboarding.readyCapture": "Reformuler une sélection",
   "onboarding.readyCaptureDetail":
     "Sélectionnez un texte dans n'importe quelle application, puis appuyez sur ce raccourci. ⏎ remplace le texte par sa reformulation.",

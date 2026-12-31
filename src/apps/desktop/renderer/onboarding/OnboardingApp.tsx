@@ -11,6 +11,7 @@ import { WindowTitleBar } from "../shared/WindowTitleBar.js";
 import { shouldShowWelcomeTour, WelcomeTour } from "./WelcomeTour.js";
 import { LocalModelAdviceNote, LocalServerField } from "./LocalServerField.js";
 import {
+  completeMessage,
   endpointName,
   localEndpointView,
   modelChoices,
@@ -432,7 +433,7 @@ export function OnboardingApp(): React.JSX.Element {
     return (
       <main className="onboarding">
         {titleBar}
-        <OnboardingReady />
+        <OnboardingReady local={local} />
       </main>
     );
   }
@@ -511,8 +512,7 @@ export function OnboardingApp(): React.JSX.Element {
                 onSearch={searchLocalServers}
               />
               {/* Right under the server it is about: further down, below the
-                  model, it fell under the fold of the 600px window while the
-                  footer said all was ready. */}
+                  model, it fell under the fold of the 600px window. */}
               {local.note && <LocalModelAdviceNote {...local.note} />}
               {local.server === undefined && (
                 <label className="onboarding-field">
@@ -696,7 +696,7 @@ export function OnboardingApp(): React.JSX.Element {
       */}
       <footer className="onboarding-footer">
         <div className="onboarding-footer-inner">
-          <span className="onboarding-hint">{problem ?? t("onboarding.ready")}</span>
+          <span className="onboarding-hint">{problem ?? t(completeMessage(local))}</span>
           <Button
             disabled={problem !== undefined || busy !== null}
             onClick={() => {

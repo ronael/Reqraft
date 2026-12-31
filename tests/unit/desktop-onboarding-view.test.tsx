@@ -915,6 +915,21 @@ describe("un serveur local sur cette machine", () => {
     expect(screen.getByText("ollama pull qwen3.5:4b").tagName).toBe("CODE");
     // Le champ est prérempli : c'est le modèle que la commande installe.
     expect(champTexte(t("onboarding.model")).value).toBe("qwen3.5:4b");
+    // On peut terminer, mais tout n'est pas prêt : rien ne peut répondre avant ce modèle.
+    expect(screen.queryByText(t("onboarding.ready"))).toBeNull();
+    expect(screen.getByText(t("onboarding.modelMissingHint"))).toBeTruthy();
+  });
+
+  it("garde la commande sous les yeux quand on termine sans modèle", async () => {
+    const montage = await choisirServeurLocal(machine([], null));
+
+    await terminer(montage);
+
+    expect(
+      await screen.findByRole("heading", { name: t("onboarding.modelMissingTitle") }),
+    ).toBeTruthy();
+    expect(screen.queryByText(t("onboarding.readyTitle"))).toBeNull();
+    expect(screen.getByText("ollama pull qwen3.5:4b").tagName).toBe("CODE");
   });
 
   it("nomme le modèle à chercher dans LM Studio, qui n'a pas de commande", async () => {
@@ -932,6 +947,8 @@ describe("un serveur local sur cette machine", () => {
     expect(screen.getByText(t("onboarding.localNone"))).toBeTruthy();
     expect(texteDe("status")).toContain(t("onboarding.localInstallLead"));
     expect(champTexte(t("onboarding.baseUrl")).value).toBe(OLLAMA_URL);
+    expect(screen.queryByText(t("onboarding.ready"))).toBeNull();
+    expect(screen.getByText(t("onboarding.modelMissingHint"))).toBeTruthy();
 
     await montage.user.click(bouton(t("onboarding.localSearchAgain")));
 
@@ -940,6 +957,7 @@ describe("un serveur local sur cette machine", () => {
     ).toBeTruthy();
     expect(montage.pont.detectLocalServers).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByText(t("onboarding.ready"))).toBeTruthy();
   });
 
   it("laisse indiquer l'adresse d'un autre serveur", async () => {

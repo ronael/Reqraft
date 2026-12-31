@@ -3,7 +3,24 @@ import { Keyboard, LogIn, TriangleAlert, TextSelect } from "lucide-react";
 import { useT } from "../shared/i18n.js";
 import { Button } from "../shared/Button.js";
 import { loginItemProblem } from "../shared/login-item.js";
+import { LocalModelAdviceNote } from "./LocalServerField.js";
+import type { LocalEndpointView } from "./local-servers.js";
 import type { LoginItemState, ShortcutStateInfo } from "@/apps/desktop/shared/ipc-contract.js";
+
+/** An app whose model is still to install is not ready: the title says what is left to do. */
+function ReadyHeader({ modelMissing }: Readonly<{ modelMissing: boolean }>): React.JSX.Element {
+  const t = useT();
+  return (
+    <header className="onboarding-header">
+      <h1 className="onboarding-heading">
+        {t(modelMissing ? "onboarding.modelMissingTitle" : "onboarding.readyTitle")}
+      </h1>
+      <p className="onboarding-lede">
+        {t(modelMissing ? "onboarding.modelMissingLede" : "onboarding.readyLede")}
+      </p>
+    </header>
+  );
+}
 
 /**
  * La dernière étape de la configuration : comment s'en servir.
@@ -18,8 +35,13 @@ import type { LoginItemState, ShortcutStateInfo } from "@/apps/desktop/shared/ip
  * Elle propose aussi d'ouvrir Reqraft à l'ouverture de session, coché par
  * défaut : sans cela, après un redémarrage, les raccourcis ne répondent plus
  * tant que personne n'a relancé l'application.
+ *
+ * Quand le modèle local reste à installer, sa commande est encore là : elle
+ * disparaissait avec le formulaire, au moment d'aller la taper.
  */
-export function OnboardingReady(): React.JSX.Element {
+export function OnboardingReady({
+  local,
+}: Readonly<{ local: LocalEndpointView }>): React.JSX.Element {
   const t = useT();
   const [shortcuts, setShortcuts] = useState<ShortcutStateInfo | null>(null);
   const [loginItem, setLoginItem] = useState<LoginItemState | null>(null);
@@ -85,12 +107,10 @@ export function OnboardingReady(): React.JSX.Element {
   return (
     <>
       <div className="onboarding-body">
-        <header className="onboarding-header">
-          <h1 className="onboarding-heading">{t("onboarding.readyTitle")}</h1>
-          <p className="onboarding-lede">{t("onboarding.readyLede")}</p>
-        </header>
+        <ReadyHeader modelMissing={local.note !== undefined} />
 
         <div className="onboarding-card">
+          {local.note && <LocalModelAdviceNote {...local.note} />}
           {shortcuts !== null && capture === undefined ? (
             <div className="onboarding-banner onboarding-banner-warn" role="alert">
               <TriangleAlert size={13} aria-hidden /> {t("onboarding.readyNoShortcut")}

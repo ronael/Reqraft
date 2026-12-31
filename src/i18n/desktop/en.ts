@@ -421,6 +421,7 @@ export const DESKTOP_EN = {
   "onboarding.keyRequired":
     "Save an API key for {provider}: without it the application cannot send anything.",
   "onboarding.ready": "Everything is ready: you can finish.",
+  "onboarding.modelMissingHint": "You can finish, then install the model.",
   "main.trayCaptureHint": "Rewrite a selection: {shortcut}",
   "onboarding.getKey": "Get a key from {provider}",
   "onboarding.keyCost":
@@ -429,6 +430,9 @@ export const DESKTOP_EN = {
     "A model running on this computer (Ollama, LM Studio), which needs no key, or any OpenAI-compatible service.",
   "onboarding.readyTitle": "Reqraft is ready",
   "onboarding.readyLede": "It runs in the background. Here is how to call it from any app.",
+  "onboarding.modelMissingTitle": "Next step: install the model",
+  "onboarding.modelMissingLede":
+    "Once the model is installed, here is how to call Reqraft from any app.",
   "onboarding.readyCapture": "Rewrite a selection",
   "onboarding.readyCaptureDetail":
     "Select text in any app, then press this shortcut. ⏎ replaces the text with its rewrite.",
