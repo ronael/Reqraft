@@ -14,8 +14,11 @@ import type { Translator } from "@/i18n/translate.js";
  * key up in the system keychain, and no test may reach the real one.
  */
 
+/** The terminal closes on the question, instead of an answer. */
+export const INPUT_ENDS = { inputEnds: true } as const;
+
 /** What the person types: a fixed answer, or one read off the question on screen. */
-export type Answer = string | ((screen: string) => string);
+export type Answer = string | ((screen: string) => string) | typeof INPUT_ENDS;
 
 export interface SetupSession {
   /** Everything written to the terminal, questions included. */
@@ -36,6 +39,8 @@ interface SetupOptions {
   reset?: boolean;
   shell?: string;
   t?: Translator;
+  /** The last step, `rp agents`, which asks in a terminal of its own. */
+  agentsStep?: (t: Translator) => Promise<void>;
 }
 
 export const ENTER = "";
@@ -96,6 +101,10 @@ export function startSetup(answers: readonly Answer[], options: SetupOptions = {
       failScript(new Error(`Unscripted question:\n${screen}`));
       return;
     }
+    if (typeof next === "object") {
+      session.input.end();
+      return;
+    }
     try {
       const typed = typeof next === "function" ? next(screen) : next;
       setImmediate(() => session.input.write(`${typed}\n`));
@@ -126,6 +135,8 @@ export function startSetup(answers: readonly Answer[], options: SetupOptions = {
       env: options.env ?? {},
       shell: options.shell,
       reset: options.reset,
+      // Never the real one: it would look for the agents of this computer.
+      agentsStep: options.agentsStep ?? (() => Promise.resolve()),
     },
     options.t,
   );

@@ -309,6 +309,68 @@ export const en = {
   "alias.dryRun": () => "\n[--dry-run] No changes applied.",
   "alias.plannedContent": () => "Planned content:",
   "alias.confirmApply": () => "Apply the change? (y/N) ",
+  "cli.agents.description": () => "Connect Reqraft to Codex and Claude Code (Ctrl+G)",
+  "cli.agents.enable": () => "Enable the installed, supported agents",
+  "cli.agents.disable": () => "Remove Reqraft's lines from the shell file",
+  "cli.agents.print": () => "Print the lines to paste yourself",
+  "cli.agents.prompt": () => "Print the instructions to give your agent",
+  "cli.agents.yes": () => "Do not ask for confirmation",
+  "cli.agents.shell": () => "Shell to write for (zsh, bash, fish, powershell)",
+  "cli.edit.description": () =>
+    "Rewrite a file in place: the editor Codex and Claude Code open with Ctrl+G",
+  "cli.edit.file": () => "File to rewrite",
+  "cli.edit.yes": () => "Replace without asking",
+  "agents.heading": ({ shell, file }) => `AI agents · ${shell} shell (${file})`,
+  "agents.headingNoShell": () => "AI agents",
+  "agents.shellUnknown": () =>
+    "Unrecognized shell: Reqraft can write for zsh, bash, fish and PowerShell. Name it with --shell.",
+  "agents.notFound": () => "not found",
+  "agents.on": () => "enabled",
+  "agents.off": () => "not enabled",
+  "agents.defined": ({ line }) => `already defined on line ${String(line)}`,
+  "agents.connectedByOwn": ({ command, path, line }) =>
+    `“${command}” already goes through Reqraft, by its definition on line ${String(line)} of ${path}.`,
+  "agents.reason.noEditor": () => "not supported: opens no external editor",
+  "agents.reason.sendsDirectly": () =>
+    "not supported: its editor sends the prompt instead of handing it back",
+  "agents.reason.noArguments": () => "not supported: accepts only an editor without arguments",
+  "agents.reason.unverified": () => "not supported yet: not checked",
+  "agents.alsoSupported": ({ agents }) => `Also supported once installed: ${agents}.`,
+  "agents.linesFor": ({ file }) => `These lines go in ${file}:`,
+  "agents.choose": () => "What now?",
+  "agents.choice.write": () => "Add them for me",
+  "agents.choice.print": () => "I'll paste them myself",
+  "agents.choice.prompt": () => "Copy instructions for my agent",
+  "agents.choice.later": () => "Later",
+  "agents.confirm": ({ file }) => `Add these lines to ${file}? (Y/n) `,
+  "agents.enabledDone": ({ agents, file }) => `✓ ${agents}: enabled in ${file}.`,
+  "agents.howTo": ({ shortcut }) =>
+    `Open a new terminal tab, type your text in the agent, then press ${shortcut}.`,
+  "agents.disabledDone": ({ file }) => `Reqraft's lines removed from ${file}.`,
+  "agents.nothingToEnable": () =>
+    "Nothing to enable: no supported agent is installed, or they are already enabled.",
+  "agents.pasteHint": ({ file }) =>
+    `Paste these lines at the end of ${file}, then open a new terminal tab.`,
+  "agents.promptCopied": () =>
+    "Instructions copied: paste them into Codex or Claude Code and the agent does the rest.",
+  "agents.promptCopyFailed": () => "Could not copy; here they are:",
+  "agents.tip": () =>
+    `New: Ctrl+G in Codex and Claude Code. Turn it on with “${commandName()} agents”.`,
+  "agents.setupPrompt": ({ version }) =>
+    [
+      "Set up Reqraft's Ctrl+G on this machine:",
+      `1. Check \`${commandName()} --version\`; if it is missing or older than ${version}, install it with \`npm install -g @reqraft/cli\`.`,
+      `2. Run \`${commandName()} agents --enable --yes\`, then show me its output.`,
+      "Change nothing else.",
+    ].join("\n"),
+  "edit.rewriting": () => "Reqraft is rewriting your draft…",
+  "edit.before": () => "before",
+  "edit.after": () => "after",
+  "edit.keep": () => "keep",
+  "edit.retry": () => "retry",
+  "edit.cancel": () => "cancel",
+  "edit.empty": () => "The draft is empty: nothing to rewrite.",
+  "edit.failedReturn": () => "Press Enter to go back to your draft, unchanged.",
   "alias.confirmRemove": () => "Confirm removal? (y/N) ",
   "alias.cancelled": () => "Change cancelled.",
   "alias.removalCancelled": () => "Removal cancelled.",
@@ -565,12 +627,19 @@ export const en = {
   "error.alias.nameTaken": ({ name, path, line, text }) =>
     `“${name}” is already defined on line ${String(line)} of ${path}: ${text}\nChoose another name, or remove that definition.`,
   "error.alias.notFound": ({ name, path }) => `The alias “${name}” does not exist in ${path}.`,
-  "error.alias.fileEncoding": ({ path, line }) =>
+  "error.agents.shellUnknown": () =>
+    "Unrecognized shell: Reqraft can write for zsh, bash, fish and PowerShell.",
+  "error.agents.unknown": ({ agent }) => `Unknown agent: ${agent}.`,
+  "error.agents.unsupported": ({ agent }) =>
+    `${agent} does not open an external editor: Reqraft cannot hook into it.`,
+  "error.agents.commandDefined": ({ command, variable, path, line }) =>
+    `“${command}” is already defined on line ${String(line)} of ${path}. Reqraft leaves it alone: to hook into it, that definition has to set ${variable} to “${commandName()} edit”.`,
+  "error.shell.fileEncoding": ({ path, line }) =>
     `${path} is not saved as UTF-8 (see line ${String(line)}), and changing it would garble it. Save it as UTF-8, then try again.`,
-  "error.alias.fileUnwritable": ({ path }) =>
+  "error.shell.fileUnwritable": ({ path }) =>
     `Cannot write to ${path}. Nothing was changed: check that you may edit this file, then try again.`,
-  "error.alias.blockDamaged": ({ path, line, begin, end }) =>
-    `The block of Reqraft aliases in ${path} is damaged: see line ${String(line)}. It must start with “${begin}”, end with “${end}” and appear only once. Nothing was changed: correct the file, then try again.`,
+  "error.shell.blockDamaged": ({ path, line, begin, end }) =>
+    `A Reqraft block in ${path} is damaged: see line ${String(line)}. It must start with “${begin}”, end with “${end}” and appear only once. Nothing was changed: correct the file, then try again.`,
   "error.profile.unknown": ({ profile }) => `Unknown profile: ${profile}.`,
   "error.profile.unusable": ({ path, reason }) => `The profile ${path} cannot be used. ${reason}`,
   "error.profile.fileExists": ({ path }) =>

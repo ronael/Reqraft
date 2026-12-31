@@ -1,5 +1,6 @@
 import { once } from "node:events";
-import { mkdir, mkdtemp, open, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, open, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
@@ -1073,5 +1074,61 @@ describe("rp <text>: provider failures", () => {
     expect(stderr).toEqual([
       `Erreur : La clé API Mock a été refusée. Lance « ${commandName()} auth login mock » ou vérifie la variable d’environnement correspondante.`,
     ]);
+  });
+});
+
+describe("rp <text>: the tip about the terminal agents", () => {
+  const TIP = `Nouveau : Ctrl+G dans Codex et Claude Code. Active-le avec « ${commandName()} agents ».`;
+  let zshrc: string;
+
+  /** A person at a terminal, with Codex installed and their own start-up file. */
+  beforeEach(async () => {
+    const bin = path.join(workDir, "bin");
+    await mkdir(bin);
+    await writeFile(path.join(bin, process.platform === "win32" ? "codex.cmd" : "codex"), "", {
+      mode: 0o755,
+    });
+    zshrc = path.join(workDir, ".zshrc");
+    await writeFile(zshrc, "export EDITOR=vim\n", "utf8");
+    vi.stubEnv("PATH", bin);
+    vi.stubEnv("SHELL", "/bin/zsh");
+    vi.stubEnv("ZDOTDIR", undefined);
+    for (const name of ["stdout", "stderr"] as const) {
+      const terminal = { isTTY: true } as typeof process.stdout;
+      vi.spyOn(process, name, "get").mockReturnValue(terminal);
+    }
+  });
+
+  it("is given once, after a rewrite", async () => {
+    const file = await writeUserConfig(JSON.stringify(DEFAULT_CONFIG));
+
+    expect((await run({ text: "un texte" })).stderr).toContain(TIP);
+    expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({ cliAgentsTipShown: true });
+    expect((await run({ text: "un texte" })).stderr).not.toContain(TIP);
+  });
+
+  it("does not create the configuration, whose absence says the setup is still to do", async () => {
+    expect((await run({ text: "un texte" })).stderr).not.toContain(TIP);
+    expect(existsSync(getConfigPath())).toBe(false);
+  });
+
+  it.each([
+    { when: "the agent is connected already", options: {}, line: "codex() { VISUAL='rp edit'; }" },
+    { when: "the output is JSON", options: { json: true }, line: "" },
+    { when: "the agent itself is waiting", options: { skipAgentsTip: true }, line: "" },
+  ])("stays silent when $when", async ({ options, line }) => {
+    await writeUserConfig(JSON.stringify(DEFAULT_CONFIG));
+    await writeFile(zshrc, `${line}\n`, "utf8");
+    const { code, stderr } = await run({ text: "un texte", ...options });
+    expect(code).toBe(EXIT_CODES.SUCCESS);
+    expect(stderr).not.toContain(TIP);
+  });
+
+  it("never fails a rewrite over a start-up file it cannot read", async () => {
+    await writeUserConfig(JSON.stringify(DEFAULT_CONFIG));
+    await writeFile(zshrc, Buffer.from([0xff, 0xfe, 0x61, 0x00]));
+    const { code, stderr } = await run({ text: "un texte" });
+    expect(code).toBe(EXIT_CODES.SUCCESS);
+    expect(stderr).not.toContain(TIP);
   });
 });

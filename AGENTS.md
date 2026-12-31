@@ -12,6 +12,7 @@ src/
 ├── core/             engine, prompt building, result parsing, types
 ├── providers/        AI connections
 ├── profiles/         rewriting profiles
+├── agents/  shell/   Ctrl+G in the terminal agents, the shell's start-up file
 ├── config/  i18n/  models/  auth/  application/  capabilities/  utils/
 └── version.ts
 ```

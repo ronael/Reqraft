@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { detectShell, getShellConfigPath } from "@/apps/cli/aliases/detector.js";
+import { accountHome, detectShell, getShellConfigPath } from "@/shell/detector.js";
 
 /**
  * The detector reads the platform and the environment of the running process.
@@ -203,6 +203,19 @@ describe("getShellConfigPath", () => {
     vi.spyOn(os, "homedir").mockReturnValue(home);
 
     expect(normalized(getShellConfigPath("bash"))).toBe(path.join(home, ".bashrc"));
+  });
+
+  it("goes on when the system throws for an account without a home, as Windows does", () => {
+    useProcess("win32", { ...NO_SHELL_HINT, HOME: home, USERPROFILE: "" });
+    vi.spyOn(os, "homedir").mockImplementation(() => {
+      throw new Error("uv_os_homedir returned ENOENT");
+    });
+
+    expect(accountHome()).toBeUndefined();
+    expect(detectShell()).toBe("unknown");
+    expect(normalized(getShellConfigPath("powershell"))).toBe(
+      path.join(home, "Documents", "WindowsPowerShell", powerShellProfile),
+    );
   });
 
   it.each(["bash", "zsh", "fish", "powershell"] as const)(

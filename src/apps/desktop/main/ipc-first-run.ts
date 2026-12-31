@@ -8,6 +8,7 @@ import {
   ProviderKeyPageRequestSchema,
   type LoginItemState,
 } from "@/apps/desktop/shared/ipc-contract.js";
+import { withAnnouncementSeen } from "./agents.js";
 import type { ChangeConfig } from "./config-changes.js";
 import type { DesktopIpcDependencies } from "./ipc.js";
 
@@ -33,7 +34,10 @@ export function createSetupMemory(options: {
   configExists: () => boolean;
   change: ChangeConfig;
 }): SetupMemory {
-  type Held = Pick<Config, "desktopWelcomeTourVersion" | "desktopKeychainProviders">;
+  type Held = Pick<
+    Config,
+    "desktopWelcomeTourVersion" | "desktopKeychainProviders" | "desktopAnnouncementsSeen"
+  >;
   let held: Held = {};
 
   const keep = async (edit: <T extends Held>(current: T) => T): Promise<void> => {
@@ -42,8 +46,7 @@ export function createSetupMemory(options: {
   };
 
   return {
-    tourSeen: () =>
-      keep((current) => ({ ...current, desktopWelcomeTourVersion: CURRENT_WELCOME_TOUR_VERSION })),
+    tourSeen: () => keep(withTourSeen),
     preferStoredKey: (provider) =>
       keep((current) => {
         const preferred = current.desktopKeychainProviders ?? [];
@@ -55,13 +58,22 @@ export function createSetupMemory(options: {
         ...(config.desktopKeychainProviders ?? []),
         ...(held.desktopKeychainProviders ?? []),
       ]);
-      return {
+      // The form only opens once the discovery is over.
+      return withTourSeen({
         ...config,
         ...(preferred.size === 0 ? {} : { desktopKeychainProviders: [...preferred] }),
-        // The form only opens once the discovery is over.
-        desktopWelcomeTourVersion: CURRENT_WELCOME_TOUR_VERSION,
-      };
+      });
     },
+  };
+}
+
+/** One of its steps presents the agents: the panel has nothing left to announce. */
+function withTourSeen<
+  T extends Pick<Config, "desktopWelcomeTourVersion" | "desktopAnnouncementsSeen">,
+>(config: T): T {
+  return {
+    ...withAnnouncementSeen(config, "agents"),
+    desktopWelcomeTourVersion: CURRENT_WELCOME_TOUR_VERSION,
   };
 }
 

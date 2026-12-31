@@ -99,7 +99,7 @@ describe("alias manager on temporary files", () => {
     writeFileSync(configPath, utf16);
 
     await expect(setAlias(configPath, "powershell", "p", false)).rejects.toMatchObject({
-      errorCode: "alias.file_encoding",
+      errorCode: "shell.file_encoding",
       params: { path: configPath, line: 1 },
     });
     expect(readFileSync(configPath)).toEqual(utf16);
@@ -118,12 +118,12 @@ describe("alias manager on temporary files", () => {
 
     for (const change of [setAlias, removeAlias]) {
       await expect(change(configPath, "bash", "p", false)).rejects.toMatchObject({
-        errorCode: "alias.file_encoding",
+        errorCode: "shell.file_encoding",
         params: { path: configPath, line },
       });
     }
     await expect(listAliases(configPath, "bash")).rejects.toMatchObject({
-      errorCode: "alias.file_encoding",
+      errorCode: "shell.file_encoding",
     });
     expect(readFileSync(configPath)).toEqual(bytes);
   });
@@ -330,7 +330,7 @@ describe("a shell file the person edits too", () => {
   ])("writes nothing when $damage, and names the line", async ({ lines, line }) => {
     const original = fileOf(...lines);
     writeFileSync(configPath, original);
-    const refusal = { errorCode: "alias.block_damaged", params: { path: configPath, line } };
+    const refusal = { errorCode: "shell.block_damaged", params: { path: configPath, line } };
 
     await expect(setAlias(configPath, "zsh", "r")).rejects.toMatchObject(refusal);
     await expect(removeAlias(configPath, "zsh", "p")).rejects.toMatchObject(refusal);
@@ -388,7 +388,7 @@ describe("a shell file the person edits too", () => {
       chmodSync(configPath, 0o444);
 
       await expect(setAlias(configPath, "zsh", "p")).rejects.toMatchObject({
-        errorCode: "alias.file_unwritable",
+        errorCode: "shell.file_unwritable",
         params: { path: configPath },
       });
 

@@ -1,5 +1,4 @@
 import process from "node:process";
-import { homedir } from "node:os";
 import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { executeReprompt } from "@/application/reprompt.js";
@@ -110,6 +109,8 @@ import { isPermissionMissing, type PermissionsReport } from "./permissions.js";
 import { mainLocale, t } from "./i18n.js";
 import { configChanges, type ChangeConfig } from "./config-changes.js";
 import { applySavedPreferences } from "./saved-preferences.js";
+import { registerAgentsHandlers, type DesktopAgents } from "./agents.js";
+import { accountHome } from "@/shell/detector.js";
 import { version } from "@/version.js";
 
 /**
@@ -176,6 +177,8 @@ export interface DesktopIpcDependencies extends PasteHooks, AppWindowIpcDependen
    * the tab a capsule error points to when it names one.
    */
   openSettings?: (tab?: SettingsTabId) => void;
+  /** Réglages › Agents IA. */
+  agents?: DesktopAgents;
   /** Opens the welcome tour explicitly from Settings. */
   openWelcomeTour?: () => void;
   /**
@@ -318,10 +321,8 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
     dependencies.secureCredentialStorageAvailable ??
     supportsSecureCredentialStorage(dependencies.platform ?? process.platform);
   const load = dependencies.loadConfig ?? loadConfig;
-  const change = configChanges({
-    load: dependencies.loadUserConfig ?? dependencies.loadConfig ?? loadUserConfig,
-    save: dependencies.saveConfig ?? saveConfig,
-  });
+  const loadUser = dependencies.loadUserConfig ?? dependencies.loadConfig ?? loadUserConfig;
+  const change = configChanges({ load: loadUser, save: dependencies.saveConfig ?? saveConfig });
   const hydrate = dependencies.hydrateCredentials ?? hydrateCredentials;
   const isStored = dependencies.isCredentialStored ?? isCredentialStored;
   const service =
@@ -374,6 +375,7 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
   registerUpdateHandlers(dependencies);
 
   const configExists = dependencies.configFileExists ?? (() => existsSync(configPath()));
+  registerAgentsHandlers(ipcMain, dependencies.agents, { configExists, load: loadUser, change });
   const storeCredential = dependencies.storeCredential ?? defaultStoreCredential;
   const removeCredential = dependencies.removeCredential ?? defaultRemoveCredential;
   const onboardingState = (): Promise<OnboardingStateResponse> =>
@@ -941,7 +943,7 @@ function registerDoctorHandlers(
     const report = formatDoctorReport(await doctorReport(), {
       version,
       platform: process.platform,
-      homeDir: dependencies.homeDir?.() ?? homedir(),
+      homeDir: dependencies.homeDir?.() ?? accountHome(),
     });
     if (!(await writeClipboard(clipboard, report))) throw new Error(t("main.clipboardBusy"));
     return { copied: true };

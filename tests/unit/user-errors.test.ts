@@ -406,7 +406,7 @@ const ERROR_KINDS: readonly ErrorKind[] = [
   },
   {
     kind: "a shell file that is not UTF-8",
-    error: failure("alias.file_encoding", { path: "profile.ps1", line: 3 }),
+    error: failure("shell.file_encoding", { path: "profile.ps1", line: 3 }),
     en: {
       title: "Error",
       message:
@@ -415,12 +415,12 @@ const ERROR_KINDS: readonly ErrorKind[] = [
     fr: {
       title: "Erreur",
       message:
-        "profile.ps1 n'est pas enregistré en UTF-8 (voir ligne 3), et le modifier l'abîmerait. Enregistre-le en UTF-8, puis recommence.",
+        "profile.ps1 n'est pas enregistré en UTF-8 (voir ligne 3), et le modifier l'abîmerait. L'enregistrer en UTF-8, puis recommencer.",
     },
   },
   {
     kind: "a shell file that may not be written",
-    error: failure("alias.file_unwritable", { path: "~/.zshrc" }),
+    error: failure("shell.file_unwritable", { path: "~/.zshrc" }),
     en: {
       title: "Error",
       message:
@@ -429,12 +429,12 @@ const ERROR_KINDS: readonly ErrorKind[] = [
     fr: {
       title: "Erreur",
       message:
-        "Impossible d'écrire dans ~/.zshrc. Rien n'a été modifié : vérifie que tu as le droit de modifier ce fichier, puis recommence.",
+        "Impossible d'écrire dans ~/.zshrc. Rien n'a été modifié : vérifier les droits de ce fichier, puis recommencer.",
     },
   },
   {
-    kind: "a block of aliases missing one of its marks",
-    error: failure("alias.block_damaged", {
+    kind: "a block of Reqraft missing one of its marks",
+    error: failure("shell.block_damaged", {
       path: "~/.zshrc",
       line: 12,
       begin: "# >>>",
@@ -443,12 +443,29 @@ const ERROR_KINDS: readonly ErrorKind[] = [
     en: {
       title: "Error",
       message:
-        "The block of Reqraft aliases in ~/.zshrc is damaged: see line 12. It must start with “# >>>”, end with “# <<<” and appear only once. Nothing was changed: correct the file, then try again.",
+        "A Reqraft block in ~/.zshrc is damaged: see line 12. It must start with “# >>>”, end with “# <<<” and appear only once. Nothing was changed: correct the file, then try again.",
     },
     fr: {
       title: "Erreur",
       message:
-        "Le bloc d'alias de Reqraft est abîmé dans ~/.zshrc : voir ligne 12. Il doit commencer par « # >>> », finir par « # <<< » et n'apparaître qu'une fois. Rien n'a été modifié : corrige le fichier, puis recommence.",
+        "Un bloc de Reqraft est abîmé dans ~/.zshrc : voir ligne 12. Il doit commencer par « # >>> », finir par « # <<< » et n'apparaître qu'une fois. Rien n'a été modifié : corriger le fichier, puis recommencer.",
+    },
+  },
+  {
+    kind: "an agent whose command the person already defined",
+    error: failure("agents.command_defined", {
+      command: "claude",
+      variable: "VISUAL",
+      path: "~/.zshrc",
+      line: 12,
+    }),
+    en: {
+      title: "Error",
+      message: `“claude” is already defined on line 12 of ~/.zshrc. Reqraft leaves it alone: to hook into it, that definition has to set VISUAL to “${commandName()} edit”.`,
+    },
+    fr: {
+      title: "Erreur",
+      message: `« claude » est déjà défini ligne 12 de ~/.zshrc. Reqraft n'y touche pas : pour s'y brancher, cette définition doit régler VISUAL sur « ${commandName()} edit ».`,
     },
   },
   {

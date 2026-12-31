@@ -123,6 +123,7 @@ import {
   startupFailureBox,
 } from "./startup-failures.js";
 import { mainLocale, resolveMainLocale, setMainLocale, t } from "./i18n.js";
+import { createSessionAgents } from "./agents.js";
 import {
   DESKTOP_E2E_PROBE,
   DESKTOP_E2E_HOLD,
@@ -1193,6 +1194,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
       BrowserWindow.getAllWindows(),
     ),
     clipboard: systemClipboard,
+    agents: createSessionAgents(process.env, systemClipboard, captureService),
     launchKeys,
     platform: process.platform,
     secureCredentialStorageAvailable: credentialRuntime.secureStorageAvailable,

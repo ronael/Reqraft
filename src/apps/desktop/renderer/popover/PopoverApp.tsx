@@ -19,6 +19,7 @@ import {
 import { Toast, useToast } from "../shared/Toast.js";
 import { existingProfile, useProfiles } from "../shared/useProfiles.js";
 import { WindowTitleBar } from "../shared/WindowTitleBar.js";
+import { PanelNews } from "./PanelNews.js";
 
 type Level = (typeof REPROMPT_LEVEL_IDS)[number];
 
@@ -406,9 +407,10 @@ export function PopoverApp(props: Readonly<PopoverAppProps>): React.JSX.Element 
   }, [lastResult, running]);
 
   const selectedProfile = profiles.find((entry) => entry.id === shownProfile);
-  // Dans la fenêtre, la place du résultat existe avant lui : vide, elle dit ce
-  // qui viendra s'y poser, au lieu d'une moitié de fenêtre muette.
-  const attenteVisible = inWindow && !running && failed === null && !resultatVisible;
+  // Rien en cours ni à lire. Dans la fenêtre, la place du résultat existe avant
+  // lui : elle dit ce qui viendra s'y poser, au lieu d'une moitié de fenêtre
+  // muette. Dans le panneau, elle sert à dire ce qui est nouveau.
+  const placeLibre = !running && failed === null && !resultatVisible;
   const titleBar = inWindow ? <WindowTitleBar /> : null;
 
   if (picking) {
@@ -509,7 +511,9 @@ export function PopoverApp(props: Readonly<PopoverAppProps>): React.JSX.Element 
       </div>
 
       <div className="popover-content" ref={contentRef}>
-        {attenteVisible && (
+        {placeLibre && !inWindow && <PanelNews />}
+
+        {placeLibre && inWindow && (
           <div className="popover-section">
             <p className="popover-placeholder">{t("popover.resultPlaceholder")}</p>
           </div>

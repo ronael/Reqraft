@@ -82,6 +82,16 @@
 
 ### Desktop application
 
+- Settings › AI agents puts Reqraft inside Codex and Claude Code: their
+  Ctrl+G opens the draft in Reqraft, which rewrites it in place. The tab lists
+  the agents found on the computer, enables one with a click, copies the line
+  to paste yourself, or copies instructions your agent carries out. When the
+  `rp` command is missing, it says so and gives the command to install it.
+  Agents that cannot open an external editor are listed as not supported. An
+  agent whose command you defined yourself is left alone, and the tab says on
+  which line.
+- People who already use the app see the news once, in the menu bar popover;
+  new users meet it in the welcome tour, which gains a step.
 - A Reqraft window, besides the panel and the capsule: the panel's text,
   profile, level and result in an ordinary window, which you can resize and
   leave behind other windows. While it is open it is in the Dock and ⌘Tab on
@@ -701,6 +711,19 @@
 - Messages call a provider by its name, "OpenAI" and not `openai`, and a
   compatible endpoint by the one you gave it. An endpoint had two: its own when
   it could not be reached, `openai-compatible` when it refused a request.
+
+### Command line
+
+- `rp agents` turns on Ctrl+G in Codex and Claude Code for zsh, bash, fish or
+  PowerShell: it writes a marked block to the shell's start-up file, prints the
+  lines to paste, or prints instructions for your agent. `--disable` removes
+  Reqraft's lines and nothing else. An alias such as `codex="codex --yolo"`
+  keeps working; any other definition of the command is named, never replaced.
+  `rp init` offers it at the end of the setup, and people who already use the
+  CLI see a one-time tip after a rewrite.
+- `rp edit <file>` is the editor those agents open. It rewrites the draft,
+  shows before and after, and writes the result only when you keep it;
+  cancelling or a failed rewrite gives the agent its draft back unchanged.
 
 ### Reliability and distribution
 

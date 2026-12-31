@@ -174,6 +174,7 @@ export const SETTINGS_TAB_IDS = [
   "profiles",
   "providers",
   "models",
+  "agents",
   "preferences",
   "updates",
   "diagnostic",
@@ -1276,6 +1277,61 @@ export type Unsubscribe = () => void;
  * functions only, one per channel. `ipcRenderer` and any generic `invoke`
  * never cross the context bridge (DESKTOP.md §2.3).
  */
+/** Réglages › Agents IA. */
+export const AgentSetRequestSchema = z
+  .object({ id: z.string().trim().min(1), enabled: z.boolean() })
+  .strict();
+
+/** What to put on the clipboard, named rather than sent as text. */
+export const AgentCopyRequestSchema = z.discriminatedUnion("what", [
+  z.object({ what: z.literal("install") }).strict(),
+  z.object({ what: z.literal("prompt") }).strict(),
+  z.object({ what: z.literal("line"), id: z.string().trim().min(1) }).strict(),
+]);
+export type AgentCopyRequest = z.infer<typeof AgentCopyRequestSchema>;
+
+export const AnnouncementIdSchema = z.enum(["agents"]);
+export type AnnouncementId = z.infer<typeof AnnouncementIdSchema>;
+export const AnnouncementDismissRequestSchema = z.object({ id: AnnouncementIdSchema }).strict();
+
+export interface DesktopAgentStatus {
+  id: string;
+  label: string;
+  /** The command that starts it in a terminal. */
+  command: string;
+  /** Where it was found, `~` for the home directory; null when not installed. */
+  path: string | null;
+  enabled: boolean;
+  /** False when the agent has no external editor Reqraft could stand in for. */
+  supported: boolean;
+  /** Why it is not turned on or off from the app, worded for the user; null when it is. */
+  reason: string | null;
+  /** Listed even when not installed. */
+  featured: boolean;
+  shortcut: string | null;
+  /** The line Enable writes, for people who paste it themselves. */
+  line: string | null;
+}
+
+export interface DesktopAgentsState {
+  cli:
+    | {
+        installed: true;
+        version: string | null;
+        path: string;
+        /** How to get a newer `rp`, when this one cannot rewrite a draft; null when it can. */
+        updateCommand: string | null;
+      }
+    | { installed: false; installCommand: string };
+  /** Null when the shell is not one Reqraft can write for. */
+  shell: { name: string; file: string } | null;
+  /** What "Copy for your agent" puts on the clipboard. */
+  agentPrompt: string;
+  agents: DesktopAgentStatus[];
+  /** Supported agents that are not installed, named in one line. */
+  alsoSupported: string[];
+}
+
 export interface ReqraftBridge {
   /** Platform resolved by the trusted preload, used for shortcut presentation. */
   platform: DesktopPlatform;
@@ -1319,6 +1375,11 @@ export interface ReqraftBridge {
   /** Sans onglet, les Réglages s'ouvrent sur leur onglet par défaut. */
   openSettings(tab?: SettingsTabId): Promise<void>;
   openWelcomeTour(): Promise<void>;
+  agentsState(): Promise<DesktopAgentsState>;
+  setAgentEnabled(id: string, enabled: boolean): Promise<DesktopAgentsState>;
+  copyAgentText(request: AgentCopyRequest): Promise<void>;
+  announcements(): Promise<AnnouncementId[]>;
+  dismissAnnouncement(id: AnnouncementId): Promise<void>;
   /**
    * Ouvre la fenêtre Reqraft, ou la ramène devant. Le brouillon est celui du
    * panneau : une fenêtre qui s'ouvre le reprend, une fenêtre déjà ouverte
