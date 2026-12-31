@@ -68,7 +68,8 @@ sert comme une personne :
 - un message de page web dont l'emoji est une image, comme dans WhatsApp ou
   Slack ;
 - le bon endroit quand l'application a deux fenêtres, quand la fenêtre a été
-  réduite, et un résultat copié quand elle a été fermée ;
+  réduite, et quand `Alt` est encore enfoncée ; un résultat copié quand la
+  fenêtre a été fermée ou que le texte est en lecture seule ;
 - le presse-papiers rendu tel quel (texte, texte mis en forme, image), et proposé
   quand rien n'est sélectionné ;
 - une commande qui continue de tourner dans la console classique et dans Windows
@@ -101,6 +102,12 @@ seconde, l'attente se sent : le signaler.
       échelle (100 %, 125 %, 150 %).
 - [ ] Word, Outlook, Teams ou Slack, s'ils sont installés : une sélection est
       réécrite et remise à sa place, et `Ctrl+Z` rend le texte de départ.
+- [ ] Remplacement direct, puis un clic dans une autre fenêtre avant la fin de la
+      génération : rien ne se colle, la capsule dit pourquoi, et `Entrée` remplace
+      la sélection du moment.
+- [ ] Terminal intégré de VS Code, de Cursor ou de Hyper, une commande en cours et
+      rien de sélectionné : Reqraft n'y reconnaît pas un terminal et lui envoie
+      `Ctrl+C`. Noter si la commande s'arrête.
 - [ ] Disposition clavier qui utilise AltGr (polonais programmeurs, tchèque,
       international US) : ses lettres se tapent toujours (ń, ó, {, ]…) pendant que
       Reqraft tourne, et Préférences montre les raccourcis retenus à leur place.

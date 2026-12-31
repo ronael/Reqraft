@@ -18,6 +18,7 @@ import { runAuth } from "./commands/auth.js";
 import { listCredentialProviders } from "@/providers/catalog.js";
 import type { FidelityMode } from "@/core/types.js";
 import { runOpenTuiAppLauncher } from "./opentui/launcher.js";
+import { commandName } from "@/i18n/command-name.js";
 import type { Translator } from "@/i18n/translate.js";
 
 interface CliOptions {
@@ -83,9 +84,11 @@ export function createCliProgram(t: Translator, uiLocale: "en" | "fr"): Command 
     .map((provider) => provider.id)
     .join(", ");
 
+  // The help of every sub-command starts with this name: the one to type here.
+  const name = commandName();
   program
-    .name("rp")
-    .alias("reprompt")
+    .name(name)
+    .alias(name === "rp" ? "reprompt" : "rp")
     .description(t("cli.description"))
     .version(version, "-v, --version", t("common.version"))
     .helpOption("-h, --help", t("cli.help"))

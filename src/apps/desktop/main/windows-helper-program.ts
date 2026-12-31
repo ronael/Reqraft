@@ -107,9 +107,10 @@ public static class ReqraftHelper
     }
 
     /// <summary>
-    /// The shortcut's keys may still be down. Shift, Ctrl, Alt and both Windows
-    /// keys have to be up, or 600 ms gone: the Ctrl+C that may follow would
-    /// otherwise arrive as Ctrl+Alt+C, which types a character on many layouts.
+    /// The shortcut's keys may still be down, and Alt too when Enter accepts a
+    /// result during the comparison. Shift, Ctrl, Alt and both Windows keys have
+    /// to be up, or 600 ms gone: Ctrl+C and Ctrl+V would otherwise arrive as
+    /// Ctrl+Alt+C and Ctrl+Alt+V, which type a character on many layouts.
     /// </summary>
     private static void WaitForShortcutKeys()
     {
@@ -155,6 +156,7 @@ public static class ReqraftHelper
     /// <summary>In one go: a key typed at the same moment cannot slip in between.</summary>
     private static object Press(Request request)
     {
+        WaitForShortcutKeys();
         var held = (ushort)request.Number("held");
         var pressed = (ushort)request.Number("pressed");
         var keys = new[]

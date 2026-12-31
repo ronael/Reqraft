@@ -24,7 +24,9 @@ export class FocusTracker {
       this.blockedBy = null;
     } catch (error) {
       // Without Automation there is no way to know the source app: replace
-      // degrades to copy, and says which permission would have avoided it.
+      // degrades to copy, and says which permission would have avoided it. Any
+      // other cause only shows here: the capsule says the source is unknown.
+      console.error("Reqraft: could not read the application in front:", error);
       this.sourceApp = null;
       this.blockedBy = permissionOf(error);
     }
@@ -45,6 +47,38 @@ export class FocusTracker {
     this.sourceApp = null;
     this.blockedBy = null;
   }
+}
+
+/** A window of Reqraft, as the capture reads it. */
+export interface CopiesItsSelection {
+  readonly webContents: { copy(): void };
+}
+
+/**
+ * Reads the selection of a window of Reqraft without typing ⌘C into it.
+ *
+ * There, ⌘C is also a command: with nothing selected, the panel and the
+ * Reqraft window copy their last result. A capture that reached them took that
+ * result for the selection. The editing command copies what is selected and
+ * nothing else. The keyboard is taken back from the panel and the capsule
+ * first (`releaseKeyboard`); this covers every other window, and those two if
+ * they are slow to let go.
+ */
+export function copyWithinOwnWindows(
+  bridge: DesktopNativeBridge,
+  focusedWindow: () => CopiesItsSelection | null,
+): DesktopNativeBridge {
+  return {
+    ...bridge,
+    async sendKeystroke(letter) {
+      const own = letter === "c" ? focusedWindow() : null;
+      if (own === null) {
+        await bridge.sendKeystroke(letter);
+        return;
+      }
+      own.webContents.copy();
+    },
+  };
 }
 
 /** What a capture needs of a window that may hold the keyboard. */

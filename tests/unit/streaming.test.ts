@@ -58,7 +58,7 @@ describe("parseDataLine", () => {
 describe("streamLines", () => {
   it("reassembles lines across chunk boundaries", async () => {
     const lines: string[] = [];
-    for await (const line of streamLines(streamOf("one\ntw", "o\nthree"))) {
+    for await (const line of streamLines(streamOf("one\ntw", "o\nthree"), "OpenAI")) {
       lines.push(line);
     }
     expect(lines).toEqual(["one", "two", "three"]);

@@ -358,7 +358,7 @@ describe("OpenAI-compatible streaming", () => {
       params: { provider: "Ollama" },
     });
     expect(formatUiError(failure, "Ollama")).toBe(
-      "Le modèle a consommé la limite de sortie sans produire de texte visible. Réessaie avec une limite supérieure ou un modèle plus rapide.",
+      "Le modèle n’a renvoyé aucun texte exploitable. Réessaie, avec une limite de sortie supérieure ou un autre modèle si besoin.",
     );
   });
 });

@@ -12,7 +12,7 @@ import { mainLocale } from "./i18n.js";
  */
 
 /** What IPC handlers are registered on: Electron's `ipcMain`, or a test's fake. */
-interface HandlerRegistry<Event> {
+export interface HandlerRegistry<Event> {
   handle(channel: string, listener: (event: Event, payload: unknown) => unknown): void;
 }
 

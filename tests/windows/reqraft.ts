@@ -30,7 +30,7 @@ export class Reqraft {
 
   static async start(driver: WindowsDriver): Promise<Reqraft> {
     const home = await createIsolatedHome();
-    await writeConfig(home, { ...MOCK_CONFIG, desktopWelcomeTourVersion: 1 });
+    await writeConfig(home, MOCK_CONFIG);
     const child = spawnDesktop(
       home,
       path.join(home, "electron"),

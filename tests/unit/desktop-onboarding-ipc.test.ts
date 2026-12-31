@@ -76,7 +76,7 @@ function harness(options: HarnessOptions = {}): void {
 
   registerIpcHandlers({
     ipcMain,
-    clipboard: { writeText: vi.fn() },
+    clipboard: { writeText: vi.fn(), readText: () => "" },
     env: options.env ?? {},
     secureCredentialStorageAvailable: true,
     loadConfig: () => Promise.resolve(config),

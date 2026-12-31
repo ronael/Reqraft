@@ -5,18 +5,18 @@ import type {
   ProviderResponse,
   ModelInfo,
 } from "@/core/types.js";
-import { consumeChatCompletionStream } from "./openai-stream.js";
+import { assertNotFailed, consumeChatCompletionStream } from "./openai-stream.js";
 import { emptyAnswerError, raiseProviderError } from "./errors.js";
-import { providerFetch } from "./http.js";
+import { parseModelList, parseProviderJson, providerFetch, readBody } from "./http.js";
 import { resolveModelCapabilities } from "@/models/capabilities.js";
 
 interface OpenAIMessage {
   role: "system" | "user" | "assistant";
-  content: string;
+  content: string | null;
 }
 
 interface OpenAIChoice {
-  message: OpenAIMessage;
+  message?: OpenAIMessage;
   finish_reason?: string;
 }
 
@@ -29,7 +29,7 @@ interface OpenAIUsage {
 }
 
 interface OpenAIResponse {
-  choices: OpenAIChoice[];
+  choices?: OpenAIChoice[];
   usage?: OpenAIUsage;
   model?: string;
 }
@@ -85,7 +85,7 @@ export class OpenAIProvider implements ProviderAdapter {
     });
 
     if (!response.ok) {
-      raiseProviderError(this.id, response, await response.text());
+      raiseProviderError(this.id, response, await readBody(this.name, response));
     }
 
     if (request.stream && response.body) {
@@ -97,14 +97,16 @@ export class OpenAIProvider implements ProviderAdapter {
       );
     }
 
-    const data = JSON.parse(await response.text()) as OpenAIResponse;
-    const choice = data.choices[0];
+    const text = await readBody(this.name, response);
+    const data = parseProviderJson(this.name, text) as OpenAIResponse;
+    assertNotFailed(this.name, data);
+    const choice = data.choices?.[0];
     if (!choice) {
       throw emptyAnswerError(this.name, "OpenAI returned no choices");
     }
 
     return {
-      text: choice.message.content,
+      text: choice.message?.content ?? "",
       usage: {
         inputTokens: data.usage?.prompt_tokens,
         outputTokens: data.usage?.completion_tokens,
@@ -124,12 +126,11 @@ export class OpenAIProvider implements ProviderAdapter {
       signal,
       headers: { Authorization: `Bearer ${this.apiKey}` },
     });
-    const text = await response.text();
+    const text = await readBody(this.name, response);
     if (!response.ok) {
       raiseProviderError(this.id, response, text);
     }
-    const data = JSON.parse(text) as { data: { id: string }[] };
-    return data.data.map((m) => ({
+    return parseModelList(this.name, text).map((m) => ({
       id: m.id,
       name: m.id,
       provider: this.id,

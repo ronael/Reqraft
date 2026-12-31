@@ -219,6 +219,8 @@ export interface E2eScenarioReport {
   name: string;
   capsuleVisible?: boolean;
   capsuleMode?: string;
+  /** Combien de fois la capsule a cru perdre le focus en s'ouvrant : jamais. */
+  capsuleBlurs?: number;
   /** Le popover après le premier appui, puis après le second : une bascule. */
   popoverVisible?: boolean;
   popoverHidden?: boolean;
@@ -244,6 +246,8 @@ export interface DesktopE2eWindowInfo {
   surface: string;
   destroyed: boolean;
   visible: boolean;
+  /** La page chargée : celle de l'app, ou celle du serveur de dev. */
+  url: string;
 }
 
 /**

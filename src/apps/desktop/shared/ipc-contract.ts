@@ -1126,6 +1126,12 @@ export interface CapsuleOpenedPayload {
   id: number;
   mode: "capture" | "input";
   /**
+   * The capsule was already on screen when the capture shortcut was pressed.
+   * With nothing to capture, what someone was writing in it stays; in a
+   * capsule that was closed, that text has no reason to come back.
+   */
+  wasOnScreen?: boolean;
+  /**
    * Opened by the direct-replace shortcut: the capture flow, whose result is
    * applied as soon as it is ready and judged safe — see
    * `renderer/capsule/auto-apply.ts` for when it is not.
@@ -1138,10 +1144,13 @@ export interface CapsuleOpenedPayload {
  *
  * `pending` dès que la capsule se cache pour coller, `done` quand la frappe
  * est partie, `leaving` pour le fondu de sortie. `app` est le nom que la
- * capsule affichait déjà pour la sélection, ou `null` s'il est inconnu.
+ * capsule affichait déjà pour la sélection, ou `null` s'il est inconnu. Dans un
+ * `terminal`, le texte s'ajoute à l'invite : rien n'est remplacé ni à annuler.
  */
 export type ReplaceNoticePayload =
-  { phase: "pending" } | { phase: "done"; app: string | null } | { phase: "leaving" };
+  | { phase: "pending" }
+  | { phase: "done"; app: string | null; terminal: boolean }
+  | { phase: "leaving" };
 
 /**
  * La langue de l'interface et ses libellés, résolus côté main.
@@ -1171,6 +1180,9 @@ export const CapsuleResizeRequestSchema = z
   .object({ height: z.number().int().min(80).max(4000) })
   .strict();
 export type CapsuleResizeRequest = z.infer<typeof CapsuleResizeRequestSchema>;
+
+/** The opening the capsule has just drawn, by the number it was announced with. */
+export const CapsulePaintedRequestSchema = z.object({ id: z.number().int().positive() }).strict();
 
 // Re-exported so the renderer gets fully typed payloads without ever
 // importing the core, even for types (DESKTOP.md §4.2).
@@ -1240,6 +1252,8 @@ export interface ReqraftBridge {
   capsulePending(): Promise<CapsulePendingResponse>;
   /** Propose une hauteur pour la fenêtre capsule ; le principal l'arbitre. */
   resizeCapsule(height: number): Promise<void>;
+  /** Dit que cette ouverture est dessinée : la fenêtre peut se montrer. */
+  capsulePainted(openingId: number): Promise<void>;
   /** Sans onglet, les Réglages s'ouvrent sur leur onglet par défaut. */
   openSettings(tab?: SettingsTabId): Promise<void>;
   openWelcomeTour(): Promise<void>;

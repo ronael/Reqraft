@@ -51,6 +51,7 @@ import {
 } from "@/profiles/local-store.js";
 import { duplicateProfile, exportProfile } from "@/profiles/transfer.js";
 import {
+  CapsulePaintedRequestSchema,
   CapsuleResizeRequestSchema,
   ConfigWriteRequestSchema,
   CURRENT_WELCOME_TOUR_VERSION,
@@ -97,8 +98,10 @@ import { RepromptService, type RunEventSender } from "./reprompt-service.js";
 import { registerFirstRunHandlers } from "./ipc-first-run.js";
 import { registerAppWindowHandlers, type AppWindowIpcDependencies } from "./ipc-app-window.js";
 import { buildDoctorReport, formatDoctorReport } from "./doctor.js";
+import { trackLaunchKeys, type LaunchKeys } from "./credential-environment.js";
 import { failuresAsSentences, rendererFailure } from "./ipc-failures.js";
 import type { CaptureService } from "./capture-service.js";
+import { writeClipboard, type WritableClipboard } from "./clipboard-write.js";
 import { pasteIntoSource, type PasteHooks } from "./paste.js";
 import type { PermissionsReport } from "./permissions.js";
 import { mainLocale, t } from "./i18n.js";
@@ -123,14 +126,10 @@ export interface IpcMainLike {
   handle(channel: string, listener: (event: IpcEventLike, payload: unknown) => unknown): void;
 }
 
-export interface ClipboardLike {
-  writeText(text: string): void;
-}
-
 /** Les crochets du collage (`hideCapsule`, le bandeau…) : voir `paste.ts`. */
 export interface DesktopIpcDependencies extends PasteHooks, AppWindowIpcDependencies {
   ipcMain: IpcMainLike;
-  clipboard: ClipboardLike;
+  clipboard: WritableClipboard;
   service?: RepromptService;
   loadConfig?: () => Promise<Config>;
   /**
@@ -143,6 +142,8 @@ export interface DesktopIpcDependencies extends PasteHooks, AppWindowIpcDependen
   saveConfig?: (config: Config) => Promise<void>;
   hydrateCredentials?: (env: NodeJS.ProcessEnv) => Promise<void>;
   env?: NodeJS.ProcessEnv;
+  /** In place of `env` in the app, where secure storage has already filled it. */
+  launchKeys?: LaunchKeys;
   /** Injectable so Windows capability is covered without running tests on Windows. */
   platform?: NodeJS.Platform;
   /** Desktop-specific secure backend availability (for example Electron DPAPI). */
@@ -198,6 +199,8 @@ export interface DesktopIpcDependencies extends PasteHooks, AppWindowIpcDependen
    * borne à la zone de travail.
    */
   resizeCapsule?: (height: number, sender: RunEventSender) => void;
+  /** The capsule has drawn this opening: its window can be seen (`windows/veil.ts`). */
+  capsulePainted?: (openingId: number, sender: RunEventSender) => void;
   /** Lot 5: structured doctor report (settings Diagnostic tab). */
   runDoctorReport?: () => Promise<DoctorReport>;
   /**
@@ -295,7 +298,8 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
     // hand a window a code instead of a sentence: see `failuresAsSentences`.
     ipcMain: failuresAsSentences(injected.ipcMain),
   };
-  const env = dependencies.env ?? process.env;
+  const launchKeys = dependencies.launchKeys ?? trackLaunchKeys(dependencies.env ?? process.env);
+  const { env } = launchKeys;
   const secureCredentialStorage =
     dependencies.secureCredentialStorageAvailable ??
     supportsSecureCredentialStorage(dependencies.platform ?? process.platform);
@@ -340,8 +344,9 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
     // pas d'instant où le texte appliqué pourrait différer de celui affiché.
     const accepted = text ?? stored;
     if (mode === "copy") {
-      clipboard.writeText(accepted);
-      return { applied: true };
+      const applied = await writeClipboard(clipboard, accepted);
+      if (applied) dependencies.captureService?.rememberCopy(accepted);
+      return { applied };
     }
     // "replace" reinjects into the recorded source app — never into whatever
     // is frontmost now, which would be the capsule itself (§5.2).
@@ -369,7 +374,7 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
     return sanitizeConfigForRenderer(merged);
   });
 
-  registerProviderStatusHandler(ipcMain, env, hydrate, load, secureCredentialStorage);
+  registerProviderStatusHandler(ipcMain, launchKeys, hydrate, load, secureCredentialStorage);
 
   registerUpdateHandlers(dependencies);
 
@@ -377,7 +382,7 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
   const storeCredential = dependencies.storeCredential ?? defaultStoreCredential;
   const removeCredential = dependencies.removeCredential ?? defaultRemoveCredential;
   const onboardingState = (): Promise<OnboardingStateResponse> =>
-    buildOnboardingState(env, hydrate, load, configExists, secureCredentialStorage);
+    buildOnboardingState(launchKeys, hydrate, load, configExists, secureCredentialStorage);
 
   ipcMain.handle(IPC_CHANNELS.onboardingState, async (_event, payload) => {
     EmptyRequestSchema.parse(payload);
@@ -402,7 +407,7 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
 
   registerCredentialSaveHandler({
     ipcMain,
-    env,
+    launchKeys,
     load,
     loadUser,
     save,
@@ -413,8 +418,9 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
 
   registerProviderManagementHandlers({
     ipcMain,
-    env,
+    launchKeys,
     load,
+    loadUser,
     save,
     hydrate,
     removeCredential,
@@ -522,6 +528,10 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
   ipcMain.handle(IPC_CHANNELS.capsuleResize, (event, payload) => {
     const { height } = CapsuleResizeRequestSchema.parse(payload);
     dependencies.resizeCapsule?.(height, event.sender);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.capsulePainted, (event, payload) => {
+    dependencies.capsulePainted?.(CapsulePaintedRequestSchema.parse(payload).id, event.sender);
   });
 
   ipcMain.handle(IPC_CHANNELS.windowOpenSettings, (_event, payload) => {
@@ -731,17 +741,16 @@ export function sanitizeConfigForRenderer(config: Config): SafeConfig {
 }
 
 async function listProviderStatuses(
-  env: NodeJS.ProcessEnv,
+  launchKeys: LaunchKeys,
   hydrate: (env: NodeJS.ProcessEnv) => Promise<void>,
   load: () => Promise<Config>,
   secureCredentialStorage = supportsSecureCredentialStorage(),
 ): Promise<ProviderStatus[]> {
-  // Hydration copies keychain entries into a throwaway env so the source of
-  // each credential stays distinguishable. Values never leave the main.
-  const hydrated = { ...env };
+  // Hydration fills a throwaway copy: it also finds a key `rp auth login` saved
+  // since the app started. Values never leave the main.
+  const hydrated = { ...launchKeys.env };
   await hydrate(hydrated);
   const config = await load();
-  const preferredKeychainProviders = new Set(config.desktopKeychainProviders ?? []);
 
   const statuses: ProviderStatus[] = listCredentialProviders().map((definition) => {
     const envName = getProviderEnvName(definition.id);
@@ -753,10 +762,7 @@ async function listProviderStatuses(
       supportsSecureAuth: secureCredentialStorage,
       envName,
     };
-    if (secureCredentialStorage && preferredKeychainProviders.has(definition.id) && env[envName]) {
-      return { ...shared, configured: true, source: "keychain" as const };
-    }
-    if (env[envName]) {
+    if (launchKeys.inUse(definition.id)) {
       return { ...shared, configured: true, source: "environment" as const };
     }
     if (hydrated[envName]) {
@@ -782,8 +788,9 @@ async function listProviderStatuses(
 
 interface ProviderHandlerDependencies {
   ipcMain: IpcMainLike;
-  env: NodeJS.ProcessEnv;
+  launchKeys: LaunchKeys;
   load: () => Promise<Config>;
+  loadUser: () => Promise<Config>;
   save: (config: Config) => Promise<void>;
   hydrate: (env: NodeJS.ProcessEnv) => Promise<void>;
   removeCredential: (provider: CredentialProvider) => Promise<void>;
@@ -799,8 +806,9 @@ interface ProviderHandlerDependencies {
  * and because `registerIpcHandlers` is long enough already.
  */
 function registerProviderManagementHandlers(dependencies: ProviderHandlerDependencies): void {
-  const { ipcMain, env, load, save, hydrate, removeCredential, create, secureCredentialStorage } =
+  const { ipcMain, launchKeys, load, save, hydrate, create, secureCredentialStorage } =
     dependencies;
+  const { env } = launchKeys;
 
   ipcMain.handle(IPC_CHANNELS.providerTest, async (_event, payload) => {
     const request = ProviderTestRequestSchema.parse(payload);
@@ -821,13 +829,19 @@ function registerProviderManagementHandlers(dependencies: ProviderHandlerDepende
     if (!isCredentialProvider(provider)) {
       throw new Error(t("main.errorProviderNoStoredKey", { provider }));
     }
-    await removeCredential(provider);
-    const config = await load();
-    if (config.desktopKeychainProviders?.includes(provider)) {
-      Reflect.deleteProperty(env, getProviderEnvName(provider));
-      await hydrate(env);
+    await dependencies.removeCredential(provider);
+    // Before the settings are written: if that fails, the variable is back all
+    // the same, and the next start keeps it, finding nothing stored.
+    launchKeys.restore(provider);
+    const config = await dependencies.loadUser();
+    const preferred = config.desktopKeychainProviders ?? [];
+    if (preferred.includes(provider)) {
+      const others = preferred.filter((id) => id !== provider);
+      await save({ ...config, desktopKeychainProviders: others });
     }
-    return { providers: await listProviderStatuses(env, hydrate, load, secureCredentialStorage) };
+    return {
+      providers: await listProviderStatuses(launchKeys, hydrate, load, secureCredentialStorage),
+    };
   });
 
   ipcMain.handle(IPC_CHANNELS.providerSave, async (_event, payload) => {
@@ -856,7 +870,7 @@ function registerProviderManagementHandlers(dependencies: ProviderHandlerDepende
     await save(next);
     return {
       config: sanitizeConfigForRenderer(next),
-      providers: await listProviderStatuses(env, hydrate, load, secureCredentialStorage),
+      providers: await listProviderStatuses(launchKeys, hydrate, load, secureCredentialStorage),
     };
   });
 
@@ -891,7 +905,7 @@ function registerProviderManagementHandlers(dependencies: ProviderHandlerDepende
     await save(next);
     return {
       config: sanitizeConfigForRenderer(next),
-      providers: await listProviderStatuses(env, hydrate, load, secureCredentialStorage),
+      providers: await listProviderStatuses(launchKeys, hydrate, load, secureCredentialStorage),
     };
   });
 }
@@ -953,13 +967,12 @@ function registerDoctorHandlers(
     // choisit jamais son contenu, et aucune chaîne venue de lui n'atteint le
     // presse-papiers par ce chemin.
     EmptyRequestSchema.parse(payload);
-    clipboard.writeText(
-      formatDoctorReport(await doctorReport(), {
-        version,
-        platform: process.platform,
-        homeDir: dependencies.homeDir?.() ?? homedir(),
-      }),
-    );
+    const report = formatDoctorReport(await doctorReport(), {
+      version,
+      platform: process.platform,
+      homeDir: dependencies.homeDir?.() ?? homedir(),
+    });
+    if (!(await writeClipboard(clipboard, report))) throw new Error(t("main.clipboardBusy"));
     return { copied: true };
   });
 }
@@ -1238,13 +1251,13 @@ function modelsForProvider(providerId: string): ProviderModelOption[] {
  * renders.
  */
 export async function buildOnboardingState(
-  env: NodeJS.ProcessEnv,
+  launchKeys: LaunchKeys,
   hydrate: (env: NodeJS.ProcessEnv) => Promise<void>,
   load: () => Promise<Config>,
   configFileExists: () => boolean,
   secureCredentialStorage = supportsSecureCredentialStorage(),
 ): Promise<OnboardingStateResponse> {
-  const statuses = await listProviderStatuses(env, hydrate, load, secureCredentialStorage);
+  const statuses = await listProviderStatuses(launchKeys, hydrate, load, secureCredentialStorage);
   const statusById = new Map(statuses.map((status) => [status.id, status]));
   const config = await load();
 
@@ -1340,20 +1353,20 @@ function registerUpdateHandlers(dependencies: DesktopIpcDependencies): void {
 
 function registerProviderStatusHandler(
   ipcMain: IpcMainLike,
-  env: NodeJS.ProcessEnv,
+  launchKeys: LaunchKeys,
   hydrate: (env: NodeJS.ProcessEnv) => Promise<void>,
   load: () => Promise<Config>,
   secureCredentialStorage: boolean,
 ): void {
   ipcMain.handle(IPC_CHANNELS.providersStatus, async (_event, payload) => {
     EmptyRequestSchema.parse(payload);
-    return listProviderStatuses(env, hydrate, load, secureCredentialStorage);
+    return listProviderStatuses(launchKeys, hydrate, load, secureCredentialStorage);
   });
 }
 
 function registerCredentialSaveHandler(options: {
   ipcMain: IpcMainLike;
-  env: NodeJS.ProcessEnv;
+  launchKeys: LaunchKeys;
   load: () => Promise<Config>;
   loadUser: () => Promise<Config>;
   save: (config: Config) => Promise<void>;
@@ -1373,13 +1386,14 @@ function registerCredentialSaveHandler(options: {
         }),
       );
     }
-    const envName = getProviderEnvName(request.provider);
-    // With no effective key, the one entered here necessarily becomes the
-    // Desktop source. An existing launch variable keeps its documented
-    // priority unless the renderer explicitly asks to replace it.
-    const selectStoredCredential = request.preferKeychain === true || !options.env[envName];
+    // With no launch variable in use, the key entered here necessarily becomes
+    // the Desktop source, in place of an earlier one too. A launch variable
+    // keeps its documented priority unless the renderer explicitly asks to
+    // replace it.
+    const selectStoredCredential =
+      request.preferKeychain === true || !options.launchKeys.inUse(request.provider);
     try {
-      await options.storeCredential(request.provider, request.secret, options.env);
+      await options.storeCredential(request.provider, request.secret, options.launchKeys.env);
     } catch (error) {
       // Worded here rather than by `failuresAsSentences`: a refused key names
       // the provider it was entered for, by its label rather than its id.
@@ -1394,16 +1408,15 @@ function registerCredentialSaveHandler(options: {
           ConfigSchema.parse({ ...current, desktopKeychainProviders: [...preferred] }),
         );
       }
-      Reflect.deleteProperty(options.env, envName);
+      // The main process owns one long-lived environment shared by generation,
+      // diagnostics and provider tests. Persisting a key without hydrating that
+      // environment makes the save appear successful but unusable until restart
+      // (most visible with the Windows DPAPI backend).
+      await options.launchKeys.replaceWithStored([request.provider], options.hydrate);
     }
-    // The main process owns one long-lived environment shared by generation,
-    // diagnostics and provider tests. Persisting a key without hydrating that
-    // environment makes the save appear successful but unusable until restart
-    // (most visible with the Windows DPAPI backend).
-    await options.hydrate(options.env);
     return {
       providers: await listProviderStatuses(
-        options.env,
+        options.launchKeys,
         options.hydrate,
         options.load,
         options.secureCredentialStorage,

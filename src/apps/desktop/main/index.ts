@@ -40,8 +40,9 @@ import { login } from "@/auth/credentials.js";
 import type { CaptureClipboard } from "./capture.js";
 import { createCaptureClipboard } from "./capture-clipboard.js";
 import { CaptureService } from "./capture-service.js";
-import { releaseKeyboard } from "./focus.js";
+import { copyWithinOwnWindows } from "./focus.js";
 import { applyCrashReportPolicy } from "./crash-report.js";
+import { preferPostQuantumKeyExchange } from "./post-quantum-tls.js";
 import { loadProfileCatalog } from "@/profiles/catalog.js";
 import { buildOnboardingState, registerIpcHandlers, type DesktopIpcDependencies } from "./ipc.js";
 import { createMacosBridge, createOsascriptRunner } from "./macos.js";
@@ -51,6 +52,7 @@ import { startWindowsHelper } from "./windows-helper.js";
 import { loginItemSystemSettingsUrl, readLoginItem, writeLoginItem } from "./login-item.js";
 import { createPowershellRunner, readAltGrLetters } from "./windows-keyboard.js";
 import { installDesktopMenu } from "./menu.js";
+import { answerOwnPages, keepOnOwnPages, ownPages, type OwnPages } from "./own-pages.js";
 import {
   createSystemPermissionsProbe,
   openPermissionSettings,
@@ -70,6 +72,7 @@ import {
   rqRendererUrl,
   type RendererSurface,
 } from "./protocol.js";
+import { createShortcutHandlers } from "./shortcut-handlers.js";
 import {
   replaceShortcuts,
   type PreferredShortcuts,
@@ -85,6 +88,7 @@ import { identifyWindowsApp } from "./windows-app-id.js";
 import {
   createDesktopCredentialEnvironment,
   hydrateDesktopCredentials,
+  type LaunchKeys,
 } from "./credential-environment.js";
 import {
   createWindowsCredentialStore,
@@ -105,7 +109,7 @@ import {
   invalidConfigChoice,
   invalidConfigDialog,
   isInvalidConfigError,
-  setInvalidConfigAside,
+  setInvalidFileAside,
   startupFailureBox,
 } from "./startup-failures.js";
 import { resolveMainLocale, setMainLocale, t } from "./i18n.js";
@@ -145,6 +149,10 @@ applyCrashReportPolicy(crashReporter);
 // is ready, so they live at module top level next to the crash policy.
 registerSchemePrivileges();
 
+// Provider calls leave from this process: from the first one on, they offer
+// the post-quantum key exchange (post-quantum-tls.ts).
+preferPostQuantumKeyExchange();
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
@@ -163,17 +171,16 @@ if (!app.requestSingleInstanceLock()) {
 function createOuvertureTracker(): {
   annonce: (
     target: { notify: (channel: string, payload: unknown) => void },
-    mode: "capture" | "input",
-    autoApply?: boolean,
+    ouverture: Omit<CapsuleOpenedPayload, "id">,
   ) => void;
   pending: () => CapsuleOpenedPayload | null;
 } {
   let pending: CapsuleOpenedPayload | null = null;
   let compte = 0;
   return {
-    annonce(target, mode, autoApply = false) {
+    annonce(target, ouverture) {
       compte += 1;
-      pending = autoApply ? { id: compte, mode, autoApply } : { id: compte, mode };
+      pending = { id: compte, ...ouverture };
       target.notify(IPC_CHANNELS.capsuleOpened, pending);
     },
     pending: () => pending,
@@ -355,7 +362,7 @@ async function reportDesktopE2eReadiness(options: {
 }): Promise<void> {
   // Le scénario d'abord : il ouvre des fenêtres et lance des runs, donc
   // l'inventaire doit être pris après lui, pas avant.
-  const scenarioName = process.env[DESKTOP_E2E_SCENARIO];
+  const scenarioName = developmentVariable(DESKTOP_E2E_SCENARIO);
   const scenario: E2eScenarioReport | undefined =
     scenarioName === undefined
       ? undefined
@@ -375,6 +382,7 @@ async function reportDesktopE2eReadiness(options: {
       surface: entry.surface,
       destroyed: entry.window.isDestroyed(),
       visible: entry.window.isVisible(),
+      url: entry.window.webContents.getURL(),
     }));
 
   const permissions = await probePermissions(options.permissionsProbe);
@@ -405,7 +413,7 @@ async function reportDesktopE2eReadiness(options: {
 }
 
 function createShortcutRegistrar(): (accelerator: string, handler: () => void) => boolean {
-  if (process.env[DESKTOP_E2E_REJECT_SHORTCUTS] === "1") {
+  if (developmentVariable(DESKTOP_E2E_REJECT_SHORTCUTS) === "1") {
     return () => false;
   }
   return (accelerator, handler) => globalShortcut.register(accelerator, handler);
@@ -564,6 +572,18 @@ function createCapsuleResizer(
   };
 }
 
+/** Shows the capsule once its own page has drawn the latest opening, not an earlier one. */
+function createCapsuleUnveiler(
+  capsule: () => CapsuleWindow,
+  ouvertures: ReturnType<typeof createOuvertureTracker>,
+): (openingId: number, sender: RunEventSender) => void {
+  return (openingId, sender) => {
+    const target = capsule();
+    if (target.window.isDestroyed() || sender !== target.window.webContents) return;
+    if (ouvertures.pending()?.id === openingId) target.unveil();
+  };
+}
+
 /** Où exporter un profil. Le renderer ne nomme jamais un chemin : l'OS le fait. */
 async function chooseExportPath(defaultFileName: string): Promise<string | undefined> {
   const result = await dialog.showSaveDialog({
@@ -662,14 +682,27 @@ interface DesktopCredentialRuntime {
 
 async function initializeDesktopCredentials(config: Config): Promise<{
   runtime: DesktopCredentialRuntime;
-  env: NodeJS.ProcessEnv;
+  launchKeys: LaunchKeys;
 }> {
   const runtime = createDesktopCredentialRuntime();
-  const env = await createDesktopCredentialEnvironment(process.env, config, runtime.hydrate);
-  return { runtime, env };
+  const launchKeys = await createDesktopCredentialEnvironment(process.env, config, runtime.hydrate);
+  return { runtime, launchKeys };
+}
+
+/**
+ * A variable only development and the end-to-end tests set.
+ *
+ * The installed app ignores it: a program that sets one for the whole session
+ * must not choose the page Reqraft's windows load, nor play a scenario in
+ * them. Only the readiness probe, and holding the app open after it, stay
+ * readable: the tests that launch the packaged app need them.
+ */
+function developmentVariable(name: string): string | undefined {
+  return app.isPackaged ? undefined : process.env[name];
 }
 
 function createWindowEnvironment(): {
+  isOwnPage: OwnPages;
   windowDefaults: { preloadPath: string };
   withSurface: (
     surface?: RendererSurface,
@@ -678,8 +711,11 @@ function createWindowEnvironment(): {
 } {
   const mainDir = path.dirname(fileURLToPath(import.meta.url));
   registerRendererProtocol(path.join(mainDir, "../renderer"));
-  const devServerUrl = process.env.REQRAFT_DESKTOP_DEV_SERVER;
+  const devServerUrl = developmentVariable("REQRAFT_DESKTOP_DEV_SERVER");
+  const isOwnPage = ownPages(devServerUrl);
+  keepOnOwnPages(app, isOwnPage);
   return {
+    isOwnPage,
     windowDefaults: { preloadPath: path.join(mainDir, "../preload/index.cjs") },
     withSurface: (surface, params) => devServerSurfaceUrl(devServerUrl, surface, params),
   };
@@ -778,14 +814,14 @@ function devServerSurfaceUrl(
 }
 
 async function openStartupWindow(options: {
-  env: NodeJS.ProcessEnv;
+  launchKeys: LaunchKeys;
   hydrateCredentials: (env: NodeJS.ProcessEnv) => Promise<void>;
   secureCredentialStorageAvailable: boolean;
   openOnboarding: () => void;
   openSettings: (tab?: string) => void;
 }): Promise<void> {
   const onboarding = await buildOnboardingState(
-    options.env,
+    options.launchKeys,
     options.hydrateCredentials,
     loadConfig,
     () => existsSync(configPath()),
@@ -848,80 +884,6 @@ function createPasteHooks(
   };
 }
 
-/**
- * Ce que font les raccourcis globaux.
- *
- * Extraits du démarrage parce qu'ils servent trois fois : à l'enregistrement
- * initial, à chaque ré-enregistrement quand un réglage change une combinaison,
- * et aux scénarios de test bout en bout — qui doivent emprunter exactement le
- * même chemin que le clavier, sinon ils ne prouvent rien.
- */
-function createShortcutHandlers(deps: {
-  captureService: CaptureService;
-  liveCapsule: () => CapsuleWindow;
-  ouvertures: ReturnType<typeof createOuvertureTracker>;
-  popover: PopoverWindow;
-  /** Une capsule qui s'ouvre chasse le bandeau du remplacement précédent. */
-  replaceNotice: Pick<ReplaceNotice, "dismiss">;
-  trayBounds: () => Electron.Rectangle;
-}): ShortcutHandlers {
-  // Record the source app and capture BEFORE the capsule takes the focus
-  // (§5.2), then show anchored at the cursor (§3) and tell the renderer to
-  // start a fresh session — the window persists between triggers, it is
-  // hidden, never destroyed. The direct-replace shortcut takes the same path:
-  // only the end of the session differs, and the renderer owns that decision.
-  const captureThenOpen = (autoApply: boolean): void => {
-    if (deps.liveCapsule().isFocused()) {
-      return;
-    }
-    const cursor = screen.getCursorScreenPoint();
-    // The capsule opens whatever the capture did. `trigger()` already
-    // degrades a failed capture to an empty one, and this catch is the belt
-    // to that braces: a rejection here would leave the user pressing a
-    // shortcut that does nothing but print to a console they never see.
-    const show = (): void => {
-      // `liveCapsule()` comme la branche saisie : la capture aussi doit
-      // survivre à une fenêtre détruite, et c'est le chemin le plus utilisé.
-      const target = deps.liveCapsule();
-      deps.replaceNotice.dismiss();
-      target.show({ kind: "cursor", point: cursor }, "capture");
-      deps.ouvertures.annonce(target, "capture", autoApply);
-    };
-    // Le panneau peut tenir le clavier sans passer devant l'application où
-    // est la sélection : la capture le lui reprend d'abord, sinon c'est lui
-    // qu'elle lirait (voir `releaseKeyboard`).
-    void releaseKeyboard(deps.popover.window)
-      .then(async () => await deps.captureService.trigger())
-      .then(show)
-      .catch((error: unknown) => {
-        console.error("Reqraft: capture failed:", error);
-        show();
-      });
-  };
-  return {
-    onCapture: () => {
-      captureThenOpen(false);
-    },
-    onReplace: () => {
-      captureThenOpen(true);
-    },
-    onInput: () => {
-      deps.captureService.clear();
-      const target = deps.liveCapsule();
-      deps.replaceNotice.dismiss();
-      target.show({ kind: "centered" }, "input");
-      deps.ouvertures.annonce(target, "input");
-    },
-    // La vraie fenêtre popover, la même que celle du clic sur l'icône : deux
-    // chemins vers deux fenêtres se seraient répondu en double, et le panneau
-    // n'a qu'un état visible à tenir. Bascule et non ouverture, pour que le
-    // même raccourci referme ce qu'il vient d'ouvrir.
-    onPopover: () => {
-      deps.popover.toggle(deps.trayBounds());
-    },
-  };
-}
-
 /** Garde la correspondance volet → URL et `shell` dans le processus principal. */
 async function openSystemPermissionSettings(pane: SystemPermissionPane): Promise<void> {
   await openPermissionSettings(pane, process.platform, async (url) => {
@@ -949,7 +911,9 @@ function createCaptureRuntime(): {
   systemClipboard: CaptureClipboard;
   permissionsProbe: ReturnType<typeof createSystemPermissionsProbe>;
 } {
-  const bridge = createCaptureBridge(process.platform);
+  const bridge = copyWithinOwnWindows(createCaptureBridge(process.platform), () =>
+    BrowserWindow.getFocusedWindow(),
+  );
   const systemClipboard = createCaptureClipboard(clipboard);
   return {
     captureService: new CaptureService({ bridge, clipboard: systemClipboard }),
@@ -1006,7 +970,7 @@ async function readStartupConfig(): Promise<Config | null> {
     const choice = invalidConfigChoice(response);
     if (choice === "show-file") shell.showItemInFolder(file);
     if (choice !== "start-over") return null;
-    const backup = await setInvalidConfigAside(file);
+    const backup = await setInvalidFileAside(file);
     console.error(`Reqraft: the unreadable settings file was set aside as ${backup}`);
     return await loadConfig();
   }
@@ -1087,13 +1051,12 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
   tray.relabel();
   await preloadProfileCatalog();
 
-  const { runtime: credentialRuntime, env: desktopEnv } =
-    await initializeDesktopCredentials(config);
+  const { runtime: credentialRuntime, launchKeys } = await initializeDesktopCredentials(config);
 
   const relaunchApp = createRelauncher();
   const { captureService, systemClipboard, permissionsProbe } = createCaptureRuntime();
 
-  const { withSurface, windowDefaults } = createWindowEnvironment();
+  const { withSurface, windowDefaults, isOwnPage } = createWindowEnvironment();
   const keepOpen = createKeepOpenPreference(config);
 
   const capsuleOptions = {
@@ -1171,6 +1134,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     popover,
     replaceNotice: replaceNotice.controller,
     trayBounds: () => tray.getBounds(),
+    cursor: () => screen.getCursorScreenPoint(),
   });
 
   const repromptService = new RepromptService({
@@ -1180,7 +1144,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     executeReprompt: (input) =>
       executeReprompt(input, { hydrateCredentials: hydrateDesktopCredentials }),
     loadConfig,
-    env: desktopEnv,
+    env: launchKeys.env,
     onRunEvent: (event) => {
       tray.setState(trayStateFor(event));
     },
@@ -1189,9 +1153,9 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
   const appWindow = createDesktopAppWindow(windowDefaults, withSurface, repromptService, popover);
 
   registerIpcHandlers({
-    ipcMain,
+    ipcMain: answerOwnPages(ipcMain, isOwnPage),
     clipboard: systemClipboard,
-    env: desktopEnv,
+    launchKeys,
     platform: process.platform,
     secureCredentialStorageAvailable: credentialRuntime.secureStorageAvailable,
     hydrateCredentials: credentialRuntime.hydrate,
@@ -1217,6 +1181,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     openInputCapsule: shortcutHandlers.onInput,
     capsulePending: () => ouvertures.pending(),
     resizeCapsule: createCapsuleResizer(() => capsule),
+    capsulePainted: createCapsuleUnveiler(() => capsule, ouvertures),
     ...createPasteHooks(() => capsule, captureService, replaceNotice.controller),
     // Applique immédiatement un raccourci changé dans les réglages, au lieu
     // d'attendre le prochain lancement.
@@ -1261,7 +1226,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
 
   try {
     await openStartupWindow({
-      env: desktopEnv,
+      launchKeys,
       hydrateCredentials: credentialRuntime.hydrate,
       secureCredentialStorageAvailable: credentialRuntime.secureStorageAvailable,
       openOnboarding,

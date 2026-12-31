@@ -303,6 +303,7 @@ export interface MessageParameters {
   "alias.removalCancelled": undefined;
   "alias.added": { name: string; command: string };
   "alias.removed": { name: string; command: string };
+  "alias.powershellPolicy": undefined;
   "alias.none": undefined;
   "init.localProvider": undefined;
   "init.keyNotRequired": undefined;
@@ -478,6 +479,7 @@ export interface MessageParameters {
   "error.provider.unsupported": { provider: string };
   "error.provider.network": { provider: string };
   "error.credential.placeholder": undefined;
+  "error.credential.controlCharacter": undefined;
   "error.credential.placeholderEnv": { envName: string };
   "error.credential.storage": { provider: string; envName: string };
   "error.credential.storageTimeout": { provider: string; seconds: number };

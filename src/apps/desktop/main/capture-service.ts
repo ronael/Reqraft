@@ -10,6 +10,8 @@ import { permissionField } from "./native-permission.js";
 import type { DesktopNativeBridge } from "./native-bridge.js";
 import type { CaptureSelectionResponse } from "@/apps/desktop/shared/ipc-contract.js";
 import { t } from "./i18n.js";
+import { fromSystemLineBreaks } from "./line-breaks.js";
+import { isTerminal } from "./terminals.js";
 
 /**
  * Orchestrates the trigger cycle: global shortcut → record the source app →
@@ -28,7 +30,10 @@ export interface CaptureServiceDependencies {
 export class CaptureService {
   private readonly focus: FocusTracker;
   private stashed: CaptureSelectionResponse | null = null;
-  private running: Promise<CaptureSelectionResponse> | null = null;
+  private capturing = false;
+  private pasting: Promise<ReplaceOutcome> | null = null;
+  /** The last result a window of Reqraft copied. */
+  private copiedResult: string | null = null;
 
   constructor(private readonly dependencies: CaptureServiceDependencies) {
     this.focus = dependencies.focus ?? new FocusTracker();
@@ -38,15 +43,22 @@ export class CaptureService {
    * Runs when the global shortcut fires: records the frontmost app BEFORE
    * the capsule takes the focus, then captures its selection.
    *
-   * A second press while a capture runs joins it. Two captures at once each
-   * saved and restored the clipboard over the other, and the clipboard could
-   * end up holding the capture's sentinel.
+   * `null` when there is no capsule to open: a second press while a capture
+   * runs would start a second rewrite of the same text. A capture also waits
+   * for the end of a replacement. Both borrow the clipboard: mixed, they gave
+   * it back in the wrong order, or pasted the sentinel over the selection. When
+   * that replacement failed, its capsule is back on screen with the result and
+   * the reason, and stays there.
    */
-  async trigger(): Promise<CaptureSelectionResponse> {
-    this.running ??= this.capture().finally(() => {
-      this.running = null;
-    });
-    return await this.running;
+  async trigger(): Promise<CaptureSelectionResponse | null> {
+    if (this.capturing) return null;
+    this.capturing = true;
+    try {
+      const replacement = await this.pasting;
+      return replacement?.applied === false ? null : await this.capture();
+    } finally {
+      this.capturing = false;
+    }
   }
 
   private async capture(): Promise<CaptureSelectionResponse> {
@@ -71,11 +83,30 @@ export class CaptureService {
             // « rien de sélectionné » de « permission refusée ».
             reason: outcome.reason,
             ...(outcome.permission === undefined ? {} : { permission: outcome.permission }),
-            ...(outcome.clipboardText === undefined
-              ? {}
-              : { clipboardText: outcome.clipboardText }),
+            ...(this.isUsersOwn(outcome.clipboardText)
+              ? { clipboardText: outcome.clipboardText }
+              : {}),
           };
     return this.stashed;
+  }
+
+  /**
+   * A result a window of Reqraft just copied. A capture that finds nothing
+   * offers the text the user had copied: that result is not theirs to rewrite
+   * again, and it read as the previous rewrite coming back in place of the
+   * selection.
+   */
+  rememberCopy(result: string): void {
+    this.copiedResult = fromSystemLineBreaks(result);
+  }
+
+  private isUsersOwn(clipboardText: string | undefined): clipboardText is string {
+    return clipboardText !== undefined && clipboardText !== this.copiedResult;
+  }
+
+  /** The capsule was given a selection, and still works on it. */
+  get holdsSelection(): boolean {
+    return this.capturedText() !== undefined;
   }
 
   /**
@@ -100,6 +131,20 @@ export class CaptureService {
    * it hidden, with the result and the error message inside it.
    */
   async replace(text: string): Promise<ReplaceOutcome> {
+    this.pasting = this.paste(text);
+    try {
+      return await this.pasting;
+    } finally {
+      this.pasting = null;
+    }
+  }
+
+  /** Once no replacement runs: a window shown before would take its ⌘V. */
+  async settled(): Promise<void> {
+    await this.pasting;
+  }
+
+  private async paste(text: string): Promise<ReplaceOutcome> {
     const sourceApp = this.focus.current;
     if (sourceApp === null) {
       const blocked = this.focus.blocked;
@@ -111,11 +156,17 @@ export class CaptureService {
     }
     const { bridge, clipboard } = this.dependencies;
     try {
-      return await replaceSelection(text, sourceApp, {
-        clipboard,
-        sendKeystroke: bridge.sendKeystroke,
-        activateApp: bridge.activateApp,
-      });
+      return await replaceSelection(
+        text,
+        sourceApp,
+        {
+          clipboard,
+          readSelection: bridge.readSelection,
+          sendKeystroke: bridge.sendKeystroke,
+          activateApp: bridge.activateApp,
+        },
+        isTerminal(sourceApp) ? undefined : this.capturedText(),
+      );
     } catch (error) {
       return {
         applied: false,
@@ -123,6 +174,10 @@ export class CaptureService {
         ...permissionField(error),
       };
     }
+  }
+
+  private capturedText(): string | undefined {
+    return this.stashed !== null && "text" in this.stashed ? this.stashed.text : undefined;
   }
 
   clear(): void {

@@ -1,3 +1,5 @@
+import { overNetwork } from "./http.js";
+
 /**
  * Incremental reading of a server-sent event body.
  *
@@ -36,14 +38,17 @@ export function parseDataLine(line: string): string | undefined {
   return line.slice(5).trim();
 }
 
-export async function* streamLines(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
+export async function* streamLines(
+  body: ReadableStream<Uint8Array>,
+  providerName: string,
+): AsyncGenerator<string> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   const split = createLineSplitter();
 
   try {
     for (;;) {
-      const { done, value } = await reader.read();
+      const { done, value } = await overNetwork(providerName, () => reader.read());
       if (done) {
         break;
       }
@@ -51,6 +56,9 @@ export async function* streamLines(body: ReadableStream<Uint8Array>): AsyncGener
     }
     yield* split(null);
   } finally {
+    // An answer given up on before its end would keep its connection open, and
+    // the command running, for as long as the provider goes on sending.
+    await reader.cancel().catch(() => undefined);
     reader.releaseLock();
   }
 }

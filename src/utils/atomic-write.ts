@@ -7,6 +7,11 @@ export interface WriteAtomicFileOptions {
   dirMode?: number;
   encoding?: BufferEncoding;
   overwrite?: boolean;
+  /**
+   * Publishes the file only once its content is on the disk. Without it, a
+   * power cut right after a write can leave an empty file under the new name.
+   */
+  flush?: boolean;
 }
 
 /**
@@ -19,7 +24,13 @@ export async function writeAtomicFile(
   content: string | Uint8Array,
   options: WriteAtomicFileOptions = {},
 ): Promise<void> {
-  const { mode = 0o600, dirMode = 0o700, encoding = "utf8", overwrite = true } = options;
+  const {
+    mode = 0o600,
+    dirMode = 0o700,
+    encoding = "utf8",
+    overwrite = true,
+    flush = false,
+  } = options;
   const targetDir = path.dirname(targetPath);
   await mkdir(targetDir, { recursive: true, mode: dirMode });
 
@@ -32,9 +43,9 @@ export async function writeAtomicFile(
 
   try {
     if (typeof content === "string") {
-      await writeFile(tempPath, content, { encoding, mode });
+      await writeFile(tempPath, content, { encoding, mode, flush });
     } else {
-      await writeFile(tempPath, content, { mode });
+      await writeFile(tempPath, content, { mode, flush });
     }
 
     if (overwrite) {

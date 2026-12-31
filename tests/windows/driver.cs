@@ -135,6 +135,11 @@ internal sealed class Request
         return Has(name) ? Convert.ToInt32(values[name]) : 0;
     }
 
+    public bool Flag(string name)
+    {
+        return Has(name) && (bool)values[name];
+    }
+
     public IntPtr Window
     {
         get { return new IntPtr(Convert.ToInt64(values["window"])); }
@@ -165,6 +170,7 @@ internal static class Fields
             box.AcceptsReturn = true;
             box.HideSelection = false;
             box.MaxLength = 0;
+            box.ReadOnly = request.Flag("readOnly");
             box.ScrollBars = ScrollBars.Vertical;
             field = box;
         }

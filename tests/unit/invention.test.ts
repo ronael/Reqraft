@@ -80,6 +80,10 @@ describe("chemins inventés", () => {
     expect(detectInventedPaths(input, "corrige le total dans art.tsx")).toEqual(["art.tsx"]);
   });
 
+  it("lit un chemin accentué en entier", () => {
+    expect(detectInventedPaths("rien", "ouvre src/données/été.ts")).toEqual(["src/données/été.ts"]);
+  });
+
   it("ne prend pas le nom d'une technologie pour un fichier", () => {
     expect(
       detectInventedPaths("une API", "Crée une API en Node.js, avec Next.js et ses types d.ts."),

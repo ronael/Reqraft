@@ -57,6 +57,29 @@ afterEach(async () => {
   await rm(workDir, { recursive: true, force: true });
 });
 
+describe("an alias in PowerShell on Windows", () => {
+  const RESTRICTED = /Set-ExecutionPolicy -Scope CurrentUser RemoteSigned/;
+
+  async function addAlias(platform: NodeJS.Platform): Promise<string[]> {
+    vi.spyOn(process, "platform", "get").mockReturnValue(platform);
+    confirm.mockResolvedValue("y");
+    const { output, logs } = captureOutput();
+    const configPath = path.join(workDir, "profile.ps1");
+    await runAlias("set", "rq", { shell: "powershell", configPath, output, confirm });
+    return logs;
+  }
+
+  it("says what to do when PowerShell refuses to run its profile", async () => {
+    // Its default policy runs no script at all: every new window then starts
+    // with an error about the file this command has just created.
+    expect((await addAlias("win32")).at(-1)).toMatch(RESTRICTED);
+  });
+
+  it("says nothing elsewhere, where PowerShell has no such policy", async () => {
+    expect((await addAlias("darwin")).join("\n")).not.toMatch(RESTRICTED);
+  });
+});
+
 describe("rp alias --dry-run", () => {
   it("previews an added alias next to the user's own lines without writing anything", async () => {
     const original = `${USER_LINES}\n`;
@@ -194,7 +217,8 @@ describe("rp alias set|remove with confirmation", () => {
     expect([setCode, removeCode]).toEqual([EXIT_CODES.SUCCESS, EXIT_CODES.SUCCESS]);
     // `rp` would lead to PowerShell's own alias, which removes a registry value.
     expect(written).toBe(`${managedBlock("Set-Alias -Name gpt -Value reprompt")}\n`);
-    expect(added.logs.at(-1)).toBe(
+    // On Windows, a word about PowerShell's policy follows.
+    expect(added.logs).toContain(
       `Alias 'gpt' ajouté. Rechargez votre shell ou exécutez : ${reload}`,
     );
     expect(removed.logs.at(-1)).toBe(

@@ -1067,6 +1067,45 @@ describe("rp init, connection test", () => {
     });
     expect(body).not.toHaveProperty("temperature");
   });
+
+  it.each([
+    { provider: "OpenAI", envName: "OPENAI_API_KEY" },
+    { provider: "DeepSeek", envName: "DEEPSEEK_API_KEY" },
+    { provider: "Mistral", envName: "MISTRAL_API_KEY" },
+  ])("asks $provider for the JSON its adapter requires", async ({ provider, envName }) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>((_url, init) => {
+        const body = requestBody(init) as { messages: unknown; response_format?: unknown };
+        // OpenAI's JSON mode refuses a conversation that never mentions JSON.
+        const refused = body.response_format && !/json/i.test(JSON.stringify(body.messages));
+        return Promise.resolve(
+          refused ? new Response("", { status: 400 }) : chatCompletion('{"ok":true}'),
+        );
+      }),
+    );
+
+    const session = await runSetup([pick(provider), ENTER, ...KEEP_PREFERENCES, SAVE, YES], {
+      env: { [envName]: "provider-test-key" },
+    });
+
+    expect(session.transcript).toContain("+ Connexion réussie");
+  });
+
+  it("succeeds when the model was reached but only had room to think", async () => {
+    const answer = { content: [{ type: "thinking", thinking: "" }], stop_reason: "max_tokens" };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(() => Promise.resolve(new Response(JSON.stringify(answer)))),
+    );
+    const alwaysThinks = [pick("Saisir un identifiant manuellement"), "claude-opus-5-5"];
+
+    const session = await runSetup([ENTER, ...alwaysThinks, ...KEEP_PREFERENCES, SAVE, YES], {
+      env: ANTHROPIC_ENV,
+    });
+
+    expect(session.transcript).toContain("+ Connexion réussie");
+  });
 });
 
 describe("rp init, unusable environment", () => {

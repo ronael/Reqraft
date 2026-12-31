@@ -147,6 +147,11 @@ export interface ProviderResponse {
   };
   model?: string;
   finishReason?: string;
+  /**
+   * The stream stopped without any end signal: no closing event, no finish
+   * reason. The answer may be cut, or come from a server that never sends one.
+   */
+  interrupted?: boolean;
 }
 
 export interface ProviderHealth {

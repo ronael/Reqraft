@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import type { DesktopNativeBridge } from "./native-bridge.js";
+import { permissionOf } from "./native-permission.js";
 
 /**
  * AppleScript bridges — the macOS keyboard-injection channel.
@@ -95,21 +96,67 @@ function run() {
 `;
 }
 
+/**
+ * Prints `<process id>, <name>`: `osascript` separates list items with a comma.
+ *
+ * The parentheses carry the meaning. Without them, AppleScript reads the two
+ * properties of the first process it finds, then applies `whose` to that pair:
+ * the question fails whatever the application in front, and nothing is ever
+ * replaced.
+ */
+export const FRONTMOST_PROCESS_SCRIPT =
+  'tell application "System Events" to get {unix id, name} of (first application process whose frontmost is true)';
+
+/**
+ * Designates the process by its id, never by its name. Two running apps can
+ * share a name — every Electron app in development is "Electron" — and
+ * System Events would take the first. A name is also the application's own
+ * text: written into a script, its quotation marks would end the string and
+ * the rest would run with Reqraft's permissions.
+ */
+export function bringToFrontScript(processId: number): string {
+  return `tell application "System Events" to set frontmost of (first application process whose unix id is ${String(processId)}) to true`;
+}
+
 export function createMacosBridge(
   run: OsascriptRunner,
   wait: (ms: number) => Promise<void> = delay,
 ): DesktopNativeBridge {
+  /** The process behind each name `frontmostApp` returned, for `activateApp`. */
+  const rememberedProcesses = new Map<string, number>();
+
+  async function frontmostProcess(): Promise<{ id: number; name: string }> {
+    const output = await run(FRONTMOST_PROCESS_SCRIPT);
+    const [, id, name] = /^(\d+), (.+)$/s.exec(output) ?? [];
+    if (id === undefined || name === undefined) {
+      throw new Error("System Events did not name the frontmost application.");
+    }
+    return { id: Number(id), name };
+  }
+
   async function frontmostApp(): Promise<string> {
-    return await run(
-      'tell application "System Events" to get name of first application process whose frontmost is true',
-    );
+    const { id, name } = await frontmostProcess();
+    rememberedProcesses.set(name, id);
+    return name;
   }
 
   async function activateApp(name: string, timeoutMs = 1500): Promise<boolean> {
-    await run(`tell application "System Events" to set frontmost of process "${name}" to true`);
+    const processId = rememberedProcesses.get(name);
+    if (processId === undefined) return false;
+
+    const isInFront = async (): Promise<boolean> => (await frontmostProcess()).id === processId;
+    try {
+      await run(bringToFrontScript(processId));
+    } catch (error) {
+      // What is in front decides, not this answer: the capsule never takes the
+      // front, so the application is usually there already. A missing
+      // permission would stop the paste as well, and has to be named.
+      if (permissionOf(error) !== null) throw error;
+      return await isInFront();
+    }
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
-      if ((await frontmostApp()) === name) {
+      if (await isInFront()) {
         return true;
       }
       await wait(20);

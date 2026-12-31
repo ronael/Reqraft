@@ -79,7 +79,7 @@ function harness(): void {
 
   registerIpcHandlers({
     ipcMain,
-    clipboard: { writeText: vi.fn() },
+    clipboard: { writeText: vi.fn(), readText: () => "" },
     loadConfig: () => Promise.resolve(config),
     saveConfig: (next) => {
       config = next;

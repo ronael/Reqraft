@@ -58,6 +58,8 @@ export interface CapsuleBridgeSpies {
    * exactement l'oscillation que la règle de hauteur interdit.
    */
   resizeCapsule: Mock<(height: number) => Promise<void>>;
+  /** The openings the capsule says it has drawn. */
+  capsulePainted: Mock<(openingId: number) => Promise<void>>;
   /** The pane a permission notice asks the main process to open. */
   openPermissionSettings: Mock<(pane: SystemPermissionPane) => Promise<void>>;
   /** The Settings tab an error's button asks for. */
@@ -166,6 +168,7 @@ export function monterCapsule(options: CapsuleHarnessOptions = {}): CapsuleHarne
     Promise.resolve(options.capture ?? DEFAULT_CAPTURE),
   );
   const resizeCapsule: CapsuleBridgeSpies["resizeCapsule"] = vi.fn(() => Promise.resolve());
+  const capsulePainted: CapsuleBridgeSpies["capsulePainted"] = vi.fn(() => Promise.resolve());
   const openPermissionSettings: CapsuleBridgeSpies["openPermissionSettings"] = vi.fn(() =>
     Promise.resolve(),
   );
@@ -181,6 +184,7 @@ export function monterCapsule(options: CapsuleHarnessOptions = {}): CapsuleHarne
     cancelReprompt,
     captureSelection,
     resizeCapsule,
+    capsulePainted,
     openPermissionSettings,
     profileCatalog: () =>
       Promise.resolve(
@@ -228,6 +232,7 @@ export function monterCapsule(options: CapsuleHarnessOptions = {}): CapsuleHarne
       cancelReprompt,
       captureSelection,
       resizeCapsule,
+      capsulePainted,
       openPermissionSettings,
       openSettings,
     },

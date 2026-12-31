@@ -76,6 +76,7 @@ const bridge: ReqraftBridge = {
   capsulePending: () => ipcRenderer.invoke(IPC_CHANNELS.capsulePending),
   // Un nombre, rien d'autre : la fenêtre reste hors de portée du renderer.
   resizeCapsule: (height) => ipcRenderer.invoke(IPC_CHANNELS.capsuleResize, { height }),
+  capsulePainted: (id) => ipcRenderer.invoke(IPC_CHANNELS.capsulePainted, { id }),
   openSettings: (tab) =>
     ipcRenderer.invoke(IPC_CHANNELS.windowOpenSettings, tab === undefined ? undefined : { tab }),
   openWelcomeTour: () => ipcRenderer.invoke(IPC_CHANNELS.windowOpenWelcomeTour),

@@ -51,6 +51,7 @@ describe("contrat IPC desktop (DESKTOP.md §8.1)", () => {
       localeRead: "locale:read",
       capsulePending: "capsule:pending",
       capsuleResize: "capsule:resize",
+      capsulePainted: "capsule:painted",
       windowOpenSettings: "window:open-settings",
       windowOpenWelcomeTour: "window:open-welcome-tour",
       windowOpenApp: "window:open-app",
@@ -78,7 +79,7 @@ describe("contrat IPC desktop (DESKTOP.md §8.1)", () => {
       capsuleOpened: "capsule:opened",
       replaceNotice: "replace:notice",
     });
-    expect(REQUEST_CHANNELS).toHaveLength(45);
+    expect(REQUEST_CHANNELS).toHaveLength(46);
     expect(PUSH_CHANNELS).toHaveLength(6);
   });
 
@@ -125,6 +126,25 @@ describe("locale:read", () => {
     await expect(
       harness.ipcMain.invoke(IPC_CHANNELS.localeRead, { locale: "es" }, harness.sender),
     ).rejects.toThrow();
+  });
+});
+
+describe("capsule:painted", () => {
+  it("dit quelle ouverture est dessinée, et par quelle fenêtre", async () => {
+    const harness = setup({});
+    const capsulePainted = vi.fn();
+    registerIpcHandlers({
+      ipcMain: harness.ipcMain,
+      clipboard: harness.clipboard,
+      capsulePainted,
+    });
+
+    await harness.ipcMain.invoke(IPC_CHANNELS.capsulePainted, { id: 3 }, harness.sender);
+    await expect(
+      harness.ipcMain.invoke(IPC_CHANNELS.capsulePainted, { id: 0 }, harness.sender),
+    ).rejects.toThrow();
+
+    expect(capsulePainted.mock.calls).toEqual([[3, harness.sender]]);
   });
 });
 
@@ -773,6 +793,19 @@ describe("doctor:copy", () => {
     expect(copied).toContain("- [fail] provider:openai: OPENAI_API_KEY");
     // Le dossier personnel ne part pas dans une issue publique.
     expect(copied).not.toContain("prenom.nom");
+  });
+
+  it("échoue quand un autre programme garde le presse-papiers", async () => {
+    const harness = setup({});
+    registerIpcHandlers({
+      ipcMain: harness.ipcMain,
+      clipboard: { ...harness.clipboard, readText: () => "copié par un autre programme" },
+      runDoctorReport: () => Promise.resolve({ checks: [] }),
+    });
+
+    await expect(
+      harness.ipcMain.invoke(IPC_CHANNELS.doctorCopy, undefined, harness.sender),
+    ).rejects.toThrow("another program is using the clipboard");
   });
 
   it("refuse toute charge utile : le renderer ne dicte jamais ce qui est copié", async () => {

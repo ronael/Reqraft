@@ -34,6 +34,16 @@ function providerErrorCode(status: number | undefined): ReqraftErrorCode {
 }
 
 /**
+ * An exchange that failed: no connection, one lost along the way, or an answer
+ * that is not the provider's, such as the sign-in page of a public network.
+ */
+export function requestFailedError(provider: string, cause?: unknown): ProviderError {
+  return new ProviderError("provider.request_failed", EXIT_CODES.PROVIDER_NETWORK, cause, {
+    provider,
+  });
+}
+
+/**
  * A provider that answered, but with no text to show.
  *
  * It was reached and it replied, so this is no transport failure: the person
@@ -53,7 +63,7 @@ export function emptyAnswerError(provider: string, message: string): ProviderErr
  * user (re-authenticate). Rate limiting and 5xx are deliberately reported as
  * PROVIDER_NETWORK: they are transient and share the same remediation, retry.
  */
-function resolveExitCode(status: number): number {
+function resolveExitCode(status: number | undefined): number {
   if (status === 401 || status === 403) {
     return EXIT_CODES.AUTHENTICATION;
   }
@@ -65,6 +75,26 @@ const MAX_CLASSIFIED_BODY_CHARACTERS = 4_096;
 
 /** What Anthropic says when the account's prepaid credit has run out. */
 const LOW_CREDIT_BALANCE = /credit balance is too low/i;
+
+/** What OpenAI and the endpoints that copy it say in the same case. */
+const EXHAUSTED_QUOTA = "insufficient_quota";
+
+/** The HTTP status each documented error type comes with, for those sent without one. */
+const STATUS_BY_ERROR_TYPE: ReadonlyMap<unknown, number> = new Map<unknown, number>([
+  ["invalid_request_error", 400],
+  ["authentication_error", 401],
+  ["billing_error", 402],
+  ["permission_error", 403],
+  ["not_found_error", 404],
+  ["request_too_large", 413],
+  ["rate_limit_error", 429],
+  ["rate_limit_exceeded", 429],
+  [EXHAUSTED_QUOTA, 429],
+  ["api_error", 500],
+  ["server_error", 500],
+  ["timeout_error", 504],
+  ["overloaded_error", 529],
+]);
 
 /** The `error` object of a JSON error body, if the body is one. */
 function errorObjectOf(body: string): Record<string, unknown> | undefined {
@@ -95,15 +125,14 @@ function errorObjectOf(body: string): Record<string, unknown> | undefined {
  * the body leaves the status to speak. Only this classification is taken
  * from the body; its text is never shown, since it can echo a masked key.
  */
-function isOutOfCredit(status: number, body: string): boolean {
+function isOutOfCredit(status: number, error: Record<string, unknown> | undefined): boolean {
   if (status < 400 || status >= 500 || status === 401 || status === 403) {
     return false;
   }
-  const error = errorObjectOf(body);
   if (!error) {
     return false;
   }
-  if (error.code === "insufficient_quota" || error.type === "insufficient_quota") {
+  if (error.code === EXHAUSTED_QUOTA || error.type === EXHAUSTED_QUOTA) {
     return true;
   }
   return (
@@ -113,21 +142,60 @@ function isOutOfCredit(status: number, body: string): boolean {
   );
 }
 
-export function raiseProviderError(provider: string, response: Response, body: string): never {
-  const code = resolveExitCode(response.status);
-  throw new ProviderError(
-    `Provider error ${String(response.status)}: ${body.slice(
-      0,
-      REPROMPT_POLICY.runtime.maxProviderErrorBodyCharacters,
-    )}`,
-    code,
+/**
+ * The status an error sent inside an answer stands for.
+ *
+ * Gateways put it in `code`. The providers name the type of error instead, in
+ * `type` or, for some of OpenAI's, in `code`.
+ */
+function statusOfSentError(error: Record<string, unknown>): number | undefined {
+  const code = Number(error.code);
+  if (Number.isInteger(code) && code >= 400 && code <= 599) {
+    return code;
+  }
+  return STATUS_BY_ERROR_TYPE.get(error.code) ?? STATUS_BY_ERROR_TYPE.get(error.type);
+}
+
+/** A refusal, read from its status; `text` is kept for diagnosis and never shown. */
+function refusalError(
+  provider: string,
+  status: number | undefined,
+  error: Record<string, unknown> | undefined,
+  text: string,
+): ProviderError {
+  const label = status === undefined ? "Provider error" : `Provider error ${String(status)}`;
+  return new ProviderError(
+    `${label}: ${text.slice(0, REPROMPT_POLICY.runtime.maxProviderErrorBodyCharacters)}`,
+    resolveExitCode(status),
     undefined,
     {
-      httpStatus: response.status,
+      httpStatus: status,
       provider,
-      ...(isOutOfCredit(response.status, body)
+      ...(status !== undefined && isOutOfCredit(status, error)
         ? { errorCode: "provider.insufficient_credit" as const }
         : {}),
     },
+  );
+}
+
+export function raiseProviderError(provider: string, response: Response, body: string): never {
+  throw refusalError(provider, response.status, errorObjectOf(body), body);
+}
+
+/**
+ * Raises an error the provider sent after a 200, inside the answer itself.
+ *
+ * It is read as the HTTP error it would have been a moment earlier, so an
+ * overload is never reported as a network problem. A type nobody documents
+ * stays a plain request failure.
+ */
+export function raiseAnswerError(provider: string, error: unknown): never {
+  const details =
+    typeof error === "object" && error !== null ? (error as Record<string, unknown>) : {};
+  throw refusalError(
+    provider,
+    statusOfSentError(details),
+    details,
+    JSON.stringify(error ?? "no details"),
   );
 }

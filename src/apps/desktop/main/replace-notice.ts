@@ -5,6 +5,7 @@ import {
   REPLACE_NOTICE_READING_MS,
   REPLACE_NOTICE_WINDOW,
 } from "@/apps/desktop/shared/replace-notice.js";
+import { isTerminal } from "./terminals.js";
 import { placeReplaceNotice, type CapsulePlacement, type Point } from "./windows/placement.js";
 
 /** Ce que le bandeau demande à sa fenêtre (`windows/replace-notice.ts`). */
@@ -60,7 +61,7 @@ export class ReplaceNotice {
   done(): void {
     if (this.phase !== "pending") return;
     this.phase = "done";
-    this.surface.send({ phase: "done", app: this.app });
+    this.surface.send({ phase: "done", app: this.app, terminal: isTerminal(this.app) });
     this.timer = setTimeout(() => {
       this.leave();
     }, REPLACE_NOTICE_READING_MS);

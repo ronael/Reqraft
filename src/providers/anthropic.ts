@@ -8,8 +8,15 @@ import type {
 } from "@/core/types.js";
 import { resolveAnthropicCapabilities } from "@/models/capabilities.js";
 import { parseDataLine, streamLines } from "./sse.js";
-import { emptyAnswerError, ProviderError, raiseProviderError } from "./errors.js";
-import { providerFetch } from "./http.js";
+import {
+  emptyAnswerError,
+  raiseAnswerError,
+  raiseProviderError,
+  requestFailedError,
+} from "./errors.js";
+import { parseModelList, parseProviderJson, providerFetch, readBody } from "./http.js";
+
+const PROVIDER_NAME = "Anthropic";
 
 interface AnthropicContent {
   type: string;
@@ -17,7 +24,8 @@ interface AnthropicContent {
 }
 
 interface AnthropicResponse {
-  content: AnthropicContent[];
+  content?: AnthropicContent[];
+  error?: unknown;
   usage?: {
     input_tokens?: number;
     output_tokens?: number;
@@ -28,7 +36,7 @@ interface AnthropicResponse {
 
 export class AnthropicProvider implements ProviderAdapter {
   readonly id = "anthropic";
-  readonly name = "Anthropic";
+  readonly name = PROVIDER_NAME;
 
   constructor(
     private readonly apiKey: string,
@@ -49,21 +57,23 @@ export class AnthropicProvider implements ProviderAdapter {
     });
 
     if (!response.ok) {
-      const text = await response.text();
-      raiseProviderError(this.id, response, text);
+      raiseProviderError(this.id, response, await readBody(this.name, response));
     }
 
     if (request.stream && response.body) {
       return await consumeStream(response.body, request);
     }
     if (request.stream) {
-      return parseStreamingResponse(await response.text(), request.model);
+      return parseStreamingResponse(await readBody(this.name, response), request.model);
     }
 
-    const text = await response.text();
+    const text = await readBody(this.name, response);
 
-    const data = JSON.parse(text) as AnthropicResponse;
-    const firstContent = data.content.find((content) => content.type === "text");
+    const data = parseProviderJson(this.name, text) as AnthropicResponse;
+    if (data.error) {
+      raiseAnswerError(this.name, data.error);
+    }
+    const firstContent = data.content?.find((content) => content.type === "text");
     if (!firstContent) {
       throw emptyAnswerError(this.name, "Anthropic returned no content");
     }
@@ -89,12 +99,11 @@ export class AnthropicProvider implements ProviderAdapter {
       signal,
       headers: { "x-api-key": this.apiKey, "anthropic-version": "2023-06-01" },
     });
-    const text = await response.text();
+    const text = await readBody(this.name, response);
     if (!response.ok) {
       raiseProviderError(this.id, response, text);
     }
-    const data = JSON.parse(text) as { data: { id: string; display_name?: string }[] };
-    return data.data.map((m) => ({
+    return parseModelList(this.name, text).map((m) => ({
       id: m.id,
       name: m.display_name ?? m.id,
       provider: this.id,
@@ -150,7 +159,7 @@ async function consumeStream(
 ): Promise<ProviderResponse> {
   const accumulator = createStreamAccumulator();
 
-  for await (const line of streamLines(body)) {
+  for await (const line of streamLines(body, PROVIDER_NAME)) {
     const fragment = accumulator.consume(line);
     if (fragment !== undefined && fragment !== "") {
       request.onDelta?.(fragment);
@@ -172,6 +181,7 @@ export function createStreamAccumulator(): StreamAccumulator {
   let outputTokens: number | undefined;
   let model: string | undefined;
   let finishReason: string | undefined;
+  let closed = false;
 
   return {
     consume(line) {
@@ -180,12 +190,12 @@ export function createStreamAccumulator(): StreamAccumulator {
         return undefined;
       }
 
-      const event = JSON.parse(payload) as AnthropicStreamEvent;
+      const event = parseProviderJson(PROVIDER_NAME, payload) as AnthropicStreamEvent;
       if (event.type === "error") {
-        throw new ProviderError(
-          `Anthropic streaming error: ${event.error?.message ?? "unknown error"}`,
-          4,
-        );
+        raiseAnswerError(PROVIDER_NAME, event.error);
+      }
+      if (event.type === "message_stop") {
+        closed = true;
       }
       if (event.type === "message_start") {
         inputTokens = event.message?.usage?.input_tokens;
@@ -203,14 +213,19 @@ export function createStreamAccumulator(): StreamAccumulator {
       return undefined;
     },
     finish(requestedModel) {
+      const interrupted = !closed && !finishReason;
+      if (!text && interrupted) {
+        throw requestFailedError(PROVIDER_NAME);
+      }
       if (!text) {
-        throw emptyAnswerError("Anthropic", "Anthropic streaming response contained no text");
+        throw emptyAnswerError(PROVIDER_NAME, "Anthropic streaming response contained no text");
       }
       return {
         text,
         usage: { inputTokens, outputTokens, visibleOutputTokens: outputTokens },
         model: model ?? requestedModel,
         finishReason,
+        ...(interrupted ? { interrupted } : {}),
       };
     },
   };
@@ -229,5 +244,5 @@ interface AnthropicStreamEvent {
   message?: { model?: string; usage?: { input_tokens?: number } };
   delta?: { type?: string; text?: string; stop_reason?: string };
   usage?: { output_tokens?: number };
-  error?: { message?: string };
+  error?: unknown;
 }

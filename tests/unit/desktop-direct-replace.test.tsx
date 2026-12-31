@@ -81,6 +81,32 @@ describe("la capsule ouverte par le remplacement direct", () => {
     expect(harness.bridge.acceptResult).not.toHaveBeenCalled();
   });
 
+  it("ne colle pas là où l'on a cliqué entre-temps, et le dit", async () => {
+    // Un clic dans le document déplace le curseur : le résultat arrivait dans
+    // un autre paragraphe, ou dans l'application passée devant.
+    const harness = monterCapsule({ pending: DIRECT_REPLACE });
+    // Les libellés arrivent par le pont, après la capture de la première ouverture.
+    await screen.findByText(EN["capsule.selectionFrom"].replace("{app}", "Notes"));
+
+    fireEvent.blur(window);
+    expect(await screen.findByText(EN["capsule.autoApplyLeft"])).toBeDefined();
+    await arriveAuResultat(harness, MODEL_TEXT);
+
+    expect(harness.bridge.acceptResult).not.toHaveBeenCalled();
+  });
+
+  it("une capsule ordinaire qui perd le clavier n'annonce rien", async () => {
+    const harness = monterCapsule();
+    await waitFor(() => {
+      expect(harness.bridge.startReprompt).toHaveBeenCalledTimes(1);
+    });
+
+    fireEvent.blur(window);
+    await arriveAuResultat(harness, MODEL_TEXT);
+
+    expect(screen.queryByText(EN["capsule.autoApplyLeft"])).toBeNull();
+  });
+
   it("une capsule ordinaire attend toujours ⏎", async () => {
     const harness = monterCapsule();
 

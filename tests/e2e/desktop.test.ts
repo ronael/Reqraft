@@ -9,7 +9,6 @@ import {
   CAPSULE_RESERVED_HEIGHT,
   CAPSULE_WIDTH,
 } from "@/apps/desktop/shared/capsule-geometry.js";
-import { CURRENT_WELCOME_TOUR_VERSION } from "@/apps/desktop/shared/ipc-contract.js";
 import type {
   AppWindowUiReport,
   CapsuleUiReport,
@@ -204,11 +203,19 @@ describeElectron("desktop Electron smoke", () => {
     async () => {
       // Le handler utilisé par le raccourci global est exercé dans le vrai bundle,
       // mais sans envoyer de frappe ni modifier le presse-papiers de la machine.
-      const payload = await runDesktopProbe({ REQRAFT_DESKTOP_E2E_SCENARIO: "capsule" });
+      // Un profil déjà configuré : sur un profil neuf, la fenêtre de première
+      // configuration s'ouvre au démarrage et, si elle se montre après la
+      // capsule, lui prend le focus.
+      const payload = await runDesktopProbe(
+        { REQRAFT_DESKTOP_E2E_SCENARIO: "capsule" },
+        MOCK_CONFIG,
+      );
 
       expect(payload.scenario?.error).toBeUndefined();
       expect(payload.scenario?.capsuleVisible).toBe(true);
       expect(payload.scenario?.capsuleMode).toBe("input");
+      // Le remplacement direct ne part pas d'une capsule qui perd le focus.
+      expect(payload.scenario?.capsuleBlurs).toBe(0);
     },
     ELECTRON_TEST_TIMEOUT_MS,
   );
@@ -817,13 +824,7 @@ describeElectron("bandeau du remplacement — dans la vraie fenêtre", () => {
           REQRAFT_DESKTOP_E2E_SCENARIO: "replace-notice",
           REQRAFT_DESKTOP_E2E_SHOTS: process.env.REQRAFT_DESKTOP_E2E_SHOTS ?? "",
         },
-        // Visite d'accueil déjà vue : elle s'ouvrirait au démarrage et prendrait
-        // le clavier, alors qu'au collage aucune fenêtre de Reqraft ne l'a.
-        {
-          ...MOCK_CONFIG,
-          uiLocale: "fr",
-          desktopWelcomeTourVersion: CURRENT_WELCOME_TOUR_VERSION,
-        },
+        { ...MOCK_CONFIG, uiLocale: "fr" },
       );
 
       expect(payload.scenario?.error).toBeUndefined();
@@ -883,9 +884,7 @@ describeElectron("fenêtre Reqraft — du panneau à une fenêtre ordinaire", ()
         REQRAFT_DESKTOP_E2E_SCENARIO: "app-window-ui",
         REQRAFT_DESKTOP_E2E_SHOTS: process.env.REQRAFT_DESKTOP_E2E_SHOTS ?? "",
       },
-      // Visite d'accueil déjà vue : elle s'ouvrirait au démarrage par-dessus le
-      // panneau et la fenêtre que le scénario pilote.
-      { ...MOCK_CONFIG, desktopWelcomeTourVersion: CURRENT_WELCOME_TOUR_VERSION },
+      MOCK_CONFIG,
     ).then((payload) => {
       expect(payload.scenario?.error).toBeUndefined();
       const ui = payload.scenario?.appWindowUi;

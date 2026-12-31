@@ -1,4 +1,5 @@
 import type { SystemPermissionPane } from "@/apps/desktop/shared/ipc-contract.js";
+import { retryWhileHeld, writeClipboard } from "./clipboard-write.js";
 import type { DesktopNativeBridge } from "./native-bridge.js";
 import { t } from "./i18n.js";
 import { fromSystemLineBreaks } from "./line-breaks.js";
@@ -61,6 +62,9 @@ const ACTIVATE_SETTLE_MS = 120;
  */
 const PASTE_SETTLE_MS = 400;
 
+/** What a long text may take to be inserted, on top of `PASTE_SETTLE_MS`. */
+const SLOW_PASTE_MS = 300;
+
 /** What the clipboard held before Reqraft wrote to it. */
 export interface ClipboardSnapshot {
   /** The plain-text part, `""` when there is none. */
@@ -118,10 +122,15 @@ export interface ReplaceOutcome {
  */
 export async function captureSelection(deps: CaptureDependencies): Promise<CaptureOutcome> {
   const direct = await readDirectly(deps.readSelection);
-  if (direct !== null) {
+  if (direct !== null && !direct.includes(IMAGE_PLACEHOLDER)) {
     return { text: direct };
   }
-  return await captureByCopy(deps);
+  const copied = await captureByCopy(deps);
+  if ("text" in copied || direct === null) return copied;
+  // The copy could not do better: the text without its images is still the
+  // selection.
+  const text = withoutImages(direct);
+  return text.trim() === "" ? copied : { text };
 }
 
 /**
@@ -133,11 +142,15 @@ async function readDirectly(read: CaptureDependencies["readSelection"]): Promise
   if (read === undefined) return null;
   try {
     const text = await read();
-    if (text === null || text.trim() === "" || text.includes(IMAGE_PLACEHOLDER)) return null;
+    if (text === null || text.trim() === "") return null;
     return fromSystemLineBreaks(text);
   } catch {
     return null;
   }
+}
+
+function withoutImages(text: string): string {
+  return text.replaceAll(IMAGE_PLACEHOLDER, "");
 }
 
 async function captureByCopy(deps: CaptureDependencies): Promise<CaptureOutcome> {
@@ -155,7 +168,9 @@ async function captureByCopy(deps: CaptureDependencies): Promise<CaptureOutcome>
 
   const saved = clipboard.snapshot();
   try {
-    clipboard.writeText(SENTINEL);
+    if (!(await plantSentinel(clipboard, saved, wait))) {
+      return { empty: true, reason: t("main.clipboardBusy"), ...suggestion(saved.text) };
+    }
     await deps.sendKeystroke("c");
 
     const captured = await waitForClipboardChange(clipboard, wait, copyTimeoutMs, pollIntervalMs);
@@ -176,8 +191,34 @@ async function captureByCopy(deps: CaptureDependencies): Promise<CaptureOutcome>
     };
   } finally {
     // Systematic restoration, including when the capture failed.
-    saved.restore();
+    await giveBack(clipboard, saved, wait);
   }
+}
+
+/**
+ * Without text before, nothing could be taken for the selection: no check. It
+ * would never pass on Windows, where the sentinel reads back as an empty text.
+ */
+async function plantSentinel(
+  clipboard: CaptureClipboard,
+  before: ClipboardSnapshot,
+  wait: (ms: number) => Promise<void>,
+): Promise<boolean> {
+  if (before.text !== "") return await writeClipboard(clipboard, SENTINEL, wait);
+  clipboard.writeText(SENTINEL);
+  return true;
+}
+
+/** Without text, there is nothing to check the restoration with. */
+async function giveBack(
+  clipboard: CaptureClipboard,
+  saved: ClipboardSnapshot,
+  wait: (ms: number) => Promise<void>,
+): Promise<void> {
+  await retryWhileHeld(() => {
+    saved.restore();
+    return saved.text === "" || clipboard.readText() === saved.text;
+  }, wait);
 }
 
 /** Only real text is worth offering: a blank clipboard offers nothing. */
@@ -211,11 +252,15 @@ export function describeNativeFailure(
  * reactivate, CONFIRM the switch, and only then paste (§5.2). When the source
  * app is unreachable the text stays in the clipboard so the user can paste it
  * themselves.
+ *
+ * `captured` is the selection as it was read: still there after the paste, it
+ * says that nothing was replaced.
  */
 export async function replaceSelection(
   result: string,
   sourceApp: string,
   deps: CaptureDependencies,
+  captured?: string,
 ): Promise<ReplaceOutcome> {
   const { clipboard } = deps;
   // As the clipboard gives it back: the check before the restore compares both.
@@ -225,7 +270,9 @@ export async function replaceSelection(
   const activateSettleMs = deps.activateSettleMs ?? ACTIVATE_SETTLE_MS;
   const saved = clipboard.snapshot();
 
-  clipboard.writeText(text);
+  if (!(await writeClipboard(clipboard, text, wait))) {
+    return { applied: false, reason: t("main.clipboardBusy") };
+  }
 
   const restored = await deps.activateApp(sourceApp);
   if (!restored) {
@@ -241,10 +288,35 @@ export async function replaceSelection(
   // l'utilisateur a pu copier autre chose, et le lui écraser serait pire que de
   // laisser le résultat en place.
   if (clipboard.readText() === text) {
-    saved.restore();
+    await giveBack(clipboard, saved, wait);
   }
 
+  if (captured !== undefined && captured !== text && (await stillSelected(captured, deps, wait))) {
+    return { applied: false, reason: t("main.replaceNotEditable") };
+  }
   return { applied: true };
+}
+
+/**
+ * Is the captured text still selected once the paste had its time?
+ *
+ * A web page, a PDF or a received message ignores ⌘V without a word: the
+ * result was lost, and the replacement announced as done. Read twice, because
+ * a long text can take a while to appear. An application that does not expose
+ * its selection leaves the question open, and the paste counts as done.
+ */
+async function stillSelected(
+  captured: string,
+  deps: CaptureDependencies,
+  wait: (ms: number) => Promise<void>,
+): Promise<boolean> {
+  const isThere = async (): Promise<boolean> => {
+    const now = await readDirectly(deps.readSelection);
+    return now !== null && withoutImages(now) === captured;
+  };
+  if (!(await isThere())) return false;
+  await wait(SLOW_PASTE_MS);
+  return await isThere();
 }
 
 async function waitForClipboardChange(
