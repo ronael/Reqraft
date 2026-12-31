@@ -632,8 +632,7 @@ export const en = {
   "error.agents.shellUnknown": () =>
     "Unrecognized shell: Reqraft can write for zsh, bash, fish and PowerShell.",
   "error.agents.unknown": ({ agent }) => `Unknown agent: ${agent}.`,
-  "error.agents.unsupported": ({ agent }) =>
-    `${agent} does not open an external editor: Reqraft cannot hook into it.`,
+  "error.agents.unsupported": ({ agent }) => `Reqraft does not support ${agent} yet.`,
   "error.agents.commandDefined": ({ command, variable, path, line }) =>
     `“${command}” is already defined on line ${String(line)} of ${path}. Reqraft leaves it alone: to hook into it, that definition has to set ${variable} to “${commandName()} edit”.`,
   "error.shell.fileEncoding": ({ path, line }) =>

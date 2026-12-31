@@ -164,6 +164,17 @@ describe("les agents vus de l'application", () => {
     expect((await codex())?.reason).toContain("passe déjà par Reqraft");
   });
 
+  it("dit ce qui manque à un agent, sans répéter qu'il n'est pas pris en charge", async () => {
+    const { agents } = await setup(["rp", "qwen", "cursor-agent", "goose"]);
+    const { agents: found } = await agents.state();
+    const said = found.filter((agent) => !agent.supported && agent.path !== null);
+    expect(said.map((agent) => [agent.label, agent.reason])).toEqual([
+      ["Qwen Code", "N'accepte qu'un éditeur sans argument."],
+      ["Cursor CLI", "Pas encore vérifié avec Reqraft."],
+      ["goose", "Son éditeur envoie le prompt sans le rendre."],
+    ]);
+  });
+
   it("copie ce qu'on lui nomme, et rien d'autre", async () => {
     const { agents, copied, remembered } = await setup(["rp", "codex"]);
     await agents.copy({ what: "install" });

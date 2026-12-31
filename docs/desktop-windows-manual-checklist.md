@@ -136,6 +136,17 @@ seconde, l'attente se sent : le signaler.
       conflit est dit clairement.
 - [ ] Changer la langue : Reqraft se relance sur le même onglet, et le menu de la
       zone de notification suit.
+- [ ] Ctrl+G dans Codex ou Claude Code, avec la commande `reprompt` de la même
+      version que l'application. Garder une copie du profil PowerShell, puis
+      Réglages › Agents IA › « Activer » : la ligne va dans le profil de Windows
+      PowerShell 5.1. Dans un terminal ouvert ensuite, `Ctrl+G` montre le brouillon
+      dans la capsule ; « Remplacer » le remet dans l'agent, la fermer rend le
+      brouillon. Reqraft quitté, la relecture s'ouvre dans le terminal.
+      « Désactiver » laisse le profil comme avant.
+- [ ] La même chose depuis PowerShell 7, où l'activation se fait avec
+      `reprompt agents`. Tant que la version n'est pas publiée, `pnpm pack`
+      fabrique l'archive de la commande et `npm install -g` l'installe : elle
+      remplace celle de la personne, donc avec son accord.
 - [ ] Le Diagnostic explique chaque problème et ne parle jamais d'un réglage de
       macOS. Le remplacement y est annoncé possible, et il marche vraiment.
 
