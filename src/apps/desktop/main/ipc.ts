@@ -907,15 +907,15 @@ function registerProviderManagementHandlers(dependencies: ProviderHandlerDepende
 /**
  * What the setup window does not ask of an endpoint: one set up again keeps it.
  *
- * On the same server only. A header may carry a token, and another server
- * given the same identifier must not receive it.
+ * On the same server only, reached the same way. A header may carry a token,
+ * which must not go to another one, nor over http when it went over https.
  */
 function unaskedSettings(
   config: Config,
   { id, baseUrl }: CompatibleProviderInput,
 ): Pick<CompatibleProviderInput, "apiKeyEnv" | "customHeaders"> {
   const saved = findEndpoint(config, id);
-  if (!saved || URL.parse(saved.baseUrl)?.host !== URL.parse(baseUrl)?.host) return {};
+  if (!saved || URL.parse(saved.baseUrl)?.origin !== URL.parse(baseUrl)?.origin) return {};
   return { apiKeyEnv: keptKeyVariable(saved.apiKeyEnv), customHeaders: saved.customHeaders };
 }
 

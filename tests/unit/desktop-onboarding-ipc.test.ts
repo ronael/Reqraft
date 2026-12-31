@@ -446,14 +446,15 @@ describe("onboarding:complete", () => {
   const unasked = { apiKeyEnv: JOINED_NAMES[0], customHeaders: { "X-Team": "prompts" } };
 
   it.each([
-    ["keeps the key variable and the headers of an endpoint set up again", "gateway", unasked],
-    ["gives them to no other server under the same identifier", "other", {}],
-  ])("%s", async (_what, server, kept) => {
+    ["keeps the variable and headers of an endpoint set up again", "https:", "gateway", unasked],
+    ["gives them to no other server under the same identifier", "https:", "other", {}],
+    ["does not send them unencrypted to a server saved with https", "http:", "gateway", {}],
+  ])("%s", async (_what, protocol, server, kept) => {
     const type = "openai-compatible" as const;
     const gateway = { type, baseUrl: "https://gateway.example.test/v1", ...unasked };
     harness({ configFileExists: true, config: { ...DEFAULT_CONFIG, providers: { gateway } } });
 
-    const baseUrl = `https://${server}.example.test/v1/`;
+    const baseUrl = `${protocol}//${server}.example.test/v1/`;
     await ipcMain.invoke(IPC_CHANNELS.onboardingComplete, {
       ...request,
       provider: type,
