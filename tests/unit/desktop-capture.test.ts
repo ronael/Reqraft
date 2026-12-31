@@ -565,10 +565,15 @@ describe("CaptureService", () => {
     // sélection avait bien été lue.
     const clipboard = new FakeClipboard();
     const bridge = createBridge(clipboard);
-    bridge.frontmostApp = () => Promise.reject(new Error("délai dépassé"));
+    const failure = new Error("délai dépassé");
+    bridge.frontmostApp = () => Promise.reject(failure);
     const service = new CaptureService({ bridge, clipboard });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     await expect(service.trigger()).resolves.toEqual({ text: "sélection", sourceApp: null });
+    // « application source inconnue » ne dit pas pourquoi : le journal, si.
+    expect(logged).toHaveBeenCalledWith(expect.any(String), failure);
+    logged.mockRestore();
   });
 
   it("garde le texte copié à proposer quand rien n'est sélectionné", async () => {
