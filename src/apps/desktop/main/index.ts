@@ -108,6 +108,7 @@ import {
 } from "./windows/app-window.js";
 import { appWindowIpc } from "./ipc-app-window.js";
 import { createHiddenWindows } from "./windows/hidden-windows.js";
+import { closeWindowsWithoutPage } from "./windows/lost-pages.js";
 import { createSettingsOpener } from "./windows/settings.js";
 import { revealExistingWindow } from "./windows/reveal.js";
 import { answerRelaunches, createStartupGate, type StartupGate } from "./startup-gate.js";
@@ -1102,6 +1103,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     rendererUrl: rqRendererUrl("popover"),
     devServerUrl: withSurface("popover"),
   });
+  closeWindowsWithoutPage(popover.window);
   const replaceNotice = createReplaceNotice(windowDefaults, withSurface);
 
   const settings = createSettingsOpener(windowDefaults.preloadPath, (params) => ({

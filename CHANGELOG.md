@@ -237,6 +237,9 @@
   with that key down, as Alt+Tab does. The capsule stayed on the comparison.
 - esc hides the capsule and keeps what you were typing. It destroyed the window,
   the text with it, and the next opening had to build another one.
+- The capsule and the panel come back when their page has stopped, for want of
+  memory or in a crash. They opened empty until Reqraft was restarted. Any other
+  window closes, and opens as usual the next time.
 - esc, pressed before the capsule has read the selection, stops there. The
   rewrite still started once the text arrived, in a closed capsule, and was
   billed.

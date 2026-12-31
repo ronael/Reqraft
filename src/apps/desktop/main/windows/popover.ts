@@ -100,6 +100,8 @@ export function createPopoverWindow(options: PopoverWindowOptions): PopoverWindo
     );
     window.setPosition(x, y);
     options.beforeShow?.();
+    // Its page stopped since the last time: see `closeWindowsWithoutPage`.
+    if (window.webContents.isCrashed()) window.webContents.reload();
     window.show();
     window.focus();
   }
