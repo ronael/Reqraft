@@ -115,6 +115,10 @@ export const DESKTOP_FR = {
   "settings.agents.promptHint":
     "Collez cette consigne dans Codex ou Claude Code : l'agent installe rp ou le met à jour, puis active Ctrl+G.",
   "settings.agents.unsupportedBadge": "Pas pris en charge",
+  "settings.agents.noEditor": "N'ouvre pas d'éditeur externe.",
+  "settings.agents.sendsDirectly": "Son éditeur envoie le prompt sans le rendre.",
+  "settings.agents.noArguments": "N'accepte qu'un éditeur sans argument.",
+  "settings.agents.unverified": "Pas encore vérifié avec Reqraft.",
   "settings.agents.alsoSupported": "Aussi pris en charge, une fois installés : {agents}.",
   "settings.agents.shellUnknown":
     "Shell non reconnu : copiez la consigne pour votre agent, ou lancez rp agents --shell dans un terminal.",

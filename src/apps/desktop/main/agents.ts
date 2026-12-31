@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { nodeAgentsPorts } from "@/agents/node-ports.js";
-import { UNSUPPORTED_REASON_KEYS } from "@/agents/catalog.js";
+import type { UnsupportedReason } from "@/agents/catalog.js";
 import {
   otherSupportedAgents,
   readAgentsStatus,
@@ -22,8 +22,9 @@ import {
 import type { Config } from "@/config/schema.js";
 import { IPC_CHANNELS } from "@/apps/desktop/shared/ipc-channels.js";
 import { ReqraftError } from "@/core/errors.js";
+import { createDesktopTranslator, type DesktopMessageKey } from "@/i18n/desktop/index.js";
 import type { UiLocale } from "@/i18n/locale.js";
-import { createTranslator, type Translator } from "@/i18n/translate.js";
+import { createTranslator } from "@/i18n/translate.js";
 import { accountHome, type ShellEnvironment } from "@/shell/detector.js";
 import { isVersionNewer } from "@/updates/check.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
@@ -97,7 +98,7 @@ export function createDesktopAgents(deps: DesktopAgentsDependencies): DesktopAge
     status: AgentsStatus,
     { searchPath, ports }: Awaited<ReturnType<typeof context>>,
   ): Promise<DesktopAgentsState> {
-    const t = createTranslator(deps.locale());
+    const locale = deps.locale();
     const rp = await ports.findExecutable("rp");
     const version = rp === null ? null : await deps.cliVersion(rp, searchPath);
     return {
@@ -114,7 +115,7 @@ export function createDesktopAgents(deps: DesktopAgentsDependencies): DesktopAge
         status.shell === null
           ? null
           : { name: shellLabel(status.shell.kind), file: status.shell.displayFile },
-      agentPrompt: t("agents.setupPrompt", { version: EDIT_COMMAND_SINCE }),
+      agentPrompt: createTranslator(locale)("agents.setupPrompt", { version: EDIT_COMMAND_SINCE }),
       agents: status.agents.map(({ spec, path, enabled, ownDefinition }) => ({
         id: spec.id,
         label: spec.label,
@@ -122,7 +123,7 @@ export function createDesktopAgents(deps: DesktopAgentsDependencies): DesktopAge
         path: path === null ? null : displayPath(path, deps.home),
         enabled,
         supported: spec.support.kind === "editor",
-        reason: whyNot({ spec, enabled, ownDefinition }, t),
+        reason: whyNot({ spec, enabled, ownDefinition }, locale),
         featured: spec.featured === true,
         shortcut: spec.support.kind === "editor" ? spec.support.shortcut : null,
         line:
@@ -175,14 +176,27 @@ function lacksEdit(version: string | null): boolean {
   }
 }
 
+/** Beside a badge that already says “Not supported”, only what is in the way. */
+const UNSUPPORTED_DETAILS: Record<UnsupportedReason, DesktopMessageKey> = {
+  "no-editor": "settings.agents.noEditor",
+  "sends-directly": "settings.agents.sendsDirectly",
+  "no-arguments": "settings.agents.noArguments",
+  unverified: "settings.agents.unverified",
+};
+
 /** Why an agent is not turned on or off from here, or null when it is. */
 function whyNot(
   { spec, enabled, ownDefinition }: Pick<AgentState, "spec" | "enabled" | "ownDefinition">,
-  t: Translator,
+  locale: UiLocale,
 ): string | null {
-  if (spec.support.kind !== "editor") return t(UNSUPPORTED_REASON_KEYS[spec.support.reason]);
+  if (spec.support.kind !== "editor") {
+    return createDesktopTranslator(locale)(UNSUPPORTED_DETAILS[spec.support.reason]);
+  }
   if (ownDefinition === null) return null;
-  return t(enabled ? "agents.connectedByOwn" : "error.agents.commandDefined", ownDefinition);
+  return createTranslator(locale)(
+    enabled ? "agents.connectedByOwn" : "error.agents.commandDefined",
+    ownDefinition,
+  );
 }
 
 function textToCopy(request: AgentCopyRequest, state: DesktopAgentsState): string | null {
