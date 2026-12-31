@@ -6,6 +6,7 @@ export type ReqraftErrorCode =
   | "input.missing"
   | "input.secret_detected"
   | "input.file_unreadable"
+  | "input.file_unwritable"
   | "input.not_text"
   | "clipboard.read_failed"
   | "clipboard.write_failed"

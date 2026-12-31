@@ -1,24 +1,28 @@
 import { spawnSync } from "node:child_process";
-import { readFile, writeFile } from "node:fs/promises";
 import process from "node:process";
 import { namesReqraftEditor } from "@/agents/shell.js";
-import { normalizeReqraftError, ReqraftError } from "@/core/errors.js";
+import { normalizeReqraftError } from "@/core/errors.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
 import { formatUiError } from "@/shared/errors.js";
 import { detectColor } from "@/shared/terminal/capabilities.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 import { requestAppReview, type AppReview, type AppReviewOptions } from "@/agents/review-client.js";
+import type { UiLocale } from "@/i18n/locale.js";
+import { canRunOpenTui, runOpenTuiAppLauncher } from "@/apps/cli/opentui/launcher.js";
+import { readDraft, writeDraft } from "./draft-file.js";
 import { readKey, type Key } from "./keys.js";
-import { runReprompt, type RepromptCliOptions } from "./reprompt.js";
+import { checkRunOptions, runReprompt, type RepromptCliOptions } from "./reprompt.js";
 
 /**
  * `rp edit <file>`: the editor Codex and Claude Code open with Ctrl+G.
  *
  * The agent writes its draft to a file, runs `$VISUAL` on it and takes the
- * file back once the editor exits. Reqraft rewrites the draft, shows before
- * and after, and writes the result only when the user keeps it. Cancelling, or
- * a failed rewrite, leaves the file untouched and still exits 0: the agent
- * then gives the draft back as it was, without an error line.
+ * file back once the editor exits. Reqraft rewrites the draft and writes the
+ * result only when the user keeps it: in the desktop app's capsule when it is
+ * open, otherwise in the full `rp` interface, and in a short before/after
+ * review when that interface cannot start. Cancelling, or a failed rewrite,
+ * leaves the file untouched and still exits 0: the agent then gives the draft
+ * back as it was, without an error line.
  */
 export type EditCommandOptions = Pick<RepromptCliOptions, "profile" | "level"> & {
   /** Replace without the before/after review. */
@@ -46,6 +50,12 @@ export interface EditDependencies {
     draft: string,
     options: Required<Pick<AppReviewOptions, "onConnected" | "signal">>,
   ): Promise<AppReview>;
+  /**
+   * Opens the full `rp` interface on the draft; it writes the file itself
+   * when the user sends a result back. Null when it cannot start here (no
+   * Bun, or no build): the short review takes over.
+   */
+  reviewInInterface(file: string, options: EditCommandOptions): number | null;
 }
 
 const DEFAULT_TRANSLATOR = createTranslator("fr");
@@ -85,19 +95,10 @@ export function isOverSsh(env: NodeJS.ProcessEnv): boolean {
   return Boolean(env.SSH_CONNECTION) || Boolean(env.SSH_TTY);
 }
 
-export function defaultEditDependencies(t: Translator): EditDependencies {
+export function defaultEditDependencies(t: Translator, uiLocale?: UiLocale): EditDependencies {
   return {
-    readText: async (file) => {
-      try {
-        return await readFile(file, "utf8");
-      } catch (error) {
-        throw new ReqraftError("input.file_unreadable", EXIT_CODES.INVALID_INPUT, {
-          params: { path: file },
-          cause: error,
-        });
-      }
-    },
-    writeText: (file, text) => writeFile(file, text, "utf8"),
+    readText: readDraft,
+    writeText: writeDraft,
     rewrite: async (text, options) => {
       const captured: string[] = [];
       const code = await runReprompt(
@@ -134,6 +135,15 @@ export function defaultEditDependencies(t: Translator): EditDependencies {
       isOverSsh(process.env)
         ? Promise.resolve({ result: "unavailable" })
         : requestAppReview(draft, options),
+    reviewInInterface: (file, { profile, level }) => {
+      if (!process.stdout.isTTY || !canRunOpenTui()) return null;
+      try {
+        // Not to the clipboard either, whatever the settings say.
+        return runOpenTuiAppLauncher(uiLocale, { profile, level, copy: false }, file);
+      } catch {
+        return null;
+      }
+    },
     openInEditor: (file) => {
       // The editor may carry arguments ("code --wait"); no shell is involved,
       // so nothing in the file name can run as a command.
@@ -171,30 +181,37 @@ export async function runEdit(
     await deps.readKey();
     return EXIT_CODES.SUCCESS;
   };
+  const giveBackFor = (error: unknown): Promise<number> =>
+    giveBack(`${t("common.error")} : ${formatUiError(error, "edit", t)}`);
+  const keep: Keep = (text) =>
+    deps.writeText(file, text).then(() => EXIT_CODES.SUCCESS, giveBackFor);
 
   if (draft.trim() === "") return giveBack(t("edit.empty"));
+  try {
+    checkRunOptions({ profile: options.profile, level: options.level });
+  } catch (error) {
+    return giveBackFor(error);
+  }
 
-  const answeredInApp = await reviewInAppFirst(file, draft, options, deps, style, t);
+  const answeredInApp = await reviewInAppFirst(draft, options, deps, keep, style, t);
   if (answeredInApp !== null) return answeredInApp;
+  const answeredInInterface = await reviewInInterfaceNext(file, draft, options, deps);
+  if (answeredInInterface !== null) return answeredInInterface;
 
   for (;;) {
     const attempt = await rewriteOnce(draft, options, deps, style, t);
     if (attempt.kind === "done") return attempt.code;
-    if (!deps.interactive || options.yes === true) {
-      await deps.writeText(file, attempt.text);
-      return EXIT_CODES.SUCCESS;
-    }
+    if (!deps.interactive || options.yes === true) return keep(attempt.text);
     showReview(draft, attempt.text, deps, style, t);
     const decision = await waitForDecision(deps);
-    if (decision === "keep") {
-      await deps.writeText(file, attempt.text);
-      return EXIT_CODES.SUCCESS;
-    }
+    if (decision === "keep") return keep(attempt.text);
     if (decision === "cancel") return EXIT_CODES.SUCCESS;
   }
 }
 
 type Style = (text: string, code: string) => string;
+/** Sends a text back to the agent, and gives the exit code to leave with. */
+type Keep = (text: string) => Promise<number>;
 
 /**
  * With the app open, the capsule reviews the draft; the terminal is the
@@ -203,10 +220,10 @@ type Style = (text: string, code: string) => string;
  * happens here.
  */
 async function reviewInAppFirst(
-  file: string,
   draft: string,
   options: EditCommandOptions,
   deps: EditDependencies,
+  keep: Keep,
   style: Style,
   t: Translator,
 ): Promise<number | null> {
@@ -224,10 +241,7 @@ async function reviewInAppFirst(
     },
   });
   answered.abort();
-  if (inApp.result === "kept") {
-    await deps.writeText(file, inApp.text);
-    return EXIT_CODES.SUCCESS;
-  }
+  if (inApp.result === "kept") return keep(inApp.text);
   return inApp.result === "cancelled" ? EXIT_CODES.SUCCESS : null;
 }
 
@@ -240,6 +254,25 @@ async function waitForEscape(deps: EditDependencies, answered: AbortSignal): Pro
     const key = await deps.readKey(answered);
     if (key === "escape" || key === "interrupt") return;
   }
+}
+
+/**
+ * Without the app, the full `rp` interface: profile, level and model, the
+ * diff, and a draft to touch up before rewriting it again. Null means the
+ * short review: no interface here, or one that failed before sending anything
+ * back.
+ */
+async function reviewInInterfaceNext(
+  file: string,
+  draft: string,
+  options: EditCommandOptions,
+  deps: EditDependencies,
+): Promise<number | null> {
+  if (!deps.interactive || options.yes === true) return null;
+  const code = deps.reviewInInterface(file, options);
+  if (code === null || code === EXIT_CODES.SUCCESS) return code;
+  const now = await deps.readText(file).catch(() => draft);
+  return now === draft ? null : EXIT_CODES.SUCCESS;
 }
 
 /** One rewrite: its text, or the exit code to leave with when it failed. */

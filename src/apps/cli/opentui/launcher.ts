@@ -8,9 +8,20 @@ import type { UiLocale } from "@/i18n/locale.js";
 import { accountHome } from "@/shell/detector.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 
+/** True when the interface can start here: built, and Bun installed. */
+export function canRunOpenTui(): boolean {
+  return resolveStandaloneEntry() !== null && resolveBunBinary() !== null;
+}
+
+/**
+ * Runs the interface and waits for it. `draftFile` is the agent's draft that
+ * `rp edit` opens it on: an argument, not a variable, which every program
+ * started from there would inherit.
+ */
 export function runOpenTuiAppLauncher(
   uiLocale?: UiLocale,
   options: RepromptCliOptions = {},
+  draftFile?: string,
 ): number {
   const entry = resolveStandaloneEntry();
   if (!entry) {
@@ -21,7 +32,8 @@ export function runOpenTuiAppLauncher(
     throw new ReqraftError("interactive.bun_missing", EXIT_CODES.GENERAL_ERROR);
   }
 
-  const result = spawnSync(bun, [entry, JSON.stringify(options)], {
+  const handedOver = [JSON.stringify(options), ...(draftFile === undefined ? [] : [draftFile])];
+  const result = spawnSync(bun, [entry, ...handedOver], {
     env: uiLocale ? { ...process.env, REQRAFT_UI_LOCALE: uiLocale } : process.env,
     stdio: "inherit",
   });

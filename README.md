@@ -365,9 +365,9 @@ environment-variable instructions for your shell. On macOS and Linux it first re
 
 ## In Codex and Claude Code
 
-Type your request in Codex or Claude Code, press **Ctrl+G**, and Reqraft rewrites
-it in place, with a before/after you keep, retry or cancel. It takes version 0.7.0
-or later. Turn it on once:
+Type your request in Codex or Claude Code and press **Ctrl+G**: Reqraft opens on
+it and rewrites it. Send the result back with **Ctrl+Y**, or leave with **Ctrl+C**
+and keep your draft. It takes version 0.7.0 or later. Turn it on once:
 
 ```bash
 rp agents

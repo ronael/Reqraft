@@ -10,6 +10,7 @@ import {
   type EditDependencies,
 } from "@/apps/cli/commands/edit.js";
 import { readKey, type Key } from "@/apps/cli/commands/keys.js";
+import { ReqraftError } from "@/core/errors.js";
 import { createTranslator } from "@/i18n/translate.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 
@@ -25,6 +26,10 @@ function setup(options: {
   keys?: Key[];
   results?: { code: number; text: string }[];
   draft?: string;
+  /** The full interface: its exit code, and what it sent back, if anything. */
+  ui?: { code: number; sends?: string };
+  /** The agent's file refuses to be written. */
+  protectedFile?: boolean;
 }) {
   const files: Record<string, string> = { [FILE]: options.draft ?? DRAFT };
   const keys = [...(options.keys ?? [])];
@@ -32,9 +37,17 @@ function setup(options: {
   const screen: string[] = [];
   let rewrites = 0;
   const opened: string[] = [];
+  const interfaces: { file: string; options: unknown }[] = [];
   const deps: EditDependencies = {
     readText: (file) => Promise.resolve(files[file] ?? ""),
     writeText: (file, text) => {
+      if (options.protectedFile === true) {
+        return Promise.reject(
+          new ReqraftError("input.file_unwritable", EXIT_CODES.INVALID_INPUT, {
+            params: { path: file },
+          }),
+        );
+      }
       files[file] = text;
       return Promise.resolve();
     },
@@ -70,8 +83,14 @@ function setup(options: {
         });
       });
     },
+    reviewInInterface: (file, editOptions) => {
+      if (options.ui === undefined) return null;
+      interfaces.push({ file, options: editOptions });
+      if (options.ui.sends !== undefined) files[file] = options.ui.sends;
+      return options.ui.code;
+    },
   };
-  return { deps, files, screen, opened, rewrites: () => rewrites };
+  return { deps, files, screen, opened, interfaces, rewrites: () => rewrites };
 }
 
 describe("rp edit, l'éditeur que l'agent ouvre", () => {
@@ -198,7 +217,7 @@ describe("rp edit, l'éditeur que l'agent ouvre", () => {
   });
 
   it("reste dans le terminal pour un profil ou un niveau demandé, que l'app n'aurait pas", async () => {
-    for (const asked of [{ profile: "email" }, { level: "deep" }]) {
+    for (const asked of [{ profile: "writing" }, { level: "complete" }]) {
       const { deps, rewrites } = setup({ app: "waits", keys: ["enter"] });
       await runEdit(FILE, asked, t, deps);
       expect(rewrites()).toBe(1);
@@ -226,6 +245,74 @@ describe("rp edit, l'éditeur que l'agent ouvre", () => {
     expect(input.isRaw).toBe(false);
     expect(input.isPaused()).toBe(true);
     expect(input.listenerCount("keypress")).toBe(0);
+  });
+
+  it("sans l'app, ouvre l'interface complète, qui renvoie elle-même le résultat", async () => {
+    const used = setup({ ui: { code: 0, sends: REWRITTEN } });
+    expect(await runEdit(FILE, { profile: "writing" }, t, used.deps)).toBe(EXIT_CODES.SUCCESS);
+    expect(used.files[FILE]).toBe(REWRITTEN);
+    expect(used.interfaces).toEqual([{ file: FILE, options: { profile: "writing" } }]);
+    expect(used.rewrites()).toBe(0);
+
+    const left = setup({ ui: { code: 0 } });
+    expect(await runEdit(FILE, {}, t, left.deps)).toBe(EXIT_CODES.SUCCESS);
+    expect(left.files[FILE]).toBe(DRAFT);
+    expect(left.rewrites()).toBe(0);
+  });
+
+  it.each([
+    ["un profil inconnu", { profile: "emial" }, "emial"],
+    ["un niveau inconnu", { level: "deep" }, "deep"],
+  ])(
+    "dit %s et rend le brouillon, plutôt que d'en prendre un autre",
+    async (_name, asked, said) => {
+      const { deps, files, screen, interfaces, rewrites } = setup({
+        ui: { code: 0 },
+        keys: ["enter"],
+      });
+      expect(await runEdit(FILE, asked, t, deps)).toBe(EXIT_CODES.SUCCESS);
+      expect(screen.join("")).toContain(said);
+      expect(files[FILE]).toBe(DRAFT);
+      expect(interfaces).toEqual([]);
+      expect(rewrites()).toBe(0);
+    },
+  );
+
+  it.each([
+    ["depuis la relecture courte", { keys: ["enter", "enter"] as Key[] }],
+    [
+      "depuis l'app",
+      { app: { result: "kept", text: "capsule" } as const, keys: ["enter"] as Key[] },
+    ],
+  ])("dit que le fichier refuse le texte gardé %s, puis rend le brouillon", async (_name, from) => {
+    const { deps, files, screen } = setup({ ...from, protectedFile: true });
+    expect(await runEdit(FILE, {}, t, deps)).toBe(EXIT_CODES.SUCCESS);
+    expect(screen.join("")).toContain(FILE);
+    expect(files[FILE]).toBe(DRAFT);
+  });
+
+  it("l'app passe avant l'interface, et --yes n'ouvre ni l'une ni l'autre", async () => {
+    const inApp = setup({ app: { result: "kept", text: "capsule" }, ui: { code: 0 } });
+    await runEdit(FILE, {}, t, inApp.deps);
+    expect(inApp.interfaces).toEqual([]);
+
+    const direct = setup({ ui: { code: 0 } });
+    await runEdit(FILE, { yes: true }, t, direct.deps);
+    expect(direct.interfaces).toEqual([]);
+    expect(direct.files[FILE]).toBe(REWRITTEN);
+  });
+
+  it("si l'interface échoue sans rien renvoyer, la relecture courte prend le relais", async () => {
+    const failed = setup({ ui: { code: 1 }, keys: ["enter"] });
+    expect(await runEdit(FILE, {}, t, failed.deps)).toBe(EXIT_CODES.SUCCESS);
+    expect(failed.rewrites()).toBe(1);
+    expect(failed.files[FILE]).toBe(REWRITTEN);
+
+    // Already sent back before failing: nothing to review again.
+    const sent = setup({ ui: { code: 1, sends: "déjà renvoyé" } });
+    expect(await runEdit(FILE, {}, t, sent.deps)).toBe(EXIT_CODES.SUCCESS);
+    expect(sent.rewrites()).toBe(0);
+    expect(sent.files[FILE]).toBe("déjà renvoyé");
   });
 
   it("revient au début de ligne même dans un terminal laissé en mode brut", () => {

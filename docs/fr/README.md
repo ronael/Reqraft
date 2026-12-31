@@ -60,9 +60,10 @@ rp --profile frontend "améliore la card et fait qu'elle marche mobile"
 
 ## Dans Codex et Claude Code
 
-Tapez votre demande dans Codex ou Claude Code, appuyez sur **Ctrl+G**, et Reqraft
-la réécrit sur place, avec un avant/après que vous gardez, relancez ou annulez.
-Il faut la version 0.7.0 ou une plus récente. Activez-le une fois :
+Tapez votre demande dans Codex ou Claude Code, puis appuyez sur **Ctrl+G** :
+Reqraft s'ouvre dessus et la réécrit. Renvoyez le résultat avec **Ctrl+Y**, ou
+quittez avec **Ctrl+C** en gardant votre brouillon. Il faut la version 0.7.0 ou
+une plus récente. Activez-le une fois :
 
 ```bash
 rp agents

@@ -118,6 +118,8 @@ const ERROR_MESSAGE_RESOLVERS: Partial<Record<ReqraftErrorCode, ErrorMessageReso
   "clipboard.write_failed": (_error, _provider, t) => t("error.clipboard.write"),
   "input.file_unreadable": (error, _provider, t) =>
     t("error.input.file", { path: String(error.params?.path ?? "") }),
+  "input.file_unwritable": (error, _provider, t) =>
+    t("profiles.export.unwritable", { path: String(error.params?.path ?? "") }),
   "input.not_text": (error, _provider, t) => {
     const path = error.params?.path;
     // No path: the text came through standard input.

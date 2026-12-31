@@ -77,20 +77,26 @@ describe("where rp looks for Bun", () => {
   });
 });
 
-describe.skipIf(process.platform === "win32")("rp --level complete, without a text", () => {
+describe.skipIf(process.platform === "win32")("what the interface is opened with", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
   });
 
-  it("hands its options to the interface", async () => {
+  function onATerminal(...streams: readonly ("stdin" | "stdout" | "stderr")[]): void {
+    for (const name of streams) {
+      vi.spyOn(process, name, "get").mockReturnValue(
+        Object.assign(new PassThrough(), { isTTY: true }) as never,
+      );
+    }
+  }
+
+  it("is the options of `rp --level complete`, without a text", async () => {
     directory = await mkdtemp(path.join(os.tmpdir(), "rq-bun-"));
     const received = path.join(directory, "received");
     await fakeBun(directory, 0o755, `printf '%s' "$2" > "${received}"\n`);
     vi.stubEnv("PATH", directory);
-    vi.spyOn(process, "stdin", "get").mockReturnValue(
-      Object.assign(new PassThrough(), { isTTY: true }) as unknown as typeof process.stdin,
-    );
+    onATerminal("stdin");
 
     const args = ["--level", "complete", "--model", 'a "quoted" model', "--no-stream"];
     await createCliProgram(createTranslator("en"), "en").parseAsync(["node", "rp", ...args]);
@@ -100,5 +106,28 @@ describe.skipIf(process.platform === "win32")("rp --level complete, without a te
       model: 'a "quoted" model',
       stream: false,
     });
+  });
+
+  it("is the agent's draft for `rp edit`, and nothing goes to the clipboard", async () => {
+    directory = await mkdtemp(path.join(os.tmpdir(), "rq-bun-"));
+    const received = path.join(directory, "received");
+    const draft = path.join(directory, "my draft.md");
+    await writeFile(draft, "corrige le bouton", "utf8");
+    await fakeBun(
+      directory,
+      0o755,
+      `printf '%s' "$2" > "${received}"\nprintf 'REWRITTEN' > "$3"\n`,
+    );
+    vi.stubEnv("PATH", directory);
+    onATerminal("stdin", "stdout", "stderr");
+
+    const args = ["edit", "--level", "complete", draft];
+    await createCliProgram(createTranslator("en"), "en").parseAsync(["node", "rp", ...args]);
+
+    expect(JSON.parse(await readFile(received, "utf8"))).toEqual({
+      level: "complete",
+      copy: false,
+    });
+    expect(await readFile(draft, "utf8")).toBe("REWRITTEN");
   });
 });
