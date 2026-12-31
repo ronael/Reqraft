@@ -1,6 +1,23 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 (2026-12-31)
+
+### In short
+
+- Reqraft works inside Codex, Claude Code and other terminal agents: type your
+  request, press Ctrl+G, and it comes back rewritten.
+- The desktop app has an ordinary window, besides the panel and the capsule, and
+  can open when you log in.
+- A new profile, `expert`, turns a few words into the prompt a specialist would
+  give.
+- Copying the selection and putting the result back were gone through again: a
+  small notice says when the text is replaced, and nothing is pasted anywhere
+  else.
+- Many more secrets are recognised before a text leaves your computer.
+- Messages say what is wrong and what to do about it, in the language of the
+  interface.
+- **On macOS, give Reqraft Accessibility again after this update**: remove it
+  from the list in System Settings with “−”, then add it back with “+”.
 
 ### Profiles
 
@@ -397,6 +414,18 @@
 
 ### Command line
 
+- `rp agents` turns on Ctrl+G in Codex and Claude Code for zsh, bash, fish or
+  PowerShell: it writes a marked block to the shell's start-up file, prints the
+  lines to paste, or prints instructions for your agent. `--disable` removes
+  Reqraft's lines and nothing else. An alias such as `codex="codex --yolo"`
+  keeps working; any other definition of the command is named, never replaced.
+  `rp init` offers it at the end of the setup, and people who already use the
+  CLI see a one-time tip after a rewrite.
+- `rp edit <file>` is the editor those agents open. It opens the full `rp`
+  interface on the draft and rewrites it at once: profile, level, model, diff
+  and a draft to touch up are all there. Ctrl+Y sends the result back to the
+  agent; Ctrl+C, or a failed rewrite, gives the agent its draft back unchanged.
+  Without Bun, a shorter before/after review takes its place.
 - `rp init`'s connection check passes for a correct OpenAI setup. OpenAI refused
   the check's own request (HTTP 400), so every setup was reported as failed. It
   also passes when a model that thinks first had no room left to answer: the key
@@ -718,21 +747,6 @@
 - Messages call a provider by its name, "OpenAI" and not `openai`, and a
   compatible endpoint by the one you gave it. An endpoint had two: its own when
   it could not be reached, `openai-compatible` when it refused a request.
-
-### Command line
-
-- `rp agents` turns on Ctrl+G in Codex and Claude Code for zsh, bash, fish or
-  PowerShell: it writes a marked block to the shell's start-up file, prints the
-  lines to paste, or prints instructions for your agent. `--disable` removes
-  Reqraft's lines and nothing else. An alias such as `codex="codex --yolo"`
-  keeps working; any other definition of the command is named, never replaced.
-  `rp init` offers it at the end of the setup, and people who already use the
-  CLI see a one-time tip after a rewrite.
-- `rp edit <file>` is the editor those agents open. It opens the full `rp`
-  interface on the draft and rewrites it at once: profile, level, model, diff
-  and a draft to touch up are all there. Ctrl+Y sends the result back to the
-  agent; Ctrl+C, or a failed rewrite, gives the agent its draft back unchanged.
-  Without Bun, a shorter before/after review takes its place.
 
 ### Reliability and distribution
 
