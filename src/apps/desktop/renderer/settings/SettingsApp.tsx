@@ -523,7 +523,14 @@ export function SettingsApp(): React.JSX.Element {
               />
             )}
 
-            {tab === "agents" && <AgentsTab />}
+            {tab === "agents" && config !== null && (
+              <AgentsTab
+                reviewInApp={config.desktopReviewAgentDrafts ?? true}
+                onReviewInAppChange={(desktopReviewAgentDrafts) => {
+                  patchConfig({ desktopReviewAgentDrafts });
+                }}
+              />
+            )}
 
             {tab === "diagnostic" && (
               <DiagnosticTab

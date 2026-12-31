@@ -376,6 +376,7 @@ export interface MessageParameters {
   "agents.tip": undefined;
   "agents.setupPrompt": { version: string };
   "edit.rewriting": undefined;
+  "edit.inApp": undefined;
   "edit.before": undefined;
   "edit.after": undefined;
   "edit.keep": undefined;

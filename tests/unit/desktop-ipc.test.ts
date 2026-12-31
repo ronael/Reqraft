@@ -515,8 +515,24 @@ describe("config via IPC", () => {
 
     expect(harness.onKeepOpenOnBlurChanged).toHaveBeenCalledOnce();
     expect(harness.onKeepOpenOnBlurChanged).toHaveBeenCalledWith(false);
+    expect(harness.onReviewAgentDraftsChanged).not.toHaveBeenCalled();
     expect(harness.saveConfig).toHaveBeenCalledWith(
       expect.objectContaining({ desktopKeepOpenOnBlur: false }),
+    );
+  });
+
+  it("ouvre ou ferme aussitôt l'app aux brouillons des agents, puis enregistre le choix", async () => {
+    const harness = setup({});
+
+    await harness.ipcMain.invoke(
+      IPC_CHANNELS.configWrite,
+      { desktopReviewAgentDrafts: false },
+      harness.sender,
+    );
+
+    expect(harness.onReviewAgentDraftsChanged).toHaveBeenCalledExactlyOnceWith(false);
+    expect(harness.saveConfig).toHaveBeenCalledWith(
+      expect.objectContaining({ desktopReviewAgentDrafts: false }),
     );
   });
 

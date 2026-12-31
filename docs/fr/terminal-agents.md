@@ -38,6 +38,20 @@ Rien ne part vers votre fournisseur avant Ctrl+G, et seulement le brouillon,
 comme pour n'importe quelle réécriture `rp`. La détection des secrets
 s'applique de la même façon.
 
+## Relire dans l'app
+
+Quand l'app Reqraft est ouverte, Ctrl+G montre le brouillon dans la capsule
+plutôt que dans le terminal : l'avant et l'après, le profil et le niveau, et un
+résultat que vous pouvez retoucher. **Remplacer** le renvoie à l'agent et
+ramène le terminal au premier plan. Votre brouillon reste tel quel si vous
+fermez la capsule, si vous l'ouvrez pour autre chose ou si vous appuyez sur
+Échap dans le terminal. Copier le résultat ne met pas fin à la relecture.
+
+La relecture reste dans le terminal quand l'app est fermée, quand l'agent tourne
+en SSH et quand vous donnez vous-même un profil ou un niveau à `rp edit`.
+
+Réglages › Agents IA › Relecture choisit entre les deux.
+
 ## L'activer
 
 Il faut l'outil en ligne de commande, `rp`, en version 0.7.0 ou plus récente :

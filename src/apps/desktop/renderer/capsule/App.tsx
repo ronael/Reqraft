@@ -7,7 +7,7 @@ import { ResultEditor } from "../shared/ResultEditor.js";
 import { announceCopiedByHand, takenFromResult } from "../shared/copied-result.js";
 import { useCapsuleHeight } from "./useCapsuleHeight.js";
 import { useCapsuleOpenings, useFirstPaint } from "./useCapsuleOpenings.js";
-import { useT } from "../shared/i18n.js";
+import { useT, type Translate } from "../shared/i18n.js";
 import { ipcFailureMessage } from "../shared/ipc-failure.js";
 import { describeQualityVerdict } from "../shared/quality.js";
 import { existingProfile, useProfiles } from "../shared/useProfiles.js";
@@ -61,11 +61,23 @@ function offersCorrectionOnly(
 
 interface CapsuleHeaderProps {
   origin: string | null;
+  /** The text is a draft an agent handed over, not a selection. */
+  agentDraft: boolean;
   displayedProfile: string | null;
   autoRequested: boolean;
   detecting: boolean;
   closable: boolean;
   onClose(): void;
+}
+
+function originLabel(
+  { origin, agentDraft }: Pick<CapsuleHeaderProps, "origin" | "agentDraft">,
+  t: Translate,
+): string {
+  if (origin === null) {
+    return t(agentDraft ? "capsule.agentDraft" : "capsule.newReformulation");
+  }
+  return t(agentDraft ? "capsule.agentDraftFrom" : "capsule.selectionFrom", { app: origin });
 }
 
 /** La bande du haut : d'où vient le texte, quel profil, et la sortie. */
@@ -74,11 +86,7 @@ function CapsuleHeader(props: Readonly<CapsuleHeaderProps>): React.JSX.Element {
   return (
     <header className="capsule-band">
       <BrandMark />
-      <span className="capsule-origin">
-        {props.origin !== null
-          ? t("capsule.selectionFrom", { app: props.origin })
-          : t("capsule.newReformulation")}
-      </span>
+      <span className="capsule-origin">{originLabel(props, t)}</span>
       <span className="capsule-profile">
         {props.detecting && (
           <>
@@ -185,6 +193,8 @@ function CapsuleSession(props: Readonly<CapsuleSessionProps>): React.JSX.Element
   const [state, setState] = useState<CapsuleState>(start.state);
   const [input, setInput] = useState(start.draft.text);
   const [origin, setOrigin] = useState<string | null>(null);
+  /** A draft an agent handed over: accepting answers it instead of pasting. */
+  const [agentDraft, setAgentDraft] = useState(false);
   /** An application to paste into: the empty capsule comes from none. */
   const [canReplace, setCanReplace] = useState(opening.mode !== "input");
   /** A text was selected, whose replacement is expected. */
@@ -431,7 +441,9 @@ function CapsuleSession(props: Readonly<CapsuleSessionProps>): React.JSX.Element
       .captureSelection()
       .then((capture) => {
         if (!isCurrent()) return;
-        setCanReplace(capture.sourceApp !== null);
+        const isAgentDraft = "text" in capture && capture.agentDraft === true;
+        setAgentDraft(isAgentDraft);
+        setCanReplace(isAgentDraft || capture.sourceApp !== null);
         if ("text" in capture) {
           setInput(capture.text);
           setHasSelection(true);
@@ -1006,6 +1018,7 @@ function CapsuleSession(props: Readonly<CapsuleSessionProps>): React.JSX.Element
     <main className="capsule" onCopy={takeByHand} onCut={takeByHand}>
       <CapsuleHeader
         origin={origin}
+        agentDraft={agentDraft}
         displayedProfile={displayedProfile}
         autoRequested={autoRequested}
         detecting={running && awaitingDetection}

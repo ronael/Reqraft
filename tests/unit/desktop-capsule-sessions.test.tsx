@@ -31,6 +31,7 @@ const TYPED = "un brouillon écrit dans la capsule vide";
 const TYPED_RESULT = "Un brouillon rédigé dans la capsule vide.";
 const SELECTION_RESULT = "Peux-tu me faire un point demain sur le projet ?";
 const NOTHING_SELECTED = { empty: true, sourceApp: "Notes", reason: "no selection" } as const;
+const AGENT_DRAFT = "le brouillon de l'agent";
 
 const PROFILES: ProfileCatalogEntry[] = ["auto", "writing", "email"].map((id) => ({
   id,
@@ -185,6 +186,48 @@ describe("a selection, after the empty capsule", () => {
     });
 
     expect(harness.closed).not.toHaveBeenCalled();
+  });
+});
+
+describe("a draft handed over by an agent", () => {
+  const origin = () => document.querySelector(".capsule-origin")?.textContent;
+
+  it.each([
+    { terminal: "Ghostty", said: `${EN["capsule.agentDraft"]} · Ghostty` },
+    { terminal: null, said: EN["capsule.agentDraft"] },
+  ])(
+    "says what it is, and gives it back with Enter (terminal: $terminal)",
+    async ({ terminal, said }) => {
+      const harness = monterCapsule({
+        capture: { text: AGENT_DRAFT, sourceApp: terminal, agentDraft: true },
+      });
+      await arriveAuResultat(harness, SELECTION_RESULT);
+
+      expect(harness.bridge.startReprompt.mock.calls[0]?.[0]?.input).toBe(AGENT_DRAFT);
+      expect(origin()).toBe(said);
+      fireEvent.click(commande(EN["capsule.replace"]));
+      await waitFor(() => {
+        expect(harness.bridge.acceptResult.mock.calls.map(([, mode]) => mode)).toEqual(["replace"]);
+      });
+    },
+  );
+
+  it("leaves nothing in the next selection", async () => {
+    const harness = monterCapsule({
+      capture: { text: AGENT_DRAFT, sourceApp: "Ghostty", agentDraft: true },
+    });
+    await arriveAuResultat(harness, SELECTION_RESULT);
+    harness.bridge.captureSelection.mockResolvedValue({
+      text: DEFAULT_CAPTURE_TEXT,
+      sourceApp: "Notes",
+    });
+
+    open(harness, { id: 2, mode: "capture" });
+
+    await waitFor(() => {
+      expect(origin()).toBe(EN["capsule.selectionFrom"].replace("{app}", "Notes"));
+    });
+    expect(document.body.textContent).not.toContain(AGENT_DRAFT);
   });
 });
 

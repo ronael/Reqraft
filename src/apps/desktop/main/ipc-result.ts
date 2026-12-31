@@ -10,13 +10,15 @@ import type { RepromptService } from "./reprompt-service.js";
 
 /** What the two gestures that take a result need. */
 export interface ResultHandlerDependencies
-  extends PasteHooks, Pick<DesktopIpcDependencies, "ipcMain" | "clipboard" | "captureService"> {
+  extends
+    PasteHooks,
+    Pick<DesktopIpcDependencies, "ipcMain" | "clipboard" | "captureService" | "agentDrafts"> {
   service: Pick<RepromptService, "acceptableText">;
 }
 
-/** A result accepted, to paste or to copy, or copied by hand. */
+/** A result accepted, to paste, to copy or to give back to an agent, or copied by hand. */
 export function registerResultHandlers(dependencies: ResultHandlerDependencies): void {
-  const { ipcMain, clipboard, captureService, service } = dependencies;
+  const { ipcMain, clipboard, captureService, agentDrafts, service } = dependencies;
 
   ipcMain.handle(IPC_CHANNELS.resultAccept, async (_event, payload) => {
     // La validation d'abord, le run ensuite : un texte hors bornes est refusé
@@ -38,6 +40,12 @@ export function registerResultHandlers(dependencies: ResultHandlerDependencies):
       const applied = await writeClipboard(clipboard, accepted);
       if (applied) captureService?.rememberCopy(accepted);
       return { applied };
+    }
+    // Only the capsule replaces, and it shows an agent's draft: that one goes
+    // back to `rp edit`, which waits for it, rather than into the terminal.
+    if (agentDrafts?.active === true) {
+      agentDrafts.accept(accepted);
+      return { applied: true };
     }
     // "replace" reinjects into the recorded source app — never into whatever
     // is frontmost now, which would be the capsule itself (§5.2).

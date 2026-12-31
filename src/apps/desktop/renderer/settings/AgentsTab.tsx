@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Bot, Check, Copy, RefreshCw, SquareTerminal } from "lucide-react";
+import { Bot, Check, Copy, PanelsTopLeft, RefreshCw, SquareTerminal } from "lucide-react";
 import type {
   AgentCopyRequest,
   DesktopAgentStatus,
@@ -8,6 +8,7 @@ import type {
 import { Button } from "../shared/Button.js";
 import { InlineMessage } from "../shared/InlineMessage.js";
 import { ipcFailureMessage } from "../shared/ipc-failure.js";
+import { Select } from "../shared/Select.js";
 import { useT, type Translate } from "../shared/i18n.js";
 import { Toast, useToast } from "../shared/Toast.js";
 import { useNewestValue } from "../shared/useNewestValue.js";
@@ -34,7 +35,13 @@ const AGENT_LOGOS: Partial<Record<string, "openai" | "anthropic">> = {
 /** What the user asked to see once copied: a line, or the agent prompt. */
 type Shown = { kind: "prompt" } | { kind: "line"; id: string } | null;
 
-export function AgentsTab(): React.JSX.Element {
+interface AgentsTabProps {
+  /** Ctrl+G shows the draft in the capsule while the app is open. */
+  reviewInApp: boolean;
+  onReviewInAppChange(inApp: boolean): void;
+}
+
+export function AgentsTab(props: Readonly<AgentsTabProps>): React.JSX.Element {
   const t = useT();
   const { value: state, showSaved, showRead } = useNewestValue<DesktopAgentsState | null>(null);
   const { toast, show: announce, dismiss } = useToast();
@@ -177,6 +184,38 @@ export function AgentsTab(): React.JSX.Element {
             {t("settings.agents.footer", { file: state.shell.file })}
           </p>
         )}
+      </section>
+
+      <section className="provider-section">
+        <div className="provider-section-head">
+          <h3 className="settings-subhead">{t("settings.agents.reviewSection")}</h3>
+        </div>
+        <div className="provider-list">
+          <div className="provider-row">
+            <span className="provider-logo agents-cli-logo" aria-hidden>
+              <PanelsTopLeft size={20} strokeWidth={1.7} />
+            </span>
+            <span className="provider-copy">
+              <span className="settings-row-title provider-name">
+                <span className="provider-name-text">{t("settings.agents.reviewTitle")}</span>
+              </span>
+              <span className="settings-row-detail">{t("settings.agents.reviewDetail")}</span>
+            </span>
+            <span className="provider-key-control">
+              <Select
+                value={props.reviewInApp ? "app" : "terminal"}
+                ariaLabel={t("settings.agents.reviewTitle")}
+                onChange={(value) => {
+                  props.onReviewInAppChange(value === "app");
+                }}
+                options={[
+                  { value: "app", label: t("settings.agents.reviewInApp") },
+                  { value: "terminal", label: t("settings.agents.reviewInTerminal") },
+                ]}
+              />
+            </span>
+          </div>
+        </div>
       </section>
       <Toast toast={toast} onDismiss={dismiss} />
     </>

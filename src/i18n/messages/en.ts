@@ -364,6 +364,8 @@ export const en = {
       "Change nothing else.",
     ].join("\n"),
   "edit.rewriting": () => "Reqraft is rewriting your draft…",
+  "edit.inApp": () =>
+    "Reviewing in the Reqraft app. Esc, here or in the capsule, leaves your draft as it was.",
   "edit.before": () => "before",
   "edit.after": () => "after",
   "edit.keep": () => "keep",

@@ -307,6 +307,7 @@ export const ConfigWriteRequestSchema = ConfigFieldsSchema.pick({
   maxOutputTokens: true,
   uiLocale: true,
   desktopKeepOpenOnBlur: true,
+  desktopReviewAgentDrafts: true,
 })
   // The strict version of the same shape: an unknown intent under
   // `desktopShortcuts` would be saved and never registered. And every request
@@ -351,9 +352,12 @@ export interface RepromptStartResponse {
  * identifiée : le texte capturé est gardé, et le résultat sera copié au lieu
  * d'être recollé. Sans sélection aussi : ce qui s'écrit alors dans la capsule
  * se colle dans l'application connue, et se copie quand il n'y en a pas.
+ *
+ * `agentDraft` marque le brouillon qu'un agent du terminal a remis à `rp edit` :
+ * accepter le résultat répond à l'agent, que son terminal ait été identifié ou non.
  */
 export type CaptureSelectionResponse =
-  | { text: string; sourceApp: string | null }
+  | { text: string; sourceApp: string | null; agentDraft?: true }
   | {
       empty: true;
       sourceApp: string | null;
@@ -399,8 +403,9 @@ export type SafeConfig = Pick<Config, ConfigKey> & {
    * the way `providers` is.
    */
   desktopShortcuts?: { capture?: string; input?: string; popover?: string; replace?: string };
-  /** Same reason: a desktop preference, not something `rp config` edits. */
+  /** Same reason: desktop preferences, not something `rp config` edits. */
   desktopKeepOpenOnBlur?: boolean;
+  desktopReviewAgentDrafts?: boolean;
 };
 
 /**

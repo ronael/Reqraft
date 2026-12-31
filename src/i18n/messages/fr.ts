@@ -369,6 +369,8 @@ export const fr = {
       "Ne modifie rien d'autre.",
     ].join("\n"),
   "edit.rewriting": () => "Reqraft réécrit ton brouillon…",
+  "edit.inApp": () =>
+    "Relecture dans l'app Reqraft. Échap, ici ou dans la capsule, laisse ton brouillon tel quel.",
   "edit.before": () => "avant",
   "edit.after": () => "après",
   "edit.keep": () => "garder",

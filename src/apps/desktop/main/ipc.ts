@@ -109,6 +109,7 @@ import { isPermissionMissing, type PermissionsReport } from "./permissions.js";
 import { mainLocale, t } from "./i18n.js";
 import { configChanges, type ChangeConfig } from "./config-changes.js";
 import { applySavedPreferences } from "./saved-preferences.js";
+import type { AgentDrafts } from "./agent-drafts.js";
 import { registerAgentsHandlers, type DesktopAgents } from "./agents.js";
 import { accountHome } from "@/shell/detector.js";
 import { version } from "@/version.js";
@@ -179,6 +180,8 @@ export interface DesktopIpcDependencies extends PasteHooks, AppWindowIpcDependen
   openSettings?: (tab?: SettingsTabId) => void;
   /** Réglages › Agents IA. */
   agents?: DesktopAgents;
+  /** The agent's draft the capsule shows, when it shows one. */
+  agentDrafts?: Pick<AgentDrafts, "active" | "accept">;
   /** Opens the welcome tour explicitly from Settings. */
   openWelcomeTour?: () => void;
   /**
@@ -244,6 +247,8 @@ export interface DesktopIpcDependencies extends PasteHooks, AppWindowIpcDependen
    * focus, et c'est le processus principal qui le leur tient à jour.
    */
   onKeepOpenOnBlurChanged?: (keepOpen: boolean) => void;
+  /** Whether agents hand their drafts to the capsule, from now on. */
+  onReviewAgentDraftsChanged?: (inApp: boolean) => void;
   /**
    * Relance l'application quand une préférence ne peut être appliquée
    * proprement qu'au démarrage, comme la langue du menu et des titres.

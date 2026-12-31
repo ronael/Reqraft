@@ -120,6 +120,15 @@ export class CaptureService {
   }
 
   /**
+   * An agent's draft, handed over by `rp edit`: kept as a selection is, with
+   * the application in front, its terminal, recorded as the one to go back to.
+   */
+  async holdAgentDraft(text: string): Promise<void> {
+    const sourceApp = await this.focus.remember(this.dependencies.bridge);
+    this.stashed = { text, sourceApp, agentDraft: true };
+  }
+
+  /**
    * What the renderer gets through `capture:selection`. Without a prior
    * trigger there is nothing to give: the capsule opens in free-input mode.
    */

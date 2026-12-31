@@ -90,6 +90,13 @@
   Agents that cannot open an external editor are listed as not supported. An
   agent whose command you defined yourself is left alone, and the tab says on
   which line.
+- While the app is open, that Ctrl+G shows the draft in the capsule: before and
+  after, profile, level and a result to touch up. Replace sends it back to the
+  agent and returns to the terminal. Closing the capsule, opening it for
+  something else or pressing Esc in the terminal leaves the draft as it was.
+  With the app closed, over SSH, or when `rp edit` is given a profile or a
+  level, the review stays in the terminal. Settings › AI agents › Review
+  chooses.
 - People who already use the app see the news once, in the menu bar popover;
   new users meet it in the welcome tour, which gains a step.
 - A Reqraft window, besides the panel and the capsule: the panel's text,

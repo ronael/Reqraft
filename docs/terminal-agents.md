@@ -34,6 +34,20 @@ Nothing is sent to your provider until you press Ctrl+G, and then only the
 draft, exactly as a normal `rp` rewrite would send it. Secret detection applies
 the same way.
 
+## Reviewing in the app
+
+When the Reqraft app is open, Ctrl+G shows the draft in the capsule instead of
+the terminal: before and after, the profile and level, and a result you can
+touch up. **Replace** sends it back to the agent and brings the terminal to the
+front. Your draft stays as it was when you close the capsule, open it for
+something else, or press Esc in the terminal. Copying the result does not end
+the review.
+
+The review stays in the terminal when the app is closed, when the agent runs
+over SSH, and when you give `rp edit` a profile or a level yourself.
+
+Settings › AI agents › Review chooses between the two.
+
 ## Turning it on
 
 You need the command-line tool, `rp`, in version 0.7.0 or later: an older one

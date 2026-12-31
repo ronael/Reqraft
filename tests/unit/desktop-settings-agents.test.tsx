@@ -5,7 +5,9 @@ import type {
   DesktopAgentsState,
   DesktopAgentStatus,
   ReqraftBridge,
+  SafeConfig,
 } from "@/apps/desktop/shared/ipc-contract.js";
+import { DEFAULT_CONFIG } from "@/config/loader.js";
 import { DESKTOP_EN as EN } from "@/i18n/desktop/en.js";
 import { comeBack, openSettings } from "./desktop-settings-harness.js";
 
@@ -166,5 +168,38 @@ describe("Settings › AI agents", () => {
     });
     expect(screen.queryByText(EN["settings.agents.copied"])).toBeNull();
     expect(screen.getByText(CODEX.line ?? "")).toBeDefined();
+  });
+});
+
+describe("Settings › AI agents › Review", () => {
+  const review = (): HTMLElement =>
+    screen.getByRole("combobox", { name: EN["settings.agents.reviewTitle"] });
+
+  it("shows the drafts in the app until the terminal is chosen, then remembers it", async () => {
+    const writeConfig = vi.fn((patch: Partial<SafeConfig>) =>
+      Promise.resolve({ ...DEFAULT_CONFIG, ...patch } as SafeConfig),
+    );
+    const user = open({ writeConfig });
+    await screen.findByText(EN["settings.agents.reviewSection"]);
+    expect(review().textContent).toContain(EN["settings.agents.reviewInApp"]);
+
+    await user.click(review());
+    await user.click(
+      await screen.findByRole("option", { name: EN["settings.agents.reviewInTerminal"] }),
+    );
+
+    expect(writeConfig).toHaveBeenCalledExactlyOnceWith({ desktopReviewAgentDrafts: false });
+    await waitFor(() => {
+      expect(review().textContent).toContain(EN["settings.agents.reviewInTerminal"]);
+    });
+  });
+
+  it("opens on what was chosen before", async () => {
+    open({
+      readConfig: () =>
+        Promise.resolve({ ...DEFAULT_CONFIG, desktopReviewAgentDrafts: false } as SafeConfig),
+    });
+    await screen.findByText(EN["settings.agents.reviewSection"]);
+    expect(review().textContent).toContain(EN["settings.agents.reviewInTerminal"]);
   });
 });
