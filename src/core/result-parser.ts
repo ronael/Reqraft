@@ -1,12 +1,27 @@
 import { z } from "zod";
 import { AUTO_CANDIDATE_PROFILE_IDS, AUTO_FALLBACK_PROFILE_ID } from "@/profiles/profile-ids.js";
 
+/** The usable strings of a list; a lone string counts as a list of one. */
+function textList(value: unknown): string[] {
+  const items: unknown[] = Array.isArray(value) ? value : [value];
+  return items.filter((item): item is string => typeof item === "string" && item.trim() !== "");
+}
+
+/**
+ * Only `rewritten` decides whether the answer is usable. A side field the model
+ * got wrong is dropped: refusing the envelope over it would hand the whole JSON
+ * back as the rewritten prompt. An empty `rewritten` is kept for the same
+ * reason: the engine reports an answer without text.
+ */
 const ResultSchema = z.object({
-  rewritten: z.string().min(1),
+  rewritten: z
+    .string()
+    .nullable()
+    .transform((text) => text ?? ""),
   /** Only present when the request used the `auto` profile (prompt-builder.ts#buildAutoDetectPrompt). */
-  profile: z.string().optional(),
-  changes: z.array(z.string()).default([]),
-  warnings: z.array(z.string()).default([]),
+  profile: z.string().optional().catch(undefined),
+  changes: z.unknown().optional().transform(textList),
+  warnings: z.unknown().optional().transform(textList),
 });
 
 export interface ParsedResult {
@@ -17,32 +32,38 @@ export interface ParsedResult {
   format: "structured" | "raw";
 }
 
-const FENCE = "```";
-const FENCE_LANGUAGE = "json";
+/**
+ * The first line of a fence around a whole answer: nameless, or named after the
+ * format asked for or after prose. Any other name is a language, and the fence
+ * then belongs to a block of code that the text begins with.
+ */
+export const WRAPPER_FIRST_LINE = /^(`{3,})(?:json|markdown|md|text|txt)?[^\S\n]*\n/i;
+
+/** A fence on the same line as the whole answer: what follows it is all text. */
+const ONE_LINE_FENCE = /^(`{3,})(?!`)(?=[^\n]*$)/;
 
 /**
- * Removes a surrounding markdown code fence.
+ * Removes the markdown code fence around a whole answer, closed or cut.
  *
- * Deliberately implemented with string slicing rather than a regular
- * expression: the input is untrusted provider output, and a fence pattern
- * combining a lazy `[\s\S]*?` with an end anchor backtracks super-linearly on
- * an unterminated fence. Slicing keeps this linear, which matters because
- * parseResult must always return.
+ * Another one inside means a text made of code: everything stays.
+ *
+ * Slicing rather than one regular expression for both ends: the input is
+ * untrusted provider output, and a fence pattern combining a lazy `[\s\S]*?`
+ * with an end anchor backtracks super-linearly on an unterminated fence. This
+ * stays linear, which matters because parseResult must always return.
  */
 export function stripMarkdownFences(text: string): string {
   const trimmed = text.trim();
-  if (!trimmed.startsWith(FENCE) || !trimmed.endsWith(FENCE)) {
-    return trimmed;
-  }
+  const opening = WRAPPER_FIRST_LINE.exec(trimmed) ?? ONE_LINE_FENCE.exec(trimmed);
+  const [beginning, fence] = opening ?? [];
+  if (beginning === undefined || fence === undefined) return trimmed;
 
-  const body = trimmed.slice(FENCE.length, -FENCE.length);
-  const withoutLanguage = body.startsWith(FENCE_LANGUAGE)
-    ? body.slice(FENCE_LANGUAGE.length)
-    : body;
-  const content = withoutLanguage.trim();
+  const inside = trimmed.slice(beginning.length);
+  const body = inside.endsWith(fence) ? inside.slice(0, -fence.length) : inside;
+  const content = body.trim();
 
   // An empty fence carries no payload; keep the original text unchanged.
-  return content === "" ? trimmed : content;
+  return content === "" || body.includes(fence) ? trimmed : content;
 }
 
 /**

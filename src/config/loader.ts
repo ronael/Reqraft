@@ -1,10 +1,11 @@
 import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { ConfigSchema, type Config } from "./schema.js";
+import { ConfigSchema, refusedConfigKeys, type Config } from "./schema.js";
 import { getConfigPath } from "./paths.js";
 import { ReqraftError } from "@/core/errors.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 import { writeAtomicFile } from "@/utils/atomic-write.js";
+import { parseJsonFile } from "@/utils/json-file.js";
 import { loadProjectConfig, mergeProjectConfig } from "./project.js";
 
 export const DEFAULT_CONFIG: Config = ConfigSchema.parse({});
@@ -15,20 +16,24 @@ export const DEFAULT_CONFIG: Config = ConfigSchema.parse({});
  * C'est celle qu'on modifie : tout ce qui écrit doit partir d'ici, jamais de la
  * configuration effective — recopier les valeurs d'un projet dans le fichier
  * utilisateur les rendrait permanentes, y compris hors du projet.
+ *
+ * `replacements` takes the place of the file's own values before they are
+ * checked: that is how `rp config set` repairs a value this version refuses.
  */
-export async function loadUserConfig(): Promise<Config> {
+export async function loadUserConfig(replacements: Partial<Config> = {}): Promise<Config> {
   const configPath = getConfigPath();
   if (!existsSync(configPath)) {
-    return DEFAULT_CONFIG;
+    return { ...DEFAULT_CONFIG, ...replacements };
   }
 
   try {
     const content = await readFile(configPath, "utf8");
-    const parsed = JSON.parse(content) as unknown;
-    return ConfigSchema.parse(parsed);
+    const parsed = parseJsonFile(content);
+    const isObject = typeof parsed === "object" && parsed !== null && !Array.isArray(parsed);
+    return ConfigSchema.parse(isObject ? { ...parsed, ...replacements } : parsed);
   } catch (error) {
     throw new ReqraftError("config.invalid", EXIT_CODES.INVALID_CONFIGURATION, {
-      params: { path: configPath },
+      params: { path: configPath, keys: refusedConfigKeys(error) },
       cause: error,
     });
   }
@@ -50,6 +55,17 @@ export async function loadConfig(startDirectory?: string | null): Promise<Config
 
   const project = await loadProjectConfig(startDirectory);
   return mergeProjectConfig(user, project?.values ?? null);
+}
+
+/**
+ * The default profiles that deleting would leave pointing at nothing.
+ *
+ * The person's own, and the one that applies here: a project's configuration
+ * covers theirs, and looking at one alone let the other be deleted.
+ */
+export async function loadDefaultProfiles(startDirectory?: string | null): Promise<string[]> {
+  const configs = await Promise.all([loadUserConfig(), loadConfig(startDirectory)]);
+  return configs.map(({ defaultProfile }) => defaultProfile);
 }
 
 export async function saveConfig(config: Config, targetPath = getConfigPath()): Promise<void> {

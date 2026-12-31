@@ -1,6 +1,7 @@
 // First: the IPC contract builds zod schemas as soon as it is imported.
 import "./zod-jitless.js";
 import { createRoot } from "react-dom/client";
+import type { ReqraftBridge } from "@/apps/desktop/shared/ipc-contract.js";
 import { PALETTE_VALUES } from "@/shared/palette-values.js";
 import { App as CapsuleApp } from "./capsule/App.js";
 import { PopoverApp } from "./popover/PopoverApp.js";
@@ -13,9 +14,11 @@ import "./shared/desktop.css";
 /**
  * Renderer entry point. One bundle, several surfaces: the main process picks
  * through the `surface` query parameter (capsule by default, popover under
- * the tray icon, settings window, onboarding on a blank installation, the
- * notice shown while a replacement is pasted). Brand colours come from the single source
- * of truth, `ui/theme/palette-values.ts`, injected as CSS custom properties.
+ * the tray icon, the Reqraft window — the popover's content in an ordinary
+ * window —, settings window, onboarding on a blank installation, the notice
+ * shown while a replacement is pasted). Brand colours come from the single
+ * source of truth, `ui/theme/palette-values.ts`, injected as CSS custom
+ * properties.
  */
 const THEME_VARIABLES: Record<string, string> = {
   "--rq-accent": PALETTE_VALUES.accent,
@@ -43,6 +46,8 @@ function Surface(): React.JSX.Element {
   switch (surface) {
     case "popover":
       return <PopoverApp />;
+    case "window":
+      return <PopoverApp layout="window" />;
     case "settings":
       return <SettingsApp />;
     case "onboarding":
@@ -54,8 +59,12 @@ function Surface(): React.JSX.Element {
   }
 }
 
+/** Out of the tree, so that it stays the same function from one render to the next. */
+const onLocaleChanged: ReqraftBridge["onLocaleChanged"] = (listener) =>
+  window.reqraft.onLocaleChanged(listener);
+
 createRoot(rootElement).render(
-  <TranslationProvider>
+  <TranslationProvider onLocaleChanged={onLocaleChanged}>
     <Surface />
   </TranslationProvider>,
 );

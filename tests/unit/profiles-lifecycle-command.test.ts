@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -228,7 +228,7 @@ describe("rp profiles duplicate", () => {
     });
 
     expect(exitCode).toBe(EXIT_CODES.INVALID_CONFIGURATION);
-    expect(errors.length).toBeGreaterThan(0);
+    expect(errors).toEqual(["Erreur : Le profil local « support-client » existe déjà."]);
     expect((await readLocalProfile("support-client", profilesDir)).name).toBe("Support client");
   });
 
@@ -242,9 +242,19 @@ describe("rp profiles duplicate", () => {
   it("reports an unknown source", async () => {
     const { output, errors } = captureOutput();
     expect(await runProfilesDuplicate("nowhere", "quelque-part", { output, profilesDir })).toBe(
-      EXIT_CODES.INVALID_CONFIGURATION,
+      EXIT_CODES.INVALID_INPUT,
     );
-    expect(errors.length).toBeGreaterThan(0);
+    expect(errors).toEqual([expect.stringContaining("nowhere")]);
+  });
+
+  it.each(["", "   "])("refuses %j as the name of the copy", async (name) => {
+    const { output, errors } = captureOutput();
+
+    const exitCode = await runProfilesDuplicate("clean", "ma-copie", { output, profilesDir, name });
+
+    expect(errors).toEqual(["Le nom affiché ne peut pas être vide."]);
+    expect(exitCode).toBe(EXIT_CODES.INVALID_INPUT);
+    expect(await readdir(profilesDir)).toEqual([]);
   });
 
   it("requires both ids", async () => {
@@ -286,6 +296,16 @@ describe("rp profiles export", () => {
     const { output, logs } = captureOutput();
     await runProfilesExport("clean", { output, profilesDir, exportId: "ma-base" });
     expect(parseCustomProfile(logs[0] ?? "").id).toBe("ma-base");
+  });
+
+  it.each(["Mon Profil", "code", ""])("refuses %j as the exported id", async (exportId) => {
+    const { output, logs, errors } = captureOutput();
+
+    const exitCode = await runProfilesExport("clean", { output, profilesDir, exportId });
+
+    expect(errors).toEqual([expect.stringContaining("Identifiant invalide ou réservé")]);
+    expect(exitCode).toBe(EXIT_CODES.INVALID_INPUT);
+    expect(logs).toEqual([]);
   });
 
   it("writes to a file and keeps stdout empty", async () => {
@@ -333,6 +353,35 @@ describe("rp profiles export", () => {
       EXIT_CODES.INVALID_INPUT,
     );
     expect(errors.join("\n")).toContain("export");
+  });
+});
+
+describe("a profile whose file is damaged", () => {
+  it.each([
+    {
+      command: "edit",
+      run: (options: Capture) =>
+        runProfilesEdit("casse", { ...options, profilesDir, interactive: true }),
+    },
+    {
+      command: "export",
+      run: (options: Capture) => runProfilesExport("casse", { ...options, profilesDir }),
+    },
+    {
+      command: "duplicate",
+      run: (options: Capture) =>
+        runProfilesDuplicate("casse", "copie", { ...options, profilesDir }),
+    },
+  ])("is not called the configuration file by $command", async ({ run }) => {
+    const file = path.join(profilesDir, "casse.reqraft-profile.json");
+    await writeFile(file, '{ "id": "casse"', "utf8");
+    const capture = captureOutput();
+
+    await run(capture);
+
+    expect(capture.errors).toEqual([
+      `Erreur : Le profil ${file} n’est pas utilisable. Reqraft n'arrive pas à lire ce fichier. Il y manque peut-être une accolade, une virgule ou un guillemet.`,
+    ]);
   });
 });
 

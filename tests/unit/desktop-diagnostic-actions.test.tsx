@@ -57,6 +57,7 @@ describe("DiagnosticTab actions", () => {
         failed={false}
         onRunDoctor={() => undefined}
         onOpenTab={() => undefined}
+        onFailure={() => undefined}
       />,
     );
 
@@ -79,6 +80,7 @@ describe("DiagnosticTab actions", () => {
         failed={false}
         onRunDoctor={() => undefined}
         onOpenTab={onOpenTab}
+        onFailure={() => undefined}
       />,
     );
 
@@ -98,6 +100,7 @@ describe("DiagnosticTab actions", () => {
         failed={false}
         onRunDoctor={onRunDoctor}
         onOpenTab={() => undefined}
+        onFailure={() => undefined}
       />,
     );
 
@@ -117,6 +120,7 @@ describe("DiagnosticTab actions", () => {
         failed
         onRunDoctor={() => undefined}
         onOpenTab={() => undefined}
+        onFailure={() => undefined}
       />,
     );
 

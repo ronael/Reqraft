@@ -1,27 +1,17 @@
 /* @jsxImportSource @opentui/react */
-import { createCliRenderer } from "@opentui/core";
+import { createCliRenderer, TextareaRenderable } from "@opentui/core";
 import { createRoot, useRenderer, useTerminalDimensions } from "@opentui/react";
 import process from "node:process";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import {
-  bootstrapConfiguration,
-  getBootstrapError,
-  type BootstrapResult,
-} from "@/application/bootstrap.js";
-import {
-  executeReprompt,
-  type ExecuteRepromptInput,
-  type ExecuteRepromptResult,
-} from "@/application/reprompt.js";
-import { readClipboard, writeClipboard } from "@/apps/cli/clipboard/clipboard.js";
+import { getBootstrapError } from "@/application/bootstrap.js";
+import type { RepromptCliOptions } from "@/apps/cli/commands/reprompt.js";
 import { DEFAULT_CONFIG } from "@/config/loader.js";
 import type { Config } from "@/config/schema.js";
 import { parseLevel } from "@/core/levels.js";
 import { previewRewritten } from "@/core/stream-preview.js";
-import { createUiRepromptInput, refuseSecrets } from "@/apps/cli/ui/app-actions.js";
+import { createUiRepromptInput, prepareInput } from "@/apps/cli/ui/app-actions.js";
 import {
-  applyLoadedConfig,
   completeGeneration,
   createInitialAppState,
   selectLevel,
@@ -33,7 +23,6 @@ import {
   updatePromptInput,
   type AppState,
 } from "@/apps/cli/ui/app-state.js";
-import { describeUiError, type UiError } from "@/shared/errors.js";
 import {
   beginGeneration,
   canStartGeneration,
@@ -42,21 +31,19 @@ import {
   failGeneration,
 } from "@/apps/cli/ui/generation-state.js";
 import {
-  filterSelectOptions,
   getFallbackModelForProvider,
-  getPickerOptions,
+  getPickerRows,
   NEW_PROFILE_OPTION,
   type PickerId,
 } from "@/apps/cli/ui/modal-options.js";
+import { dropLastCharacter, onOneLine } from "@/apps/cli/ui/text-field.js";
 import { createOpenTuiRendererOptions } from "@/apps/cli/opentui/renderer-options.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
 
-import {
-  EditorScreen,
-  type PickerOverlayId,
-  type ToastState,
-} from "@/apps/cli/tui/screens/EditorScreen.js";
-import { useKeyboardRouting } from "@/apps/cli/tui/app/use-keyboard-routing.js";
+import { EditorScreen, type ToastState } from "@/apps/cli/tui/screens/EditorScreen.js";
+import { PROMPT_EDITOR_ID } from "@/apps/cli/tui/primitives/TextEditor.js";
+import type { ToastTone } from "@/apps/cli/tui/components/Toast.js";
+import { useKeyboardRouting, usePasteRouting } from "@/apps/cli/tui/app/use-keyboard-routing.js";
 import type { OverlayRoute } from "@/apps/cli/tui/model/keymap.js";
 import {
   createProfileForm,
@@ -64,6 +51,7 @@ import {
   duplicateProfileForm,
   editProfileForm,
   findProfileFormProblem,
+  isIdEditable,
   moveField,
   profileFromForm,
   setFieldValue,
@@ -73,14 +61,12 @@ import {
 import { profileFormProblemMessage } from "@/apps/cli/tui/components/ProfileForm.js";
 import type { ProfileActionId } from "@/apps/cli/tui/components/ProfileActions.js";
 import { profileActions } from "@/apps/cli/tui/components/ProfileActions.js";
-import { getProfileOrigin } from "@/profiles/catalog.js";
-import { getProfile } from "@/profiles/registry.js";
+import { getProfileOrigin, type ProfileOrigin } from "@/profiles/catalog.js";
+import { resolveEffectiveLevel } from "@/profiles/level.js";
 import { AUTO_PROFILE_ID } from "@/profiles/profile-ids.js";
-import { getBuiltinProfile, getBuiltinProfileByAlias } from "@/profiles/builtins.js";
-import type { CustomProfile } from "@/profiles/custom.js";
-import { snapshotBuiltin } from "@/profiles/transfer.js";
 import { PROFILE_FORM_FIELDS } from "@/apps/cli/ui/profile-form.js";
-import { createProfileServices, type ProfileServices } from "./profile-services.js";
+import { createTuiServices, type TuiServices } from "./services.js";
+import { openSession } from "./session.js";
 import { toastDurationMs } from "@/apps/cli/ui/toast.js";
 import {
   INITIAL_FOCUS,
@@ -110,37 +96,19 @@ import type { ToolbarValues } from "@/apps/cli/tui/components/Toolbar.js";
 
 type Status = AppStatus;
 
-/**
- * The minimal set of side-effecting operations the TUI needs. Everything that
- * touches a network or the system clipboard goes through here so tests can
- * inject fakes — no real provider, no real clipboard.
- */
-export interface TuiServices {
-  bootstrap(env: NodeJS.ProcessEnv): Promise<BootstrapResult>;
-  /** Profile reads and writes, all delegating to the shared core. */
-  profiles: ProfileServices;
-  execute(input: ExecuteRepromptInput): Promise<ExecuteRepromptResult>;
-  readClipboard(): Promise<string>;
-  writeClipboard(text: string): Promise<void>;
-  describeError(error: unknown, provider: string, t: Translator): UiError;
-}
-
 /** The two profile overlays, named once so the id cannot drift between uses. */
 const PROFILE_ACTIONS_OVERLAY = "profile-actions" as const;
 const PALETTE_OVERLAY = "palette" as const;
 const PROFILE_FORM_OVERLAY = "profile-form" as const;
 
-const DEFAULT_SERVICES: TuiServices = {
-  bootstrap: bootstrapConfiguration,
-  profiles: createProfileServices(),
-  execute: executeReprompt,
-  readClipboard,
-  writeClipboard,
-  describeError: describeUiError,
-};
-function isPickerOverlay(active: OverlayState["active"]): active is PickerOverlayId {
-  return active === "profile" || active === "level" || active === "provider" || active === "model";
-}
+/** One object for every render: a new one would load the configuration again. */
+const NO_OPTIONS: RepromptCliOptions = {};
+
+/** What the header shows before the settings are read. */
+const UNREAD_SETTINGS: ToolbarValues = { profile: "…", level: "…", provider: "…", model: "…" };
+
+/** The commands that need no settings: the others wait for them. */
+const LOADING_COMMANDS: ReadonlySet<CommandId> = new Set(["exit", "paste"]);
 
 /** Commands that, selected from the palette, open another overlay instead of running. */
 const OVERLAY_OPENING_COMMANDS: ReadonlySet<CommandId> = new Set([
@@ -154,13 +122,15 @@ const OVERLAY_OPENING_COMMANDS: ReadonlySet<CommandId> = new Set([
 
 export async function runOpenTuiAppV2(
   t: Translator = createTranslator("en"),
-  services: TuiServices = DEFAULT_SERVICES,
+  options: RepromptCliOptions = NO_OPTIONS,
+  services: TuiServices = createTuiServices(process.env),
 ): Promise<void> {
   const renderer = await createCliRenderer(createOpenTuiRendererOptions());
   createRoot(renderer).render(
     <OpenTuiApp
       t={t}
       services={services}
+      options={options}
       onExit={() => {
         // `destroy()`, not `stop()`. `stop()` only halts the render loop — it
         // belongs to the start/pause/resume lifecycle and leaves the terminal
@@ -176,6 +146,8 @@ export async function runOpenTuiAppV2(
 interface OpenTuiAppProps {
   t: Translator;
   services: TuiServices;
+  /** The options of the command that opened the interface. */
+  options?: RepromptCliOptions;
   onExit(): void;
 }
 
@@ -183,7 +155,12 @@ interface OpenTuiAppProps {
  * Exposed for the interaction tests: the real component, driven through fake
  * services. The production entry point is `runOpenTuiAppV2`.
  */
-export function OpenTuiApp({ t, services, onExit }: Readonly<OpenTuiAppProps>): React.ReactNode {
+export function OpenTuiApp({
+  t,
+  services,
+  options = NO_OPTIONS,
+  onExit,
+}: Readonly<OpenTuiAppProps>): React.ReactNode {
   const renderer = useRenderer();
   const { width, height } = useTerminalDimensions();
 
@@ -216,18 +193,16 @@ export function OpenTuiApp({ t, services, onExit }: Readonly<OpenTuiAppProps>): 
     void services
       .bootstrap(process.env)
       .then((result) => {
-        const nextConfig = result.config;
+        const session = openSession(result.config, options);
         const bootstrapError = getBootstrapError(result);
-        setConfig(nextConfig);
-        setApp((prev) =>
-          applyLoadedConfig(
-            prev,
-            nextConfig,
-            bootstrapError
-              ? services.describeError(bootstrapError, nextConfig.defaultProvider, t)
-              : null,
-          ),
-        );
+        setConfig(session.config);
+        setApp((prev) => ({
+          ...prev,
+          ...session.start,
+          error: bootstrapError
+            ? services.describeError(bootstrapError, session.start.provider, t)
+            : prev.error,
+        }));
         if (bootstrapError) setStatus("error");
       })
       .catch((error: unknown) => {
@@ -240,14 +215,14 @@ export function OpenTuiApp({ t, services, onExit }: Readonly<OpenTuiAppProps>): 
       .finally(() => {
         setConfigReady(true);
       });
-  }, [services, t]);
+  }, [options, services, t]);
 
   /**
    * The single toast entry point: set the toast, then schedule its expiry.
    * A newer toast clears any pending timer, so an old timeout can never erase
    * a toast that replaced it.
    */
-  const showToast = useCallback((message: string, tone: "success" | "neutral"): void => {
+  const showToast = useCallback((message: string, tone: ToastTone): void => {
     const key = Date.now();
     setToast({ message, tone, key });
     if (toastTimer.current !== null) clearTimeout(toastTimer.current);
@@ -278,15 +253,31 @@ export function OpenTuiApp({ t, services, onExit }: Readonly<OpenTuiAppProps>): 
     );
   }, []);
 
+  const copyText = useCallback(
+    async (text: string): Promise<void> => {
+      try {
+        await services.writeClipboard(text);
+        setApp((prev) => completeCopy(prev, true));
+        showToast(`✓ ${t("tui.toast.copied")}`, "success");
+      } catch (error) {
+        // Said over the result, never in its place: showing it again would cost a run.
+        const described = services.describeError(error, app.provider, t);
+        setApp((prev) => failCopy(prev, described));
+        showToast(described.message, "error");
+      }
+    },
+    [app.provider, services, showToast, t],
+  );
+
   const generate = useCallback(async (): Promise<void> => {
     if (generationInFlight.current) return;
     if (!canStartGeneration(app.input, false)) return;
     // The CLI's secret check, before anything leaves the machine. Nothing
     // starts: the prompt stays in the editor, to be fixed there.
-    const refusal = refuseSecrets(app.input, t);
-    if (refusal !== null) {
+    const prepared = prepareInput(app.input, options, t);
+    if ("refusal" in prepared) {
       setSubmittedPrompt(app.input);
-      setApp((prev) => failGeneration(prev, refusal));
+      setApp((prev) => failGeneration(prev, prepared.refusal));
       setStatus("error");
       return;
     }
@@ -303,7 +294,7 @@ export function OpenTuiApp({ t, services, onExit }: Readonly<OpenTuiAppProps>): 
 
     try {
       const { result } = await services.execute({
-        ...createUiRepromptInput(app, config, process.env),
+        ...createUiRepromptInput({ ...app, input: prepared.input }, config, process.env),
         fallbackLanguage: t("reprompt.interfaceLanguage"),
         signal: controller.signal,
         onDelta: (chunk) => {
@@ -322,6 +313,7 @@ export function OpenTuiApp({ t, services, onExit }: Readonly<OpenTuiAppProps>): 
       });
       setApp((prev) => completeGeneration(prev, result));
       setStatus("success");
+      if (config?.copyAfterGeneration === true) void copyText(result.rewritten);
     } catch (error) {
       if (!controller.signal.aborted) {
         setApp((prev) => failGeneration(prev, services.describeError(error, app.provider, t)));
@@ -335,31 +327,21 @@ export function OpenTuiApp({ t, services, onExit }: Readonly<OpenTuiAppProps>): 
       rawStream.current = "";
       setPartialText("");
     }
-  }, [app, config, services, t]);
+  }, [app, config, copyText, options, services, t]);
 
   const copyResult = useCallback(async (): Promise<void> => {
-    if (!app.result) return;
-    try {
-      await services.writeClipboard(app.result.rewritten);
-      setApp((prev) => completeCopy(prev, true));
-      showToast(`✓ ${t("tui.toast.copied")}`, "success");
-    } catch (error) {
-      setApp((prev) => failCopy(prev, services.describeError(error, app.provider, t)));
-      setStatus("error");
-    }
-  }, [app.result, app.provider, services, showToast, t]);
+    if (app.result) await copyText(app.result.rewritten);
+  }, [app.result, copyText]);
 
   const pasteFromClipboard = useCallback(async (): Promise<void> => {
     try {
       const content = await services.readClipboard();
-      if (!content) return;
-      setApp((prev) => updatePromptInput(prev, `${prev.input}${content}`));
-      setFocus({ zone: "editor", suspended: null });
+      // The path of the terminal's own paste, so that both land in one place.
+      if (content) renderer.keyInput.processPaste(new TextEncoder().encode(content));
     } catch (error) {
-      setApp((prev) => failGeneration(prev, services.describeError(error, prev.provider, t)));
-      setStatus("error");
+      showToast(services.describeError(error, app.provider, t).message, "error");
     }
-  }, [services, t]);
+  }, [app.provider, renderer, services, showToast, t]);
 
   const reset = useCallback((): void => {
     abortController.current?.abort();
@@ -398,27 +380,41 @@ export function OpenTuiApp({ t, services, onExit }: Readonly<OpenTuiAppProps>): 
       setForm((current) =>
         current === null ? current : { ...current, saving: false, error: described.message },
       );
-      showToast(described.title, "neutral");
+      showToast(described.message, "error");
     },
     [app.provider, services, showToast, t],
   );
 
+  /** Selects a profile. Its own level comes along, unless the user pinned one. */
+  const chooseProfile = useCallback(
+    (id: string): void => {
+      const level = resolveEffectiveLevel({
+        profileId: id,
+        configured: (config ?? DEFAULT_CONFIG).defaultLevel,
+      });
+      setApp((prev) => selectProfile(prev, id, level));
+    },
+    [config],
+  );
+
+  /** The rows of the picker in front, the ones the screen draws. */
+  const pickerRows = useMemo(
+    () =>
+      isListOverlay(overlay.active) ? getPickerRows(overlay.active, app, overlay.query, t) : [],
+    [overlay.active, overlay.query, app, t],
+  );
+
   /** Opens the actions overlay for the profile highlighted in the picker. */
   const openProfileActions = useCallback((): void => {
-    // La liste filtrée, pas le catalogue entier : depuis que la recherche
-    // réduit les lignes, `overlay.index` désigne une position dans ce qui est
-    // affiché — l'indexer autrement viserait un autre profil.
-    const options = filterSelectOptions(
-      getPickerOptions("profile", app.provider, t),
-      overlay.query,
-    );
-    const option = options[Math.min(overlay.index, Math.max(0, options.length - 1))];
+    // Les lignes affichées, pas le catalogue entier : `overlay.index` désigne
+    // une position parmi elles, et l'indexer autrement viserait un autre profil.
+    const option = pickerRows[Math.min(overlay.index, Math.max(0, pickerRows.length - 1))];
     // `auto` is a mode, not a stored profile: it has nothing to act on.
     if (!option || option.value === AUTO_PROFILE_ID) return;
     setActionTarget(option.value);
     setPendingDelete(null);
     setOverlay(openOverlay(PROFILE_ACTIONS_OVERLAY));
-  }, [app.provider, overlay.index, overlay.query, t]);
+  }, [overlay.index, pickerRows]);
 
   const openProfileForm = useCallback((next: ProfileFormState): void => {
     setForm(next);
@@ -426,20 +422,11 @@ export function OpenTuiApp({ t, services, onExit }: Readonly<OpenTuiAppProps>): 
     setOverlay(openOverlay(PROFILE_FORM_OVERLAY));
   }, []);
 
-  /** Loads whichever profile the form should open on, of either origin. */
-  const readProfileSource = useCallback(
-    async (id: string, isLocal: boolean): Promise<CustomProfile | null> =>
-      // A built-in has no stored file, so it is flattened the way
-      // `profiles/transfer.ts` flattens it: the copy stays standalone.
-      isLocal ? await services.profiles.read(id) : builtinAsCustomProfile(id),
-    [services],
-  );
-
   const requestProfileDelete = useCallback(
     async (id: string): Promise<void> => {
       // The default profile must not be left dangling: every later run would
       // fail on a profile nothing answers to.
-      if ((await services.profiles.defaultProfile()) === id) {
+      if ((await services.profiles.defaultProfiles()).includes(id)) {
         showToast(t("tui.profile.isDefault", { id }), "neutral");
         return;
       }
@@ -457,22 +444,17 @@ export function OpenTuiApp({ t, services, onExit }: Readonly<OpenTuiAppProps>): 
 
       const target = actionTarget;
       if (target === null) return;
-      const isLocal = getProfileOrigin(target) === "local";
 
       try {
         switch (action) {
-          case "edit": {
-            const source = await readProfileSource(target, isLocal);
-            if (source !== null) openProfileForm(editProfileForm(source));
+          case "edit":
+            openProfileForm(editProfileForm(await services.profiles.read(target)));
             return;
-          }
-          case "duplicate": {
-            const source = await readProfileSource(target, isLocal);
-            if (source !== null) openProfileForm(duplicateProfileForm(source));
+          case "duplicate":
+            openProfileForm(duplicateProfileForm(await services.profiles.read(target)));
             return;
-          }
           case "open": {
-            if (!isLocal) return;
+            if (getProfileOrigin(target) !== "local") return;
             const path = await services.profiles.openInEditor(target);
             // No reload here: the editor is detached, so nothing can know when
             // the file is saved. The next mutation refreshes the catalogue.
@@ -499,7 +481,6 @@ export function OpenTuiApp({ t, services, onExit }: Readonly<OpenTuiAppProps>): 
       finishProfileMutation,
       closeOverlayAndRestore,
       openProfileForm,
-      readProfileSource,
       requestProfileDelete,
       services,
       showToast,
@@ -514,12 +495,20 @@ export function OpenTuiApp({ t, services, onExit }: Readonly<OpenTuiAppProps>): 
       await services.profiles.remove(id);
       // A deleted profile must not stay selected, or the next generation would
       // fail on an id nothing answers to.
-      setApp((prev) => (prev.profile === id ? selectProfile(prev, AUTO_PROFILE_ID) : prev));
+      if (app.profile === id) chooseProfile(AUTO_PROFILE_ID);
       await finishProfileMutation(t("tui.profile.deleted", { id }));
     } catch (error) {
       failProfileMutation(error);
     }
-  }, [failProfileMutation, finishProfileMutation, pendingDelete, services, t]);
+  }, [
+    app.profile,
+    chooseProfile,
+    failProfileMutation,
+    finishProfileMutation,
+    pendingDelete,
+    services,
+    t,
+  ]);
 
   const submitProfileForm = useCallback(async (): Promise<void> => {
     const current = form;
@@ -640,17 +629,14 @@ export function OpenTuiApp({ t, services, onExit }: Readonly<OpenTuiAppProps>): 
   );
 
   const onOverlaySelect = useCallback(
-    (overlayId: PickerOverlayId, value: string): void => {
+    (overlayId: PickerId, value: string): void => {
       if (overlayId === "profile" && value === NEW_PROFILE_OPTION) {
         // The row is an action, not a value: it opens the form instead of
         // selecting a profile that does not exist yet.
         openProfileForm(createProfileForm());
         return;
       }
-      if (overlayId === "profile") {
-        // The profile's own level comes along, unless the user pinned one.
-        setApp((prev) => selectProfile(prev, value, getProfile(value)?.defaultLevel));
-      }
+      if (overlayId === "profile") chooseProfile(value);
       if (overlayId === "level") setApp((prev) => selectLevel(prev, parseLevel(value)));
       if (overlayId === "provider") {
         const model = getFallbackModelForProvider(value, config ?? DEFAULT_CONFIG);
@@ -659,7 +645,7 @@ export function OpenTuiApp({ t, services, onExit }: Readonly<OpenTuiAppProps>): 
       if (overlayId === "model") setApp((prev) => selectModel(prev, value));
       closeOverlayAndRestore();
     },
-    [closeOverlayAndRestore, config, openProfileForm],
+    [chooseProfile, closeOverlayAndRestore, config, openProfileForm],
   );
 
   const context = useMemo(
@@ -683,14 +669,9 @@ export function OpenTuiApp({ t, services, onExit }: Readonly<OpenTuiAppProps>): 
       case "level":
       case "provider":
       case "model":
-        // La même liste que celle rendue : compter sur la liste entière ferait
-        // parcourir aux flèches des lignes que la recherche a écartées.
-        return filterSelectOptions(getPickerOptions(active, app.provider, t), overlay.query).length;
+        return pickerRows.length;
       case PROFILE_ACTIONS_OVERLAY:
-        return profileActions(
-          actionTarget !== null && getProfileOrigin(actionTarget) === "local",
-          t,
-        ).length;
+        return profileActions(originOf(actionTarget), t).length;
       case "palette": {
         const needle = overlay.query.trim().toLowerCase();
         return availableCommands(context).filter(
@@ -700,15 +681,7 @@ export function OpenTuiApp({ t, services, onExit }: Readonly<OpenTuiAppProps>): 
       default:
         return 0;
     }
-  }, [overlay.active, overlay.query, app.provider, actionTarget, t, context]);
-
-  const pickerOptions = useMemo(() => {
-    if (!isListOverlay(overlay.active)) return [];
-    return filterSelectOptions(
-      getPickerOptions(overlay.active as PickerId, app.provider, t),
-      overlay.query,
-    );
-  }, [overlay.active, overlay.query, app.provider, t]);
+  }, [overlay.active, overlay.query, pickerRows, actionTarget, t, context]);
 
   /**
    * Enter inside the actions overlay.
@@ -722,10 +695,7 @@ export function OpenTuiApp({ t, services, onExit }: Readonly<OpenTuiAppProps>): 
       void confirmProfileDelete();
       return;
     }
-    const entries = profileActions(
-      actionTarget !== null && getProfileOrigin(actionTarget) === "local",
-      t,
-    );
+    const entries = profileActions(originOf(actionTarget), t);
     const entry = entries[Math.min(overlay.index, entries.length - 1)];
     // An unavailable row stays selectable but does nothing: its reason is
     // already on screen beside it.
@@ -740,7 +710,7 @@ export function OpenTuiApp({ t, services, onExit }: Readonly<OpenTuiAppProps>): 
       // The form is not a list: its keys are handled before the list routes,
       // which would otherwise move a cursor it does not have.
       if (active === PROFILE_FORM_OVERLAY) {
-        routeProfileFormKey(route, setForm, submitProfileForm);
+        routeProfileFormKey(route, form, setForm, submitProfileForm);
         return;
       }
 
@@ -755,7 +725,7 @@ export function OpenTuiApp({ t, services, onExit }: Readonly<OpenTuiAppProps>): 
           // cherche, et une frappe inerte dans l'un et vivante dans l'autre est
           // pire que les deux comportements pris séparément.
           if (active === PALETTE_OVERLAY || isListOverlay(active)) {
-            setOverlay((state) => setQuery(state, state.query.slice(0, -1)));
+            setOverlay((state) => setQuery(state, dropLastCharacter(state.query)));
           }
           return;
         case "overlay-type":
@@ -772,7 +742,7 @@ export function OpenTuiApp({ t, services, onExit }: Readonly<OpenTuiAppProps>): 
             active,
             overlay.query,
             overlay.index,
-            pickerOptions,
+            pickerRows,
             context,
             t,
             onCommand,
@@ -790,6 +760,7 @@ export function OpenTuiApp({ t, services, onExit }: Readonly<OpenTuiAppProps>): 
     [
       closeOverlayAndRestore,
       confirmProfileActionRow,
+      form,
       onCommand,
       onOverlaySelect,
       overlay.active,
@@ -797,13 +768,35 @@ export function OpenTuiApp({ t, services, onExit }: Readonly<OpenTuiAppProps>): 
       submitProfileForm,
       overlay.query,
       overlayOptionCount,
-      pickerOptions,
+      pickerRows,
       context,
       t,
     ],
   );
 
-  useKeyboardRouting(context, onCommand, onOverlayRoute);
+  /** What is pasted goes where typing lands: the field or the filter in front, or the prompt. */
+  const onPaste = useCallback(
+    (text: string): void => {
+      if (overlay.active !== null) {
+        onOverlayRoute({ kind: "overlay-type", text: onOneLine(text) });
+        return;
+      }
+      const editor = renderer.root.findDescendantById(PROMPT_EDITOR_ID);
+      if (editor instanceof TextareaRenderable) editor.insertText(text);
+      setFocus({ zone: "editor", suspended: null });
+    },
+    [onOverlayRoute, overlay.active, renderer],
+  );
+
+  const onAvailableCommand = useCallback(
+    (id: CommandId): void => {
+      if (configReady || LOADING_COMMANDS.has(id)) onCommand(id);
+    },
+    [configReady, onCommand],
+  );
+
+  useKeyboardRouting(context, onAvailableCommand, onOverlayRoute);
+  usePasteRouting(onPaste);
 
   // Ctrl+C is routed exactly once, by useKeyboardRouting -> routeKey (cancel or
   // exit). The process-level SIGINT handler below is only a safety net for
@@ -823,21 +816,12 @@ export function OpenTuiApp({ t, services, onExit }: Readonly<OpenTuiAppProps>): 
     };
   }, [renderer]);
 
-  const settings: ToolbarValues = {
-    profile: app.profile,
-    level: app.level,
-    provider: app.provider,
-    model: app.model,
-  };
+  const settings: ToolbarValues = configReady
+    ? { profile: app.profile, level: app.level, provider: app.provider, model: app.model }
+    : UNREAD_SETTINGS;
 
-  if (!configReady) {
-    return (
-      <box style={{ flexDirection: "column", width: "100%", height: "100%" }}>
-        <text>{t("tui.loading")}</text>
-      </box>
-    );
-  }
-
+  // The editor is there from the start: what is typed while the settings load,
+  // the keychain asking for its password included, is the beginning of a prompt.
   return (
     <EditorScreen
       width={width}
@@ -849,18 +833,19 @@ export function OpenTuiApp({ t, services, onExit }: Readonly<OpenTuiAppProps>): 
       focus={focus}
       overlay={overlay}
       settings={settings}
-      ready={status !== "loading" && status !== "streaming"}
+      ready={configReady && status !== "loading" && status !== "streaming"}
+      preparing={configReady ? undefined : `${t("tui.loading")}…`}
       toast={toast}
       t={t}
       onPromptChange={(value) => {
         setApp((prev) => updatePromptInput(prev, value));
       }}
       onFocusEditor={focusEditorFromMouse}
-      onCommand={onCommand}
+      onCommand={onAvailableCommand}
       onOverlaySelect={onOverlaySelect}
       profileForm={form}
       profileTarget={actionTarget}
-      profileTargetIsLocal={actionTarget !== null && getProfileOrigin(actionTarget) === "local"}
+      profileTargetOrigin={originOf(actionTarget)}
       pendingDelete={pendingDelete}
       onProfileInstructionsChange={(value) => {
         // The textarea owns its own keys, so its content arrives here rather
@@ -893,7 +878,7 @@ function applyOverlaySelection(
   context: CommandContext,
   t: Translator,
   onCommand: (id: CommandId) => void,
-  onOverlaySelect: (overlay: PickerOverlayId, value: string) => void,
+  onOverlaySelect: (overlay: PickerId, value: string) => void,
   closeOverlayAndRestore: () => void,
 ): void {
   if (active === "palette") {
@@ -909,7 +894,7 @@ function applyOverlaySelection(
     }
     return;
   }
-  if (isPickerOverlay(active)) {
+  if (isListOverlay(active)) {
     const option = pickerOptions[Math.min(index, pickerOptions.length - 1)];
     if (option) {
       onOverlaySelect(active, option.value);
@@ -923,10 +908,9 @@ const PROFILE_FIELD_INDEX: Record<string, number> = Object.fromEntries(
   PROFILE_FORM_FIELDS.map((field, index) => [field.id, index]),
 );
 
-/** A built-in seen as a custom profile, so the duplicate form can start from it. */
-function builtinAsCustomProfile(id: string): CustomProfile | null {
-  const builtin = getBuiltinProfile(id) ?? getBuiltinProfileByAlias(id);
-  return builtin ? snapshotBuiltin(builtin, builtin.id) : null;
+/** Where a profile comes from, one nothing answers to being as locked as a built-in. */
+function originOf(id: string | null): ProfileOrigin {
+  return (id === null ? undefined : getProfileOrigin(id)) ?? "builtin";
 }
 
 /**
@@ -941,6 +925,7 @@ function builtinAsCustomProfile(id: string): CustomProfile | null {
  */
 function routeProfileFormKey(
   route: OverlayRoute,
+  form: ProfileFormState | null,
   setForm: React.Dispatch<React.SetStateAction<ProfileFormState | null>>,
   submit: () => Promise<void>,
 ): void {
@@ -953,11 +938,13 @@ function routeProfileFormKey(
     return;
   }
   if (route.kind === "overlay-select") {
+    // In the instructions, Enter starts a line: the textarea receives it too.
+    if (form !== null && currentField(form).kind === "multiline") return;
     void submit();
     return;
   }
 
-  const typed = route.kind === "overlay-type" ? route.text : null;
+  const typed = "text" in route ? route.text : null;
   setForm((state) => {
     if (state === null) return state;
     const field = currentField(state);
@@ -965,7 +952,13 @@ function routeProfileFormKey(
     // keys straight from the textarea, and applying them again would enter
     // every character twice.
     if (field.kind !== "text") return state;
+    // An edit never renames a file, and the field says so.
+    if (field.id === "id" && !isIdEditable(state)) return state;
     const current = state.values[field.id];
-    return setFieldValue(state, field.id, typed === null ? current.slice(0, -1) : current + typed);
+    return setFieldValue(
+      state,
+      field.id,
+      typed === null ? dropLastCharacter(current) : current + typed,
+    );
   });
 }

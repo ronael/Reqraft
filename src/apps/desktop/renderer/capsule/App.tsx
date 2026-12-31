@@ -4,10 +4,13 @@ import { ProfileSheet } from "../shared/ProfilePicker.js";
 import { Toast, toastDurationMs, useToast } from "../shared/Toast.js";
 import { PromptEditor } from "./PromptEditor.js";
 import { ResultEditor } from "../shared/ResultEditor.js";
+import { announceCopiedByHand, takenFromResult } from "../shared/copied-result.js";
 import { useCapsuleHeight } from "./useCapsuleHeight.js";
+import { useCapsuleOpenings, useFirstPaint } from "./useCapsuleOpenings.js";
 import { useT } from "../shared/i18n.js";
 import { ipcFailureMessage } from "../shared/ipc-failure.js";
 import { describeQualityVerdict } from "../shared/quality.js";
+import { existingProfile, useProfiles } from "../shared/useProfiles.js";
 import {
   AUTO_PROFILE_ID,
   type ProfileCatalogEntry,
@@ -37,6 +40,7 @@ import {
 } from "./capsule-notice.js";
 import { CapsuleNoticeView } from "./CapsuleNotice.js";
 import { CapsuleFooter } from "./CapsuleFooter.js";
+import { EMPTY_DRAFT, type CapsuleDraft } from "./draft.js";
 import { cycleRepromptLevel, offersLowerLevel, type Level } from "./levels.js";
 
 /** Nommé une fois : l'état apparaît dans trois conditions différentes. */
@@ -53,39 +57,6 @@ function offersCorrectionOnly(
   const ready = state === "ready" || state === "comparison";
   if (!ready || picking || result === null) return false;
   return result.profile !== CORRECTION_PROFILE || result.level !== "minimal";
-}
-
-/**
- * The capsule (DESKTOP.md lot 3): the product's main surface. UI states are
- * driven by the §8.2 state machine — any transition the table refuses is a
- * no-op here. The fidelity verdict always renders BEFORE the rewritten text
- * (§2.5).
- *
- * The displayed profile is never hardcoded (the spike's known bug), but it is
- * not always known at start either: an explicit profile is shown immediately,
- * whereas `auto` is decided by the model during the run and only becomes
- * displayable when the result arrives.
- */
-/**
- * Écoute les deux voies par lesquelles une ouverture peut arriver.
- *
- * La poussée du main se perd si le renderer n'écoute pas encore ; la demande
- * au montage rattrape ce cas. Le doublon est sans effet : l'appelant ignore un
- * identifiant déjà traité.
- */
-function useOuvertureDeCapsule(traiter: (payload: CapsuleOpenedPayload) => void): void {
-  useEffect(() => {
-    void window.reqraft
-      .capsulePending()
-      .then((pending) => {
-        if (pending !== null) traiter(pending);
-      })
-      .catch(() => undefined);
-  }, [traiter]);
-
-  useEffect(() => {
-    return window.reqraft.onCapsuleOpened(traiter);
-  }, [traiter]);
 }
 
 interface CapsuleHeaderProps {
@@ -162,14 +133,64 @@ function CapsuleSource(
   );
 }
 
-export function App(): React.JSX.Element {
+/** What a session starts on: the draft to carry on, or a selection to read. */
+function startOf(
+  opening: CapsuleOpenedPayload,
+  draft: CapsuleDraft,
+): { state: CapsuleState; draft: CapsuleDraft } {
+  return opening.mode === "input"
+    ? { state: "input", draft }
+    : { state: "capture", draft: EMPTY_DRAFT };
+}
+
+/** The footer's box, which takes the last announcement in at the end. */
+function bottomClass(state: CapsuleState): string {
+  return state === "applying" ? "capsule-bottom capsule-ending" : "capsule-bottom";
+}
+
+async function hideCapsule(): Promise<void> {
+  await window.reqraft.hideCapsule().catch(() => undefined);
+}
+
+interface CapsuleSessionProps {
+  opening: CapsuleOpenedPayload;
+  /** What was being written; empty when this opening has nothing to do with it. */
+  draft: CapsuleDraft;
+  onDraftChange(draft: CapsuleDraft): void;
+  /** The rewrite of this text was copied or pasted: it does not come back. */
+  onDraftServed(text: string): void;
+  /** Whether no other opening has arrived since, drawn or not. */
+  isLatestOpening(id: number): boolean;
+  profiles: ProfileCatalogEntry[];
+  /** The profile of a run that names none. */
+  defaultProfile: string;
+}
+
+/**
+ * One opening of the capsule, from the shortcut to its end. UI states are
+ * driven by the §8.2 state machine — any transition the table refuses is a
+ * no-op here. The fidelity verdict always renders BEFORE the rewritten text
+ * (§2.5).
+ *
+ * The displayed profile is never hardcoded (the spike's known bug), but it is
+ * not always known at start either: an explicit profile is shown immediately,
+ * whereas `auto` is decided by the model during the run and only becomes
+ * displayable when the result arrives.
+ */
+function CapsuleSession(props: Readonly<CapsuleSessionProps>): React.JSX.Element {
+  const { opening, draft, onDraftChange, onDraftServed, isLatestOpening, profiles } = props;
   const t = useT();
   const platform = window.reqraft.platform;
-  const [state, setState] = useState<CapsuleState>("capture");
-  const [input, setInput] = useState("");
+  const start = startOf(opening, draft);
+  const [state, setState] = useState<CapsuleState>(start.state);
+  const [input, setInput] = useState(start.draft.text);
   const [origin, setOrigin] = useState<string | null>(null);
+  /** An application to paste into: the empty capsule comes from none. */
+  const [canReplace, setCanReplace] = useState(opening.mode !== "input");
+  /** A text was selected, whose replacement is expected. */
+  const [hasSelection, setHasSelection] = useState(false);
   const [requestedProfile, setRequestedProfile] = useState<string | null>(null);
-  const [level, setLevel] = useState<Level>("standard");
+  const [level, setLevel] = useState<Level>(start.draft.level);
   const [streamed, setStreamed] = useState("");
   const [result, setResult] = useState<RepromptResult | null>(null);
   const [error, setError] = useState<UiError | null>(null);
@@ -186,9 +207,14 @@ export function App(): React.JSX.Element {
    */
   const [partial, setPartial] = useState<string | null>(null);
   const [notice, setNotice] = useState<CapsuleNotice | null>(null);
-  const [profiles, setProfiles] = useState<ProfileCatalogEntry[]>([]);
-  /** Profil choisi à la main ; `null` laisse le défaut de la configuration. */
-  const [chosenProfile, setChosenProfile] = useState<string | null>(null);
+  /**
+   * Profil choisi à la main ; `null` laisse le défaut de la configuration.
+   *
+   * Un choix fait dans une capsule ne vaut pas pour la capture suivante : sinon
+   * « auto » et le profil configuré seraient contournés sans que rien ne le dise.
+   */
+  const [pickedProfile, setChosenProfile] = useState<string | null>(start.draft.profileId);
+  const chosenProfile = existingProfile(pickedProfile, profiles);
   const [picking, setPicking] = useState(false);
   /**
    * Le résultat tel qu'il a été repris, ou `null` s'il n'a pas été touché.
@@ -221,14 +247,23 @@ export function App(): React.JSX.Element {
    */
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const activeRunId = useRef<string | null>(null);
+  /** The latest run asked for: the answer to an earlier one no longer counts. */
+  const latestStart = useRef(0);
+  /** False once the window has moved on to another opening. */
+  const isOnScreen = useRef(true);
+  /** The text was typed here: neither a selection nor the copied text offered. */
+  const isDraft = useRef(opening.mode === "input");
+  /** Its rewrite was copied or pasted: running it again does not bring it back. */
+  const hasServed = useRef(false);
   /**
    * Ouverte par le raccourci de remplacement direct, sans intervention depuis.
    *
    * Une référence et non un état : la désarmer ne doit rien redessiner, et
    * l'effet qui décide la lit au moment où le résultat arrive.
    */
-  const autoApplyArmed = useRef(false);
+  const autoApplyArmed = useRef(opening.autoApply === true);
   const bodyRef = useRef<HTMLElement | null>(null);
+  const fieldRef = useRef<HTMLTextAreaElement | null>(null);
   /**
    * Ce qui demande la comparaison : `⌥` maintenu, `⌘D` épinglé, ou les deux.
    *
@@ -252,6 +287,58 @@ export function App(): React.JSX.Element {
     setState((current) => transition(current, event) ?? current);
   }, []);
 
+  /** Whether the window still shows this session: neither closed nor taken by another opening. */
+  const isCurrent = useCallback(
+    () => isOnScreen.current && isLatestOpening(opening.id),
+    [isLatestOpening, opening.id],
+  );
+
+  /**
+   * Hides the window at the end of something that took time.
+   *
+   * Closing does not say which opening is meant: come late, it would hide the
+   * next one.
+   */
+  const closeIfCurrent = useCallback(() => {
+    if (isCurrent()) void hideCapsule();
+  }, [isCurrent]);
+
+  /**
+   * Closes once the announcement had time to be read, the result still under it.
+   *
+   * The state follows the window, not the other way round: changed first, it
+   * emptied the capsule for as long as the announcement stayed, and the text
+   * looked lost.
+   */
+  const closeOnceRead = useCallback(
+    (announcement: string) => {
+      window.setTimeout(() => {
+        if (!isCurrent()) return;
+        void hideCapsule().then(() => {
+          dispatch("applied");
+        });
+      }, toastDurationMs(announcement));
+    },
+    [dispatch, isCurrent],
+  );
+
+  /** Keeps the text for a later capsule, with what was chosen for it, if it was typed here. */
+  const keepDraft = useCallback(
+    (next: CapsuleDraft) => {
+      if (!isDraft.current) return;
+      hasServed.current = false;
+      onDraftChange(next);
+    },
+    [onDraftChange],
+  );
+
+  /** Lets go of the text once its rewrite is copied or pasted. */
+  const serveDraft = useCallback(() => {
+    if (!isDraft.current) return;
+    hasServed.current = true;
+    onDraftServed(input);
+  }, [input, onDraftServed]);
+
   const startRun = useCallback(
     (text: string, chosenLevel: Level, profileId = chosenProfile, redactSecrets = false) => {
       // Entrer dans `analysis` ici, pas chez l'appelant.
@@ -263,6 +350,8 @@ export function App(): React.JSX.Element {
       // apparaître, sans rien entre les deux. Depuis `analysis` ou `input`,
       // l'événement est sans effet : la transition a déjà eu lieu.
       dispatch("rerun");
+      // Chosen on the result, a profile or a level is chosen for that text too.
+      if (!hasServed.current) keepDraft({ text, profileId, level: chosenLevel });
       setStartedAt(Date.now());
       setElapsedMs(0);
       setStreamedBoth(() => "");
@@ -278,6 +367,8 @@ export function App(): React.JSX.Element {
       setEdited(null);
       setEditing(false);
       activeRunId.current = null;
+      latestStart.current += 1;
+      const thisStart = latestStart.current;
       window.reqraft
         .startReprompt({
           input: text,
@@ -286,6 +377,12 @@ export function App(): React.JSX.Element {
           ...(redactSecrets ? { redactSecrets: true } : {}),
         })
         .then((response) => {
+          // The capsule moved on before this answer. Following the run would show
+          // the previous text; letting it finish would spend tokens for nothing.
+          if (latestStart.current !== thisStart) {
+            window.reqraft.cancelReprompt(response.runId).catch(() => undefined);
+            return;
+          }
           activeRunId.current = response.runId;
           // analysis → run-accepted → generating (§8.2). The event only means
           // the run started: for `auto`, the applied profile is still unknown
@@ -294,6 +391,7 @@ export function App(): React.JSX.Element {
           dispatch("run-accepted");
         })
         .catch((reason: unknown) => {
+          if (latestStart.current !== thisStart) return;
           setError({
             title: t("capsule.error"),
             message: ipcFailureMessage(reason),
@@ -301,101 +399,69 @@ export function App(): React.JSX.Element {
           dispatch("failed");
         });
     },
-    [chosenProfile, dispatch, setStreamedBoth, t],
+    [chosenProfile, dispatch, keepDraft, setStreamedBoth, t],
   );
 
-  // Session lifecycle: the window persists between triggers (hidden, never
-  // destroyed), so every capsule:opened starts a FRESH session — otherwise a
-  // second shortcut would show the previous result.
-  const resetSession = useCallback(() => {
-    activeRunId.current = null;
-    setInput("");
-    setOrigin(null);
-    setRequestedProfile(null);
-    setStreamedBoth(() => "");
-    setResult(null);
-    setPartial(null);
-    setError(null);
-    setSettingsTab(null);
-    setNotice(null);
-    setEdited(null);
-    setEditing(false);
-    setLevel("standard");
-    // Un choix fait dans une capsule ne doit pas modifier la capture suivante.
-    // Sinon « auto » et le profil configuré sont contournés sans l'indiquer.
-    setChosenProfile(null);
-  }, [setStreamedBoth]);
+  /** Stops the run, even one the main process has not answered for yet. */
+  const abandonRun = useCallback(() => {
+    latestStart.current += 1;
+    const runId = activeRunId.current;
+    // Refused, the run ends on its own, for a screen that no longer follows it.
+    if (runId !== null) window.reqraft.cancelReprompt(runId).catch(() => undefined);
+  }, []);
 
-  const beginCapture = useCallback(() => {
-    resetSession();
-    setState("capture");
+  // The next opening ends this one. Its run stops, since its result has no
+  // screen left, and whatever still answers must not touch a window that now
+  // shows something else.
+  useEffect(() => {
+    isOnScreen.current = true;
+    return () => {
+      isOnScreen.current = false;
+      abandonRun();
+    };
+  }, [abandonRun]);
+
+  // Read once: `startRun` changes when the interface texts arrive, and reading
+  // the selection again would start a second rewrite.
+  const hasReadSelection = useRef(false);
+  useEffect(() => {
+    if (opening.mode !== "capture" || hasReadSelection.current) return;
+    hasReadSelection.current = true;
     window.reqraft
       .captureSelection()
       .then((capture) => {
+        if (!isCurrent()) return;
+        setCanReplace(capture.sourceApp !== null);
         if ("text" in capture) {
           setInput(capture.text);
+          setHasSelection(true);
           setOrigin(capture.sourceApp);
           dispatch("captured");
           startRun(capture.text, "standard", null);
-        } else {
-          // Une capture vide a deux causes très différentes : rien n'était
-          // sélectionné, ou macOS a refusé. Seule la seconde demande une
-          // action, et elle est invisible si on ne la dit pas. Le texte copié,
-          // s'il y en a, est proposé (voir `emptyCaptureNotice`).
-          setInput(capture.clipboardText ?? "");
-          setNotice(emptyCaptureNotice(capture));
-          dispatch("nothing-to-capture");
+          return;
         }
+        // Une capture vide a deux causes très différentes : rien n'était
+        // sélectionné, ou macOS a refusé. Seule la seconde demande une
+        // action, et elle est invisible si on ne la dit pas. Le texte copié,
+        // s'il y en a, est proposé (voir `emptyCaptureNotice`), sauf si le
+        // raccourci a été pressé pendant qu'on écrivait : ce texte-là reste.
+        const wasWriting = draft.text.trim() !== "";
+        if (wasWriting) {
+          setInput(draft.text);
+          setChosenProfile(draft.profileId);
+          setLevel(draft.level);
+          isDraft.current = true;
+          keepDraft(draft);
+        } else {
+          setInput(capture.clipboardText ?? "");
+        }
+        setNotice(emptyCaptureNotice(capture, !wasWriting));
+        dispatch("nothing-to-capture");
       })
       .catch(() => {
         dispatch("nothing-to-capture");
       });
-  }, [dispatch, resetSession, startRun]);
-
-  /**
-   * Une ouverture n'est traitée qu'une fois, quel que soit le chemin.
-   *
-   * Elle arrive par deux voies parce qu'aucune n'est fiable seule : poussée
-   * par le main, et demandée au montage. Sans cet identifiant, une double
-   * livraison relancerait une capture dont la sélection a déjà été consommée.
-   */
-  const derniereOuverture = useRef<number>(0);
-
-  const traiterOuverture = useCallback(
-    (payload: CapsuleOpenedPayload) => {
-      if (payload.id <= derniereOuverture.current) {
-        return;
-      }
-      derniereOuverture.current = payload.id;
-      autoApplyArmed.current = payload.autoApply === true;
-      if (payload.mode === "capture") {
-        beginCapture();
-      } else {
-        // Volontairement pas de `resetSession()` : la fenêtre peut se cacher
-        // quand on clique ailleurs (selon le réglage), et repartir de zéro à la
-        // réouverture jetterait ce qui venait d'être écrit. Le brouillon est
-        // effacé après un envoi.
-        setNotice(null);
-        setState("input");
-      }
-    },
-    [beginCapture],
-  );
-
-  useOuvertureDeCapsule(traiterOuverture);
-
-  useEffect(() => {
-    // Des fichiers sur disque : un catalogue illisible ne doit pas empêcher la
-    // capsule de fonctionner, elle se passera simplement du sélecteur.
-    window.reqraft
-      .profileCatalog()
-      .then((catalog) => {
-        setProfiles(catalog.entries);
-      })
-      .catch(() => {
-        setProfiles([]);
-      });
-  }, []);
+  }, [dispatch, draft, isCurrent, keepDraft, opening.mode, startRun]);
 
   // Run events, filtered by runId; every subscription is removed on unmount
   // (§5.6).
@@ -426,7 +492,7 @@ export function App(): React.JSX.Element {
       if (payload.runId === activeRunId.current) {
         // §8.2: partial text lands on ready, otherwise the capsule closes.
         if (streamedRef.current === "") {
-          window.close();
+          closeIfCurrent();
         } else {
           setPartial(streamedRef.current);
           dispatch("interrupted");
@@ -439,7 +505,7 @@ export function App(): React.JSX.Element {
       offError();
       offCancelled();
     };
-  }, [dispatch, setStreamedBoth]);
+  }, [closeIfCurrent, dispatch, setStreamedBoth]);
 
   /**
    * Un remplacement qui n'a pas eu lieu doit se voir, et laisser la main.
@@ -478,7 +544,49 @@ export function App(): React.JSX.Element {
     return { ok: true, text: edited };
   }, [annoncer, edited, t]);
 
+  /** Copies the result, and closes the capsule after it when nothing is left to do. */
+  const copyResult = useCallback(
+    (closes: boolean) => {
+      const runId = activeRunId.current;
+      if (runId === null) {
+        return;
+      }
+      const texte = texteAAppliquer();
+      if (!texte.ok) {
+        return;
+      }
+      if (closes) dispatch("accept");
+      void window.reqraft
+        .acceptResult(runId, "copy", texte.text)
+        .then(({ applied }) => {
+          if (applied) serveDraft();
+          if (!isCurrent()) return;
+          const message = applied ? t("capsule.copied") : t("clipboard.copyFailed");
+          annoncer(message, applied ? "success" : "error");
+          if (!closes) return;
+          if (applied) closeOnceRead(message);
+          else dispatch("failed");
+        })
+        .catch(() => {
+          annoncer(t("clipboard.copyFailed"), "error");
+          if (closes) dispatch("failed");
+        });
+    },
+    [annoncer, closeOnceRead, dispatch, isCurrent, serveDraft, t, texteAAppliquer],
+  );
+
+  const copier = useCallback(() => {
+    copyResult(false);
+  }, [copyResult]);
+
   const accept = useCallback(() => {
+    // Nothing was selected and there is no application to paste into. Trying
+    // would call a plain copy a failed replacement. For a selection it is one,
+    // and the main process says why.
+    if (!canReplace && !hasSelection) {
+      copyResult(true);
+      return;
+    }
     const runId = activeRunId.current;
     if (runId === null) {
       return;
@@ -489,16 +597,17 @@ export function App(): React.JSX.Element {
     }
     // La même fenêtre sert à toutes les ouvertures : rouverte avant la fin de
     // ce remplacement, la capsule ne doit ni se fermer ni parler pour lui.
-    const ouverture = derniereOuverture.current;
-    const encoreCelleCi = (): boolean => derniereOuverture.current === ouverture;
     dispatch("accept");
     window.reqraft
       .acceptResult(runId, "replace", texte.text)
       .then(async ({ applied, reason, permission }) => {
-        if (!encoreCelleCi()) return;
+        // Before anything else: the text has served even if its capsule is gone.
+        if (applied) serveDraft();
+        if (!isCurrent()) return;
         if (applied) {
+          // The main process hid the window before it pasted. Closing it here as
+          // well would hide the capsule opened since.
           dispatch("applied");
-          window.close();
           return;
         }
         // Floor mode (permissions, Wayland, unknown source app): copy instead
@@ -506,7 +615,8 @@ export function App(): React.JSX.Element {
         // main process when it has one — « indisponible » alone leaves the
         // user with nothing to act on.
         const copy = await window.reqraft.acceptResult(runId, "copy", texte.text);
-        if (!encoreCelleCi()) return;
+        if (copy.applied) serveDraft();
+        if (!isCurrent()) return;
         if (!copy.applied) {
           // Ni remplacé, ni copié : le résultat est perdu de vue si on ne le
           // dit pas, et la capsule resterait figée sur `applying`.
@@ -522,18 +632,32 @@ export function App(): React.JSX.Element {
           dispatch("failed");
           return;
         }
-        const message = fallback.message;
-        annoncer(message, "warning");
-        dispatch("applied");
-        window.setTimeout(() => {
-          if (encoreCelleCi()) window.close();
-        }, toastDurationMs(message));
+        annoncer(fallback.message, "warning");
+        closeOnceRead(fallback.message);
       })
       .catch((cause: unknown) => {
-        if (!encoreCelleCi()) return;
+        if (!isCurrent()) return;
         echecDuRemplacement(cause instanceof Error ? ipcFailureMessage(cause) : undefined);
       });
-  }, [annoncer, dispatch, echecDuRemplacement, t, texteAAppliquer]);
+  }, [
+    annoncer,
+    canReplace,
+    closeOnceRead,
+    copyResult,
+    dispatch,
+    echecDuRemplacement,
+    hasSelection,
+    isCurrent,
+    serveDraft,
+    t,
+    texteAAppliquer,
+  ]);
+
+  // Rien n'était sélectionné, ou rien n'a été reformulé : il n'y a plus de
+  // remplacement à attendre, donc aucun à dire manqué en quittant la capsule.
+  useLayoutEffect(() => {
+    if (state === "input" || state === "error") autoApplyArmed.current = false;
+  }, [state]);
 
   // Le raccourci de remplacement direct : le résultat part dès qu'il est prêt,
   // sauf s'il demande une relecture ou si quelqu'un a repris la main entre-temps
@@ -577,34 +701,9 @@ export function App(): React.JSX.Element {
     };
   }, [annoncer, t]);
 
-  const cancelRun = useCallback(() => {
-    const runId = activeRunId.current;
-    if (runId !== null) {
-      void window.reqraft.cancelReprompt(runId);
-    }
-  }, []);
-
-  const copier = useCallback(() => {
-    const runId = activeRunId.current;
-    if (runId === null) {
-      return;
-    }
-    const texte = texteAAppliquer();
-    if (!texte.ok) {
-      return;
-    }
-    void window.reqraft
-      .acceptResult(runId, "copy", texte.text)
-      .then(({ applied }) => {
-        annoncer(
-          applied ? t("capsule.copied") : t("clipboard.copyFailed"),
-          applied ? "success" : "error",
-        );
-      })
-      .catch(() => {
-        annoncer(t("clipboard.copyFailed"), "error");
-      });
-  }, [annoncer, t, texteAAppliquer]);
+  const signalerEchec = useCallback(() => {
+    annoncer(t("settings.remedy.actionFailed"), "error");
+  }, [annoncer, t]);
 
   const promptEstVide = input.trim() === "";
 
@@ -641,10 +740,24 @@ export function App(): React.JSX.Element {
   );
 
   const fermer = useCallback(() => {
-    cancelRun();
+    // The session ends here, not when the next one replaces it: a selection
+    // still being read would start a rewrite nobody will see.
+    isOnScreen.current = false;
+    abandonRun();
     setState("closed");
-    window.close();
-  }, [cancelRun]);
+    void hideCapsule();
+  }, [abandonRun]);
+
+  const cancelRun = useCallback(() => {
+    // The main process has not named the run yet: the capsule closes, as for any
+    // run stopped before its first word, and stops this one once it has a name.
+    if (state === "capture" || state === "analysis") {
+      fermer();
+      return;
+    }
+    const runId = activeRunId.current;
+    if (runId !== null) window.reqraft.cancelReprompt(runId).catch(signalerEchec);
+  }, [fermer, signalerEchec, state]);
 
   /**
    * Les Réglages sur l'onglet que l'erreur nomme ; la capsule se retire, comme
@@ -654,13 +767,11 @@ export function App(): React.JSX.Element {
     if (settingsTab === null) return;
     window.reqraft
       .openSettings(settingsTab)
-      .then(() => {
-        window.close();
-      })
+      .then(closeIfCurrent)
       .catch((cause: unknown) => {
         annoncer(ipcFailureMessage(cause), "error");
       });
-  }, [annoncer, settingsTab]);
+  }, [annoncer, closeIfCurrent, settingsTab]);
 
   /** Le clic fait ce que ⌘D fait : épingler. Un clic ne se maintient pas. */
   const basculerComparaison = useCallback(() => {
@@ -746,11 +857,16 @@ export function App(): React.JSX.Element {
       const intent = resolveCapsuleKeyUp(event);
       if (intent !== null) executer[intent]();
     };
+    // Released in another application (Alt+Tab, a launcher on ⌥Space), the key
+    // that holds the comparison never says so here.
+    const onLeave = executer["release-comparison"];
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onLeave);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onLeave);
     };
   }, [
     contexteClavier,
@@ -803,6 +919,14 @@ export function App(): React.JSX.Element {
     }
   }, [state]);
 
+  // A text found again, or the copied one, is there to be carried on: the caret
+  // goes after it. A field that appears filled leaves it before.
+  useLayoutEffect(() => {
+    if (state !== "input" || picking) return;
+    const field = fieldRef.current;
+    field?.setSelectionRange(field.value.length, field.value.length);
+  }, [state, picking]);
+
   useEffect(() => {
     if (!running || startedAt === null) {
       return undefined;
@@ -847,7 +971,7 @@ export function App(): React.JSX.Element {
   const displayedProfile = appliedProfile ?? (autoRequested ? null : requestedProfile);
   // Ce qui s'applique, pas ce qui a été demandé : afficher « auto » pendant
   // que l'en-tête annonce « clean » donnerait deux vérités côte à côte.
-  const profilAffiche = chosenProfile ?? displayedProfile ?? AUTO_PROFILE_ID;
+  const profilAffiche = chosenProfile ?? displayedProfile ?? props.defaultProfile;
   const awaitingDetection = autoRequested && appliedProfile === null;
 
   const choisirProfil = useCallback(
@@ -856,18 +980,30 @@ export function App(): React.JSX.Element {
       setPicking(false);
       // Depuis un résultat, le choix se voit tout de suite : le relancer est
       // ce que « changer de profil » veut dire à ce moment-là.
-      if (state !== "ready" && state !== "comparison") return;
+      if (state !== "ready" && state !== "comparison") {
+        keepDraft({ text: input, profileId: id, level });
+        return;
+      }
       if (promptEstVide) {
         annoncer(t(PROMPT_EMPTY_MESSAGE), "warning");
         return;
       }
       startRun(input, level, id);
     },
-    [annoncer, input, level, promptEstVide, startRun, state, t],
+    [annoncer, input, keepDraft, level, promptEstVide, startRun, state, t],
   );
 
+  // By hand, from the result: the text has served as with the command. Not when
+  // a word is cut, to be moved, nor while the rewrite arrives.
+  const takeByHand = (event: React.ClipboardEvent): void => {
+    const taken = takenFromResult(event.target);
+    if (taken === null) return;
+    announceCopiedByHand(taken);
+    if (event.type === "copy" && state !== "streaming") serveDraft();
+  };
+
   return (
-    <main className="capsule">
+    <main className="capsule" onCopy={takeByHand} onCut={takeByHand}>
       <CapsuleHeader
         origin={origin}
         displayedProfile={displayedProfile}
@@ -881,12 +1017,14 @@ export function App(): React.JSX.Element {
       {picking ? (
         <ProfileSheet
           entries={profiles}
-          selectedId={chosenProfile ?? displayedProfile ?? AUTO_PROFILE_ID}
+          selectedId={profilAffiche}
           onSelect={choisirProfil}
           onClose={() => {
             setPicking(false);
           }}
-          onManage={() => void window.reqraft.openSettings()}
+          onManage={() => {
+            window.reqraft.openSettings().catch(signalerEchec);
+          }}
         />
       ) : (
         <section
@@ -901,13 +1039,17 @@ export function App(): React.JSX.Element {
             {state === "input" && (
               <>
                 <textarea
+                  ref={fieldRef}
                   className="capsule-input"
                   placeholder={t("capsule.placeholder")}
                   value={input}
                   rows={4}
                   autoFocus
                   onChange={(event) => {
-                    setInput(event.target.value);
+                    const text = event.target.value;
+                    setInput(text);
+                    isDraft.current = true;
+                    keepDraft({ text, profileId: chosenProfile, level });
                   }}
                   onKeyDown={(event) => {
                     if (
@@ -930,7 +1072,10 @@ export function App(): React.JSX.Element {
                 editLabel={t("capsule.editPromptLabel")}
                 editable={promptEditable}
                 readOnly={state === "applying"}
-                onChange={setInput}
+                onChange={(text) => {
+                  setInput(text);
+                  keepDraft({ text, profileId: chosenProfile, level });
+                }}
                 onEditingChange={setEditing}
               />
             )}
@@ -983,9 +1128,7 @@ export function App(): React.JSX.Element {
 
             <CapsuleNoticeView
               notice={notice}
-              onSettingsOpened={() => {
-                window.close();
-              }}
+              onSettingsOpened={closeIfCurrent}
               onOpenFailed={(message) => {
                 annoncer(message, "error");
               }}
@@ -994,10 +1137,11 @@ export function App(): React.JSX.Element {
         </section>
       )}
 
-      <div className="capsule-bottom">
+      <div className={bottomClass(state)}>
         <CapsuleFooter
           platform={platform}
           state={state}
+          canReplace={canReplace}
           canLowerLevel={offersLowerLevel(result, level)}
           comparisonPinned={comparison.pinned}
           running={running}
@@ -1021,7 +1165,9 @@ export function App(): React.JSX.Element {
             startRun(input, level, chosenProfile, true);
           }}
           onCycleLevel={() => {
-            setLevel(cycleRepromptLevel(level, 1));
+            const next = cycleRepromptLevel(level, 1);
+            setLevel(next);
+            keepDraft({ text: input, profileId: chosenProfile, level: next });
           }}
           level={level}
           onSubmit={() => {
@@ -1050,5 +1196,65 @@ export function App(): React.JSX.Element {
         <Toast toast={toast} onDismiss={fermerAnnonce} />
       </div>
     </main>
+  );
+}
+
+/**
+ * The capsule (DESKTOP.md lot 3): the product's main surface.
+ *
+ * One window serves every opening: it is hidden between two of them, never
+ * destroyed. Each opening gets a session of its own (`key`), so nothing of the
+ * previous one can show up in it: not a text, a profile, an announcement, an
+ * open list, nor the answer of a run started before. Resetting each piece of
+ * state by hand left some behind.
+ *
+ * Only what someone was writing outlives a session. It is kept here.
+ */
+export function App(): React.JSX.Element {
+  const [session, setSession] = useState<{
+    opening: CapsuleOpenedPayload;
+    startsFromDraft: boolean;
+  } | null>(null);
+  const [draft, setDraft] = useState<CapsuleDraft>(EMPTY_DRAFT);
+  const { entries: profiles, defaultProfile } = useProfiles();
+  /** The text of the session on screen is the draft, not a selection. */
+  const showsDraft = useRef(false);
+  const latestOpening = useRef(0);
+
+  const open = useCallback((opening: CapsuleOpenedPayload) => {
+    latestOpening.current = opening.id;
+    const isInterrupted = opening.wasOnScreen === true && showsDraft.current;
+    showsDraft.current = opening.mode === "input";
+    setSession({ opening, startsFromDraft: showsDraft.current || isInterrupted });
+  }, []);
+  useCapsuleOpenings(open);
+  useFirstPaint(session?.opening.id ?? null);
+  const isLatestOpening = useCallback((id: number) => latestOpening.current === id, []);
+
+  const changeDraft = useCallback((next: CapsuleDraft) => {
+    showsDraft.current = true;
+    // Without a text, nothing is being written: a profile chosen and then left
+    // would apply to the next text without a word.
+    setDraft(next.text.trim() === "" ? EMPTY_DRAFT : next);
+  }, []);
+
+  // By its text: the answer can come once another one is being written.
+  const forgetDraft = useCallback((text: string) => {
+    setDraft((current) => (current.text === text ? EMPTY_DRAFT : current));
+  }, []);
+
+  // Before the first opening the window is hidden: nothing to show or to read.
+  if (session === null) return <main className="capsule" />;
+  return (
+    <CapsuleSession
+      key={session.opening.id}
+      opening={session.opening}
+      draft={session.startsFromDraft ? draft : EMPTY_DRAFT}
+      onDraftChange={changeDraft}
+      onDraftServed={forgetDraft}
+      isLatestOpening={isLatestOpening}
+      profiles={profiles}
+      defaultProfile={defaultProfile}
+    />
   );
 }

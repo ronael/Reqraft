@@ -107,6 +107,15 @@ export function describeQualityFinding(
     };
   }
 
+  // Avant les termes perdus : un bloc modifié en perd souvent, et c'est lui qu'il faut relire.
+  const code = visible.find((signal) => signal.code === "altered_code_blocks");
+  if (code?.code === "altered_code_blocks") {
+    return {
+      label: t("capsule.codeAltered"),
+      detail: t("capsule.alteredCodeBlocks", { list: code.params.blocks.join(" · ") }),
+    };
+  }
+
   const missingTerms = visible.find((signal) => signal.code === "missing_technical_terms");
   if (missingTerms?.code === "missing_technical_terms") {
     return {
@@ -116,7 +125,7 @@ export function describeQualityFinding(
     };
   }
 
-  // Un autre mot : rien n'est « absent de votre demande » ici, la demande a
+  // Un autre mot : rien n'est « absent de la demande » ici, la demande a
   // changé de forme. Reprendre le même verdict enverrait chercher une invention
   // qui n'existe pas.
   return visible.some((signal) => signal.code === "structural_inflation")

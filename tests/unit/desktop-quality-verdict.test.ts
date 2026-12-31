@@ -39,6 +39,26 @@ describe("describeQualityFinding", () => {
     expect(describeQualityFinding(signals, t)?.detail).toContain("rm -rf");
   });
 
+  it("nomme un bloc de code modifié, avant les termes perdus avec lui", () => {
+    const signals: Signals = [
+      {
+        code: "missing_technical_terms",
+        severity: "warning",
+        params: { terms: ["applyDiscount"] },
+      },
+      {
+        code: "altered_code_blocks",
+        severity: "warning",
+        params: { blocks: ["if (total > 100) {"] },
+      },
+    ];
+
+    expect(describeQualityFinding(signals, t)).toEqual({
+      label: t("capsule.codeAltered"),
+      detail: "code changé ou absent du résultat : if (total > 100) {",
+    });
+  });
+
   it("nomme les termes techniques perdus", () => {
     const signals: Signals = [
       {
@@ -107,7 +127,7 @@ describe("la restructuration compte aussi", () => {
 });
 
 describe("le verdict ne se trompe pas de mot", () => {
-  it("dit « absent de votre demande » pour une invention", () => {
+  it("dit « absent de la demande » pour une invention", () => {
     const signals: Signals = [
       { code: "invented_paths", severity: "warning", params: { paths: ["a/b/c.ts"] } },
     ];

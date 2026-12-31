@@ -187,6 +187,7 @@ describe("secret detector, key formats", () => {
     { kind: "a Stripe live key", key: `sk_live_${alphanumeric(24)}`, type: "Stripe API key" },
     { kind: "a Stripe restricted key", key: `rk_live_${alphanumeric(24)}`, type: "Stripe API key" },
     { kind: "a Google API key", key: `AIza${alphanumeric(35)}`, type: "Google API key" },
+    { kind: "a DeepSeek key", key: `sk-${"0a1b2c3d".repeat(4)}`, type: "DeepSeek API key" },
     {
       kind: "a JWT",
       key: ["eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiJhZGEifQ", alphanumeric(43)].join("."),
@@ -194,6 +195,36 @@ describe("secret detector, key formats", () => {
     },
   ])("finds $kind, whole and under its own name", ({ key, type }) => {
     expect(located(`Use ${key} for the deploy`)).toEqual([{ type, value: key }]);
+  });
+
+  it.each([
+    [`Authorization: Bearer ${alphanumeric(24)}`, alphanumeric(24), "access token"],
+    [
+      `curl -H "authorization: bearer v2.${alphanumeric(20)}=="`,
+      `v2.${alphanumeric(20)}==`,
+      "access token",
+    ],
+    [
+      "DATABASE_URL=postgres://admin:hunter2@db.example.com/app",
+      "hunter2",
+      "password in an address",
+    ],
+    ["clone https://ada:s3cr3t%21@git.example.com/app.git", "s3cr3t%21", "password in an address"],
+  ])("finds the secret alone in %s", (input, value, type) => {
+    expect(located(input)).toEqual([{ type, value }]);
+  });
+
+  it.each([
+    "Authorization: Bearer <token>",
+    "Authorization: Bearer $ACCESS_TOKEN",
+    "send the token as a Bearer authentication header",
+    "postgres://postgres:postgres@localhost:5432/app",
+    "mysql://user:password@localhost/app",
+    "postgres://app:${DB_PASSWORD}@db/app",
+    "http://localhost:3000/@vite/client",
+    "git@github.com:ada/app.git",
+  ])("finds no secret in %s, which only shows where one goes", (input) => {
+    expect(detectSecrets(input)).toEqual([]);
   });
 
   it("leaves a test-mode Stripe key and an unsigned JWT alone", () => {
@@ -416,6 +447,9 @@ describe("secret detector, performance", () => {
     { kind: "a run of base64", input: "QUJDRGVmZ2gxMjM0+/".repeat(55_556) },
     { kind: "a name made of secret words", input: "token".repeat(200_000) },
     { kind: "a run of JWT headers", input: "eyJ".repeat(333_334) },
+    { kind: "a run of short words", input: "a.".repeat(500_000) },
+    { kind: "a run of addresses", input: "a://".repeat(250_000) },
+    { kind: "a run of bearers", input: "Bearer ".repeat(142_858) },
     { kind: "an armour that never closes", input: armour("BEGIN", "").repeat(37_000) },
     {
       kind: "a value of punctuation before a letter",

@@ -124,8 +124,12 @@ A repository can ship its own profiles in `.reqraft/profiles/`, versioned with
 the code. They are read-only from every surface and take precedence over a
 personal profile with the same id. See [Project context](project-context.md).
 
-## Custom profiles
+## Your own profiles
 
-Custom profile parsing exists internally, but loading user-defined profile files
-is not exposed by the CLI yet. For now, adding a profile means adding it to the
-source registry as described in [development.md](development.md).
+`rp profiles add` creates one, or imports it from a file. It is kept in
+Reqraft's profile directory, not in the repository, and used like the built-in
+ones, with `--profile <id>`. The README lists the commands under
+[Local profiles](../README.md#local-profiles).
+
+Adding a profile that ships with Reqraft is described in
+[development.md](development.md#adding-a-profile).

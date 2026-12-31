@@ -25,8 +25,8 @@ describe("init visual hierarchy", () => {
   });
 
   it("keeps defaults visible in prompts and reserves status colours", () => {
-    expect(formatInitPrompt("Votre choix", "2", COLOR)).toContain(
-      "Votre choix \u001b[2m(2)\u001b[0m : ",
+    expect(formatInitPrompt("Ton choix", "2", COLOR)).toContain(
+      "Ton choix \u001b[2m(2)\u001b[0m : ",
     );
     expect(formatInitStatus("Clé détectée", "success", COLOR)).toContain(
       "\u001b[38;2;52;211;153m✓ Clé détectée\u001b[0m",

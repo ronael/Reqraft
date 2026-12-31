@@ -10,7 +10,11 @@ import {
 } from "@/apps/desktop/main/capture.js";
 import { CaptureService } from "@/apps/desktop/main/capture-service.js";
 import { releaseKeyboard } from "@/apps/desktop/main/focus.js";
-import type { DesktopNativeBridge } from "@/apps/desktop/main/native-bridge.js";
+import { t } from "@/apps/desktop/main/i18n.js";
+import {
+  createUnsupportedBridge,
+  type DesktopNativeBridge,
+} from "@/apps/desktop/main/native-bridge.js";
 
 const SENTINEL = CAPTURE_SENTINEL_FOR_TESTS;
 const PLAIN_TEXT = "public.utf8-plain-text";
@@ -526,7 +530,7 @@ function createBridge(clipboard: FakeClipboard): DesktopNativeBridge {
       }
       return Promise.resolve();
     },
-    hasAutomation: () => Promise.resolve(true),
+    probe: () => Promise.resolve(),
   };
 }
 
@@ -565,10 +569,15 @@ describe("CaptureService", () => {
     // sélection avait bien été lue.
     const clipboard = new FakeClipboard();
     const bridge = createBridge(clipboard);
-    bridge.frontmostApp = () => Promise.reject(new Error("délai dépassé"));
+    const failure = new Error("délai dépassé");
+    bridge.frontmostApp = () => Promise.reject(failure);
     const service = new CaptureService({ bridge, clipboard });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     await expect(service.trigger()).resolves.toEqual({ text: "sélection", sourceApp: null });
+    // « application source inconnue » ne dit pas pourquoi : le journal, si.
+    expect(logged).toHaveBeenCalledWith(expect.any(String), failure);
+    logged.mockRestore();
   });
 
   it("garde le texte copié à proposer quand rien n'est sélectionné", async () => {
@@ -578,10 +587,12 @@ describe("CaptureService", () => {
     bridge.sendKeystroke = () => Promise.resolve();
     const service = new CaptureService({ bridge, clipboard });
 
+    // L'application aussi : ce que l'on écrira pourra y être collé.
     await expect(service.trigger()).resolves.toEqual({
       empty: true,
       reason: "no selection",
       clipboardText: "texte copié plus tôt",
+      sourceApp: "TextEdit",
     });
   });
 
@@ -591,7 +602,7 @@ describe("CaptureService", () => {
       clipboard: new FakeClipboard(),
     });
 
-    expect(service.consumeStashed()).toEqual({ empty: true });
+    expect(service.consumeStashed()).toEqual({ empty: true, sourceApp: null });
   });
 
   it("replace refuse quand l'app source est inconnue", async () => {
@@ -897,6 +908,21 @@ describe("la raison d'un échec remonte jusqu'à la capsule", () => {
     expect("permission" in outcome ? outcome.permission : undefined).toBe("automation");
   });
 
+  it("dit que Linux n'est pas pris en charge, sans parler d'un programme de macOS", async () => {
+    // La capsule affichait « spawn osascript ENOENT » à chaque raccourci.
+    const clipboard = new FakeClipboard();
+    clipboard.appCopy("texte copié à la main");
+    const service = new CaptureService({ bridge: createUnsupportedBridge(), clipboard });
+
+    await expect(service.trigger()).resolves.toMatchObject({
+      empty: true,
+      reason: expect.stringContaining(t("main.captureUnsupported")) as string,
+      clipboardText: "texte copié à la main",
+      // Rien où coller : la capsule propose de copier, pas de remplacer.
+      sourceApp: null,
+    });
+  });
+
   it("le service garde la raison au lieu de la jeter", async () => {
     // Elle était perdue ici : `{ empty: true }` était reconstruit sans elle, et
     // la capsule s'ouvrait en saisie libre sans rien pouvoir expliquer.
@@ -906,7 +932,7 @@ describe("la raison d'un échec remonte jusqu'à la capsule", () => {
         activateApp: () => Promise.resolve(true),
         readSelection: () => Promise.resolve(null),
         sendKeystroke: () => Promise.reject(new Error("execution error: ... (-1743)")),
-        hasAutomation: () => Promise.resolve(false),
+        probe: () => Promise.resolve(),
       },
       clipboard: new FakeClipboard(),
     });

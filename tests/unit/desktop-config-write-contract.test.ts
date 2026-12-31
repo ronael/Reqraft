@@ -118,6 +118,10 @@ describe("contrat config:write", () => {
     expect(ConfigWriteRequestSchema.safeParse({ [field]: value }).success).toBe(false);
   });
 
+  it.each(["", "   "])("refuse un modèle vide (« %s »)", (defaultModel) => {
+    expect(ConfigWriteRequestSchema.safeParse({ defaultModel }).success).toBe(false);
+  });
+
   it("refuse une clé inconnue", () => {
     expect(ConfigWriteRequestSchema.safeParse({ nimporteQuoi: 1 }).success).toBe(false);
     expect(

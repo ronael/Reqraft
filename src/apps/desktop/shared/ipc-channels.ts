@@ -12,6 +12,9 @@ export const IPC_CHANNELS = {
   repromptCancel: "reprompt:cancel",
   captureSelection: "capture:selection",
   resultAccept: "result:accept",
+  // A result copied by hand, like any other text. It writes nothing: the text is
+  // already in the clipboard, and only kept to know it is not the person's own.
+  resultCopied: "result:copied",
   configRead: "config:read",
   configWrite: "config:write",
   providersStatus: "providers:status",
@@ -65,8 +68,21 @@ export const IPC_CHANNELS = {
   // l'ancre de la session et le côté d'ouverture. Voir
   // `shared/capsule-geometry.ts` pour les trois régimes de hauteur.
   capsuleResize: "capsule:resize",
+  // The capsule has drawn the opening it was given. The main process shows the
+  // window veiled until then: it would appear with its previous image, the
+  // text of the previous opening included (`main/windows/veil.ts`).
+  capsulePainted: "capsule:painted",
+  capsuleHide: "capsule:hide",
   windowOpenSettings: "window:open-settings",
   windowOpenWelcomeTour: "window:open-welcome-tour",
+  // La fenêtre Reqraft, le contenu du panneau dans une fenêtre ordinaire. Le
+  // panneau l'ouvre en lui confiant son texte ; la fenêtre le reprend en se
+  // montant, par une demande et non par un message poussé, qui se perdrait
+  // tant que son renderer n'écoute pas encore — la leçon de `capsule:pending`.
+  windowOpenApp: "window:open-app",
+  appWindowPending: "app-window:pending",
+  // Sa réponse quand le panneau lui propose son texte alors qu'elle existe déjà.
+  appWindowAnswer: "app-window:answer",
   shortcutsState: "shortcuts:state",
   // Reprend les raccourcis globaux suspendus depuis le menu de la barre. La
   // suspension est visible dans le Diagnostic ; sans ce canal, la seule façon
@@ -103,6 +119,10 @@ export const IPC_CHANNELS = {
   // La page du fournisseur où l'on crée une clé : la requête nomme un
   // fournisseur du catalogue, l'adresse reste dans le processus principal.
   providerOpenKeyPage: "provider:open-key-page",
+  // What is being written in Settings and not saved yet: the page ends with its
+  // window, the main process does not.
+  settingsDrafts: "settings:drafts",
+  settingsKeepDrafts: "settings:keep-drafts",
   // Ouvrir Reqraft à l'ouverture de session (main/login-item.ts).
   loginItemState: "login-item:state",
   loginItemSet: "login-item:set",
@@ -114,12 +134,22 @@ export const IPC_CHANNELS = {
   runDone: "run:done",
   runError: "run:error",
   runCancelled: "run:cancelled",
+  // The panel offers its text to a Reqraft window that already exists: only its
+  // page knows whether someone wrote in it. Carries no text: the window gets it
+  // in return for accepting.
+  appWindowOffered: "app-window:offered",
+  // A profile was created, changed, copied or deleted: the new catalogue, for
+  // the surfaces that live as long as the application.
+  profilesChanged: "profiles:changed",
   // Sent by the main each time the capsule is (re)shown: the window persists
   // between triggers, so the renderer must reset its session on this event.
   capsuleOpened: "capsule:opened",
   // Les phases du bandeau qui accompagne un remplacement, poussées à sa
   // propre fenêtre : voir `shared/replace-notice.ts`.
   replaceNotice: "replace:notice",
+  // The language changed while the windows were open: each reads its labels
+  // again with `locale:read`. No payload, so there is one way to get them.
+  localeChanged: "locale:changed",
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];
@@ -130,6 +160,7 @@ export const REQUEST_CHANNELS = [
   IPC_CHANNELS.repromptCancel,
   IPC_CHANNELS.captureSelection,
   IPC_CHANNELS.resultAccept,
+  IPC_CHANNELS.resultCopied,
   IPC_CHANNELS.configRead,
   IPC_CHANNELS.configWrite,
   IPC_CHANNELS.providersStatus,
@@ -151,8 +182,13 @@ export const REQUEST_CHANNELS = [
   IPC_CHANNELS.localeRead,
   IPC_CHANNELS.capsulePending,
   IPC_CHANNELS.capsuleResize,
+  IPC_CHANNELS.capsulePainted,
+  IPC_CHANNELS.capsuleHide,
   IPC_CHANNELS.windowOpenSettings,
   IPC_CHANNELS.windowOpenWelcomeTour,
+  IPC_CHANNELS.windowOpenApp,
+  IPC_CHANNELS.appWindowPending,
+  IPC_CHANNELS.appWindowAnswer,
   IPC_CHANNELS.shortcutsState,
   IPC_CHANNELS.shortcutsResume,
   IPC_CHANNELS.onboardingState,
@@ -165,6 +201,8 @@ export const REQUEST_CHANNELS = [
   IPC_CHANNELS.providerTest,
   IPC_CHANNELS.modelsList,
   IPC_CHANNELS.providerOpenKeyPage,
+  IPC_CHANNELS.settingsDrafts,
+  IPC_CHANNELS.settingsKeepDrafts,
   IPC_CHANNELS.loginItemState,
   IPC_CHANNELS.loginItemSet,
   IPC_CHANNELS.loginItemOpenSystemSettings,
@@ -177,6 +215,9 @@ export const PUSH_CHANNELS = [
   IPC_CHANNELS.runDone,
   IPC_CHANNELS.runError,
   IPC_CHANNELS.runCancelled,
+  IPC_CHANNELS.appWindowOffered,
+  IPC_CHANNELS.profilesChanged,
   IPC_CHANNELS.capsuleOpened,
   IPC_CHANNELS.replaceNotice,
+  IPC_CHANNELS.localeChanged,
 ] as const;

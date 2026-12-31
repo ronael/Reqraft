@@ -1,8 +1,11 @@
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { PassThrough } from "node:stream";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createCliProgram } from "@/apps/cli/cli-program.js";
 import { bunCandidates, resolveBunBinary } from "@/apps/cli/opentui/launcher.js";
+import { createTranslator } from "@/i18n/translate.js";
 
 /**
  * Where `rp` looks for Bun before opening its interface. It used to look only
@@ -18,10 +21,10 @@ afterEach(async () => {
   directory = undefined;
 });
 
-async function fakeBun(folder: string, mode = 0o755): Promise<string> {
+async function fakeBun(folder: string, mode = 0o755, script = ""): Promise<string> {
   await mkdir(folder, { recursive: true });
   const file = path.join(folder, BUN);
-  await writeFile(file, "#!/bin/sh\n", "utf8");
+  await writeFile(file, `#!/bin/sh\n${script}`, "utf8");
   await chmod(file, mode);
   return file;
 }
@@ -48,10 +51,13 @@ describe("where rp looks for Bun", () => {
   });
 
   it("looks for bun.exe under Windows, where Bun's installer also uses .bun\\bin", () => {
-    const env = { PATH: "C:\\Windows;C:\\Users\\ada\\scoop\\shims" };
+    const env = { PATH: "C:\\Users\\ada\\scoop\\shims;C:\\Users\\ada\\AppData\\Roaming\\npm" };
     expect(bunCandidates(env, "win32", "C:\\Users\\ada")).toEqual([
-      "C:\\Windows\\bun.exe",
       "C:\\Users\\ada\\scoop\\shims\\bun.exe",
+      "C:\\Users\\ada\\scoop\\shims\\node_modules\\bun\\bin\\bun.exe",
+      "C:\\Users\\ada\\AppData\\Roaming\\npm\\bun.exe",
+      // Installed by npm, Bun is a bun.cmd on the PATH and a program beside it.
+      "C:\\Users\\ada\\AppData\\Roaming\\npm\\node_modules\\bun\\bin\\bun.exe",
       "C:\\Users\\ada\\.bun\\bin\\bun.exe",
     ]);
   });
@@ -68,5 +74,31 @@ describe("where rp looks for Bun", () => {
     const runnable = await fakeBun(path.join(directory, "b"));
     const env = { PATH: [path.join(directory, "a"), path.join(directory, "b")].join(":") };
     expect(resolveBunBinary(env, process.platform, directory)).toBe(runnable);
+  });
+});
+
+describe.skipIf(process.platform === "win32")("rp --level complete, without a text", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  it("hands its options to the interface", async () => {
+    directory = await mkdtemp(path.join(os.tmpdir(), "rq-bun-"));
+    const received = path.join(directory, "received");
+    await fakeBun(directory, 0o755, `printf '%s' "$2" > "${received}"\n`);
+    vi.stubEnv("PATH", directory);
+    vi.spyOn(process, "stdin", "get").mockReturnValue(
+      Object.assign(new PassThrough(), { isTTY: true }) as unknown as typeof process.stdin,
+    );
+
+    const args = ["--level", "complete", "--model", 'a "quoted" model', "--no-stream"];
+    await createCliProgram(createTranslator("en"), "en").parseAsync(["node", "rp", ...args]);
+
+    expect(JSON.parse(await readFile(received, "utf8"))).toEqual({
+      level: "complete",
+      model: 'a "quoted" model',
+      stream: false,
+    });
   });
 });

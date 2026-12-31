@@ -32,8 +32,10 @@ export interface OverlayState {
 
 export const INITIAL_OVERLAY: OverlayState = { active: null, index: 0, query: "" };
 
-/** `help` and `palette` render their own content rather than a flat list. */
-export function isListOverlay(overlay: OverlayId | null): boolean {
+/** The pickers: `help` and `palette` render their own content rather than a flat list. */
+export function isListOverlay(
+  overlay: OverlayId | null,
+): overlay is "profile" | "level" | "provider" | "model" {
   return (
     overlay === "profile" || overlay === "level" || overlay === "provider" || overlay === "model"
   );

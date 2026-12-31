@@ -29,7 +29,7 @@ La détection repose sur des motifs connus : elle fait de son mieux, et un secre
 Si un secret est détecté, rien n'est envoyé :
 
 - `rp "…"` s'arrête et propose `--redact-secrets` (chaque secret devient `[REDACTED]`, et une affectation garde son nom : `DB_PASSWORD="[REDACTED]"`) ou `--force` ;
-- l'éditeur interactif (`rp` seul) refuse l'envoi tant que le secret reste dans le prompt ;
+- l'éditeur interactif (`rp` seul) refuse l'envoi tant que le secret reste dans le prompt, sauf s'il a été ouvert avec l'une de ces deux options ;
 - l'application de bureau propose « Masquer et continuer », qui envoie le texte avec `[REDACTED]` à la place de chaque secret.
 
 ## Providers

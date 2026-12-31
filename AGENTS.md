@@ -87,6 +87,15 @@ business logic both of them consume.
 - Reference doc: `docs/internal/DESKTOP.md`; work journal:
   `docs/internal/WORKLOG.md` (both git-ignored, local).
 
+## Tests
+
+- `tests/setup.ts` gives every Vitest file a home folder of its own, without
+  keys nor settings, and stand-ins for the tools that reach the keychain, the
+  clipboard and other applications: a test that lets a command through finds
+  nothing of the developer's to change.
+- Nothing does the same for `tests/tui`: Bun ignores a home folder set while it
+  runs. Those tests give the interface fake services, and must keep doing so.
+
 ## Builds
 
 - CLI builds to `dist/`, which is what the npm package publishes.

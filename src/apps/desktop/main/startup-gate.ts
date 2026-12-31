@@ -36,3 +36,23 @@ export function createStartupGate<Surfaces>(): StartupGate<Surfaces> {
     },
   };
 }
+
+/** Both ways a running Reqraft is asked to show itself again. */
+export function answerRelaunches(
+  app: Pick<NodeJS.EventEmitter, "on">,
+  startup: StartupGate<{ readonly revealForSecondLaunch: () => void }>,
+): void {
+  // A second process, which leaves at once: Windows, or a terminal.
+  app.on("second-instance", () => {
+    startup.whenReady((surfaces) => {
+      surfaces.revealForSecondLaunch();
+    });
+  });
+  // macOS starts no second process: opened again from the Finder, Spotlight or
+  // the Dock, the running one only receives this event. Electron documents it
+  // for a first launch too, so it is not kept for the end of start-up: that
+  // would open a window at every start.
+  app.on("activate", () => {
+    startup.current()?.revealForSecondLaunch();
+  });
+}

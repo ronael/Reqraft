@@ -24,6 +24,7 @@ describe("la notice d'une permission refusée", () => {
     monterCapsule({
       capture: {
         empty: true,
+        sourceApp: null,
         reason: "Automation access denied: allow Reqraft in System Settings",
         permission: "automation",
         clipboardText: COPIED,
@@ -41,7 +42,7 @@ describe("la notice d'une permission refusée", () => {
 
   it("ouvre le volet de cette permission, puis s'efface pour ne pas le couvrir", async () => {
     const harness = monterCapsule({
-      capture: { empty: true, reason: "denied", permission: "automation" },
+      capture: { empty: true, sourceApp: null, reason: "denied", permission: "automation" },
     });
 
     await harness.user.click(await screen.findByRole("button", { name: OPEN }));
@@ -54,7 +55,7 @@ describe("la notice d'une permission refusée", () => {
 
   it("reste ouverte, bouton rendu, quand le volet n'a pas pu s'ouvrir", async () => {
     const harness = monterCapsule({
-      capture: { empty: true, reason: "denied", permission: "accessibility" },
+      capture: { empty: true, sourceApp: "Notes", reason: "denied", permission: "accessibility" },
     });
     harness.bridge.openPermissionSettings.mockRejectedValueOnce(new Error("ipc down"));
 
@@ -69,7 +70,9 @@ describe("la notice d'une permission refusée", () => {
   });
 
   it("une capture vide sans permission en cause n'offre aucun bouton", async () => {
-    monterCapsule({ capture: { empty: true, reason: "no selection", clipboardText: COPIED } });
+    monterCapsule({
+      capture: { empty: true, sourceApp: "Notes", reason: "no selection", clipboardText: COPIED },
+    });
 
     await screen.findByText(`No selection. ${EN["capsule.clipboardSuggested"]}`);
     expect(screen.queryByRole("button", { name: OPEN })).toBeNull();

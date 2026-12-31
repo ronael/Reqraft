@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { trackLaunchKeys } from "@/auth/launch-keys.js";
 import { ConfigSchema } from "@/config/schema.js";
 import { createDesktopCredentialEnvironment } from "@/apps/desktop/main/credential-environment.js";
 
@@ -55,6 +56,20 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("a storage that cannot be read", () => {
+  it("leaves the variable it was to replace", async () => {
+    const launchKeys = trackLaunchKeys({ ANTHROPIC_API_KEY: "environment-key" });
+    const failure = new Error("The storage cannot be read.");
+
+    await expect(
+      launchKeys.replaceWithStored(["anthropic"], () => Promise.reject(failure)),
+    ).rejects.toBe(failure);
+
+    expect(launchKeys.env.ANTHROPIC_API_KEY).toBe("environment-key");
+    expect(launchKeys.inUse("anthropic")).toBe(true);
+  });
+});
+
 describe("desktop credential environment", () => {
   it("uses the keychain for an explicitly selected provider without mutating the source", async () => {
     const source = {
@@ -66,7 +81,7 @@ describe("desktop credential environment", () => {
       return Promise.resolve();
     });
 
-    const result = await createDesktopCredentialEnvironment(
+    const { env: result } = await createDesktopCredentialEnvironment(
       source,
       ConfigSchema.parse({ desktopKeychainProviders: ["anthropic"] }),
       hydrate,
@@ -77,6 +92,20 @@ describe("desktop credential environment", () => {
     expect(source.ANTHROPIC_API_KEY).toBe("environment-key");
   });
 
+  it.each([
+    { when: "is no longer stored", waitingOn: undefined },
+    { when: "cannot be read", waitingOn: "anthropic" },
+  ])("keeps the variable when the key saved to replace it $when", async ({ waitingOn }) => {
+    keychain({}, waitingOn);
+
+    const { env: result } = await createDesktopCredentialEnvironment(
+      { ANTHROPIC_API_KEY: "environment-key" },
+      ConfigSchema.parse({ desktopKeychainProviders: ["anthropic"] }),
+    );
+
+    expect(result.ANTHROPIC_API_KEY).toBe("environment-key");
+  });
+
   it("reads a placeholder key variable as absent instead of refusing to start", async () => {
     // The CLI stops on `your-api-key` (credential.placeholder). Launched from
     // a shell that exports one, the desktop used to stop the same way, before
@@ -84,7 +113,10 @@ describe("desktop credential environment", () => {
     keychain({});
     const source = { OPENAI_API_KEY: "  Your-API-Key ", MISTRAL_API_KEY: "ms-environment-key" };
 
-    const result = await createDesktopCredentialEnvironment(source, ConfigSchema.parse({}));
+    const { env: result } = await createDesktopCredentialEnvironment(
+      source,
+      ConfigSchema.parse({}),
+    );
 
     expect(result).not.toHaveProperty("OPENAI_API_KEY");
     expect(result.MISTRAL_API_KEY).toBe("ms-environment-key");
@@ -94,7 +126,7 @@ describe("desktop credential environment", () => {
   it("lets a stored key take the place of the placeholder", async () => {
     keychain({ openai: "sk-proj-stored" });
 
-    const result = await createDesktopCredentialEnvironment(
+    const { env: result } = await createDesktopCredentialEnvironment(
       { OPENAI_API_KEY: "ta-clé" },
       ConfigSchema.parse({}),
     );
@@ -105,7 +137,7 @@ describe("desktop credential environment", () => {
   it("leaves a provider not configured when the keychain does not answer for it", async () => {
     keychain({ anthropic: "sk-ant-stored", deepseek: "sk-ds-stored" }, "openai");
 
-    const result = await createDesktopCredentialEnvironment({}, ConfigSchema.parse({}));
+    const { env: result } = await createDesktopCredentialEnvironment({}, ConfigSchema.parse({}));
 
     expect(result).toEqual({
       ANTHROPIC_API_KEY: "sk-ant-stored",

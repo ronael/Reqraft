@@ -10,6 +10,7 @@ import { permissionField } from "./native-permission.js";
 import type { DesktopNativeBridge } from "./native-bridge.js";
 import type { CaptureSelectionResponse } from "@/apps/desktop/shared/ipc-contract.js";
 import { t } from "./i18n.js";
+import { fromSystemLineBreaks } from "./line-breaks.js";
 import { isTerminal } from "./terminals.js";
 
 /**
@@ -31,6 +32,8 @@ export class CaptureService {
   private stashed: CaptureSelectionResponse | null = null;
   private capturing = false;
   private pasting: Promise<ReplaceOutcome> | null = null;
+  /** The last result a window of Reqraft copied. */
+  private copiedResult: string | null = null;
 
   constructor(private readonly dependencies: CaptureServiceDependencies) {
     this.focus = dependencies.focus ?? new FocusTracker();
@@ -76,15 +79,44 @@ export class CaptureService {
         ? { text: outcome.text, sourceApp }
         : {
             empty: true,
+            sourceApp,
             // La raison remonte telle quelle : c'est la seule chose qui distingue
             // « rien de sélectionné » de « permission refusée ».
             reason: outcome.reason,
             ...(outcome.permission === undefined ? {} : { permission: outcome.permission }),
-            ...(outcome.clipboardText === undefined
-              ? {}
-              : { clipboardText: outcome.clipboardText }),
+            ...(this.isUsersOwn(outcome.clipboardText)
+              ? { clipboardText: outcome.clipboardText }
+              : {}),
           };
     return this.stashed;
+  }
+
+  /**
+   * A result a window of Reqraft just copied. A capture that finds nothing
+   * offers the text the user had copied: that result is not theirs to rewrite
+   * again, and it read as the previous rewrite coming back in place of the
+   * selection.
+   */
+  rememberCopy(result: string): void {
+    this.copiedResult = fromSystemLineBreaks(result);
+  }
+
+  /**
+   * The same for a result, or a part of it, that was selected and copied like
+   * any other text. During a capture that copy is the capture's own, of a text
+   * selected in a window of Reqraft: the clipboard gets back what it held.
+   */
+  rememberCopyByHand(taken: string): void {
+    if (!this.capturing) this.rememberCopy(taken);
+  }
+
+  private isUsersOwn(clipboardText: string | undefined): clipboardText is string {
+    return clipboardText !== undefined && clipboardText !== this.copiedResult;
+  }
+
+  /** The capsule was given a selection, and still works on it. */
+  get holdsSelection(): boolean {
+    return this.capturedText() !== undefined;
   }
 
   /**
@@ -92,7 +124,7 @@ export class CaptureService {
    * trigger there is nothing to give: the capsule opens in free-input mode.
    */
   consumeStashed(): CaptureSelectionResponse {
-    return this.stashed ?? { empty: true };
+    return this.stashed ?? { empty: true, sourceApp: null };
   }
 
   /** The recorded source app, used by `result:accept` in replace mode. */
@@ -117,9 +149,14 @@ export class CaptureService {
     }
   }
 
-  /** Once no replacement runs: a window shown before would take its ⌘V. */
-  async settled(): Promise<void> {
-    await this.pasting;
+  /**
+   * Once no replacement runs: a window shown before would take its ⌘V.
+   *
+   * `false` when that replacement failed: its capsule is back on screen with
+   * the result and the reason, and nothing should take their place.
+   */
+  async settled(): Promise<boolean> {
+    return (await this.pasting)?.applied !== false;
   }
 
   private async paste(text: string): Promise<ReplaceOutcome> {

@@ -256,6 +256,19 @@ describe("Anthropic provider", () => {
     });
   });
 
+  // Anthropic gives twenty by default, the newest first: the older ones were missing.
+  it("asks for its whole list of models", async () => {
+    mockFetch(
+      new Response(JSON.stringify({ data: [{ id: "claude-haiku-4-5" }], has_more: false })),
+    );
+
+    await new AnthropicProvider("test-key").listModels();
+
+    expect(vi.mocked(globalThis.fetch).mock.calls[0]?.[0]).toBe(
+      "https://api.anthropic.com/v1/models?limit=1000",
+    );
+  });
+
   it("collects text and usage from a streaming Messages response", async () => {
     mockFetch(
       new Response(
@@ -322,8 +335,13 @@ describe("Anthropic provider", () => {
       errorCode: "provider.insufficient_credit",
     },
     {
-      kind: "a rejected request",
+      kind: "an output limit above the model's own",
       message: "max_tokens: 999999 > 64000, which is the maximum allowed",
+      errorCode: "provider.output_limit_refused",
+    },
+    {
+      kind: "a rejected request",
+      message: "messages: at least one message is required",
       errorCode: "provider.request_failed",
     },
   ])("tells $kind from another HTTP 400", async ({ message, errorCode }) => {
@@ -357,7 +375,7 @@ describe("Anthropic provider", () => {
         maxOutputTokens: 100,
         stream: true,
       }),
-    ).rejects.toThrow("Anthropic streaming error: overloaded");
+    ).rejects.toThrow("overloaded");
   });
 });
 
@@ -437,6 +455,19 @@ describe("Anthropic provider, per model", () => {
       ...EMPTY_CHECK_REQUEST,
       model: "claude-opus-5-5",
     });
+
+    expect(result.text).toBe('{"rewritten":"ok"}');
+  });
+});
+
+describe("Anthropic provider, an answer in several blocks", () => {
+  it("joins its texts, as when it is streamed", async () => {
+    mockAnthropicAnswer([
+      { type: "text", text: '{"rewritten":' },
+      { type: "text", text: '"ok"}' },
+    ]);
+
+    const result = await new AnthropicProvider("test-key").generate(EMPTY_CHECK_REQUEST);
 
     expect(result.text).toBe('{"rewritten":"ok"}');
   });

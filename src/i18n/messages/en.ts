@@ -63,6 +63,12 @@ export const en = {
     "Use --redact-secrets to redact it automatically or --force to continue.",
   "reprompt.inputMissing": () =>
     `No input provided. Use ${commandName()} --help to see the options.`,
+  "reprompt.unreadInput": ({ read, unread }) =>
+    `Only ${read} is rewritten. Not read: ${unread}. To send everything, put it in one text.`,
+  "reprompt.source.clipboard": () => "the clipboard",
+  "reprompt.source.file": () => "the file",
+  "reprompt.source.argument": () => "the text of the command",
+  "reprompt.source.stdin": () => "anything sent through “|” or “<”",
   "reprompt.profileDetected": ({ profile }) => `Detected profile: ${profile}`,
   "reprompt.copied": () => "Result copied to the clipboard.",
   "reprompt.positiveInteger": ({ label }) => `${label} must be a strictly positive integer.`,
@@ -76,7 +82,6 @@ export const en = {
   "stats.reasoning": () => "Reasoning",
   "stats.totalOutput": () => "Total output",
   "stats.estimatedCost": () => "Estimated cost",
-  "stats.unavailable": () => "unavailable",
   "stats.provider": () => "Provider",
   "stats.model": () => "Model",
   "stats.quality": () => "Quality",
@@ -91,8 +96,26 @@ export const en = {
   "list.profiles.local": () => "Local profiles",
   "list.profiles.localNone": () =>
     `  No local profile yet. Create one with “${commandName()} profiles add”.`,
-  "list.profiles.invalid": () => "Unreadable local files",
+  "list.profiles.invalid": () => "Local files not used",
   "profiles.invalidFile": ({ path, detail }) => `Local profile skipped: ${path} — ${detail}`,
+  "profiles.problem.builtin": ({ id }) =>
+    `The name “${id}” is taken by one of Reqraft's own profiles, so this file is not used. To keep it, rename it and change the “id” written inside as well. Otherwise, it can be deleted.`,
+  "profiles.problem.fileName": ({ ending }) =>
+    `Reqraft does not accept this file name. It takes lowercase letters, digits and dashes, as in “support-client${ending}”, and the same name in the “id” written inside.`,
+  "profiles.problem.ending": ({ ending }) =>
+    `This file holds a profile, but its name has to end with “${ending}” for Reqraft to use it.`,
+  "profiles.problem.mismatch": ({ id, declared }) =>
+    `This file is named “${id}”, but the “id” written inside is “${declared}”. It has to be the same name in both places.`,
+  "profiles.problem.fields": ({ fields }) =>
+    `Reqraft cannot use this file. To correct or complete inside it: ${fields}.`,
+  "profiles.problem.content": () =>
+    "Reqraft cannot read this file. A brace, a comma or a quotation mark may be missing.",
+  "profiles.problem.encoding": () =>
+    "This file is not saved as UTF-8, and its accents would be lost. Save it as UTF-8.",
+  "profiles.problem.access": () =>
+    "Reqraft could not open this file or folder. Its permissions need checking.",
+  "profiles.problem.project": ({ id }) =>
+    `This project has its own “${id}” profile, and it is the one used here.`,
   "tui.command.profileSave": () => "save",
   "tui.help.group.profiles": () => "Local profiles",
   "tui.picker.newProfile": () => "New local profile…",
@@ -107,6 +130,7 @@ export const en = {
   "tui.profileActions.delete": () => "Delete",
   "tui.profileActions.create": () => NEW_LOCAL_PROFILE,
   "tui.profileActions.builtinLocked": () => "built-in profile",
+  "tui.profileActions.projectLocked": () => "project profile",
   "tui.profileForm.titleCreate": () => NEW_LOCAL_PROFILE,
   "tui.profileForm.titleEdit": ({ id }) => `Edit “${id}”`,
   "tui.profileForm.titleDuplicate": ({ id }) => `Duplicate “${id}”`,
@@ -123,7 +147,7 @@ export const en = {
   "tui.profileForm.empty": () => "(empty)",
   "tui.profileForm.required": () => "This field is required.",
   "tui.profileForm.idInvalid": () =>
-    "Invalid id: lowercase letters, digits and dashes, and different from a built-in profile.",
+    "Invalid or reserved id: lowercase letters, digits and dashes, 64 characters at most.",
   "tui.profileForm.levelInvalid": () => "Invalid level.",
   "tui.profileForm.saving": () => "Saving…",
   "tui.profile.saved": ({ id }) => `Profile “${id}” saved`,
@@ -134,11 +158,11 @@ export const en = {
   "cli.profiles.edit.description": () => "Edit a local profile",
   "cli.profiles.edit.id": () => "Local profile id",
   "cli.profiles.duplicate.description": () => "Duplicate a profile into a new local one",
-  "cli.profiles.duplicate.source": () => "Source profile (built-in or local)",
+  "cli.profiles.duplicate.source": () => "Source profile (built-in, project or local)",
   "cli.profiles.duplicate.target": () => "Id of the new local profile",
   "cli.profiles.duplicate.name": () => "Display name of the copy",
   "cli.profiles.export.description": () => "Export a profile as portable JSON",
-  "cli.profiles.export.id": () => "Profile to export (built-in or local)",
+  "cli.profiles.export.id": () => "Profile to export (built-in, project or local)",
   "cli.profiles.export.output": () => "Write to a file instead of standard output",
   "cli.profiles.export.as": () => "Id carried by the exported document",
   "profile.origin.builtin": () => "Built-in",
@@ -168,6 +192,7 @@ export const en = {
   "profiles.edit.needsTerminal": () =>
     `“${commandName()} profiles edit” needs an interactive terminal. Use “${commandName()} profiles add --file” for a non-interactive replacement.`,
   "profiles.duplicate.usage": () => `Usage: ${commandName()} profiles duplicate <source> <new-id>`,
+  "profiles.duplicate.nameEmpty": () => "The display name cannot be empty.",
   "profiles.duplicate.done": ({ source, id, path }) =>
     `Profile “${source}” duplicated into local profile “${id}” (${path})`,
   "profiles.duplicate.flattened": ({ source }) =>
@@ -178,21 +203,24 @@ export const en = {
   "profiles.export.written": ({ id, path }) => `Profile “${id}” exported to ${path}`,
   "profiles.export.unwritable": ({ path }) => `Cannot write to ${path}.`,
   "profiles.add.title": () => NEW_LOCAL_PROFILE,
-  "profiles.add.subtitle": () => "Five questions, then a JSON file in the profiles directory",
+  "profiles.add.subtitle": () => "Six questions, then a JSON file in the profiles directory",
   "profiles.add.id": () => "Identifier (lowercase letters, digits and dashes)",
   "profiles.add.name": () => "Display name",
   "profiles.add.description": () => "Short description",
   "profiles.add.level": () => "Default level",
-  "profiles.add.instructions": () => "Instructions given to the model",
+  "profiles.add.instructions": () => "Instructions given to the model (an empty line to finish)",
   "profiles.add.required": () => "This answer is required.",
   "profiles.add.idInvalid": () =>
-    "Invalid identifier: lowercase letters, digits and dashes only, and different from a built-in profile or “auto”.",
+    "Invalid or reserved identifier: lowercase letters, digits and dashes only, 64 characters at most, and different from a built-in profile or “auto”.",
   "profiles.add.idTaken": ({ id }) => `The local profile “${id}” already exists.`,
   "profiles.add.levelInvalid": ({ allowed }) => `Invalid level. Accepted values: ${allowed}.`,
   "profiles.add.abandoned": () => "Too many invalid answers: creation abandoned.",
+  "profiles.add.cancelled": () => "Creation cancelled.",
   "profiles.add.needsTerminal": () =>
     `“${commandName()} profiles add” needs an interactive terminal. Without one, use “${commandName()} profiles add --file <path>”.`,
   "profiles.add.fileUnreadable": ({ path }) => `Unreadable profile file: ${path}`,
+  "profiles.add.fileNotText": ({ path }) =>
+    `${path} is not a text file, or is not saved as UTF-8. Save it as UTF-8, then try again.`,
   "profiles.add.fileInvalid": ({ path, detail }) => `Invalid profile in ${path}: ${detail}`,
   "profiles.add.created": ({ id, path }) => `Local profile “${id}” created in ${path}`,
   "profiles.remove.usage": () => `Usage: ${commandName()} profiles remove <id>`,
@@ -209,7 +237,14 @@ export const en = {
   "list.models.title": () => "Models",
   "list.models.subtitle": () => "Recommended models by provider",
   "config.setUsage": () => `Usage: ${commandName()} config set <key> <value>`,
-  "config.unknownAction": ({ action }) => `Unknown action: ${action}. Actions: get, set, path`,
+  "config.unknownAction": ({ action }) =>
+    `Unknown action: ${action}. Actions: get, set, path, setup`,
+  "config.modelFollows": ({ model }) =>
+    `defaultModel = ${model} (the model recommended for this provider)`,
+  "config.modelKept": ({ model }) =>
+    `defaultModel is still ${model}. Set the model your endpoint serves with “${commandName()} config set defaultModel <model>”.`,
+  "config.modelMismatch": ({ model, owner, provider, providerCommand, modelCommand }) =>
+    `${model} is a model of ${owner}, and the provider is ${provider}. Change one of them with “${providerCommand}” or “${modelCommand}”.`,
   "config.unknownKey": ({ key }) => `Unknown key: ${key}`,
   "doctor.subtitle": () => "Configuration and provider status",
   "doctor.configuration": () => "Configuration",
@@ -223,11 +258,15 @@ export const en = {
   "doctor.apiKeys": () => "API keys",
   "doctor.configured": () => "configured",
   "doctor.notConfigured": () => "not configured",
+  "doctor.keyLocked": () => "locked in the system keychain",
   "doctor.providers": () => "Providers",
   "doctor.configurationValue": () => "configuration",
   "doctor.missing": ({ value }) => `missing ${value}`,
+  "doctor.addressInvalid": () => "address without http:// or https://",
   "doctor.error": () => "error",
-  "auth.invalidProvider": () => "Invalid provider.",
+  "auth.invalidProvider": ({ providers }) =>
+    `Unknown provider, or one that takes no key. These take one: ${providers}.`,
+  "auth.missingProvider": ({ providers }) => `Name the provider. These take a key: ${providers}.`,
   "auth.invalidAction": () => "Invalid action: login, logout or status.",
   "auth.login.title": ({ provider }) => `Connect to ${provider}`,
   "auth.login.subtitle": () => "Secure system storage",
@@ -242,11 +281,14 @@ export const en = {
   "auth.login.envAdvice": () =>
     "Remove that variable if it contains an old key, then restart your terminal.",
   "auth.logout.done": ({ provider }) => `${provider} key removed from secure storage.`,
+  "auth.logout.nothing": ({ provider }) =>
+    `No ${provider} key in secure storage: nothing to remove.`,
   "auth.status.title": () => "API keys",
   "auth.status.subtitle": () => "Active source for each provider",
   "auth.source.environment": () => "environment variable",
   "auth.source.invalidEnvironment": () => "invalid environment variable (placeholder value)",
   "auth.source.secureStorage": () => "secure storage",
+  "auth.source.locked": () => "secure storage, locked",
   "auth.source.notConfigured": () => "not configured",
   "auth.placeholder": () => "This value looks like a placeholder, not a real API key.",
   "auth.placeholderEnv": ({ envName }) =>
@@ -260,6 +302,10 @@ export const en = {
   "alias.remove": ({ name }) => `Alias to remove: ${name}`,
   "alias.shell": ({ shell }) => `Shell: ${shell}`,
   "alias.file": ({ path }) => `File: ${path}`,
+  "alias.lineReplaced": ({ name, line, text }) =>
+    `“${name}” is already defined on line ${String(line)}. That line will be replaced:\n  ${text}`,
+  "alias.lineHidden": ({ name, line, text }) =>
+    `“${name}” is already defined on line ${String(line)}. That definition will no longer apply:\n  ${text}`,
   "alias.dryRun": () => "\n[--dry-run] No changes applied.",
   "alias.plannedContent": () => "Planned content:",
   "alias.confirmApply": () => "Apply the change? (y/N) ",
@@ -337,8 +383,9 @@ export const en = {
   "init.internalProviderId": () => "Internal provider id",
   "init.customProviderName": () => "Custom provider name",
   "init.localServer": () => "Local server",
-  "init.apiKeyEnv": () => "Environment variable containing the key (optional)",
-  "init.customHeaders": () => "Custom JSON headers (optional)",
+  "init.apiKeyEnv": () => "Name of the environment variable that holds the key (optional)",
+  "init.customHeaders": () =>
+    "Custom JSON headers (optional, written in plain text to config.json)",
   "init.modelId": () => "Model id",
   "init.modelRequired": () => "Enter the id of the model to use.",
   "init.manualModel": () => "Enter a model id manually",
@@ -358,8 +405,14 @@ export const en = {
   "init.keyDetectedIn": ({ envName }) => `detected in ${envName}`,
   "init.keyNotDetectedIn": ({ envName }) => `not detected in ${envName}`,
   "init.headersInvalid": () => "Custom headers must be a JSON object.",
+  "init.idInvalid": () => "The identifier only accepts lowercase letters, digits and hyphens.",
+  "init.baseUrlInvalid": () => "The base URL must start with http:// or https://.",
+  "init.apiKeyEnvInvalid": () =>
+    "Give the name of the variable, not the key: letters, digits and underscores, as in GATEWAY_API_KEY.",
   "init.yourChoice": () => "Your choice",
   "init.invalidChoice": () => "Invalid choice.",
+  "init.yesByDefault": () => "Y/n",
+  "init.noByDefault": () => "y/N",
   "init.yesNo": () => "Answer yes or no.",
   "tui.loading": () => "loading",
   "tui.configuration": () => "Configuration",
@@ -421,12 +474,42 @@ export const en = {
   "error.credit.title": () => "Insufficient credit",
   "error.credit.message": ({ provider }) => `The ${provider} account has no credit left.`,
   "error.credit.action": () => "Add provider credit before trying again.",
+  "error.spendLimit.title": () => "Spending limit reached",
+  "error.spendLimit.message": ({ provider }) =>
+    `The ${provider} account has reached its spending limit.`,
+  "error.spendLimit.action": () =>
+    "Raise the limit in your account, or wait until it starts again.",
+  "error.textTooLong.title": () => "Too long for this model",
+  "error.textTooLong.message": () =>
+    "The text, with the room kept for the answer, is more than this model accepts.",
+  "error.textTooLong.action": () =>
+    "Shorten the text, choose a model that accepts more, or lower the output limit if you set one.",
+  "error.outputLimitRefused.title": () => "Output limit rejected",
+  "error.outputLimitRefused.message": () =>
+    "This model does not accept the output limit asked for.",
+  "error.outputLimitRefused.action": () =>
+    `Give a lower one with --max-output-tokens, or for every request with “${commandName()} config set maxOutputTokens <number>”.`,
+  "error.accessDenied.action": ({ provider }) =>
+    `Check what the key may do, and the limits of the account at ${provider}. A country or a text that is not accepted gets the same answer.`,
   "error.rateLimit.title": () => "Rate limit reached",
   "error.rateLimit.message": ({ provider }) => `${provider} is temporarily limiting requests.`,
   "error.rateLimit.action": () => "Wait a few seconds, then generate again.",
   "error.unavailable.title": () => "Provider unavailable",
   "error.unavailable.message": ({ provider }) => `${provider} is temporarily unavailable.`,
   "error.unavailable.action": () => "Try again in a few moments.",
+  "error.modelUnknown.title": () => "Model not found",
+  "error.modelUnknown.message": ({ provider, model }) =>
+    `${provider} has no model “${model}”, or this account cannot write text with it.`,
+  "error.modelUnknown.action": () =>
+    `Choose another one with --model, or for every request with “${commandName()} config set defaultModel <model>”.`,
+  "error.modelUnknown.list": () => `“${commandName()} models” lists some.`,
+  "error.endpointNotFound.title": () => "Address not found",
+  "error.endpointNotFound.message": ({ provider, httpStatus }) => {
+    const status = httpStatus === undefined ? "" : ` (HTTP ${String(httpStatus)})`;
+    return `${provider} finds nothing at the address set for it${status}.`;
+  },
+  "error.endpointNotFound.action": () =>
+    `Check the address with “${commandName()} init”, or in the RP_OPENAI_COMPATIBLE_BASE_URL environment variable: it often ends with /v1. If it is right, try another model with --model.`,
   "error.rejected.title": () => "Request rejected",
   "error.rejected.message": ({ provider, httpStatus }) =>
     `Request rejected by ${provider} (HTTP ${String(httpStatus)}).`,
@@ -434,41 +517,94 @@ export const en = {
     `Check the model and configuration with “${commandName()} doctor”, then retry.`,
   "error.missingKey.title": () => "API key missing",
   "error.missingKey.message": ({ provider }) => `No API key is configured for ${provider}.`,
-  "error.missingKey.action": ({ provider }) =>
-    `Run “${commandName()} auth login ${provider}” to configure it.`,
+  "error.missingKey.action": ({ provider, envName }) =>
+    `Run “${commandName()} auth login ${provider}” to add it, or put it in the ${envName} environment variable.`,
+  "error.keyLocked.title": () => "API key locked",
+  "error.keyLocked.message": ({ provider }) =>
+    `The system keychain holds the ${provider} API key, but did not give it.`,
+  "error.keyLocked.action": () =>
+    "Unlock the keychain, or allow access when the system asks, then try again.",
+  "error.missingEndpoint.title": () => "Address missing",
+  "error.missingEndpoint.message": () => "No address is configured for the compatible endpoint.",
+  "error.missingEndpoint.action": () =>
+    `Run “${commandName()} init” to add it, or put it in the RP_OPENAI_COMPATIBLE_BASE_URL environment variable.`,
+  "error.endpointInvalid.title": () => "Invalid address",
+  "error.endpointInvalid.message": () =>
+    "The address of the compatible endpoint must start with http:// or https://.",
+  "error.endpointInvalid.action": () =>
+    `Run “${commandName()} init” to correct it, or correct the RP_OPENAI_COMPATIBLE_BASE_URL environment variable.`,
   "error.request.cancelled": () => "Generation cancelled.",
   "error.request.timeout": ({ timeoutMs }) =>
     `The provider did not respond within ${String(timeoutMs)} ms.`,
   "error.result.empty": () =>
-    "The model reached its output limit without producing visible text. Try a higher limit or a faster model.",
+    "The model returned no usable text. Try again, with a higher output limit or another model if needed.",
   "error.internal.unexpected": () => "An unexpected error occurred.",
   "error.clipboard.read": () => "Unable to read the clipboard.",
   "error.clipboard.write": () => "Unable to write to the clipboard.",
   "error.input.file": ({ path }) => `Unable to read file ${path}.`,
+  "error.input.fileNotText": ({ path }) =>
+    `${path} is not a text file, or is not saved as UTF-8. Nothing was sent. Save it as UTF-8, then try again.`,
+  "error.input.stdinNotText": () =>
+    "What Reqraft received is not text in UTF-8. Nothing was sent. Save your text as UTF-8 in a file, then give it with --file.",
   "error.config.invalid": ({ path }) => `The configuration file is invalid: ${path}.`,
+  "error.config.invalidKeys": ({ keys, path }) =>
+    `This version of Reqraft cannot read ${keys} in the configuration file: ${path}.`,
+  "error.config.setAgain": ({ key }) =>
+    `Set it again with “${commandName()} config set ${key} <value>”, or start over with “${commandName()} init --reset”.`,
+  "error.config.correct": () =>
+    `Correct the file, or start over with “${commandName()} init --reset”.`,
   "error.config.valueInvalid": ({ key, expected }) =>
     `Invalid value for ${key}. Expected: ${expected}.`,
+  "error.config.positiveInteger": () => "a whole number above 0",
+  "error.config.modelId": () => "the id of a model",
   "error.runtime.optionInvalid": ({ label }) => `${label} must be a strictly positive integer.`,
   "error.alias.nameEmpty": () => "The alias name cannot be empty.",
   "error.alias.nameInvalid": ({ name }) => `The alias name “${name}” contains invalid characters.`,
   "error.alias.nameReserved": ({ name }) => `The alias name “${name}” is reserved or unsafe.`,
   "error.alias.exists": ({ name, path }) => `The alias “${name}” already exists in ${path}.`,
+  "error.alias.nameTaken": ({ name, path, line, text }) =>
+    `“${name}” is already defined on line ${String(line)} of ${path}: ${text}\nChoose another name, or remove that definition.`,
   "error.alias.notFound": ({ name, path }) => `The alias “${name}” does not exist in ${path}.`,
-  "error.alias.fileEncoding": ({ path }) =>
-    `${path} is not saved as UTF-8, and changing it would garble it. Save it as UTF-8, then try again.`,
+  "error.alias.fileEncoding": ({ path, line }) =>
+    `${path} is not saved as UTF-8 (see line ${String(line)}), and changing it would garble it. Save it as UTF-8, then try again.`,
+  "error.alias.fileUnwritable": ({ path }) =>
+    `Cannot write to ${path}. Nothing was changed: check that you may edit this file, then try again.`,
+  "error.alias.blockDamaged": ({ path, line, begin, end }) =>
+    `The block of Reqraft aliases in ${path} is damaged: see line ${String(line)}. It must start with “${begin}”, end with “${end}” and appear only once. Nothing was changed: correct the file, then try again.`,
   "error.profile.unknown": ({ profile }) => `Unknown profile: ${profile}.`,
+  "error.profile.unusable": ({ path, reason }) => `The profile ${path} cannot be used. ${reason}`,
+  "error.profile.fileExists": ({ path }) =>
+    `${path} already exists: nothing was written. Move or rename that file, then try again.`,
+  "error.profile.notDeleted": ({ path }) => `Cannot delete ${path}.`,
+  "error.profile.notOpened": ({ path }) =>
+    `No application could open this file. It is here: ${path}`,
   "error.level.invalid": ({ level }) =>
     `Invalid level: ${level}. Choose minimal, standard or complete.`,
+  "error.fidelity.invalid": ({ fidelity }) =>
+    `Invalid fidelity mode: ${fidelity}. Choose permissive, balanced or strict.`,
   "error.provider.unsupported": ({ provider }) => `Unsupported provider: ${provider}.`,
+  "error.listedBy": ({ command }) => `“${commandName()} ${command}” lists the existing ones.`,
   "error.provider.network": ({ provider }) =>
     `${provider} is unreachable. Check the network connection and provider base URL, then retry.`,
+  "error.provider.silent": ({ provider }) =>
+    `${provider} sent nothing for 5 minutes. Reqraft cannot wait longer than that, whatever time limit is set. Choose a faster model, or shorten the text.`,
   "error.credential.placeholder": () => "This value looks like a placeholder, not a real API key.",
+  "error.credential.controlCharacter": () =>
+    "This key contains a line break or another invisible character. Copy it again, then retry.",
+  "error.credential.controlCharacterEnv": ({ envName }) =>
+    `The key in ${envName} contains a line break or another invisible character. Copy it again, then retry.`,
   "error.credential.placeholderEnv": ({ envName }) =>
     `${envName} contains an invalid placeholder. Correct or remove it before restarting Reqraft.`,
   "error.credential.storage": ({ provider, envName }) =>
     `Secure credential storage is unavailable for ${provider}. Use the ${envName} environment variable instead.`,
   "error.credential.storageTimeout": ({ provider, seconds }) =>
-    `The macOS keychain did not respond within ${String(seconds)} seconds for the ${provider} key. Unlock the keychain, then try again.`,
+    `The system keychain did not respond within ${String(seconds)} seconds for the ${provider} key. Unlock the keychain, then try again.`,
+  "error.command.extraArguments": ({ command, extra }) => `“${command}” does not take “${extra}”.`,
+  "error.command.keyArgument": ({ command }) =>
+    `“${command}” takes the provider alone: it asks for the key next, without showing it.`,
+  "error.command.available": ({ commands }) => `Available here: ${commands}.`,
+  "error.command.quoteText": ({ firstWord }) =>
+    `To rewrite a text that starts with “${firstWord}”, put it all in quotes.`,
   "profile.clean.description": () => "Spelling, grammar and light clarification without expansion.",
   "profile.code.description": () => "Optimized for software development agents.",
   "profile.debug.description": () => "Optimized for bug analysis and fixes.",
@@ -494,10 +630,19 @@ export const en = {
   "model.deepseek-v4-pro.description": () => "High-quality alternative.",
   "model.mistral-small-2603.description": () => "Effective for code and fast prompt rewriting.",
   "cli.invalidCommand": () => `Invalid command or option. Use ${commandName()} --help for usage.`,
+  "cli.unknownOption": ({ option }) =>
+    `Unknown option: ${option}. Add --help to the same command to see its options.`,
+  "cli.unknownOptionSuggested": ({ option, suggestion }) =>
+    `Unknown option: ${option}. Did you mean ${suggestion}?`,
+  "cli.textWithDash": () =>
+    `A text that starts with a dash reads as an option. Put a space before it: ${commandName()} " - fix this".`,
+  "cli.optionWithoutValue": ({ option }) => `${option} needs a value.`,
+  "cli.missingArgument": ({ argument }) =>
+    `<${argument}> is missing. Add --help to the same command to see what it takes.`,
   "cli.invalidLocale": () => "Invalid uiLocale. Expected auto, en or fr.",
   "opentui.entryMissing": () => "OpenTUI entry not found. Run `pnpm build`, then try again.",
   "opentui.bunRequired": () =>
-    `Interactive OpenTUI mode requires Bun. Install Bun or use \`${commandName()} "your prompt"\` in command mode.`,
+    `The interactive mode needs Bun, which was not found on this machine. Install it from https://bun.sh, then try again. ${commandName()} "your request" works without it.`,
   "quality.good": () => "Quality looks good",
   "quality.review": () => "Quality needs review",
   "quality.risky": () => "Quality is risky",
@@ -511,13 +656,15 @@ export const en = {
     `Paths that were not in your request: ${paths}.`,
   "quality.inventedCommands": ({ commands }: { commands: string }) =>
     `Commands that were not in your request: ${commands}.`,
+  "quality.alteredCodeBlocks": ({ blocks }: { blocks: string }) =>
+    `Code blocks changed or missing in the reformulation: ${blocks}`,
   "quality.missingTechnicalTerms": ({ terms }: { terms: string }) =>
     `Technical terms missing from the reformulation: ${terms}.`,
   "quality.structuralInflation": () =>
     "Your request came back as a structured plan; check that nothing was added.",
   "quality.rewriteInstruction": () =>
     "The model asks for a rewrite instead of rewriting your text directly.",
-  "quality.outputTruncated": () => "The provider truncated the generated output.",
+  "quality.outputTruncated": () => "The answer was cut short; the text may be incomplete.",
   "quality.unstructuredResponse": () =>
     "The provider returned an unstructured response; the text was preserved.",
   "quality.modelWarning": ({ detail }) => detail,
@@ -578,13 +725,18 @@ export const en = {
   "tui.secret.message": ({ kinds }) =>
     `Nothing was sent: the prompt holds what looks like a secret (${kinds}).`,
   "tui.secret.action": () =>
-    `Remove it from the prompt, or mask it with a one-off ${commandName()} --redact-secrets command.`,
+    `Remove it from the prompt, or open the interface with “${commandName()} --redact-secrets” to mask secrets before they are sent.`,
   "tui.tooSmall.title": () => "Terminal too small",
   "tui.tooSmall.body": () => "Reqraft needs a little more space to render the editor reliably.",
   "tui.picker.current": () => "current",
   "tui.picker.search": () => "search:",
   "tui.picker.searchHint": () => "type to filter",
-  "tui.picker.noMatch": () => "no profile matches",
+  "tui.picker.noMatch.profile": () => "no profile matches",
+  "tui.picker.noMatch.level": () => "no level matches",
+  "tui.picker.noMatch.provider": () => "no provider matches",
+  "tui.picker.noMatch.model": () => "no model matches",
+  "tui.picker.modelHint": () => "type the name of the model",
+  "tui.picker.useModel": ({ model }) => `Use “${model}”`,
   "tui.picker.range": ({ from, to, total }: { from: string; to: string; total: string }) =>
     `${from}–${to} of ${total}`,
   "tui.palette.title": () => "Commands",

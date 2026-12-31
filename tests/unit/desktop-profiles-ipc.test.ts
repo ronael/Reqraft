@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,7 +9,8 @@ import {
   type IpcEventLike,
   type IpcMainLike,
 } from "@/apps/desktop/main/ipc.js";
-import { setMainLocale } from "@/apps/desktop/main/i18n.js";
+import { resolveMainLocale, setMainLocale } from "@/apps/desktop/main/i18n.js";
+import { announceProfileChanges } from "@/apps/desktop/main/profile-changes.js";
 import { IPC_CHANNELS } from "@/apps/desktop/shared/ipc-channels.js";
 import type {
   ProfileCatalogResponse,
@@ -17,10 +18,15 @@ import type {
   ProfileExportResponse,
   ProfileMutationResponse,
 } from "@/apps/desktop/shared/ipc-contract.js";
+import { createDesktopTranslator } from "@/i18n/desktop/index.js";
 import { createTranslator } from "@/i18n/translate.js";
 import { BUILTIN_PROFILES } from "@/profiles/builtins.js";
 import { resetProfileCatalog } from "@/profiles/catalog.js";
-import { createLocalProfile, readLocalProfile } from "@/profiles/local-store.js";
+import {
+  createLocalProfile,
+  PROFILE_FILE_EXTENSION,
+  readLocalProfile,
+} from "@/profiles/local-store.js";
 import { parseCustomProfile, type CustomProfile } from "@/profiles/custom.js";
 
 /**
@@ -62,25 +68,45 @@ const LOCAL: CustomProfile = {
   instructions: "Réponds avec empathie, cite le numéro de ticket.",
 };
 
+function surface(isGone: boolean) {
+  return { isDestroyed: () => isGone, webContents: { send: vi.fn() } };
+}
+
 let profilesDir: string;
 let exportDir: string;
 let ipcMain: FakeIpcMain;
 let savedConfig: Config;
+/** The windows of the application: two that exist, hidden or not, and one that is gone. */
+let surfaces: ReturnType<typeof surface>[];
 
 function harness(
-  options: { config?: Config; saveDialog?: () => Promise<string | undefined> } = {},
+  options: {
+    config?: Config;
+    loadConfig?: () => Promise<Config>;
+    saveDialog?: () => Promise<string | undefined>;
+  } = {},
 ) {
   savedConfig = options.config ?? { ...DEFAULT_CONFIG, defaultProvider: "mock" };
   ipcMain = new FakeIpcMain();
+  surfaces = [surface(false), surface(false), surface(true)];
   registerIpcHandlers({
-    ipcMain,
+    ipcMain: announceProfileChanges(ipcMain, () => surfaces),
     clipboard: { writeText: vi.fn(), readText: () => "" },
-    loadConfig: () => Promise.resolve(savedConfig),
-    saveConfig: () => Promise.resolve(),
+    loadConfig: options.loadConfig ?? (() => Promise.resolve(savedConfig)),
+    saveConfig: (config) => {
+      savedConfig = config;
+      return Promise.resolve();
+    },
+    configFileExists: () => true,
     hydrateCredentials: () => Promise.resolve(),
+    isCredentialStored: () => Promise.resolve(false),
     env: {},
     profilesDir,
     showSaveDialog: options.saveDialog ?? (() => Promise.resolve(undefined)),
+    // As the app does it, less its windows: see `showChosenLocale`.
+    onUiLocaleChosen: (uiLocale) => {
+      setMainLocale(resolveMainLocale(uiLocale, {}));
+    },
   });
   return ipcMain;
 }
@@ -110,6 +136,20 @@ describe("profiles:catalog", () => {
       id: "auto",
       origin: "auto",
     });
+  });
+
+  it("names the profile a rewrite uses when nobody chose one", async () => {
+    harness({ config: { ...DEFAULT_CONFIG, defaultProfile: "writing" } });
+    expect((await catalog()).defaultProfile).toBe("writing");
+  });
+
+  it("still lists the profiles when the configuration cannot be read", async () => {
+    harness({ loadConfig: () => Promise.reject(new Error("unreadable")) });
+
+    const response = await catalog();
+
+    expect(response.entries.length).toBeGreaterThan(1);
+    expect(response.defaultProfile).toBe("auto");
   });
 
   it("lists built-in and local profiles with their origin", async () => {
@@ -152,13 +192,29 @@ describe("profiles:catalog", () => {
     expect(JSON.stringify(response)).not.toContain("instructions");
   });
 
-  it("reports a local file the catalogue could not load", async () => {
-    await createLocalProfile(LOCAL, { profilesDir });
-    harness();
-    const response = await catalog();
-    // Nothing broken here, but the field exists and is carried through.
-    expect(Array.isArray(response.problems)).toBe(true);
-  });
+  it.each([
+    { locale: "en" as const, said: "The name “expert” is taken by one of Reqraft's own profiles" },
+    { locale: "fr" as const, said: "Le nom « expert » est déjà pris par un profil de Reqraft" },
+  ])(
+    "says why a local file is not used, in the interface's language ($locale)",
+    async (example) => {
+      const file = path.join(profilesDir, `expert${PROFILE_FILE_EXTENSION}`);
+      await writeFile(file, JSON.stringify({ ...LOCAL, id: "expert" }));
+      setMainLocale(example.locale);
+      harness();
+
+      const { problems } = await catalog();
+
+      expect(problems).toEqual([
+        {
+          id: "expert",
+          path: file,
+          kind: "invalid",
+          detail: expect.stringContaining(example.said) as string,
+        },
+      ]);
+    },
+  );
 });
 
 describe("profiles:read", () => {
@@ -279,7 +335,7 @@ describe("profiles:save", () => {
           instructions: "Détourné.",
         },
       }),
-    ).rejects.toThrow(/built-in/);
+    ).rejects.toThrow("Reqraft did not accept this value.");
   });
 
   it("rejects an unknown field rather than ignoring it", async () => {
@@ -367,6 +423,102 @@ describe("profiles:duplicate", () => {
         targetId: "auto-copy",
       }),
     ).rejects.toThrow();
+  });
+});
+
+describe("every other surface", () => {
+  it("receives the new catalogue after a creation, a change, a copy and a deletion", async () => {
+    harness();
+    const { id, name, description, instructions } = LOCAL;
+    const profile = {
+      id,
+      name,
+      description,
+      extends: "clean",
+      defaultLevel: "standard",
+      instructions,
+    };
+    const requests = [
+      [IPC_CHANNELS.profileSave, { mode: "create", profile }],
+      [IPC_CHANNELS.profileSave, { mode: "update", profile: { ...profile, name: "Support" } }],
+      [IPC_CHANNELS.profileDuplicate, { sourceId: profile.id, targetId: "support-copy" }],
+      [IPC_CHANNELS.profileDelete, { id: "support-copy" }],
+    ] as const;
+
+    for (const [channel, request] of requests) {
+      const response = (await ipcMain.invoke(channel, request)) as ProfileMutationResponse;
+      for (const { webContents } of surfaces.slice(0, 2)) {
+        expect(webContents.send).toHaveBeenLastCalledWith(
+          IPC_CHANNELS.profilesChanged,
+          response.catalog,
+        );
+      }
+    }
+    expect(surfaces.map(({ webContents }) => webContents.send.mock.calls.length)).toEqual([
+      requests.length,
+      requests.length,
+      0,
+    ]);
+  });
+
+  it.each([
+    ["the settings", IPC_CHANNELS.configWrite, { defaultProfile: "writing" }],
+    [
+      "the setup",
+      IPC_CHANNELS.onboardingComplete,
+      { provider: "mistral", model: "mistral-small", profile: "writing", level: "standard" },
+    ],
+  ])("receives the default profile chosen in %s", async (_name, channel, request) => {
+    harness();
+
+    await ipcMain.invoke(channel, request);
+
+    for (const { webContents } of surfaces.slice(0, 2)) {
+      await vi.waitFor(() => {
+        expect(webContents.send).toHaveBeenCalledTimes(1);
+      });
+      const [sentOn, sent] = webContents.send.mock.calls[0] as [string, ProfileCatalogResponse];
+      expect(sentOn).toBe(IPC_CHANNELS.profilesChanged);
+      expect(sent).toEqual(await catalog());
+      expect(sent.defaultProfile).toBe("writing");
+    }
+    expect(surfaces[2]?.webContents.send).not.toHaveBeenCalled();
+  });
+
+  it("describes the profiles in the language chosen in the setup", async () => {
+    harness();
+    const before = (await catalog()).entries.map(({ description }) => description);
+
+    await ipcMain.invoke(IPC_CHANNELS.onboardingComplete, {
+      provider: "mistral",
+      model: "mistral-small",
+      profile: "auto",
+      level: "standard",
+      uiLocale: "fr",
+    });
+
+    await vi.waitFor(() => {
+      expect(surfaces[0]?.webContents.send).toHaveBeenCalledTimes(1);
+    });
+    const [, sent] = surfaces[0]?.webContents.send.mock.calls[0] as [
+      string,
+      ProfileCatalogResponse,
+    ];
+    expect(sent.entries[0]?.description).toBe(
+      createDesktopTranslator("fr")("main.autoProfileDescription"),
+    );
+    expect(sent.entries).toHaveLength(before.length);
+    for (const { description } of sent.entries) expect(before).not.toContain(description);
+  });
+
+  it("receives nothing when the change was refused, only read, or about something else", async () => {
+    harness();
+    await expect(ipcMain.invoke(IPC_CHANNELS.profileDelete, { id: "clean" })).rejects.toThrow();
+    await expect(ipcMain.invoke(IPC_CHANNELS.configWrite, { defaultProfile: 1 })).rejects.toThrow();
+    await ipcMain.invoke(IPC_CHANNELS.configWrite, { fidelityMode: "strict" });
+    await catalog();
+    await catalog();
+    expect(surfaces[0]?.webContents.send).not.toHaveBeenCalled();
   });
 });
 

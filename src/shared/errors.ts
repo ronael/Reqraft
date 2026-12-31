@@ -1,12 +1,18 @@
 import { supportsSecureCredentialStorage } from "@/auth/credentials.js";
+import { getConfigPath } from "@/config/paths.js";
+import { configKeys, MODEL_ID, POSITIVE_INTEGER } from "@/config/schema.js";
 import {
+  getProviderDefinition,
   getProviderEnvName,
+  isBuiltinProvider,
   isCredentialProvider,
   OPENAI_COMPATIBLE_PROVIDER_ID,
 } from "@/providers/catalog.js";
 import { ProviderError } from "@/providers/errors.js";
 import { ReqraftError, type ReqraftErrorCode } from "@/core/errors.js";
+import { profileProblemText } from "@/i18n/catalog-labels.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
+import { ProfileFileError } from "@/profiles/local-store.js";
 
 /**
  * A failure presented to the user.
@@ -25,23 +31,39 @@ export interface UiError {
 /**
  * Where a provider failure sends the person to fix it.
  *
- * These four next actions depend on the surface: a terminal names a command
+ * These next actions depend on the surface: a terminal names a command
  * (`rp auth login`, `rp doctor`), a window names the settings tab that does
  * the same. A surface passes its own; without one, the catalogue's wording,
  * written for the terminal, applies.
  */
 export interface ProviderAdvice {
-  /** The provider refused the key (401, 403). */
+  /** The provider refused the key (401). */
   keyRejected(provider: string): string;
   /** The same for a compatible endpoint, whose key comes from a variable. */
   endpointKeyRejected(): string;
-  /** No key is configured for the provider. */
-  keyMissing(provider: string): string;
+  /** No key is configured for the provider, whose variable is `envName`. */
+  keyMissing(provider: string, envName: string): string;
+  /** No address is configured for the compatible endpoint. */
+  endpointMissing(): string;
+  /** The address of the compatible endpoint is not one a request can go to. */
+  endpointInvalid(): string;
+  /** The compatible endpoint finds nothing at its address, or has no such model. */
+  endpointNotFound(): string;
+  /** The provider does not have the model asked for. */
+  modelUnknown(provider: string): string;
+  /** The model does not accept the output limit asked for. */
+  outputLimitRefused(): string;
   /** Any other refusal: the model or the configuration. */
   requestRejected(): string;
+  /**
+   * The person's own configuration file is refused, because of these keys if
+   * any. A window has nothing to add: its own dialog offers to start over.
+   */
+  configInvalid?(keys: readonly string[]): string;
+  /** The profile or the provider does not exist. A window shows the list. */
+  notInList?(list: "profiles" | "providers"): string;
 }
 
-const MISSING_KEY_PATTERN = /Clé API .* manquante/;
 const DEFAULT_TRANSLATOR = createTranslator("fr");
 
 /** The catalogue's advice, written for the CLI and the TUI. */
@@ -50,9 +72,23 @@ function terminalAdvice(t: Translator): ProviderAdvice {
     keyRejected: (provider) =>
       variableAdvice(provider, t) ?? t("error.apiKeyRejected.action", { provider }),
     endpointKeyRejected: () => t("error.apiKeyRejected.endpointAction"),
-    keyMissing: (provider) =>
-      variableAdvice(provider, t) ?? t("error.missingKey.action", { provider }),
+    keyMissing: (provider, envName) =>
+      variableAdvice(provider, t) ?? t("error.missingKey.action", { provider, envName }),
+    endpointMissing: () => t("error.missingEndpoint.action"),
+    endpointInvalid: () => t("error.endpointInvalid.action"),
+    endpointNotFound: () => t("error.endpointNotFound.action"),
+    modelUnknown: (provider) => {
+      const action = t("error.modelUnknown.action");
+      // `rp models` lists the providers' models, not what an endpoint serves.
+      return isCredentialProvider(provider) ? `${action} ${t("error.modelUnknown.list")}` : action;
+    },
+    outputLimitRefused: () => t("error.outputLimitRefused.action"),
     requestRejected: () => t("error.rejected.action"),
+    configInvalid: (keys) => {
+      const key = configKeys().find((known) => keys.length === 1 && known === keys[0]);
+      return key === undefined ? t("error.config.correct") : t("error.config.setAgain", { key });
+    },
+    notInList: (command) => t("error.listedBy", { command }),
   };
 }
 
@@ -66,7 +102,12 @@ function createBasicError(message: string, t: Translator): UiError {
   return { title: t("common.error"), message };
 }
 
-type ErrorMessageResolver = (error: ReqraftError, provider: string, t: Translator) => string;
+function refusedKeys(error: ReqraftError): string[] {
+  const keys = error.params?.keys;
+  return Array.isArray(keys) ? keys : [];
+}
+
+type ErrorMessageResolver = (error: ReqraftError, providerName: string, t: Translator) => string;
 
 const ERROR_MESSAGE_RESOLVERS: Partial<Record<ReqraftErrorCode, ErrorMessageResolver>> = {
   "request.cancelled": (_error, _provider, t) => t("error.request.cancelled"),
@@ -77,13 +118,31 @@ const ERROR_MESSAGE_RESOLVERS: Partial<Record<ReqraftErrorCode, ErrorMessageReso
   "clipboard.write_failed": (_error, _provider, t) => t("error.clipboard.write"),
   "input.file_unreadable": (error, _provider, t) =>
     t("error.input.file", { path: String(error.params?.path ?? "") }),
-  "config.invalid": (error, _provider, t) =>
-    t("error.config.invalid", { path: String(error.params?.path ?? "config.json") }),
+  "input.not_text": (error, _provider, t) => {
+    const path = error.params?.path;
+    // No path: the text came through standard input.
+    return typeof path === "string"
+      ? t("error.input.fileNotText", { path })
+      : t("error.input.stdinNotText");
+  },
+  "config.invalid": (error, _provider, t) => {
+    const path = String(error.params?.path ?? "config.json");
+    if (error instanceof ProfileFileError) {
+      return t("error.profile.unusable", { path, reason: profileProblemText(error.reason, t) });
+    }
+    const keys = refusedKeys(error);
+    return keys.length > 0
+      ? t("error.config.invalidKeys", { keys: keys.join(", "), path })
+      : t("error.config.invalid", { path });
+  },
   "config.value_invalid": (error, _provider, t) =>
     t("error.config.valueInvalid", {
       key: String(error.params?.key ?? ""),
-      expected: String(error.params?.expected ?? ""),
+      expected: String(error.params?.expected ?? "")
+        .replace(POSITIVE_INTEGER, t("error.config.positiveInteger"))
+        .replace(MODEL_ID, t("error.config.modelId")),
     }),
+  "config.not_saved": (_error, _provider, t) => t("init.savedMismatch"),
   "runtime.option_invalid": (error, _provider, t) =>
     t("error.runtime.optionInvalid", {
       label: error.params?.option === "timeout" ? t("reprompt.timeout") : t("reprompt.outputLimit"),
@@ -98,67 +157,266 @@ const ERROR_MESSAGE_RESOLVERS: Partial<Record<ReqraftErrorCode, ErrorMessageReso
       name: String(error.params?.name ?? ""),
       path: String(error.params?.path ?? ""),
     }),
+  "alias.name_taken": (error, _provider, t) =>
+    t("error.alias.nameTaken", {
+      name: String(error.params?.name ?? ""),
+      path: String(error.params?.path ?? ""),
+      line: Number(error.params?.line ?? 1),
+      text: String(error.params?.text ?? ""),
+    }),
   "alias.not_found": (error, _provider, t) =>
     t("error.alias.notFound", {
       name: String(error.params?.name ?? ""),
       path: String(error.params?.path ?? ""),
     }),
   "alias.file_encoding": (error, _provider, t) =>
-    t("error.alias.fileEncoding", { path: String(error.params?.path ?? "") }),
+    t("error.alias.fileEncoding", {
+      path: String(error.params?.path ?? ""),
+      line: Number(error.params?.line ?? 1),
+    }),
+  "alias.file_unwritable": (error, _provider, t) =>
+    t("error.alias.fileUnwritable", { path: String(error.params?.path ?? "") }),
+  "alias.block_damaged": (error, _provider, t) =>
+    t("error.alias.blockDamaged", {
+      path: String(error.params?.path ?? ""),
+      line: Number(error.params?.line ?? 1),
+      begin: String(error.params?.begin ?? ""),
+      end: String(error.params?.end ?? ""),
+    }),
   "profile.unknown": (error, _provider, t) =>
     t("error.profile.unknown", { profile: String(error.params?.profile ?? "") }),
+  "profile.id_taken": (error, _provider, t) =>
+    t("profiles.add.idTaken", { id: String(error.params?.profile ?? "") }),
+  "profile.file_exists": (error, _provider, t) =>
+    t("error.profile.fileExists", { path: String(error.params?.path ?? "") }),
+  "profile.not_written": (error, _provider, t) =>
+    t("profiles.export.unwritable", { path: String(error.params?.path ?? "") }),
+  "profile.not_deleted": (error, _provider, t) =>
+    t("error.profile.notDeleted", { path: String(error.params?.path ?? "") }),
+  "profile.not_opened": (error, _provider, t) =>
+    t("error.profile.notOpened", { path: String(error.params?.path ?? "") }),
   "level.invalid": (error, _provider, t) =>
     t("error.level.invalid", { level: String(error.params?.level ?? "") }),
+  "fidelity.invalid": (error, _provider, t) =>
+    t("error.fidelity.invalid", { fidelity: String(error.params?.fidelity ?? "") }),
   "provider.unsupported": (error, _provider, t) =>
     t("error.provider.unsupported", { provider: String(error.params?.provider ?? "") }),
+  "provider.none_available": (_error, _provider, t) => t("init.noProvider"),
+  "credential.empty": (_error, _provider, t) => t("auth.login.missing"),
   "credential.placeholder": (error, _provider, t) => {
     const envName = error.params?.envName;
+    if (error.params?.reason === "control-character") {
+      return typeof envName === "string"
+        ? t("error.credential.controlCharacterEnv", { envName })
+        : t("error.credential.controlCharacter");
+    }
     return typeof envName === "string"
       ? t("error.credential.placeholderEnv", { envName })
       : t("error.credential.placeholder");
   },
-  "credential.storage_unavailable": (error, provider, t) =>
+  "credential.storage_unavailable": (error, providerName, t) =>
     t("error.credential.storage", {
-      provider: String(error.params?.provider ?? provider),
+      provider: providerName,
       envName: String(error.params?.envName ?? ""),
     }),
-  "credential.storage_timeout": (error, provider, t) =>
+  "credential.storage_timeout": (error, providerName, t) =>
     t("error.credential.storageTimeout", {
-      provider: String(error.params?.provider ?? provider),
+      provider: providerName,
       seconds: Number(error.params?.seconds ?? 0),
     }),
-  "provider.request_failed": (error, provider, t) =>
-    t("error.provider.network", {
-      provider: String(error.params?.provider ?? provider),
-    }),
+  "provider.silent": (_error, providerName, t) =>
+    t("error.provider.silent", { provider: providerName }),
+  "provider.request_failed": (_error, providerName, t) =>
+    t("error.provider.network", { provider: providerName }),
+  "command.extra_arguments": (error, _provider, t) => {
+    const { command, extra, commands, firstWord } = error.params ?? {};
+    return [
+      t("error.command.extraArguments", { command: String(command), extra: String(extra) }),
+      ...(Array.isArray(commands) && commands.length > 0
+        ? [t("error.command.available", { commands: commands.join(", ") })]
+        : []),
+      t("error.command.quoteText", { firstWord: String(firstWord) }),
+    ].join(" ");
+  },
+  "command.key_argument": (error, _provider, t) =>
+    t("error.command.keyArgument", { command: String(error.params?.command) }),
+  "interactive.bun_missing": (_error, _provider, t) => t("opentui.bunRequired"),
+  "interactive.entry_missing": (_error, _provider, t) => t("opentui.entryMissing"),
 };
 
-function describeReqraftError(error: ReqraftError, provider: string, t: Translator): UiError {
-  const resolveMessage = ERROR_MESSAGE_RESOLVERS[error.errorCode];
-  return createBasicError(
-    resolveMessage?.(error, provider, t) ?? t("error.internal.unexpected"),
-    t,
-  );
+/** A provider as a sentence names it; a command takes its id. */
+function displayName(provider: string): string {
+  return isBuiltinProvider(provider) ? getProviderDefinition(provider).label : provider;
+}
+
+/** What the provider lacks to be called: its key, or an endpoint's address. */
+function describeMissingConfiguration(
+  { params }: ReqraftError,
+  t: Translator,
+  advice: ProviderAdvice,
+): UiError {
+  const provider = String(params?.provider ?? "");
+  if (provider === OPENAI_COMPATIBLE_PROVIDER_ID) {
+    return {
+      title: t("error.missingEndpoint.title"),
+      message: t("error.missingEndpoint.message"),
+      nextAction: advice.endpointMissing(),
+    };
+  }
+  return {
+    title: t("error.missingKey.title"),
+    message: t("error.missingKey.message", { provider: displayName(provider) }),
+    nextAction: advice.keyMissing(provider, String(params?.missing ?? "")),
+  };
+}
+
+/** A key that the keychain holds: there is nothing to add, on any surface. */
+function describeLockedKey({ params }: ReqraftError, t: Translator): UiError {
+  const provider = displayName(String(params?.provider ?? ""));
+  return {
+    title: t("error.keyLocked.title"),
+    message: t("error.keyLocked.message", { provider }),
+    nextAction: t("error.keyLocked.action"),
+  };
+}
+
+function describeReqraftError(
+  error: ReqraftError,
+  provider: string,
+  t: Translator,
+  advice: ProviderAdvice,
+): UiError {
+  if (error.errorCode === "provider.missing_configuration") {
+    return describeMissingConfiguration(error, t, advice);
+  }
+  if (error.errorCode === "credential.storage_locked") return describeLockedKey(error, t);
+  if (error.errorCode === "provider.endpoint_invalid") {
+    return {
+      title: t("error.endpointInvalid.title"),
+      message: t("error.endpointInvalid.message"),
+      nextAction: advice.endpointInvalid(),
+    };
+  }
+  const providerName = displayName(providerNamedBy(error) ?? provider);
+  const missingTarget = describeMissingTarget(error, provider, providerName, t, advice);
+  if (missingTarget !== undefined) return missingTarget;
+  const message = ERROR_MESSAGE_RESOLVERS[error.errorCode]?.(error, providerName, t);
+  const described = createBasicError(message ?? t("error.internal.unexpected"), t);
+  const nextAction = nextActionFor(error, advice);
+  return nextAction === undefined ? described : { ...described, nextAction };
+}
+
+function nextActionFor(error: ReqraftError, advice: ProviderAdvice): string | undefined {
+  if (error.errorCode === "profile.unknown") return advice.notInList?.("profiles");
+  if (error.errorCode === "provider.unsupported") return advice.notInList?.("providers");
+  // A project's file and a profile's raise the same error, and neither
+  // `rp config set` nor `rp init` writes them.
+  const isOwnConfig =
+    error.errorCode === "config.invalid" && error.params?.path === getConfigPath();
+  return isOwnConfig ? advice.configInvalid?.(refusedKeys(error)) : undefined;
+}
+
+/** A request sent to a model, or to an address, that is not there. */
+function describeMissingTarget(
+  error: unknown,
+  provider: string,
+  providerName: string,
+  t: Translator,
+  advice: ProviderAdvice,
+): UiError | undefined {
+  if (!(error instanceof ReqraftError)) return undefined;
+  if (error.errorCode === "provider.model_unknown") {
+    const model = String(error.params?.model ?? "");
+    return {
+      title: t("error.modelUnknown.title"),
+      message: t("error.modelUnknown.message", { provider: providerName, model }),
+      nextAction: advice.modelUnknown(provider),
+    };
+  }
+  if (error.errorCode === "provider.endpoint_not_found") {
+    const httpStatus = error.params?.httpStatus;
+    return {
+      title: t("error.endpointNotFound.title"),
+      message: t("error.endpointNotFound.message", {
+        provider: providerName,
+        httpStatus: typeof httpStatus === "number" ? httpStatus : undefined,
+      }),
+      nextAction: advice.endpointNotFound(),
+    };
+  }
+  return undefined;
+}
+
+/**
+ * What the adapter read in the body of a refusal, and its status hides.
+ *
+ * An account out of credit answers 429 at OpenAI and 400 at Anthropic, not 402;
+ * a text too long answers 400, and 413 only from a gateway. Neither a spending
+ * limit nor an output limit has a status of its own.
+ */
+function describeReadRefusal(
+  errorCode: ReqraftErrorCode | undefined,
+  status: number,
+  providerName: string,
+  t: Translator,
+  advice: ProviderAdvice,
+): UiError | undefined {
+  if (status === 402 || errorCode === "provider.insufficient_credit") {
+    return {
+      title: t("error.credit.title"),
+      message: t("error.credit.message", { provider: providerName }),
+      nextAction: t("error.credit.action"),
+    };
+  }
+  if (errorCode === "provider.spend_limit_reached") {
+    return {
+      title: t("error.spendLimit.title"),
+      message: t("error.spendLimit.message", { provider: providerName }),
+      nextAction: t("error.spendLimit.action"),
+    };
+  }
+  if (status === 413 || errorCode === "provider.text_too_long") {
+    return {
+      title: t("error.textTooLong.title"),
+      message: t("error.textTooLong.message"),
+      nextAction: t("error.textTooLong.action"),
+    };
+  }
+  if (errorCode === "provider.output_limit_refused") {
+    return {
+      title: t("error.outputLimitRefused.title"),
+      message: t("error.outputLimitRefused.message"),
+      nextAction: advice.outputLimitRefused(),
+    };
+  }
+  return undefined;
 }
 
 /**
  * A provider's HTTP refusal, as the person reads it.
  *
- * The status says most of it. `errorCode` adds what the adapter read in the
- * body and the status hides: an account out of credit answers 429 at OpenAI
- * and 400 at Anthropic, and means what a 402 means.
+ * The status speaks once the error's code has nothing to add. A 401 is always
+ * the key's. A 403 can be: OpenAI sends one to a country it does not serve, a
+ * gateway to a text it flags or a budget that is spent.
  */
-function describeHttpStatus(
+function describeHttpError(
+  error: unknown,
   status: number,
-  errorCode: ReqraftErrorCode | undefined,
   provider: string,
   t: Translator,
   advice: ProviderAdvice,
 ): UiError {
-  if (status === 401 || status === 403) {
+  const errorCode = error instanceof ReqraftError ? error.errorCode : undefined;
+  // A compatible endpoint's error carries the name the person gave it.
+  const providerName = displayName(providerNamedBy(error) ?? provider);
+  const read =
+    describeMissingTarget(error, provider, providerName, t, advice) ??
+    describeReadRefusal(errorCode, status, providerName, t, advice);
+  if (read !== undefined) return read;
+  if (status === 401) {
     return {
       title: t("error.apiKeyRejected.title"),
-      message: t("error.apiKeyRejected.message", { provider }),
+      message: t("error.apiKeyRejected.message", { provider: providerName }),
       // A compatible endpoint has no stored key (`rp auth login` does not
       // take one): its key comes from the variable configured for it.
       nextAction:
@@ -167,31 +425,27 @@ function describeHttpStatus(
           : advice.keyRejected(provider),
     };
   }
-  if (status === 402 || errorCode === "provider.insufficient_credit") {
-    return {
-      title: t("error.credit.title"),
-      message: t("error.credit.message", { provider }),
-      nextAction: t("error.credit.action"),
-    };
-  }
   if (status === 429) {
     return {
       title: t("error.rateLimit.title"),
-      message: t("error.rateLimit.message", { provider }),
+      message: t("error.rateLimit.message", { provider: providerName }),
       nextAction: t("error.rateLimit.action"),
     };
   }
   if (status >= 500 && status <= 599) {
     return {
       title: t("error.unavailable.title"),
-      message: t("error.unavailable.message", { provider }),
+      message: t("error.unavailable.message", { provider: providerName }),
       nextAction: t("error.unavailable.action"),
     };
   }
   return {
     title: t("error.rejected.title"),
-    message: t("error.rejected.message", { provider, httpStatus: status }),
-    nextAction: advice.requestRejected(),
+    message: t("error.rejected.message", { provider: providerName, httpStatus: status }),
+    nextAction:
+      status === 403
+        ? t("error.accessDenied.action", { provider: providerName })
+        : advice.requestRejected(),
   };
 }
 
@@ -212,20 +466,11 @@ export function describeUiError(
 
   if (status !== undefined) {
     // The raw body is dropped on purpose: it can echo the prompt or the key.
-    const errorCode = error instanceof ReqraftError ? error.errorCode : undefined;
-    return describeHttpStatus(status, errorCode, provider, t, advice);
+    return describeHttpError(error, status, provider, t, advice);
   }
 
   if (error instanceof ReqraftError) {
-    return describeReqraftError(error, provider, t);
-  }
-
-  if (MISSING_KEY_PATTERN.test(message)) {
-    return {
-      title: t("error.missingKey.title"),
-      message: t("error.missingKey.message", { provider }),
-      nextAction: advice.keyMissing(provider),
-    };
+    return describeReqraftError(error, provider, t, advice);
   }
 
   return createBasicError(t("error.internal.unexpected"), t);

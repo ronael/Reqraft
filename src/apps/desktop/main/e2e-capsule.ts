@@ -305,8 +305,8 @@ const MULTILINE_EDIT = Array.from(
 /** La touche des commandes de l'application : ⌘ sur macOS, Ctrl ailleurs. */
 export const COMMAND_MODIFIER = process.platform === "darwin" ? "meta" : "control";
 
-/** Ce que la pastille « copier » affiche sur ce système. */
-const COPY_LABEL = process.platform === "darwin" ? "⌘C" : "Ctrl+C";
+/** What copies a text typed in the capsule. Its footer has no other copy command. */
+const ACCEPT_LABEL = "⏎";
 
 export async function runCapsuleUiScenario(targets: CapsuleUiTargets): Promise<CapsuleUiReport> {
   const measures: CapsuleMeasure[] = [];
@@ -428,7 +428,7 @@ async function measureToast(
 ): Promise<CapsuleMeasure> {
   const restored = await evaluate<string>(target, valueScript(RESULT));
   await fill(target, RESULT, "");
-  await evaluate<boolean>(target, clickCommandScript(COPY_LABEL));
+  await evaluate<boolean>(target, clickCommandScript(ACCEPT_LABEL));
   await waitForSelector(target, TOAST);
   // Le nœud existe dès le premier rendu, puis son entrée CSS devient visible.
   // Mesurer et capturer après stabilisation prouve l'état peint, pas seulement

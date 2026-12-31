@@ -1,6 +1,7 @@
 import process from "node:process";
 import { CommanderError } from "commander";
 import { createCliProgram } from "./cli-program.js";
+import { describeCommanderError } from "./commander-errors.js";
 import { loadConfig } from "@/config/loader.js";
 import { normalizeReqraftError } from "@/core/errors.js";
 import { findUiLocalePreference, resolveUiLocale, systemLocaleCandidates } from "@/i18n/locale.js";
@@ -50,8 +51,9 @@ async function parseProgram(): Promise<void> {
     await program.parseAsync();
   } catch (error) {
     if (error instanceof CommanderError) {
-      if (error.exitCode !== 0) reportTopLevelError(t("cli.invalidCommand"), error.exitCode);
-      else process.exitCode = error.exitCode;
+      // --help and --version end here too, with nothing to explain.
+      if (error.exitCode === 0) process.exitCode = 0;
+      else reportTopLevelError(describeCommanderError(error, t), error.exitCode);
       return;
     }
     reportTopLevelError(

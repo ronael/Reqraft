@@ -1,6 +1,7 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { detectShell, getShellConfigPath } from "@/apps/cli/aliases/detector.js";
 
 /**
@@ -17,6 +18,9 @@ function useProcess(platform: NodeJS.Platform, env: Record<string, string | unde
 
 /** Nothing in the environment says which shell is running. */
 const NO_SHELL_HINT = { SHELL: undefined, PSModulePath: undefined, ComSpec: undefined };
+
+/** No variable moves the folder where a shell looks for its configuration. */
+const USUAL_FOLDERS = { ZDOTDIR: undefined, XDG_CONFIG_HOME: undefined };
 
 /**
  * The detector joins paths with `/`, which Windows accepts too. Normalising
@@ -109,9 +113,33 @@ describe("getShellConfigPath", () => {
     { shell: "zsh", segments: [".zshrc"] },
     { shell: "fish", segments: [".config", "fish", "config.fish"] },
   ] as const)("keeps the $shell configuration under HOME", ({ shell, segments }) => {
-    useProcess("linux", { HOME: home });
+    useProcess("linux", { ...USUAL_FOLDERS, HOME: home });
 
     expect(normalized(getShellConfigPath(shell))).toBe(path.join(home, ...segments));
+  });
+
+  it.each([
+    { shell: "zsh", variable: "ZDOTDIR", usual: [], segments: [".zshrc"] },
+    {
+      shell: "fish",
+      variable: "XDG_CONFIG_HOME",
+      usual: [".config"],
+      segments: ["fish", "config.fish"],
+    },
+    {
+      shell: "powershell",
+      variable: "XDG_CONFIG_HOME",
+      usual: [".config"],
+      segments: ["powershell", powerShellProfile],
+    },
+  ] as const)("looks where $variable sends $shell", ({ shell, variable, usual, segments }) => {
+    const folder = path.resolve(os.tmpdir(), "reqraft-dotfiles");
+    useProcess("linux", { ...USUAL_FOLDERS, HOME: home, [variable]: folder });
+    expect(normalized(getShellConfigPath(shell))).toBe(path.join(folder, ...segments));
+
+    // Left empty, it is not set.
+    vi.stubEnv(variable, "");
+    expect(normalized(getShellConfigPath(shell))).toBe(path.join(home, ...usual, ...segments));
   });
 
   const machineModules = [
@@ -151,16 +179,19 @@ describe("getShellConfigPath", () => {
     );
   });
 
-  it("falls back to HOME for the PowerShell profile when Windows has no USERPROFILE", () => {
-    useProcess("win32", { HOME: home, USERPROFILE: undefined, PSModulePath: undefined });
+  it.each([undefined, ""])(
+    "falls back to HOME for the PowerShell profile when Windows has no USERPROFILE (%j)",
+    (unset) => {
+      useProcess("win32", { HOME: home, USERPROFILE: unset, PSModulePath: undefined });
 
-    expect(normalized(getShellConfigPath("powershell"))).toBe(
-      path.join(home, "Documents", "WindowsPowerShell", powerShellProfile),
-    );
-  });
+      expect(normalized(getShellConfigPath("powershell"))).toBe(
+        path.join(home, "Documents", "WindowsPowerShell", powerShellProfile),
+      );
+    },
+  );
 
   it("keeps the PowerShell profile under ~/.config outside Windows", () => {
-    useProcess("darwin", { HOME: home, USERPROFILE: userProfile });
+    useProcess("darwin", { ...USUAL_FOLDERS, HOME: home, USERPROFILE: userProfile });
 
     expect(normalized(getShellConfigPath("powershell"))).toBe(
       path.join(home, ".config", "powershell", powerShellProfile),
@@ -177,12 +208,48 @@ describe("getShellConfigPath", () => {
   it.each(["bash", "zsh", "fish", "powershell"] as const)(
     "names no %s configuration file when no home is known, rather than one at the root",
     (shell) => {
-      useProcess("linux", { HOME: "" });
+      useProcess("linux", { ...USUAL_FOLDERS, HOME: "" });
       vi.spyOn(os, "homedir").mockReturnValue("");
 
       expect(getShellConfigPath(shell)).toBeNull();
     },
   );
+
+  it.each<{ found: string; files: Record<string, string>; expected: string }>([
+    { found: "nothing", files: {}, expected: ".bash_profile" },
+    { found: ".bashrc alone", files: { ".bashrc": "" }, expected: ".bash_profile" },
+    { found: ".profile", files: { ".profile": "" }, expected: ".profile" },
+    {
+      found: "all of them",
+      files: { ".bash_profile": "", ".bash_login": "", ".profile": "" },
+      expected: ".bash_profile",
+    },
+    {
+      found: "a profile that reads .bashrc",
+      files: { ".bash_profile": "[ -r ~/.bashrc ] && . ~/.bashrc\n" },
+      expected: ".bashrc",
+    },
+    {
+      found: "a profile that only speaks of .bashrc",
+      files: { ".bash_profile": "export A=1\n  # see ~/.bashrc\n" },
+      expected: ".bash_profile",
+    },
+  ])("takes the file that a new bash window reads on macOS: $found", ({ files, expected }) => {
+    const account = mkdtempSync(path.join(os.tmpdir(), "reqraft-bash-"));
+    onTestFinished(() => {
+      rmSync(account, { recursive: true, force: true });
+    });
+    for (const [name, content] of Object.entries(files)) {
+      writeFileSync(path.join(account, name), content);
+    }
+
+    useProcess("darwin", { HOME: account });
+    expect(normalized(getShellConfigPath("bash"))).toBe(path.join(account, expected));
+
+    // Elsewhere, a new window reads .bashrc.
+    useProcess("linux", { HOME: account });
+    expect(normalized(getShellConfigPath("bash"))).toBe(path.join(account, ".bashrc"));
+  });
 
   it("has no configuration file for an unknown shell", () => {
     expect(getShellConfigPath("unknown")).toBeNull();

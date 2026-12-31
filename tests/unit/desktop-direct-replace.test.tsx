@@ -11,6 +11,7 @@ import {
   EN,
   monterCapsule,
   repromptResult,
+  uiError,
 } from "./desktop-capsule-harness.js";
 
 /**
@@ -93,6 +94,37 @@ describe("la capsule ouverte par le remplacement direct", () => {
     await arriveAuResultat(harness, MODEL_TEXT);
 
     expect(harness.bridge.acceptResult).not.toHaveBeenCalled();
+  });
+
+  it("n'annonce aucun remplacement manqué quand rien n'était sélectionné", async () => {
+    // « ⏎ remplace la sélection actuelle » s'affichait devant un champ vide.
+    const harness = monterCapsule({
+      pending: DIRECT_REPLACE,
+      capture: { empty: true, sourceApp: "Notes", reason: "no selection" },
+    });
+    await screen.findByPlaceholderText(EN["capsule.placeholder"]);
+
+    fireEvent.blur(window);
+    await screen.findByPlaceholderText(EN["capsule.placeholder"]);
+
+    expect(screen.queryByText(EN["capsule.autoApplyLeft"])).toBeNull();
+    expect(harness.bridge.startReprompt).not.toHaveBeenCalled();
+  });
+
+  it("n'annonce rien non plus après un échec du fournisseur", async () => {
+    const harness = monterCapsule({ pending: DIRECT_REPLACE });
+    await waitFor(() => {
+      expect(harness.bridge.startReprompt).toHaveBeenCalledTimes(1);
+    });
+    await waitFor(() => {
+      harness.push.error({ runId: harness.dernierRunId(), error: uiError("Le service a refusé.") });
+      expect(screen.getByText("Le service a refusé.")).toBeDefined();
+    });
+
+    fireEvent.blur(window);
+    await screen.findByText("Le service a refusé.");
+
+    expect(screen.queryByText(EN["capsule.autoApplyLeft"])).toBeNull();
   });
 
   it("une capsule ordinaire qui perd le clavier n'annonce rien", async () => {

@@ -8,6 +8,13 @@ import { placePopover } from "./placement.js";
 export const POPOVER_WIDTH = 320;
 export const POPOVER_HEIGHT = 260;
 
+/**
+ * On Windows, pressing the icon takes the keyboard from the panel first: hidden
+ * by that press, the panel opened again when its click arrived. Nobody clicks
+ * elsewhere, then on the icon, in so short a time.
+ */
+const SAME_CLICK_MS = 200;
+
 export interface PopoverWindowOptions {
   preloadPath: string;
   /** `rq://` URL of the renderer, surface already applied. */
@@ -15,6 +22,8 @@ export interface PopoverWindowOptions {
   devServerUrl?: string;
   /** Same preference as the capsule's, read at every focus loss. */
   keepOpenOnBlur?: () => boolean;
+  /** See `HiddenWindows.keepAway`. */
+  beforeShow?: () => void;
 }
 
 export interface PopoverWindow {
@@ -48,8 +57,10 @@ export function createPopoverWindow(options: PopoverWindowOptions): PopoverWindo
 
   window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
 
+  let hiddenByBlurAt = Number.NEGATIVE_INFINITY;
   window.on("blur", () => {
     if (!window.webContents.isDevToolsOpened() && options.keepOpenOnBlur?.() !== true) {
+      if (window.isVisible()) hiddenByBlurAt = Date.now();
       window.hide();
     }
   });
@@ -88,6 +99,7 @@ export function createPopoverWindow(options: PopoverWindowOptions): PopoverWindo
       display.workArea,
     );
     window.setPosition(x, y);
+    options.beforeShow?.();
     window.show();
     window.focus();
   }
@@ -100,9 +112,9 @@ export function createPopoverWindow(options: PopoverWindowOptions): PopoverWindo
       }
       if (window.isVisible()) {
         window.hide();
-      } else {
-        show(trayBounds);
+        return;
       }
+      if (Date.now() - hiddenByBlurAt > SAME_CLICK_MS) show(trayBounds);
     },
     show,
     hide() {

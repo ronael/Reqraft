@@ -18,6 +18,7 @@ import { listProfiles } from "@/profiles/registry.js";
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 describe("init assistant helpers", () => {
@@ -49,9 +50,10 @@ describe("init assistant helpers", () => {
   });
 
   it("builds shell instructions without embedding a real key", () => {
+    vi.stubEnv("ZDOTDIR", undefined);
     const instructions = buildShellInstructions("ANTHROPIC_API_KEY", "/bin/zsh");
 
-    expect(instructions).toContain('export ANTHROPIC_API_KEY="votre-clé"');
+    expect(instructions).toContain('export ANTHROPIC_API_KEY="ta-clé"');
     expect(instructions).toContain("~/.zshrc");
     expect(instructions).not.toContain("secret-value");
   });
@@ -138,6 +140,23 @@ describe("init assistant helpers", () => {
     expect(summary).not.toContain("secret-value");
   });
 
+  it.each([
+    { defaultProvider: "openai-compatible", shown: true },
+    { defaultProvider: "anthropic", shown: false },
+  ])("shows the endpoint declared, for $defaultProvider: $shown", ({ defaultProvider, shown }) => {
+    const config = ConfigSchema.parse({
+      defaultProvider,
+      providers: {
+        local: { type: "openai-compatible", name: "Ollama", baseUrl: "http://localhost:11434/v1" },
+      },
+    });
+
+    const summary = buildSummary(config, { envName: "ANTHROPIC_API_KEY", detected: true });
+
+    expect(summary.includes("http://localhost:11434/v1")).toBe(shown);
+    expect(summary.includes("Ollama")).toBe(shown);
+  });
+
   it("persists language preferences from init without coupling UI and output languages", () => {
     const config = createInitConfig({
       provider: "openai",
@@ -193,17 +212,19 @@ describe("init assistant helpers", () => {
     expect(note).not.toContain("secret-value");
   });
 
-  it("gives Windows the PowerShell commands only: it has no secure storage for the terminal", () => {
-    vi.spyOn(process, "platform", "get").mockReturnValue("win32");
+  // “unknown”: nothing in the environment says which shell started Reqraft.
+  it.each(["powershell", "unknown"])(
+    "gives Windows the PowerShell commands only: it has no secure storage for the terminal (%s)",
+    (shell) => {
+      vi.spyOn(process, "platform", "get").mockReturnValue("win32");
 
-    const note = buildPostInitSecurityNote(
-      { envName: "OPENAI_API_KEY", detected: false },
-      "powershell",
-    );
+      const note = buildPostInitSecurityNote({ envName: "OPENAI_API_KEY", detected: false }, shell);
 
-    expect(note).toContain('$env:OPENAI_API_KEY="votre-clé"');
-    expect(note).not.toContain("auth login");
-  });
+      expect(note).toContain('$env:OPENAI_API_KEY="ta-clé"');
+      expect(note).not.toContain("export ");
+      expect(note).not.toContain("auth login");
+    },
+  );
 
   it("does not recommend secure auth for unknown custom API key variables", () => {
     const note = buildPostInitSecurityNote(
@@ -276,5 +297,25 @@ describe("config schema and saving", () => {
 
     const saved = JSON.parse(await readFile(target, "utf8")) as unknown;
     expect(ConfigSchema.parse(saved).defaultProvider).toBe("anthropic");
+  });
+});
+
+describe("the file that rp init sends a key to", () => {
+  it("sends the key where zsh reads its configuration", () => {
+    vi.stubEnv("ZDOTDIR", "/home/me/dotfiles");
+
+    expect(buildShellInstructions("ANTHROPIC_API_KEY", "/bin/zsh")).toContain(
+      `>> "$ZDOTDIR/.zshrc"`,
+    );
+  });
+
+  it.each([
+    { platform: "darwin", file: "~/.bash_profile" },
+    { platform: "linux", file: "~/.bashrc" },
+  ] as const)("sends the key where a new bash window reads it on $platform", (system) => {
+    vi.spyOn(process, "platform", "get").mockReturnValue(system.platform);
+    vi.stubEnv("HOME", path.join(os.tmpdir(), "reqraft-no-such-home"));
+
+    expect(buildShellInstructions("ANTHROPIC_API_KEY", "/bin/bash")).toContain(`>> ${system.file}`);
   });
 });

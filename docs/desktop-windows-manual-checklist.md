@@ -98,8 +98,25 @@ seconde, l'attente se sent : le signaler.
       barre claire et sur une barre sombre. Son clic ouvre le panneau à côté
       d'elle, y compris quand elle est rangée dans les icônes masquées ; son clic
       droit ouvre le menu.
+- [ ] Onglet « Réglages », « Quand une fenêtre perd le focus » mis sur « La
+      masquer » : le panneau ouvert par l'icône se ferme quand on clique de nouveau
+      dessus.
 - [ ] La capsule reste entière près des bords, sur chaque écran et à chaque
       échelle (100 %, 125 %, 150 %).
+- [ ] Fenêtre Reqraft, ouverte depuis le menu de l'icône : elle est dans la barre
+      des tâches et dans `Alt+Tab`, et tout s'y lit à la plus petite taille comme
+      en grand, à 100 % et à 150 %. Fermée, elle quitte la barre des tâches ;
+      rouverte, elle a la même taille, le même texte et le même résultat.
+- [ ] Portable en 1366 × 768 à 150 % : les Réglages et la configuration tiennent
+      à l'écran, dernière ligne et boutons compris.
+- [ ] Réglages réduits dans la barre des tâches, puis « Réglages… » dans le menu
+      de l'icône : ils reviennent devant. Dans `Alt+Tab`, chaque fenêtre porte son
+      nom.
+- [ ] « Ouvrir dans une fenêtre », depuis le panneau : le texte et son résultat y
+      passent. Si la fenêtre a déjà un texte, rien n'y est remplacé, et le panneau
+      le dit.
+- [ ] Interrompre une reformulation dans la fenêtre et dans le panneau : le texte
+      déjà reçu reste.
 - [ ] Word, Outlook, Teams ou Slack, s'ils sont installés : une sélection est
       réécrite et remise à sa place, et `Ctrl+Z` rend le texte de départ.
 - [ ] Remplacement direct, puis un clic dans une autre fenêtre avant la fin de la
@@ -110,24 +127,27 @@ seconde, l'attente se sent : le signaler.
       `Ctrl+C`. Noter si la commande s'arrête.
 - [ ] Disposition clavier qui utilise AltGr (polonais programmeurs, tchèque,
       international US) : ses lettres se tapent toujours (ń, ó, {, ]…) pendant que
-      Reqraft tourne, et Préférences montre les raccourcis retenus à leur place.
-- [ ] Préférences : changer un raccourci, en choisir un déjà pris, suspendre,
-      reprendre et réinitialiser. Le nouveau marche sans relance, et un conflit
-      est dit clairement.
-- [ ] Changer la langue : Reqraft se relance sur les Préférences, et le menu de
-      la zone de notification suit.
+      Reqraft tourne, et l'onglet « Réglages » montre les raccourcis retenus à leur
+      place.
+- [ ] Ouvrir les Réglages dès le lancement : les raccourcis montrent « … », puis
+      les vrais, jamais « Aucun raccourci global disponible ».
+- [ ] Onglet « Réglages » : changer un raccourci, en choisir un déjà pris,
+      suspendre, reprendre et réinitialiser. Le nouveau marche sans relance, et un
+      conflit est dit clairement.
+- [ ] Changer la langue : Reqraft se relance sur le même onglet, et le menu de la
+      zone de notification suit.
 - [ ] Le Diagnostic explique chaque problème et ne parle jamais d'un réglage de
-      macOS.
+      macOS. Le remplacement y est annoncé possible, et il marche vraiment.
 
 ## 4. Avec une clé d'essai
 
 Une clé créée pour l'occasion, avec une limite de dépense, puis révoquée.
 
-- [ ] La saisir dans Réglages › Fournisseurs, quitter, relancer, générer. Elle
+- [ ] La saisir dans Réglages › Providers, quitter, relancer, générer. Elle
       n'apparaît ni dans `config.json` ni dans les journaux. La remplacer, puis la
       retirer : Reqraft propose de réparer, sans rejouer la découverte.
-- [ ] Une clé fausse, un réseau coupé et une génération interrompue donnent
-      chacun un message clair, et la génération suivante marche.
+- [ ] Une clé fausse, un modèle qui n'existe pas, un réseau coupé et une génération
+      interrompue donnent chacun un message clair, et la génération suivante marche.
 - [ ] Ajouter, modifier et supprimer un fournisseur compatible OpenAI.
 - [ ] Profil, niveau, modèle, langue de sortie et délai choisis sont gardés après
       une relance.

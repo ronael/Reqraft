@@ -1,16 +1,19 @@
+import { fstatSync } from "node:fs";
 import process from "node:process";
-import type { FidelityMode, RepromptResult } from "@/core/types.js";
+import { FIDELITY_MODES, type FidelityMode, type RepromptResult } from "@/core/types.js";
 import { parseLevel } from "@/core/levels.js";
 import { resolveEffectiveLevel } from "@/profiles/level.js";
 import { readClipboard, writeClipboard } from "@/apps/cli/clipboard/clipboard.js";
 import { readFileContent, readStdin } from "@/utils/input.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
-import { loadConfig } from "@/config/loader.js";
+import { DEFAULT_CONFIG, loadConfig } from "@/config/loader.js";
 import { detectSecretKinds } from "@/core/secret-detector.js";
 import { redactSecrets } from "@/utils/redaction.js";
 import { executeReprompt, type ExecuteRepromptInput } from "@/application/reprompt.js";
 import type { Config } from "@/config/schema.js";
 import { getFallbackModelForProvider } from "@/models/presets.js";
+import { resolveProfile } from "@/profiles/registry.js";
+import { resolveProviderRuntime } from "@/providers/runtime.js";
 import {
   formatCost,
   formatDuration,
@@ -20,6 +23,7 @@ import {
 import { ansi, ANSI, type AnsiStyleOptions } from "@/apps/cli/ui/ansi.js";
 import { detectCapabilities } from "@/shared/terminal/capabilities.js";
 import { describeQualitySignal, visibleQualitySignals } from "@/apps/cli/ui/quality.js";
+import { formatDiff } from "@/apps/cli/ui/result-view.js";
 import { serializeJsonError, serializeJsonSuccess } from "@/apps/cli/presentation/json-contract.js";
 import { normalizeReqraftError, ReqraftError } from "@/core/errors.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
@@ -38,7 +42,7 @@ export interface RepromptCliOptions {
   diff?: boolean;
   explain?: boolean;
   stats?: boolean;
-  fidelity?: FidelityMode;
+  fidelity?: string;
   stream?: boolean;
   timeout?: string;
   maxOutputTokens?: string;
@@ -66,36 +70,32 @@ interface Refusal {
 }
 
 /**
- * Applies the local secret policy before any text leaves the machine.
+ * The local secret policy, applied before any text leaves the machine: the text
+ * to send, or the kinds of secret that stop it, each kind once.
  *
- * Returns the text to send: redacted on --redact-secrets, unchanged on
- * --force. Otherwise the run is refused with SECRET_DETECTED.
+ * --redact-secrets sends the text redacted, --force sends it unchanged. Given
+ * both, the secrets stay out.
  */
-function applySecretPolicy(
+export function applySecretPolicy(
   input: string,
   options: RepromptCliOptions,
-  t: Translator,
-): { input: string } | { refusal: Refusal } {
-  // Each kind once, with or without --json, however many secrets share it.
-  const types = detectSecretKinds(input);
-  if (types.length === 0 || options.force) {
-    return { input };
-  }
-  if (options.redactSecrets) {
-    return { input: redactSecrets(input) };
-  }
+): { input: string } | { secrets: string[] } {
+  const secrets = detectSecretKinds(input);
+  if (secrets.length === 0) return { input };
+  if (options.redactSecrets) return { input: redactSecrets(input) };
+  return options.force ? { input } : { secrets };
+}
 
+function refuseSecrets(types: string[], t: Translator): Refusal {
   return {
-    refusal: {
-      error: new ReqraftError("input.secret_detected", EXIT_CODES.SECRET_DETECTED, {
-        params: { types },
-      }),
-      explanation: [
-        t("reprompt.secretDetected"),
-        ...types.map((type) => `  - ${type}`),
-        t("reprompt.secretAdvice"),
-      ],
-    },
+    error: new ReqraftError("input.secret_detected", EXIT_CODES.SECRET_DETECTED, {
+      params: { types },
+    }),
+    explanation: [
+      t("reprompt.secretDetected"),
+      ...types.map((type) => `  - ${type}`),
+      t("reprompt.secretAdvice"),
+    ],
   };
 }
 
@@ -140,6 +140,7 @@ export async function runReprompt(
     const config = await loadConfig();
     providerId ??= config.defaultProvider;
     const rawInput = await resolveInput(options);
+    reportUnreadInput(options, output, t);
     if (!rawInput) {
       return reportRefusal(
         {
@@ -151,13 +152,12 @@ export async function runReprompt(
       );
     }
 
-    const secretPolicy = applySecretPolicy(rawInput, options, t);
-    if ("refusal" in secretPolicy) {
-      return reportRefusal(secretPolicy.refusal, options, output);
+    const policy = applySecretPolicy(rawInput, options);
+    if ("secrets" in policy) {
+      return reportRefusal(refuseSecrets(policy.secrets, t), options, output);
     }
-    const { input } = secretPolicy;
     const { result, detectedProfile } = await executeReprompt({
-      ...createCliRepromptInput(input, config, options, process.env),
+      ...createCliRepromptInput(policy.input, config, options, process.env),
       fallbackLanguage: t("reprompt.interfaceLanguage"),
     });
 
@@ -165,7 +165,7 @@ export async function runReprompt(
       output.error(t("reprompt.profileDetected", { profile: result.profile }));
     }
 
-    return await outputResult(result, options, config.showStats, output, t);
+    return await outputResult(result, options, applyRunOptions(config, options), output, t);
   } catch (error) {
     if (options.json) {
       const normalized = normalizeReqraftError(error);
@@ -176,12 +176,35 @@ export async function runReprompt(
   }
 }
 
+/** The configuration as the options of this run change it. */
+export function applyRunOptions(config: Config, options: RepromptCliOptions): Config {
+  return {
+    ...config,
+    copyAfterGeneration: options.copy ?? config.copyAfterGeneration,
+    showStats: options.stats ?? config.showStats,
+    stream: options.stream ?? config.stream,
+    fidelityMode: parseFidelity(options.fidelity) ?? config.fidelityMode,
+    timeoutMs: parsePositiveInteger("timeout", options.timeout) ?? config.timeoutMs,
+    maxOutputTokens:
+      parsePositiveInteger("maxOutputTokens", options.maxOutputTokens) ?? config.maxOutputTokens,
+    outputLanguage: options.outputLanguage ?? config.outputLanguage,
+  };
+}
+
+/** Refuses the options no run can follow, before the interface takes the screen. */
+export function checkRunOptions(options: RepromptCliOptions): void {
+  const run = createCliRepromptInput("", DEFAULT_CONFIG, options, {});
+  resolveProfile(run.profileId);
+  resolveProviderRuntime(run);
+}
+
 export function createCliRepromptInput(
   input: string,
   config: Config,
   options: RepromptCliOptions,
   env: NodeJS.ProcessEnv,
 ): ExecuteRepromptInput {
+  const run = applyRunOptions(config, options);
   const profileId = options.profile ?? config.defaultProfile;
   return {
     input,
@@ -198,39 +221,39 @@ export function createCliRepromptInput(
     defaultModel: config.defaultModel,
     env,
     config,
-    stream: options.stream ?? config.stream,
-    fidelityMode: options.fidelity ?? config.fidelityMode,
-    timeoutMs: resolveTimeout(options.timeout, config.timeoutMs),
-    maxOutputTokens: resolvePositiveInteger(
-      "maxOutputTokens",
-      options.maxOutputTokens,
-      config.maxOutputTokens,
-    ),
-    outputLanguage:
-      (options.outputLanguage ?? config.outputLanguage) === "auto"
-        ? undefined
-        : (options.outputLanguage ?? config.outputLanguage),
+    stream: run.stream,
+    fidelityMode: run.fidelityMode,
+    timeoutMs: run.timeoutMs,
+    maxOutputTokens: run.maxOutputTokens,
+    outputLanguage: run.outputLanguage === "auto" ? undefined : run.outputLanguage,
   };
 }
 
 function resolveRequestedModel(config: Config, options: RepromptCliOptions): string {
-  if (options.model) return options.model;
+  const asked = options.model?.trim();
+  if (asked) return asked;
   if (options.provider && options.provider !== config.defaultProvider) {
     return getFallbackModelForProvider(options.provider) ?? config.defaultModel;
   }
   return config.defaultModel;
 }
 
-function resolveTimeout(option: string | undefined, configured: number): number {
-  return resolvePositiveInteger("timeout", option, configured) ?? configured;
+function parseFidelity(option: string | undefined): FidelityMode | undefined {
+  if (option === undefined) return undefined;
+  const mode = FIDELITY_MODES.find((known) => known === option);
+  if (mode === undefined) {
+    throw new ReqraftError("fidelity.invalid", EXIT_CODES.INVALID_INPUT, {
+      params: { fidelity: option, allowed: [...FIDELITY_MODES] },
+    });
+  }
+  return mode;
 }
 
-function resolvePositiveInteger(
+function parsePositiveInteger(
   optionName: "timeout" | "maxOutputTokens",
   option: string | undefined,
-  configured: number | undefined,
 ): number | undefined {
-  if (option === undefined) return configured;
+  if (option === undefined) return undefined;
   const value = Number(option);
   if (!Number.isInteger(value) || value <= 0) {
     throw new ReqraftError("runtime.option_invalid", EXIT_CODES.INVALID_INPUT, {
@@ -247,13 +270,44 @@ async function resolveInput(options: RepromptCliOptions): Promise<string> {
   if (options.file) {
     return await readFileContent(options.file);
   }
-  if (options.text) {
-    return options.text;
+  const text = options.text?.trim();
+  if (text) {
+    return text;
   }
   if (!process.stdin.isTTY) {
     return await readStdin();
   }
   return "";
+}
+
+/** One source gives the request: names the others, in the order they win. */
+function reportUnreadInput(
+  options: RepromptCliOptions,
+  output: RepromptOutput,
+  t: Translator,
+): void {
+  const [read, ...unread] = [
+    options.clipboard ? t("reprompt.source.clipboard") : "",
+    options.file ? t("reprompt.source.file") : "",
+    options.text?.trim() ? t("reprompt.source.argument") : "",
+    holdsRedirectedInput() ? t("reprompt.source.stdin") : "",
+  ].filter(Boolean);
+  if (read !== undefined && unread.length > 0) {
+    output.error(t("reprompt.unreadInput", { read, unread: unread.join(", ") }));
+  }
+}
+
+/**
+ * Whether the shell sent something to standard input. It is not read to find
+ * out: a pipe may stay open for ever.
+ */
+function holdsRedirectedInput(): boolean {
+  try {
+    const stdin = fstatSync(process.stdin.fd);
+    return stdin.isFIFO() || (stdin.isFile() && stdin.size > 0);
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -270,23 +324,24 @@ function writePrimaryOutput(
   output: RepromptOutput,
   t: Translator,
 ): void {
-  const style = quickOutputStyle();
   if (options.json) {
     output.log(serializeJsonSuccess(result));
     return;
   }
   output.log(
-    options.diff ? formatDiff(result.original, result.rewritten, style) : result.rewritten,
+    options.diff
+      ? formatDiff(result.original, result.rewritten, styleFor(process.stdout))
+      : result.rewritten,
   );
   if (options.explain) {
-    output.error(formatExplain(result, style, t));
+    output.error(formatExplain(result, styleFor(process.stderr), t));
   }
 }
 
 async function outputResult(
   result: RepromptResult,
   options: RepromptCliOptions,
-  defaultShowStats: boolean,
+  config: Config,
   output: RepromptOutput,
   t: Translator,
 ): Promise<number> {
@@ -296,16 +351,16 @@ async function outputResult(
     !options.json && !options.explain && visibleQualitySignals(result.quality).length > 0;
   if (showsDetailedQuality) {
     output.error("");
-    output.error(formatQuality(result, quickOutputStyle(), t));
+    output.error(formatQuality(result, styleFor(process.stderr), t));
   }
 
-  if (!options.json && (options.stats ?? defaultShowStats)) {
+  if (!options.json && config.showStats) {
     output.error("");
     output.error(
       formatStats(
         result,
         {
-          ...quickOutputStyle(),
+          ...styleFor(process.stderr),
           includeQuality: !showsDetailedQuality,
         },
         t,
@@ -313,8 +368,13 @@ async function outputResult(
     );
   }
 
-  if (options.copy) {
-    await writeClipboard(result.rewritten);
+  if (config.copyAfterGeneration) {
+    try {
+      await writeClipboard(result.rewritten);
+    } catch (error) {
+      // The result is out already: a JSON error after it would be a second document.
+      return reportFatalError(error, options.verbose ?? false, output, result.provider, t);
+    }
     output.error(t("reprompt.copied"));
   }
 
@@ -350,8 +410,6 @@ export function formatStats(
         formatCost(result.usage.estimatedCost, result.usage.currency),
       ),
     );
-  } else {
-    lines.push(metric(t("stats.estimatedCost"), t("stats.unavailable")));
   }
 
   lines.push(
@@ -387,31 +445,6 @@ export function formatQuality(
   return lines.join("\n");
 }
 
-export function formatDiff(
-  original: string,
-  rewritten: string,
-  options: AnsiStyleOptions = {},
-): string {
-  const color = options.color ?? false;
-  const originalLines = original.split("\n");
-  const rewrittenLines = rewritten.split("\n");
-  const output: string[] = [];
-  const maxLines = Math.max(originalLines.length, rewrittenLines.length);
-
-  for (let i = 0; i < maxLines; i++) {
-    const originalLine = originalLines[i] ?? "";
-    const rewrittenLine = rewrittenLines[i] ?? "";
-    if (originalLine !== rewrittenLine) {
-      output.push(ansi(`- ${originalLine}`, ANSI.danger, color));
-      output.push(ansi(`+ ${rewrittenLine}`, ANSI.success, color));
-    } else {
-      output.push(ansi(`  ${originalLine}`, ANSI.dim, color));
-    }
-  }
-
-  return output.join("\n");
-}
-
 export function formatExplain(
   result: RepromptResult,
   options: AnsiStyleOptions = {},
@@ -434,7 +467,7 @@ export function formatExplain(
   return lines.join("\n");
 }
 
-function quickOutputStyle(): Required<AnsiStyleOptions> {
-  const capabilities = detectCapabilities(process.env, process.stdout.isTTY, process.platform);
-  return { color: capabilities.color, unicode: capabilities.unicode };
+/** Each output has its own: one may be the terminal while the other goes to a file. */
+function styleFor(stream: NodeJS.WriteStream): Required<AnsiStyleOptions> {
+  return detectCapabilities(process.env, stream.isTTY, process.platform);
 }

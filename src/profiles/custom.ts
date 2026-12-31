@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { RepromptLevelSchema } from "@/core/levels.js";
-import { AUTO_PROFILE_ID, BUILTIN_PROFILE_IDS } from "./profile-ids.js";
+import { parseJsonFile } from "@/utils/json-file.js";
+import { BUILTIN_PROFILE_IDS, isTakenByReqraft } from "./profile-ids.js";
 import { PROFILE_PURPOSES, type PromptProfile } from "./types.js";
 
 export const CUSTOM_PROFILE_SCHEMA_VERSION = 1 as const;
@@ -26,9 +27,7 @@ export function isValidCustomProfileId(id: unknown): boolean {
   if (typeof id !== "string") return false;
   if (id.length > CUSTOM_PROFILE_ID_MAX_LENGTH) return false;
   if (!CUSTOM_PROFILE_ID_REGEX.test(id)) return false;
-  if (id === AUTO_PROFILE_ID) return false;
-  if ((BUILTIN_PROFILE_IDS as readonly string[]).includes(id)) return false;
-  return !RESERVED_DEVICE_ID_REGEX.test(id);
+  return !isTakenByReqraft(id) && !RESERVED_DEVICE_ID_REGEX.test(id);
 }
 
 export const CustomProfileSchema = z
@@ -57,21 +56,9 @@ export const CustomProfileSchema = z
 
 export type CustomProfile = z.infer<typeof CustomProfileSchema>;
 
+/** Throws the parser's `SyntaxError` or the schema's `ZodError`: the caller words them. */
 export function parseCustomProfile(source: unknown): CustomProfile {
-  let data: unknown;
-  if (typeof source === "string") {
-    try {
-      data = JSON.parse(source);
-    } catch (error) {
-      throw new Error(
-        `JSON invalide pour le profil : ${error instanceof Error ? error.message : String(error)}`,
-        { cause: error },
-      );
-    }
-  } else {
-    data = source;
-  }
-  return CustomProfileSchema.parse(data);
+  return CustomProfileSchema.parse(typeof source === "string" ? parseJsonFile(source) : source);
 }
 
 export function serializeCustomProfile(profile: CustomProfile): string {
