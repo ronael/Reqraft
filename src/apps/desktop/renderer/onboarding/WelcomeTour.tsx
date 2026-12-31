@@ -677,7 +677,7 @@ function AgentsVisual({
           <WindowControls platform={platform} />
           <SquareTerminal size={12} />
           <span>codex</span>
-          <em>~/projet</em>
+          <em>~/app</em>
         </div>
         <div className="tour-terminal-body">
           <span className="tour-terminal-dim">&gt;_ OpenAI Codex</span>

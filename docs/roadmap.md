@@ -4,7 +4,7 @@ Cette roadmap distingue la stabilisation, les capacités produit planifiées et
 la recherche. Les éléments « Exploration » ne constituent pas un engagement de
 livraison.
 
-## Now — stabiliser 0.6.0
+## Now — stabiliser 0.7.0
 
 - Faire du dogfooding réel du CLI, du TUI et du desktop ; ne corriger que les
   régressions concrètement remontées.
@@ -45,13 +45,16 @@ et le TUI.
 ## Livré — desktop autonome
 
 - Onboarding desktop natif : une installation sans configuration ouvre une
-  présentation de découverte en six écrans, puis une fenêtre de configuration
+  présentation de découverte en sept écrans, puis une fenêtre de configuration
   au démarrage, sans CLI ni `rp init`. La présentation est vue une fois par
   installation, y compris par une personne déjà configurée, puis reste
   accessible depuis les réglages. Une installation qui perd une clé arrive
   directement à la réparation sans rejouer automatiquement la présentation.
 - Paramètres modifiables depuis le desktop : provider, modèle, niveau et
   profil, dans l'onboarding, les réglages, le popover et la capsule.
+- Fenêtre ordinaire en plus de la capsule et du popover, avec son texte, son
+  résultat et sa taille gardés d'une ouverture à l'autre, et ouverture de Reqraft
+  avec la session pour qui le choisit.
 - Résultat éditable directement dans la capsule avant copie ou remplacement ;
   la comparaison reflète la version modifiée et le processus principal valide
   le texte avec le `runId` dans une seule opération IPC.
@@ -82,6 +85,19 @@ et le TUI.
 **Sortie atteinte :** une personne qui ouvre seulement l'application desktop
 peut la configurer, modifier ses choix et générer un résultat sans passer par
 le CLI.
+
+## Livré — dans les agents du terminal
+
+- `Ctrl+G` dans Codex, Claude Code et neuf autres agents confie le brouillon à
+  Reqraft, puis le reprend réécrit : dans la capsule quand l'app est ouverte,
+  dans l'interface de `rp` sinon. Voir [le guide](terminal-agents.md).
+- Activation depuis les réglages, `rp agents` ou `rp init` : une ligne par agent
+  dans le fichier de démarrage du shell, retirée de la même façon.
+- Reste : un essai réel sous Windows, et Cursor CLI et Amp à vérifier dans leur
+  code.
+
+**Sortie atteinte :** une demande tapée dans un agent est réécrite et relue
+avant d'être envoyée, et les autres outils gardent leur éditeur.
 
 ## Next — passer à l'échelle des profils
 

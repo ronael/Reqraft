@@ -119,6 +119,10 @@ export const DESKTOP_EN = {
   "settings.agents.promptHint":
     "Paste this into Codex or Claude Code: the agent installs or updates rp, then turns on Ctrl+G.",
   "settings.agents.unsupportedBadge": "Not supported",
+  "settings.agents.noEditor": "Opens no external editor.",
+  "settings.agents.sendsDirectly": "Its editor sends the prompt instead of handing it back.",
+  "settings.agents.noArguments": "Accepts only an editor without arguments.",
+  "settings.agents.unverified": "Not checked with Reqraft yet.",
   "settings.agents.alsoSupported": "Also supported once installed: {agents}.",
   "settings.agents.shellUnknown":
     "Unrecognized shell: copy the instructions for your agent, or run rp agents --shell in a terminal.",

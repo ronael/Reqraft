@@ -154,6 +154,21 @@ describe("Settings › AI agents", () => {
     expect(screen.getByText(CODEX.line ?? "")).toBeDefined();
   });
 
+  it("puts the copied line away once the person defines the command", async () => {
+    const read = vi.fn(() => Promise.resolve(agentsState()));
+    const user = open({ agentsState: read, copyAgentText: () => Promise.resolve() });
+    await user.click(await screen.findByRole("button", { name: EN["settings.agents.copyLine"] }));
+    expect(await screen.findByText(CODEX.line ?? "")).toBeDefined();
+
+    // Pasted now, the line would replace that definition.
+    const reason = "“codex” is already defined on line 2 of ~/.zshrc.";
+    read.mockResolvedValue(agentsState({ reason }));
+    await comeBack();
+
+    expect(await screen.findByText(reason)).toBeDefined();
+    expect(screen.queryByText(CODEX.line ?? "")).toBeNull();
+  });
+
   it("says that a copy failed, and still shows the line to select", async () => {
     const user = open({
       copyAgentText: () =>
