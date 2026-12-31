@@ -133,9 +133,10 @@ const USUAL_PAIRS = 0.55;
 
 /** `AzureOpenAiGpt4oMini`: words, whatever their case, with digits here and there. */
 function readsAsWords(part: string): boolean {
+  const end = lengthWithoutNumber(part);
   let pairs = 0;
   let usual = 0;
-  for (let index = 1; index < lengthWithoutNumber(part); index += 1) {
+  for (let index = 1; index < end; index += 1) {
     const pair = part.slice(index - 1, index + 1);
     // A capital after a small letter opens another word.
     if (/[a-z][A-Z]/.test(pair)) continue;
