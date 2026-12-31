@@ -3,7 +3,7 @@ import process from "node:process";
 import { namesReqraftEditor } from "@/agents/shell.js";
 import { normalizeReqraftError } from "@/core/errors.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
-import { formatUiError } from "@/shared/errors.js";
+import { formatErrorLine, formatUiError } from "@/shared/errors.js";
 import { detectColor } from "@/shared/terminal/capabilities.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 import { requestAppReview, type AppReview, type AppReviewOptions } from "@/agents/review-client.js";
@@ -32,8 +32,14 @@ export type EditCommandOptions = Pick<RepromptCliOptions, "profile" | "level"> &
 export interface EditDependencies {
   readText(file: string): Promise<string>;
   writeText(file: string, text: string): Promise<void>;
-  /** Rewrites `text`; `code` is the CLI exit code, `text` the rewritten prompt. */
-  rewrite(text: string, options: EditCommandOptions): Promise<{ code: number; text: string }>;
+  /**
+   * Rewrites `text`; `code` is the CLI exit code, `text` the rewritten prompt,
+   * and `remarks` what the command said about it, on screen already.
+   */
+  rewrite(
+    text: string,
+    options: EditCommandOptions,
+  ): Promise<{ code: number; text: string; remarks?: string }>;
   /** Where the screens go: the terminal the agent handed over. */
   screen: { write(text: string): void };
   interactive: boolean;
@@ -101,6 +107,7 @@ export function defaultEditDependencies(t: Translator, uiLocale?: UiLocale): Edi
     writeText: writeDraft,
     rewrite: async (text, options) => {
       const captured: string[] = [];
+      const said: string[] = [];
       const code = await runReprompt(
         {
           text,
@@ -116,12 +123,13 @@ export function defaultEditDependencies(t: Translator, uiLocale?: UiLocale): Edi
         {
           log: (message) => captured.push(message),
           error: (message) => {
+            said.push(message);
             process.stderr.write(forTerminal(`${message}\n`));
           },
         },
         t,
       );
-      return { code, text: captured.join("\n") };
+      return { code, text: captured.join("\n"), remarks: said.join("\n").trim() };
     },
     screen: {
       write: (text) => {
@@ -169,7 +177,7 @@ export async function runEdit(
   try {
     draft = await deps.readText(file);
   } catch (error) {
-    screen.write(`${t("common.error")} : ${formatUiError(error, "edit", t)}\n`);
+    screen.write(`${formatErrorLine(formatUiError(error, "edit", t), t)}\n`);
     return normalizeReqraftError(error).exitCode;
   }
 
@@ -182,7 +190,7 @@ export async function runEdit(
     return EXIT_CODES.SUCCESS;
   };
   const giveBackFor = (error: unknown): Promise<number> =>
-    giveBack(`${t("common.error")} : ${formatUiError(error, "edit", t)}`);
+    giveBack(formatErrorLine(formatUiError(error, "edit", t), t));
   const keep: Keep = (text) =>
     deps.writeText(file, text).then(() => EXIT_CODES.SUCCESS, giveBackFor);
 
@@ -202,7 +210,7 @@ export async function runEdit(
     const attempt = await rewriteOnce(draft, options, deps, style, t);
     if (attempt.kind === "done") return attempt.code;
     if (!deps.interactive || options.yes === true) return keep(attempt.text);
-    showReview(draft, attempt.text, deps, style, t);
+    showReview(draft, attempt, deps, style, t);
     const decision = await waitForDecision(deps);
     if (decision === "keep") return keep(attempt.text);
     if (decision === "cancel") return EXIT_CODES.SUCCESS;
@@ -275,6 +283,12 @@ async function reviewInInterfaceNext(
   return now === draft ? null : EXIT_CODES.SUCCESS;
 }
 
+interface Rewrite {
+  kind: "text";
+  text: string;
+  remarks: string;
+}
+
 /** One rewrite: its text, or the exit code to leave with when it failed. */
 async function rewriteOnce(
   draft: string,
@@ -282,11 +296,11 @@ async function rewriteOnce(
   deps: EditDependencies,
   style: Style,
   t: Translator,
-): Promise<{ kind: "text"; text: string } | { kind: "done"; code: number }> {
+): Promise<Rewrite | { kind: "done"; code: number }> {
   if (deps.interactive) deps.screen.write("\u001B[2J\u001B[H");
   deps.screen.write(`${style(t("edit.rewriting"), "2")}\n`);
-  const { code, text } = await deps.rewrite(draft, options);
-  if (code === EXIT_CODES.SUCCESS && text.trim() !== "") return { kind: "text", text };
+  const { code, text, remarks = "" } = await deps.rewrite(draft, options);
+  if (code === EXIT_CODES.SUCCESS && text.trim() !== "") return { kind: "text", text, remarks };
   if (!deps.interactive) {
     return { kind: "done", code: code === EXIT_CODES.SUCCESS ? EXIT_CODES.GENERAL_ERROR : code };
   }
@@ -298,7 +312,7 @@ async function rewriteOnce(
 
 function showReview(
   draft: string,
-  text: string,
+  { text, remarks }: Rewrite,
   deps: EditDependencies,
   style: Style,
   t: Translator,
@@ -308,6 +322,8 @@ function showReview(
   screen.write(`${style("rq", "1;35")}  ${style("rp edit", "2")}\n\n`);
   screen.write(`${style(t("edit.before").toUpperCase(), "2")}\n${style(draft.trimEnd(), "2")}\n\n`);
   screen.write(`${style(t("edit.after").toUpperCase(), "2")}\n${style(text.trimEnd(), "1")}\n\n`);
+  // Written while the text was being rewritten, and cleared with the screen.
+  if (remarks !== "") screen.write(`${remarks}\n\n`);
   screen.write(
     [
       `${style("⏎", "1")} ${t("edit.keep")}`,

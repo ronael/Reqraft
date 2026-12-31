@@ -104,6 +104,23 @@ describe("previewRewritten", () => {
     },
   );
 
+  // Nameless, the first fence may be around the whole answer: only another one,
+  // with text after it, tells that it belongs to the text.
+  it.each([
+    "```\nnpm test\n```\nTrouve pourquoi il échoue.",
+    "```markdown\nLance ceci :\n```sh\nnpm test\n```\nPuis corrige.\n```",
+  ])("gives its first line back to a text made of blocks: %j", (payload) => {
+    const shown = previewAtEveryStep(payload).flatMap((step) =>
+      step.kind === "pending" ? [] : [step.text],
+    );
+    const whole = shown.findIndex((text) => text.startsWith("```"));
+
+    expect(shown.at(-1)).toBe(parseResult(payload).rewritten);
+    // Before that the text grows without its first line, then with it: once.
+    for (const text of shown.slice(0, whole)) expect(payload).toContain(`\n${text}`);
+    for (const text of shown.slice(whole)) expect(payload.startsWith(text)).toBe(true);
+  });
+
   it.each(['```json\n{"rewritten":"Salut"}\n```', '```\n{"rewritten":"Salut"}\n```'])(
     "treats a fenced envelope as an envelope, never as prose: %j",
     (payload) => {

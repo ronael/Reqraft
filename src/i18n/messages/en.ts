@@ -7,6 +7,7 @@ const NEW_LOCAL_PROFILE = "New local profile";
 
 export const en = {
   "common.error": () => "Error",
+  "common.label": ({ label }) => `${label}:`,
   "common.version": () => "Show version",
   "cli.help": () => "Show help for command",
   "cli.help.usage": () => "Usage",

@@ -23,7 +23,7 @@ import {
 import { writeClipboard } from "@/apps/cli/clipboard/clipboard.js";
 import { normalizeReqraftError } from "@/core/errors.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
-import { formatUiError } from "@/shared/errors.js";
+import { formatErrorLine, formatUiError } from "@/shared/errors.js";
 import { detectColor } from "@/shared/terminal/capabilities.js";
 import {
   currentShellEnvironment,
@@ -147,7 +147,7 @@ export async function runAgents(
         return EXIT_CODES.SUCCESS;
     }
   } catch (error) {
-    output.error(`${t("common.error")} : ${formatUiError(error, "agents", t)}`);
+    output.error(formatErrorLine(formatUiError(error, "agents", t), t));
     return normalizeReqraftError(error).exitCode;
   }
 }

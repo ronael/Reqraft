@@ -287,6 +287,36 @@ describe("a request refused with a key that may be right (HTTP 403)", () => {
   });
 });
 
+// OpenAI lets a key be restricted to some requests, and answers the others with
+// a 401 most of the time, though it knows the key.
+describe("a request the key was not allowed to make", () => {
+  const MESSAGE =
+    "You have insufficient permissions for this operation. Missing scopes: model.request.";
+  const DETAILS = { message: MESSAGE, type: "invalid_request_error", param: null };
+
+  // Some of these answers come without the code, or with the message alone.
+  it.each(
+    [401, 403].flatMap((status) => [
+      { status, refusal: { ...DETAILS, code: "missing_scope" } },
+      { status, refusal: { ...DETAILS, code: null } },
+      { status, refusal: MESSAGE },
+    ]),
+  )("is about what the key may do, not about the key: $status, $refusal", (answer) => {
+    const { status, refusal } = answer;
+    const error = httpFailure(status, "openai", JSON.stringify({ error: refusal }));
+
+    expect(error).toMatchObject({ errorCode: "provider.access_denied", httpStatus: status });
+    expect(describeUiError(error, "openai", en)).toMatchObject({
+      message: `Request rejected by OpenAI (HTTP ${String(status)}).`,
+      nextAction: expect.stringContaining("Check what the key may do") as string,
+    });
+    expect(describeUiError(error, "openai", fr)).toMatchObject({
+      message: `Requête refusée par OpenAI (HTTP ${String(status)}).`,
+      nextAction: expect.stringContaining("Vérifier les droits de la clé") as string,
+    });
+  });
+});
+
 describe("an account out of credit, whatever its status says", () => {
   // The bodies OpenAI and Anthropic send when the account cannot pay.
   const OPENAI_QUOTA = JSON.stringify({

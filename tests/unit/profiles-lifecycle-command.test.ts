@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { commandName } from "@/i18n/command-name.js";
+import { createTranslator } from "@/i18n/translate.js";
 import {
   runProfilesDuplicate,
   runProfilesEdit,
@@ -102,6 +103,32 @@ describe("rp profiles edit", () => {
     expect(logs.join("\n")).toContain("support-client");
     // The open catalogue sees the change without a restart.
     expect(getProfile("support-client")?.name).toBe("Support niveau 2");
+  });
+
+  it.each([
+    { locale: "en", ending: /[^ ]: $/ },
+    { locale: "fr", ending: /[^ ] : $/ },
+  ] as const)("ends its questions as $locale does", async ({ locale, ending }) => {
+    await createLocalProfile(LOCAL, { profilesDir });
+    const questions: string[] = [];
+
+    await runProfilesEdit(
+      "support-client",
+      {
+        interactive: true,
+        ask: (question) => {
+          questions.push(question);
+          return Promise.resolve("");
+        },
+        output: captureOutput().output,
+        profilesDir,
+      },
+      createTranslator(locale),
+    );
+
+    // Name, description, base, level and instructions.
+    expect(questions).toHaveLength(5);
+    for (const question of questions) expect(question).toMatch(ending);
   });
 
   it("clears an inherited base on an explicit dash", async () => {

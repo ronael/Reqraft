@@ -409,9 +409,10 @@ function describeReadRefusal(
 /**
  * A provider's HTTP refusal, as the person reads it.
  *
- * The status speaks once the error's code has nothing to add. A 401 is always
- * the key's. A 403 can be: OpenAI sends one to a country it does not serve, a
- * gateway to a text it flags or a budget that is spent.
+ * The status speaks once the error's code has nothing to add. A 401 is the
+ * key's, wrong or without the permission. A 403 can be: OpenAI sends one to a
+ * country it does not serve, a gateway to a text it flags or a budget that is
+ * spent.
  */
 function describeHttpError(
   error: unknown,
@@ -427,7 +428,8 @@ function describeHttpError(
     describeMissingTarget(error, provider, providerName, t, advice) ??
     describeReadRefusal(errorCode, status, providerName, t, advice);
   if (read !== undefined) return read;
-  if (status === 401) {
+  const isAccessDenied = status === 403 || errorCode === "provider.access_denied";
+  if (status === 401 && !isAccessDenied) {
     return {
       title: t("error.apiKeyRejected.title"),
       message: t("error.apiKeyRejected.message", { provider: providerName }),
@@ -456,10 +458,9 @@ function describeHttpError(
   return {
     title: t("error.rejected.title"),
     message: t("error.rejected.message", { provider: providerName, httpStatus: status }),
-    nextAction:
-      status === 403
-        ? t("error.accessDenied.action", { provider: providerName })
-        : advice.requestRejected(),
+    nextAction: isAccessDenied
+      ? t("error.accessDenied.action", { provider: providerName })
+      : advice.requestRejected(),
   };
 }
 
@@ -511,6 +512,11 @@ export function formatUiError(
   return [described.message, described.cause, described.nextAction]
     .filter((part): part is string => part !== undefined)
     .join(" ");
+}
+
+/** A failure on one line, the way the command prints it: “Error: no key.” */
+export function formatErrorLine(message: string, t: Translator = DEFAULT_TRANSLATOR): string {
+  return `${t("common.label", { label: t("common.error") })} ${message}`;
 }
 
 function getProviderHttpStatus(error: unknown, message: string): number | undefined {

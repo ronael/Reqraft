@@ -8,7 +8,7 @@ import {
 } from "@/shell/detector.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
-import { formatUiError } from "@/shared/errors.js";
+import { formatErrorLine, formatUiError } from "@/shared/errors.js";
 import { readYesOrNo } from "./confirmation.js";
 import { askOnTerminal } from "./questions.js";
 
@@ -69,7 +69,7 @@ interface AliasCommandOptions {
 }
 
 function reportAliasError(error: unknown, output: AliasOutput, t: Translator): void {
-  output.error(`${t("common.error")} : ${formatUiError(error, "alias", t)}`);
+  output.error(formatErrorLine(formatUiError(error, "alias", t), t));
 }
 
 async function runSet(

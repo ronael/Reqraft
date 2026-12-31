@@ -138,7 +138,7 @@ export function PopoverApp(props: Readonly<PopoverAppProps>): React.JSX.Element 
   useEffect(() => {
     const offDelta = window.reqraft.onRunDelta((payload) => {
       if (payload.runId === activeRunId.current) {
-        setStreamed((previous) => previous + payload.chunk);
+        setStreamed((previous) => (payload.replaces ? "" : previous) + payload.chunk);
       }
     });
     const offDone = window.reqraft.onRunDone((payload) => {

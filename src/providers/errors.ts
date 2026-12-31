@@ -14,14 +14,16 @@ export class ProviderError extends ReqraftError {
       provider?: string;
       errorCode?: ReqraftErrorCode;
       model?: string;
+      reason?: string;
     } = {},
   ) {
-    const { httpStatus, model } = options;
+    const { httpStatus, model, reason } = options;
     super(options.errorCode ?? providerErrorCode(httpStatus), code, {
       params: {
         ...(options.provider ? { provider: options.provider } : {}),
         ...(httpStatus === undefined ? {} : { httpStatus }),
         ...(model === undefined ? {} : { model }),
+        ...(reason === undefined ? {} : { reason }),
       },
       cause,
     });
@@ -114,6 +116,9 @@ const SPEND_LIMIT_CODES: readonly unknown[] = [
 const ANTHROPIC_SPEND_CAP = "enforced_spend_limit_reached";
 const SPEND_LIMIT_REACHED = /^you have reached your specified (?:workspace )?api usage limits/i;
 
+/** How OpenAI refuses a key it knows, restricted to other requests. */
+const MISSING_SCOPE = /insufficient permissions for this operation/i;
+
 /** The codes and types that say the text does not fit in the model. */
 const TEXT_TOO_LONG_CODES: ReadonlySet<unknown> = new Set([
   "context_length_exceeded",
@@ -167,7 +172,10 @@ const STATUS_BY_ERROR_TYPE: ReadonlyMap<unknown, number> = new Map<unknown, numb
   ["overloaded_error", 529],
 ]);
 
-/** The `error` object of a JSON error body; Mistral and vLLM send it on its own. */
+/**
+ * The `error` object of a JSON error body. Mistral and vLLM send it on its own,
+ * and OpenAI sometimes sends its message alone.
+ */
 function errorObjectOf(body: string): Record<string, unknown> | undefined {
   if (body.length > MAX_CLASSIFIED_BODY_CHARACTERS) {
     return undefined;
@@ -177,6 +185,7 @@ function errorObjectOf(body: string): Record<string, unknown> | undefined {
     if (typeof parsed !== "object" || parsed === null) return undefined;
     const answer = parsed as Record<string, unknown>;
     const error = answer.object === "error" ? answer : answer.error;
+    if (typeof error === "string") return { message: error };
     return typeof error === "object" && error !== null
       ? (error as Record<string, unknown>)
       : undefined;
@@ -191,6 +200,19 @@ export interface RefusedRequest {
   model?: string;
   /** The person typed the address: a page that is not there may be its mistake. */
   isCustomAddress?: boolean;
+}
+
+/**
+ * Whether the key only lacks the permission for this request.
+ *
+ * Most often this comes with a 401, although the key itself is right, and the
+ * code is not always there.
+ */
+function lacksPermission(error: Record<string, unknown> | undefined): boolean {
+  const message = error?.message;
+  return (
+    error?.code === "missing_scope" || (typeof message === "string" && MISSING_SCOPE.test(message))
+  );
 }
 
 /**
@@ -232,14 +254,16 @@ function codeOfMissingTarget(
  * credit left or at its spending limit, a text too long for the model, or an
  * output limit it does not accept.
  *
- * A key that is refused stays refused (401), and anything unexpected in the
- * body leaves the status to speak. Only this classification is taken from the
- * body; its text is never shown, since it can echo a masked key.
+ * A key that is refused stays refused (401), unless it only lacks a permission,
+ * and anything unexpected in the body leaves the status to speak. Only this
+ * classification is taken from the body; its text is never shown, since it can
+ * echo a masked key.
  */
 function codeFromBody(
   status: number,
   error: Record<string, unknown> | undefined,
 ): ReqraftErrorCode | undefined {
+  if (lacksPermission(error)) return "provider.access_denied";
   if (error === undefined || status === 401) return undefined;
   // Before the credit: OpenAI gives both the type `insufficient_quota`.
   if (isAtSpendLimit(error)) return "provider.spend_limit_reached";
@@ -329,8 +353,14 @@ function refusalError(
       provider,
       errorCode,
       ...(errorCode === "provider.model_unknown" ? { model: request.model } : {}),
+      ...(lacksPermission(error) ? { reason: "missing-permission" } : {}),
     },
   );
+}
+
+/** Whether the provider knows the key, and only keeps this request from it. */
+export function isKeyRestricted(error: unknown): boolean {
+  return error instanceof ProviderError && error.params?.reason === "missing-permission";
 }
 
 /** Raises an HTTP refusal; `request` lets the error name the model or the address. */
