@@ -1,4 +1,5 @@
 import type {
+  LocalModelAdvice,
   LocalServerEntry,
   LocalServersDetectResponse,
 } from "@/apps/desktop/shared/ipc-contract.js";
@@ -143,6 +144,32 @@ export function localAdvice(detection: LocalDetection, baseUrl: string): LocalAd
   return probed.kind === "lmstudio"
     ? { kind: "search", server: probed.label }
     : { kind: "pull", server: probed.label };
+}
+
+/** What the form shows about its endpoint: the server it names, and what to install. */
+export interface LocalEndpointView {
+  server?: LocalServerEntry;
+  note?: { advice: LocalAdvice; recommendation: LocalModelAdvice };
+  /** The model for this machine's memory; empty until a search answered. */
+  recommendedModel: string;
+}
+
+/** `baseUrl` is undefined for a provider that has no address of its own. */
+export function localEndpointView(
+  detection: LocalDetection,
+  baseUrl: string | undefined,
+): LocalEndpointView {
+  const recommendation = knownResponse(detection)?.recommendation;
+  if (recommendation === undefined) return { recommendedModel: "" };
+  const recommendedModel = recommendation.model;
+  if (baseUrl === undefined) return { recommendedModel };
+  const server = serverAt(detection, baseUrl);
+  const advice = localAdvice(detection, baseUrl);
+  return {
+    recommendedModel,
+    ...(server === undefined ? {} : { server }),
+    ...(advice === undefined ? {} : { note: { advice, recommendation } }),
+  };
 }
 
 export interface ModelChoice {

@@ -8,15 +8,17 @@ import { configPath } from "@/config/loader.js";
 import type { Translator } from "@/i18n/translate.js";
 
 /**
- * Drives `rp init` the way a person at the keyboard would, for
- * `first-run-flow.test.ts` and `first-run-local-servers.test.ts`.
+ * `rp init` on in-memory streams, answered as a person at the keyboard would.
  *
- * Each test file still declares its own `vi.mock("node:child_process")`:
- * Vitest hoists a mock to the top of the file that declares it.
+ * Each test file mocks `node:child_process` itself: the setup looks a missing
+ * key up in the system keychain, and no test may reach the real one.
  */
 
+/** The terminal closes on the question, instead of an answer. */
+export const INPUT_ENDS = { inputEnds: true } as const;
+
 /** What the person types: a fixed answer, or one read off the question on screen. */
-export type Answer = string | ((screen: string) => string);
+export type Answer = string | ((screen: string) => string) | typeof INPUT_ENDS;
 
 export interface SetupSession {
   /** Everything written to the terminal, questions included. */
@@ -26,19 +28,21 @@ export interface SetupSession {
   input: PassThrough;
 }
 
-export interface RunningSetup {
+interface RunningSetup {
   session: SetupSession;
   /** Settles with the setup; rejects on a question the script did not plan for. */
   finished: Promise<void>;
 }
 
-export interface SetupOptions {
+interface SetupOptions {
   env?: NodeJS.ProcessEnv;
   reset?: boolean;
   shell?: string;
   t?: Translator;
   /** The machine's memory; 8 GB unless a test says otherwise. */
   totalMemoryBytes?: number;
+  /** The last step, `rp agents`, which asks in a terminal of its own. */
+  agentsStep?: (t: Translator) => Promise<void>;
 }
 
 export const GIB = 1024 ** 3;
@@ -47,11 +51,7 @@ export const ENTER = "";
 export const YES = "o";
 export const NO = "n";
 
-export function menuNumber(
-  screen: string,
-  matches: (label: string) => boolean,
-  wanted: string,
-): string {
+function menuNumber(screen: string, matches: (label: string) => boolean, wanted: string): string {
   for (const line of screen.split("\n")) {
     // A menu entry reads "  2. Label", or "> 1. Label" for the proposed one.
     const entry = /^\D*(\d+)\. /.exec(line);
@@ -105,6 +105,10 @@ export function startSetup(answers: readonly Answer[], options: SetupOptions = {
       failScript(new Error(`Unscripted question:\n${screen}`));
       return;
     }
+    if (typeof next === "object") {
+      session.input.end();
+      return;
+    }
     try {
       const typed = typeof next === "function" ? next(screen) : next;
       setImmediate(() => session.input.write(`${typed}\n`));
@@ -136,6 +140,8 @@ export function startSetup(answers: readonly Answer[], options: SetupOptions = {
       shell: options.shell,
       reset: options.reset,
       totalMemoryBytes: options.totalMemoryBytes ?? 8 * GIB,
+      // Never the real one: it would look for the agents of this computer.
+      agentsStep: options.agentsStep ?? (() => Promise.resolve()),
     },
     options.t,
   );
@@ -186,12 +192,10 @@ export function urlOf(input: Parameters<typeof fetch>[0]): string {
   return input instanceof URL ? input.href : input.url;
 }
 
-/**
- * A home of its own for each test, so `rp init` writes nowhere real, and a
- * network that refuses every call the test did not plan for.
- */
-export function useInitSandbox(): void {
+/** A configuration directory of its own for each test, and no network. */
+export function useTemporaryHome(): void {
   let home = "";
+
   beforeEach(async () => {
     home = await mkdtemp(path.join(os.tmpdir(), "reqraft-init-"));
     // Each platform reads its configuration directory from one of these.
@@ -200,6 +204,7 @@ export function useInitSandbox(): void {
     vi.stubEnv("APPDATA", path.join(home, "AppData", "Roaming"));
     vi.stubEnv("XDG_CONFIG_HOME", path.join(home, ".config"));
     vi.stubEnv("SHELL", "/bin/zsh");
+    vi.stubEnv("ZDOTDIR", undefined);
     expect(configPath().startsWith(`${home}${path.sep}`)).toBe(true);
     vi.stubGlobal(
       "fetch",

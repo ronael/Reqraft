@@ -11,7 +11,7 @@ import {
   readSavedConfig,
   runSetup,
   urlOf,
-  useInitSandbox,
+  useTemporaryHome,
   type Answer,
 } from "./first-run-harness.js";
 
@@ -28,7 +28,7 @@ vi.mock("node:child_process", () => ({
   },
 }));
 
-useInitSandbox();
+useTemporaryHome();
 
 /**
  * A machine where Ollama and LM Studio run — or not — with the chat models
@@ -116,6 +116,29 @@ describe("rp init, local servers", () => {
       defaultModel: "qwen/qwen3.5-9b",
       providers: { local: { name: "LM Studio", baseUrl: "http://localhost:1234/v1" } },
     });
+  });
+
+  it("recommends the model this machine can hold when no local server answers", async () => {
+    localMachine({});
+
+    const session = await runSetup([
+      LOCAL_CHOICE,
+      ...KEEP_ENDPOINT,
+      ENTER, // model, as proposed
+      ...KEEP_PREFERENCES,
+      SAVE,
+      NO,
+    ]);
+
+    expect(session.transcript).toContain("Ollama ne répond pas sur http://localhost:11434/v1.");
+    expect(session.transcript).toContain("LM Studio ne répond pas sur http://localhost:1234/v1.");
+    expect(session.transcript).toContain("Aucun serveur local ne répond.");
+    expect(session.transcript).toContain(
+      "Pour cette machine (8 Go de mémoire), Reqraft recommande qwen3.5:4b, 3,3 à 4 Go à télécharger :",
+    );
+    expect(session.transcript).toContain("$ ollama pull qwen3.5:4b");
+    expect(session.prompts).toContain("Identifiant du modèle (qwen3.5:4b) : ");
+    expect((await readSavedConfig()).defaultModel).toBe("qwen3.5:4b");
   });
 
   it("lets the person type a model the server does not list yet", async () => {

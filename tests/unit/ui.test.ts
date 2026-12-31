@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  applyLoadedConfig,
   clearCopyToast,
   closeModal,
   completeGeneration,
@@ -18,7 +17,7 @@ import {
 } from "@/apps/cli/ui/app-state.js";
 import {
   createUiRepromptInput,
-  refuseSecrets,
+  prepareInput,
   resolveUiStreamPreference,
 } from "@/apps/cli/ui/app-actions.js";
 import { createTranslator } from "@/i18n/translate.js";
@@ -90,6 +89,11 @@ describe("result view formatting", () => {
     expect(formatDiff(result.original, result.rewritten)).toBe(
       "- corrige ceci\n+ Corrige ceci, merci.\n- merci\n+ ",
     );
+  });
+
+  // `rp --file` and the terminal's own paste both bring the endings of the source.
+  it("compares the lines of a Windows text, not their endings", () => {
+    expect(formatDiff("one\r\ntwo\r\nthree", "one\n2\nthree")).toBe("  one\n- two\n+ 2\n  three");
   });
 
   it("formats changes and warnings for the explain view", () => {
@@ -217,43 +221,14 @@ describe("app state transitions", () => {
     quality: { status: "good", signals: [] },
   };
 
-  it("creates and hydrates the TUI state from config", () => {
-    const initial = createInitialAppState(defaults);
-    const loaded = applyLoadedConfig(
-      { ...initial, error: OLD_ERROR },
-      {
-        defaultProfile: "code",
-        defaultLevel: "complete",
-        defaultProvider: "mock",
-        defaultModel: "mock-model",
-        providers: {},
-        stream: true,
-        showStats: true,
-        showChanges: true,
-        copyAfterGeneration: false,
-        telemetry: false,
-        uiLocale: "auto",
-        outputLanguage: "auto",
-        fidelityMode: "balanced",
-        timeoutMs: 30_000,
-      },
-      null,
-    );
-
-    expect(initial).toMatchObject({
+  it("creates the TUI state from the defaults", () => {
+    expect(createInitialAppState(defaults)).toMatchObject({
       input: "",
       profile: "auto",
       provider: "openai",
       model: "gpt-4.1-mini",
       view: "result",
       modal: null,
-    });
-    expect(loaded).toMatchObject({
-      profile: "code",
-      level: "complete",
-      provider: "mock",
-      model: "mock-model",
-      error: OLD_ERROR,
     });
   });
 
@@ -266,7 +241,7 @@ describe("app state transitions", () => {
       model: "mistral-small-2603",
       modal: null,
     });
-    expect(selectProfile(state, "frontend").profile).toBe("frontend");
+    expect(selectProfile(state, "frontend", "standard").profile).toBe("frontend");
     expect(selectLevel(state, "minimal").level).toBe("minimal");
     expect(selectModel(state, "gpt-5-mini").model).toBe("gpt-5-mini");
     expect(closeModal(state).modal).toBeNull();
@@ -449,21 +424,36 @@ describe("secondary views", () => {
 
 describe("the editor's secret check", () => {
   const t = createTranslator("en");
+  const holdsSecret = "deploy with AKIAIOSFODNN7EXAMPLE today";
 
   it("lets a prompt without a secret through", () => {
-    expect(refuseSecrets("fix the form on mobile", t)).toBeNull();
+    const input = "fix the form on mobile";
+    expect(prepareInput(input, {}, t)).toEqual({ input });
   });
 
   it("stops a prompt holding a secret and names each kind once", () => {
-    const refusal = refuseSecrets(
+    const prepared = prepareInput(
       `use AKIAIOSFODNN7EXAMPLE, then AKIAIOSFODNN7EXAMPL2 and ghp_${"a1B2".repeat(9)}`,
+      {},
       t,
     );
 
-    expect(refusal).toEqual({
-      title: t("tui.secret.title"),
-      message: t("tui.secret.message", { kinds: "GitHub token, AWS access key" }),
-      nextAction: t("tui.secret.action"),
+    expect(prepared).toEqual({
+      refusal: {
+        title: t("tui.secret.title"),
+        message: t("tui.secret.message", { kinds: "GitHub token, AWS access key" }),
+        nextAction: t("tui.secret.action"),
+      },
     });
+  });
+
+  it("masks it when the interface was opened with --redact-secrets", () => {
+    expect(prepareInput(holdsSecret, { redactSecrets: true }, t)).toEqual({
+      input: "deploy with [REDACTED] today",
+    });
+  });
+
+  it("sends it as typed when the interface was opened with --force", () => {
+    expect(prepareInput(holdsSecret, { force: true }, t)).toEqual({ input: holdsSecret });
   });
 });

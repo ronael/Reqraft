@@ -1,7 +1,8 @@
 import { BUILTIN_PROFILES, getBuiltinProfile, isBuiltinProfileAlias } from "./builtins.js";
 import { customProfileToPromptProfile, type CustomProfile } from "./custom.js";
 import { loadLocalProfileEntries, type LocalProfileEntry } from "./local-store.js";
-import type { PromptProfile } from "./types.js";
+import type { ProfileProblemReason, PromptProfile } from "./types.js";
+import { getProfilesDir } from "@/config/paths.js";
 import { findProjectContext } from "@/config/project.js";
 
 /**
@@ -13,7 +14,7 @@ export interface ProfileCatalogProblem {
   /** The id derived from the file name, usable with `rp profiles remove`. */
   id: string;
   path: string;
-  detail: string;
+  reason: ProfileProblemReason;
   /**
    * Cassé, ou seulement recouvert.
    *
@@ -42,6 +43,8 @@ export interface ProfileCatalog {
    * les modifie pas : ce sont des fichiers du dépôt, pas de la personne.
    */
   readonly project: readonly PromptProfile[];
+  /** Where the project's profiles were read, so that one can be copied whole. */
+  readonly projectDirectory?: string;
   readonly problems: readonly ProfileCatalogProblem[];
   /**
    * `false` until `loadProfileCatalog()` ran. Before that the catalogue is the
@@ -63,42 +66,15 @@ let current: ProfileCatalog = EMPTY_CATALOG;
 let localById: ReadonlyMap<string, PromptProfile> = new Map();
 let projectById: ReadonlyMap<string, PromptProfile> = new Map();
 
-function problemFrom(
-  entry: LocalProfileEntry,
-  detail: string,
-  kind: ProfileCatalogProblem["kind"] = "invalid",
-): ProfileCatalogProblem {
-  return { id: entry.id, path: entry.path, detail, kind };
-}
-
-/**
- * Why a `custom.id` cannot join the catalogue, or `undefined` if it can.
- * Split out of `mergeLocalProfiles` so the merge loop stays a single
- * if/else — one reason to reject, one path to accept.
- */
-function findCollisionReason(id: string, seen: ReadonlySet<string>): string | undefined {
-  if (getBuiltinProfile(id)) {
-    return `"${id}" is a built-in profile id.`;
-  }
-  if (isBuiltinProfileAlias(id)) {
-    return `"${id}" is an alias of a built-in profile.`;
-  }
-  if (seen.has(id)) {
-    return `"${id}" is already defined by another local file.`;
-  }
-  return undefined;
-}
-
 function resolveParentProfile(custom: CustomProfile): PromptProfile | undefined {
   return custom.extends === undefined ? undefined : getBuiltinProfile(custom.extends);
 }
 
 /**
- * Merges local entries into resolved profiles, refusing every collision
- * explicitly.
+ * Merges local entries into resolved profiles, and reports the others.
  *
- * A built-in id or a built-in alias always wins: the local file is reported as
- * a problem rather than shadowing a shipped profile. `extends` is resolved
+ * Two entries cannot collide, nor take a built-in name: an id is the name of
+ * its file, which `local-store.ts` has already checked. `extends` is resolved
  * here, so what leaves this function is directly usable by the engine.
  */
 export function mergeLocalProfiles(
@@ -118,65 +94,18 @@ export function mergeLocalProfiles(
 } {
   const local: PromptProfile[] = [];
   const problems: ProfileCatalogProblem[] = [];
-  const seen = new Set<string>();
 
-  for (const entry of entries) {
-    const outcome = evaluateEntry(entry, seen, shadowedBy);
-    if (outcome.kind === "refused") {
-      problems.push(outcome.problem);
-      continue;
-    }
-
-    const { custom } = outcome;
-    try {
-      local.push(customProfileToPromptProfile(custom, resolveParentProfile(custom)));
-      seen.add(custom.id);
-    } catch (error) {
-      problems.push(problemFrom(entry, error instanceof Error ? error.message : String(error)));
+  for (const { id, path, profile, error } of entries) {
+    if (error !== undefined) {
+      problems.push({ id, path, reason: error.reason, kind: "invalid" });
+    } else if (shadowedBy.has(id)) {
+      problems.push({ id, path, reason: { code: "project", id }, kind: "shadowed" });
+    } else {
+      local.push(customProfileToPromptProfile(profile, resolveParentProfile(profile)));
     }
   }
 
   return { local, problems };
-}
-
-type EntryOutcome =
-  { kind: "refused"; problem: ProfileCatalogProblem } | { kind: "accepted"; custom: CustomProfile };
-
-/**
- * Si une entrée rejoint le catalogue, et sinon pourquoi.
- *
- * Séparé de la boucle pour que celle-ci garde une seule forme — un refus, ou
- * une résolution — et pour que les trois raisons de refuser se lisent
- * ensemble : fichier illisible, profil recouvert par le projet, identifiant
- * déjà pris.
- */
-function evaluateEntry(
-  entry: LocalProfileEntry,
-  seen: ReadonlySet<string>,
-  shadowedBy: ReadonlySet<string>,
-): EntryOutcome {
-  const custom = entry.profile;
-  if (!custom) {
-    return {
-      kind: "refused",
-      problem: problemFrom(entry, entry.error?.detail ?? entry.error?.message ?? "unreadable"),
-    };
-  }
-  if (shadowedBy.has(custom.id)) {
-    return {
-      kind: "refused",
-      problem: problemFrom(
-        entry,
-        `"${custom.id}" is defined by this project and wins here.`,
-        "shadowed",
-      ),
-    };
-  }
-  const collision = findCollisionReason(custom.id, seen);
-  if (collision !== undefined) {
-    return { kind: "refused", problem: problemFrom(entry, collision) };
-  }
-  return { kind: "accepted", custom };
 }
 
 export interface LoadProfileCatalogOptions {
@@ -203,8 +132,11 @@ async function readProfileEntries(
       problems: [
         {
           id: "",
-          path: directory ?? "",
-          detail: error instanceof Error ? error.message : String(error),
+          path: directory ?? getProfilesDir(),
+          reason: {
+            code: "access",
+            detail: error instanceof Error ? error.message : String(error),
+          },
           kind: "invalid",
         },
       ],
@@ -246,6 +178,7 @@ export async function loadProfileCatalog(
     builtin: BUILTIN_PROFILES,
     local: merged.local,
     project: mergedProject.local,
+    projectDirectory,
     problems: [
       ...project.problems,
       ...mergedProject.problems,

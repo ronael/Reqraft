@@ -16,10 +16,14 @@ livraison.
   presse-papiers image restent des tests d'intégration injectés : les jouer sur
   l'OS modifierait les permissions, les frappes ou le presse-papiers de la
   machine qui lance la suite.
-- `pnpm test:desktop:packaged` construit le vrai paquet macOS et vérifie son
-  démarrage, son nom produit, ses fenêtres persistantes et ses raccourcis dans
-  un environnement isolé. La revue visuelle et les interactions OS restent
-  manuelles.
+- `pnpm test:desktop:packaged` construit le vrai paquet, sur macOS ou Windows, et
+  vérifie son démarrage, son nom produit, ses fenêtres persistantes et ses
+  raccourcis dans un environnement isolé. La revue visuelle et les interactions
+  OS restent manuelles sur macOS.
+- `pnpm test:windows` joue ces interactions sur une vraie session Windows : le
+  paquet construit, de vraies touches, le vrai presse-papiers, et de vraies
+  applications (Bloc-notes, Edge, VS Code, deux terminaux). Voir
+  [la checklist Windows](desktop-windows-manual-checklist.md).
 - Valider manuellement le cycle macOS réel : permissions Accessibilité et
   Automatisation, capture, remplacement, relance après changement de langue,
   popover et raccourcis configurés — couvert par la
@@ -197,12 +201,16 @@ plateforme supportée. L'artefact reste **Alpha** et conserve son suffixe
   couvertes par `tests/unit/desktop-process.test.ts`. L'exécution native Windows
   et l'activation en CI restent à faire ; la CI actuelle ignore les E2E Electron
   pendant `pnpm quality`.
-- Documenter les limites SmartScreen et signer l'installateur avant de passer
-  de l'Alpha à la Beta. Brancher ensuite le même canal de mise à jour explicite
-  que macOS, puis seulement l'installation automatique.
+- ~~Documenter les limites SmartScreen.~~ Fait : les notes de release et le
+  site donnent les étapes pour lancer l'`.exe` non signé.
+- Signer : l'édition Microsoft Store est signée par le Store à la soumission
+  et reçoit ses mises à jour par lui ([édition Microsoft Store](windows-store.md)).
+  Reste à la soumettre, en audience privée jusqu'à ce que la checklist passe
+  sur ce build. L'`.exe` reste non signé tant qu'aucun certificat ne le
+  justifie.
 
-**Critère de sortie Windows Beta :** une installation issue d'une release
-signée passe la checklist sur une machine Windows propre ; capture,
+**Critère de sortie Windows Beta :** une installation issue du Microsoft Store
+passe la checklist sur une machine Windows propre ; capture,
 reformulation, copie et remplacement fonctionnent dans plusieurs applications ;
 les scénarios automatisables sont verts en CI ; aucune régression CLI ou macOS
 n'est introduite.

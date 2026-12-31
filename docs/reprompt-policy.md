@@ -14,9 +14,16 @@ Blocking failures are limited to cases where no usable result exists:
 - empty response;
 - unrecoverable provider payload.
 
-Parseable responses that hit a provider output limit remain available and are
-marked `risky`. Raw, non-JSON responses also remain available and are marked for
-review.
+Responses cut short remain available and are marked `risky`: by an output or
+context limit, a content filter, a refusal, or a stream that stops without an
+end signal (unless its JSON envelope is complete). When the cut leaves
+unreadable JSON, the result is the text received up to there, and the response
+counts as empty if there was none. Raw, non-JSON responses also remain available
+and are marked for review.
+
+Only `rewritten` decides whether the JSON is usable. A malformed `changes`,
+`warnings` or `profile` is dropped, never the answer. An empty `rewritten` is an
+empty response: the JSON around it is never shown in its place.
 
 `permissive`, `balanced` and `strict` control the severity of fidelity findings,
 not whether the result is returned. Automation can opt into a non-zero exit code
@@ -35,9 +42,12 @@ The default budget is adaptive:
 estimated source tokens + structural reserve + optional reasoning reserve
 ```
 
-Source tokens are estimated from characters because Reqraft supports providers
-with different tokenizers. The estimate is deliberately conservative and does
-not claim billing precision.
+Source tokens are estimated without a tokenizer because Reqraft supports
+providers with different ones: a quarter of a token for an ASCII character, and
+half a token for each UTF-8 byte of any other. An accented letter counts for one
+token, a Chinese, Japanese or Korean character for one and a half. The estimate
+is deliberately conservative and does not claim billing precision: the budget is
+a ceiling, and only the tokens actually generated are billed.
 
 Structural reserves:
 
@@ -47,16 +57,35 @@ Structural reserves:
 | standard |   512 tokens | moderate clarification and short structure         |
 | complete | 1,024 tokens | detailed brief without dropping source intent      |
 
-Reasoning models receive an additional 1,024-token reserve because some APIs
-count hidden reasoning against the output budget.
+A profile that develops an idea ([`expert`](profiles.md#developing-an-idea-expert))
+has its own reserves. Its result does not follow the length of the source: three
+words get the same brief as a paragraph, so the reserve has to hold all of it.
 
-When the registry knows a model output limit, it is the hard ceiling. Unknown
-models use an 8,192-token safety ceiling to prevent unbounded cost. Users may
-replace the adaptive budget with an explicit limit, either higher or lower,
-without exceeding the model ceiling:
+| Level    |      Reserve | Words written | Largest share of the budget used |
+| -------- | -----------: | ------------: | -------------------------------: |
+| minimal  |   512 tokens |     82 to 179 |                             59 % |
+| standard | 1,024 tokens |     83 to 323 |                             46 % |
+| complete | 2,048 tokens |    210 to 738 |                             50 % |
+
+Measured in December 2026 on gpt-5.1: 71 requests at `standard`, 20 at each of
+the other levels. A run took 5.5 seconds at `standard` and 8.6 at `complete`
+(medians); the slowest, at `complete`, took 25 of the 30 seconds allowed.
+
+Reasoning models receive an additional 1,024-token reserve because some APIs
+count hidden reasoning against the output budget. OpenAI reasoning models (the
+GPT-5 family and the o series) get it in the engine's budget, with or without a
+preset, unless the effort asked for is `none`. Claude models that cannot turn
+thinking off, and Claude ids Reqraft does not know, get it from the Anthropic
+adapter, on top of the budget, so `rp init`'s connection check has it too.
+
+When the registry knows a model output limit, it is the hard ceiling. Otherwise
+the adaptive budget stops at an 8,192-token safety ceiling, to prevent unbounded
+cost. Users may replace the adaptive budget with an explicit limit, either higher
+or lower, which only the known limit of the model can reduce:
 
 ```bash
 rp config set maxOutputTokens 2000
+rp config set maxOutputTokens auto   # back to the adaptive budget
 rp "..." --max-output-tokens 2000
 ```
 
@@ -78,7 +107,23 @@ rp config set timeoutMs 45000
 rp "..." --timeout 45000
 ```
 
+Past five minutes, a longer timeout only helps while the provider keeps sending
+something: Node closes a connection that stays silent for that long, and says
+so. The terminal interface runs on Bun and waits for as long as `timeoutMs`
+says.
+
+`rp init`'s connection check is a real generation of a few tokens, which tests
+the key, the model and the credit at once. An empty answer passes: a model that
+thinks first can spend all of them before writing, yet the provider was reached,
+the key accepted and the model found.
+
 ### Fidelity
+
+The checks below apply to profiles that rewrite. For a profile that develops an
+idea, length, structure and added topics are what it was chosen for, and
+reporting them would put a warning on every good result. Only what can be
+verified is checked there: [paths and commands](#paths-and-commands) that come
+from nowhere, and [technical terms](#technical-terms-preserved) that got lost.
 
 Expansion is a diagnostic, not a rejection rule. Each level uses one continuous
 formula instead of the former 30-, 80- and 90-word branches:
@@ -141,12 +186,43 @@ is reported by name. These are the costliest inventions — they look like a
 verified fact, and somebody will run them — and the only ones that can be
 checked without ambiguity: the path is in the request, or it is not.
 
-Detection is deliberately conservative. URLs, dates, fractions and two words
-separated by a slash are not paths; a command is a known binary *with its first
-argument*, so a request mentioning `git status` does not license an invented
-`git push`. A test keeps the detectors silent across the whole benchmark corpus:
-a warning that fires on an honest request teaches people to ignore the ones that
-matter.
+Detection is deliberately conservative. URLs, dates, fractions and words joined
+by slashes ("HTML/CSS/JS", "dev/staging/prod") are not paths, and neither are
+names such as `Node.js`, except in a folder (`src/lib/chart.js`). A path has a
+file name (`Cart.tsx`), starts like one (`./gradlew`, `~/.zshrc`,
+`.github/workflows`), or is at least three levels deep and written as one: under
+a usual project root or an npm scope (`src/auth/session`, `@acme/ui/testing`),
+after a leading slash, or in code.
+
+A request covers what it names, whole or in pieces. One that gives
+`src/components/Cart.tsx` also covers `Cart.tsx`, "the file session.ts in
+src/auth" covers `src/auth/session.ts`, and "run the tests with pnpm" covers
+`pnpm test`. The cost: a folder and a file that the request names separately are
+not reported when the rewrite joins them.
+
+A command is a known binary *with its first argument*, so a request mentioning
+`git status` does not license an invented `git push`. The word after the binary
+has to be an argument: an address, a path, a common verb (`install`, `push`,
+`run`…), an option close by, or anything at all in code, between backticks or
+after a `$` prompt. "The existing npm scripts" and "test it with curl or Postman"
+name a tool, they do not run it. Neither does a capitalised name: in "the Docker
+build is slow", the verb is a noun. `rm`, `mv`, `chmod`, `chown`, `npx` and
+`redis-cli` are rarely named for anything else, so any word after them counts.
+`go` and `make` are ordinary words too: in plain text, `go` needs one of its
+subcommands and `make` a verb such as "run" before it.
+
+Compared on the same 40 ordinary sentences and 57 commands:
+
+| | Any word after a binary | Current rule |
+|---|---:|---:|
+| Ordinary sentences reported | 37 | 0 |
+| Commands found between backticks | 57 | 57 |
+| Commands found in plain text | 57 | 45 |
+
+The 12 commands missed in plain text have no common verb right after the binary,
+such as `terraform plan`, `cargo check` or `docker system prune`. A test also
+keeps the detectors silent across the whole benchmark corpus: a warning that
+fires on an honest request teaches people to ignore the ones that matter.
 
 #### Technical terms preserved
 
@@ -156,11 +232,34 @@ request: paths, commands, URLs, long flags, environment-style variables,
 camel/snake-case identifiers, versions, inline code and HTTP method/route
 pairs. A missing literal is reported by name.
 
-Matching is case-insensitive and accepts formatting around the literal. Common
-prose and business vocabulary are deliberately excluded; deciding whether a
-synonym preserves those would require a semantic judge and would make a local
+Matching is case-insensitive and accepts formatting around the literal. It also
+ignores what separates two words, which changes with the language and the
+keyboard: "3.5" and "3,5", "10.000" and "10 000", "18.30" and "18h30",
+`src\auth` and `src/auth`. `WiFi` and "Wi-Fi", `NodeJS` and "Node.js" are the
+same name, and `user.getName` may become "the `getName` method", but not
+`account.getName`.
+
+A version that changes is still a loss: 3.12 does not keep 3.11, nor 3.1 keep
+3.10. The reverse passes, since nothing tells 3.1 and 3.10 from 12.5 € and
+12,50 €.
+
+Common prose and business vocabulary are deliberately excluded; deciding whether
+a synonym preserves those would require a semantic judge and would make a local
 warning overconfident. The same extractor contributes to the benchmark's term
 preservation score, whose version is incremented when that rule changes.
+
+#### Code blocks preserved
+
+The policy asks the model to leave fenced code alone, and a changed operator
+reads like the original. Each fenced block of the request must therefore come
+back line for line, or it is reported by its first line. What does not change
+the code is accepted: line endings, trailing spaces, another fence or language
+tag, the margin a list adds.
+
+A fence that frames prose is ignored, since that text is there to be rewritten:
+without a language tag, a block counts as code only if it holds a mark prose
+does not use, such as a brace, a bracket or an equals sign. A fence that is
+never closed is ignored too.
 
 ## Quality states
 

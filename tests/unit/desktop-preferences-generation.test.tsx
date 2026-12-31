@@ -32,6 +32,7 @@ function renderTab(overrides: Partial<PreferencesTabProps> = {}): {
     hasNoShortcut: false,
     permissionDetail: "",
     canReplace: true,
+    permissionMissing: false,
     onAskPermissions: () => undefined,
     uiLocale: "auto",
     onChooseLanguage: () => undefined,
@@ -72,6 +73,19 @@ describe("PreferencesTab — réglages de génération", () => {
     await user.click(screen.getByRole("option", { name: "settings.keepOpenOnBlurHide" }));
 
     expect(onPatchConfig).toHaveBeenCalledWith({ desktopKeepOpenOnBlur: false });
+  });
+
+  it.each([
+    { permissionMissing: true, button: true },
+    // Tout est accordé, et macOS ne dit pas quelle application est devant : le
+    // bouton rouvrait une autorisation déjà donnée.
+    { permissionMissing: false, button: false },
+  ])("n'offre d'autoriser que s'il reste quelque chose à autoriser : $button", (row) => {
+    window.reqraft = { platform: "darwin" } as typeof window.reqraft;
+    renderTab({ canReplace: false, permissionMissing: row.permissionMissing });
+
+    expect(screen.queryByRole("button", { name: "settings.allow" }) !== null).toBe(row.button);
+    expect(screen.queryByText("settings.captureUnavailable") !== null).toBe(!row.button);
   });
 
   it("propose le raccourci de remplacement direct, Maj en plus de la capture", async () => {
@@ -125,6 +139,26 @@ describe("PreferencesTab — réglages de génération", () => {
     expect(error.textContent).toContain("settings.timeoutInvalid");
     expect(timeout.getAttribute("aria-invalid")).toBe("true");
     expect(timeout.getAttribute("aria-describedby")).toBe(error.id);
+  });
+
+  it("refuse un délai plus long que ce qu'un minuteur sait compter, et dit la limite", async () => {
+    const user = userEvent.setup();
+    const { onPatchConfig } = renderTab();
+
+    const timeout = field("settings.timeout");
+    await user.clear(timeout);
+    await user.type(timeout, "2147484");
+    await user.tab();
+
+    expect(onPatchConfig).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toBe("settings.timeoutTooLong");
+    expect(timeout.getAttribute("aria-invalid")).toBe("true");
+
+    await user.clear(timeout);
+    await user.type(timeout, "2147483");
+    await user.tab();
+
+    expect(onPatchConfig).toHaveBeenCalledWith({ timeoutMs: 2_147_483_000 });
   });
 
   it("laisse vider le plafond de tokens pour revenir à l'automatique", async () => {

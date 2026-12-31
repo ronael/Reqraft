@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { BUILTIN_PROFILE_IDS } from "@/profiles/profile-ids.js";
-import { getProfile, listProfiles, resolveProfile } from "@/profiles/registry.js";
+import { BUILTIN_PROFILE_ALIASES, BUILTIN_PROFILE_IDS } from "@/profiles/profile-ids.js";
+import { BUILTIN_PROFILES, getProfile, listProfiles, resolveProfile } from "@/profiles/registry.js";
 
 describe("profile registry", () => {
   it("lists built-in profiles", () => {
@@ -17,6 +17,13 @@ describe("profile registry", () => {
   it("resolves aliases", () => {
     const profile = getProfile("web-designer");
     expect(profile?.id).toBe("web-design");
+  });
+
+  // The list that keeps a local profile from taking one of these names.
+  it("knows every alias a built-in profile declares", () => {
+    expect(BUILTIN_PROFILES.flatMap((profile) => profile.aliases ?? [])).toEqual([
+      ...BUILTIN_PROFILE_ALIASES,
+    ]);
   });
 
   // `auto` is not resolved here anymore — see core/prompt-builder.ts

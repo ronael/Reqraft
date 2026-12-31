@@ -165,7 +165,7 @@ describe("local-servers:detect", () => {
     const ipcMain = new FakeIpcMain();
     registerIpcHandlers({
       ipcMain,
-      clipboard: { writeText: vi.fn() },
+      clipboard: { writeText: vi.fn(), readText: () => "" },
       env: {},
       loadConfig: () => Promise.resolve(DEFAULT_CONFIG),
       saveConfig: () => Promise.resolve(),

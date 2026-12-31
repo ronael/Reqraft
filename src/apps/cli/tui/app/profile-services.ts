@@ -1,7 +1,8 @@
 import path from "node:path";
 import process from "node:process";
 import { writeFile } from "node:fs/promises";
-import { loadConfig } from "@/config/loader.js";
+import { loadDefaultProfiles } from "@/config/loader.js";
+import { ReqraftError } from "@/core/errors.js";
 import { loadProfileCatalog } from "@/profiles/catalog.js";
 import type { CustomProfile } from "@/profiles/custom.js";
 import {
@@ -10,10 +11,12 @@ import {
   getCustomProfilePath,
   deleteLocalProfile,
   readLocalProfile,
+  refusedChange,
   updateLocalProfile,
 } from "@/profiles/local-store.js";
-import { exportProfile } from "@/profiles/transfer.js";
+import { exportProfile, snapshotProfile } from "@/profiles/transfer.js";
 import { openInEditor } from "@/profiles/editor.js";
+import { EXIT_CODES } from "@/utils/exit-codes.js";
 
 /**
  * The profile operations the TUI is allowed to perform.
@@ -30,14 +33,15 @@ import { openInEditor } from "@/profiles/editor.js";
 export interface ProfileServices {
   /** Republishes the shared catalogue after a mutation. */
   reload(): Promise<void>;
+  /** A profile of any origin, in the shape the form starts from. */
   read(id: string): Promise<CustomProfile>;
   create(profile: CustomProfile): Promise<string>;
   update(profile: CustomProfile): Promise<string>;
   remove(id: string): Promise<void>;
   /** Writes a portable document and returns where it landed. */
   exportToFile(id: string): Promise<string>;
-  /** The configured default, which must never be left pointing at nothing. */
-  defaultProfile(): Promise<string>;
+  /** The configured defaults, which must never be left pointing at nothing. */
+  defaultProfiles(): Promise<string[]>;
   /** Hands the profile's file to the system's default application. */
   openInEditor(id: string): Promise<string>;
 }
@@ -56,7 +60,7 @@ export function createProfileServices(options: CreateProfileServicesOptions = {}
     reload: async () => {
       await loadProfileCatalog({ profilesDir });
     },
-    read: (id) => readLocalProfile(id, profilesDir),
+    read: async (id) => (await snapshotProfile(id, id, profilesDir)).profile,
     create: (profile) => createLocalProfile(profile, { profilesDir }),
     update: (profile) => updateLocalProfile(profile, { profilesDir }),
     remove: (id) => deleteLocalProfile(id, profilesDir),
@@ -72,16 +76,27 @@ export function createProfileServices(options: CreateProfileServicesOptions = {}
         options.exportDir ?? process.cwd(),
         `${result.exportedId}${PROFILE_FILE_EXTENSION}`,
       );
-      await writeFile(target, result.json, "utf8");
+      try {
+        // Nobody chose this name, so it never replaces a file that has it.
+        await writeFile(target, result.json, { encoding: "utf8", flag: "wx" });
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
+          throw refusedChange("profile.not_written", target, error);
+        }
+        throw new ReqraftError("profile.file_exists", EXIT_CODES.INVALID_INPUT, {
+          params: { path: target },
+          cause: error,
+        });
+      }
       return target;
     },
-    defaultProfile: async () => (await loadConfig()).defaultProfile,
+    defaultProfiles: () => loadDefaultProfiles(),
     openInEditor: async (id) => {
       // Existence is checked by reading first: opening a path that is not there
       // would silently do nothing on some platforms.
       await readLocalProfile(id, profilesDir);
       const target = getCustomProfilePath(id, profilesDir);
-      openInEditor(target);
+      await openInEditor(target);
       return target;
     },
   };

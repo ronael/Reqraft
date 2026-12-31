@@ -1,3 +1,4 @@
+import type { ProfilePurpose } from "@/profiles/types.js";
 import type { RepromptLevel } from "./types.js";
 
 /**
@@ -26,9 +27,14 @@ export const REPROMPT_POLICY = {
   },
   generation: {
     defaultTemperature: 0.2,
-    // Conservative tokenizer-independent estimate used before the provider call.
-    estimatedCharactersPerToken: 4,
+    // Tokenizer-independent estimate used before the provider call. Four ASCII
+    // characters make about one token, but a Chinese, Japanese or Korean one takes
+    // a token or more by itself: outside ASCII, the size in UTF-8 is what counts.
+    // Better too high than too low: the budget is a ceiling, not what gets billed.
+    estimatedAsciiCharactersPerToken: 4,
+    estimatedNonAsciiBytesPerToken: 2,
     // Protects users from unbounded cost when a model does not publish a limit.
+    // It caps the automatic estimate only, never a limit somebody chose.
     fallbackModelMaxOutputTokens: 8_192,
     // Reasoning models consume part of their output budget before visible text.
     reasoningReserveTokens: 1_024,
@@ -39,6 +45,13 @@ export const REPROMPT_POLICY = {
       standard: { structuralReserveTokens: 512 },
       // Allows a detailed brief while retaining the complete source intent.
       complete: { structuralReserveTokens: 1_024 },
+    },
+    // A developed prompt does not follow the length of its source: three words
+    // get the same brief as a paragraph, so the reserve has to hold all of it.
+    developLevels: {
+      minimal: { structuralReserveTokens: 512 },
+      standard: { structuralReserveTokens: 1_024 },
+      complete: { structuralReserveTokens: 2_048 },
     },
   },
   fidelity: {
@@ -124,6 +137,114 @@ export const REPROMPT_POLICY = {
         "gcloud",
         "az",
       ],
+      // Typed more than talked about, and they delete, move or download.
+      shellOnlyBinaries: ["chmod", "chown", "mv", "npx", "redis-cli", "rm"],
+      // What makes any other binary a command rather than a tool named in a
+      // sentence. Words that also read as nouns (« a git branch », « une image
+      // docker ») are left out.
+      commandVerbs: [
+        "add",
+        "apply",
+        "audit",
+        "build",
+        "checkout",
+        "cherry-pick",
+        "ci",
+        "clone",
+        "commit",
+        "create",
+        "delete",
+        "deploy",
+        "destroy",
+        "diff",
+        "disable",
+        "dlx",
+        "enable",
+        "exec",
+        "fetch",
+        "init",
+        "install",
+        "lint",
+        "merge",
+        "migrate",
+        "prune",
+        "publish",
+        "pull",
+        "push",
+        "rebase",
+        "rebuild",
+        "reload",
+        "remove",
+        "reset",
+        "restart",
+        "restore",
+        "revert",
+        "rm",
+        "rollback",
+        "rollout",
+        "run",
+        "start",
+        "stash",
+        "status",
+        "stop",
+        "switch",
+        "test",
+        "uninstall",
+        "update",
+        "upgrade",
+      ],
+      // Names that end like a file and are not one.
+      fileLikeNames: [
+        ".net",
+        "alpine.js",
+        "angular.js",
+        "asp.net",
+        "backbone.js",
+        "chart.js",
+        "d.ts",
+        "d3.js",
+        "discord.js",
+        "ember.js",
+        "express.js",
+        "import.meta.env",
+        "moment.js",
+        "nest.js",
+        "next.js",
+        "node.js",
+        "nuxt.js",
+        "p5.js",
+        "process.env",
+        "react.js",
+        "socket.io",
+        "tensorflow.js",
+        "three.js",
+        "vue.js",
+      ],
+      // Files people call by their first name: « mets à jour le readme ». The
+      // others stay out, since « la session » does not say `session.ts`.
+      filesCalledByStem: [
+        "changelog.md",
+        "contributing.md",
+        "docker-compose.yaml",
+        "docker-compose.yml",
+        "license.md",
+        "package-lock.json",
+        "pyproject.toml",
+        "readme.md",
+        "tsconfig.json",
+      ],
+      // Where a path without an extension starts. Anything else with that many
+      // slashes is a list in a sentence: « Windows/macOS/Linux ».
+      rootFolders: [
+        "app",
+        "apps",
+        "components",
+        "lib",
+        "node_modules",
+        "packages",
+        "sources",
+        "src",
+      ],
     },
     /**
      * Combien de structure une reformulation peut ajouter d'elle-même.
@@ -153,28 +274,46 @@ export const REPROMPT_POLICY = {
 interface OutputTokenBudgetInput {
   input: string;
   level: RepromptLevel;
+  /** What the profile does with the text. Absent means `rewrite`. */
+  purpose?: ProfilePurpose;
   modelMaxOutputTokens?: number;
   requestedMaxOutputTokens?: number;
   reasoningEffort?: "none" | "low" | "medium" | "high";
-  /**
-   * The model may reason even though no effort was requested: a thinking
-   * model on a local server, whose server may ignore the request not to.
-   */
-  mayReason?: boolean;
+  /** Whether the model can reason, which it then does unless the effort is `none`. */
+  modelReasons?: boolean;
+}
+
+/**
+ * How many tokens a text may take, in any script and for any tokenizer.
+ *
+ * In UTF-8, each ASCII character is a single byte below 0x80, and no other
+ * character has any.
+ */
+function estimateTokens(text: string): number {
+  const { estimatedAsciiCharactersPerToken, estimatedNonAsciiBytesPerToken } =
+    REPROMPT_POLICY.generation;
+  const bytes = new TextEncoder().encode(text);
+  const asciiCharacters = bytes.filter((byte) => byte < 0x80).length;
+  return Math.ceil(
+    asciiCharacters / estimatedAsciiCharactersPerToken +
+      (bytes.length - asciiCharacters) / estimatedNonAsciiBytesPerToken,
+  );
 }
 
 export function resolveOutputTokenBudget(input: OutputTokenBudgetInput): number {
-  const generation = REPROMPT_POLICY.generation;
-  const estimatedInputTokens = Math.ceil(
-    input.input.length / generation.estimatedCharactersPerToken,
-  );
-  const levelReserve = generation.levels[input.level].structuralReserveTokens;
-  const reasoningReserve =
-    input.mayReason === true || (input.reasoningEffort && input.reasoningEffort !== "none")
-      ? generation.reasoningReserveTokens
-      : 0;
-  const requestedBudget = estimatedInputTokens + levelReserve + reasoningReserve;
-  const modelLimit = input.modelMaxOutputTokens ?? generation.fallbackModelMaxOutputTokens;
+  const { requestedMaxOutputTokens: requested, modelMaxOutputTokens: modelLimit } = input;
+  if (requested !== undefined) {
+    return Math.min(requested, modelLimit ?? requested);
+  }
 
-  return Math.min(input.requestedMaxOutputTokens ?? requestedBudget, modelLimit);
+  const generation = REPROMPT_POLICY.generation;
+  const levels = input.purpose === "develop" ? generation.developLevels : generation.levels;
+  const levelReserve = levels[input.level].structuralReserveTokens;
+  const reasons = input.reasoningEffort ? input.reasoningEffort !== "none" : input.modelReasons;
+  const reasoningReserve = reasons ? generation.reasoningReserveTokens : 0;
+
+  return Math.min(
+    estimateTokens(input.input) + levelReserve + reasoningReserve,
+    modelLimit ?? generation.fallbackModelMaxOutputTokens,
+  );
 }

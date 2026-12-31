@@ -4,6 +4,7 @@ import {
   placeCapsuleOnSide,
   resolveCapsuleSide,
   type CapsuleAnchor,
+  type CapsulePlacement,
   type CapsuleSide,
   type WorkArea,
 } from "./placement.js";
@@ -14,6 +15,7 @@ import {
   CAPSULE_WIDTH,
   capsuleHeightFor,
 } from "@/apps/desktop/shared/capsule-geometry.js";
+import { createVeil } from "./veil.js";
 
 /**
  * The capsule window (DESKTOP.md §3, §4.3): 560 wide, frameless, transparent,
@@ -37,6 +39,8 @@ export interface CapsuleWindowOptions {
    * Absent: the capsule hides when it loses the focus.
    */
   keepOpenOnBlur?: () => boolean;
+  /** See `HiddenWindows.keepAway`. */
+  beforeShow?: () => void;
 }
 
 export interface CapsuleWindow {
@@ -62,6 +66,11 @@ export interface CapsuleWindow {
    */
   show(anchor: CapsuleAnchor, mode: "capture" | "input"): void;
   /**
+   * The page has drawn the opening `show` was called for: macOS shows the
+   * window veiled until then (`veil.ts`).
+   */
+  unveil(): void;
+  /**
    * Donne à la capsule la hauteur demandée, bornée par l'écran.
    *
    * La position est recalculée depuis l'ancre mémorisée à l'ouverture, jamais
@@ -78,11 +87,17 @@ export interface CapsuleWindow {
    * échoué — la déplacer au curseur, à ce moment-là, la ferait sauter.
    */
   reveal(): void;
+  /**
+   * Où la capsule se tenait à sa dernière ouverture, ou `null` avant la
+   * première. Le bandeau de remplacement prend cette place quand elle se cache
+   * pour coller.
+   */
+  placement(): CapsulePlacement | null;
   hide(): void;
   /**
-   * Vrai quand la capsule, visible, a le clavier. Le raccourci de capture est
-   * alors ignoré : ⌘C partirait dans la capsule, qui copierait son propre
-   * texte, pris ensuite pour la sélection.
+   * Vrai quand la capsule, visible, a le clavier. Si elle travaille déjà sur une
+   * sélection, le raccourci de capture est alors ignoré ; sinon il lui reprend
+   * d'abord le clavier (voir `shortcut-handlers.ts`).
    */
   isFocused(): boolean;
 }
@@ -132,9 +147,9 @@ export function createCapsuleWindow(options: CapsuleWindowOptions): CapsuleWindo
     }
   });
 
-  // esc / ⏎ call `window.close()` in the renderer: convert that into a hide.
-  // Letting the window be destroyed would kill the NEXT shortcut trigger
-  // ("Object has been destroyed" on show).
+  // Closed by the system, the window only hides: destroyed, it would take the
+  // text being written with it. The page asks with `capsule:hide`, because its
+  // own `window.close()` destroys the window without this event.
   let quitting = false;
   app.on("before-quit", () => {
     quitting = true;
@@ -156,6 +171,7 @@ export function createCapsuleWindow(options: CapsuleWindowOptions): CapsuleWindo
    * réutilisation ferait accumuler les calages.
    */
   let frame: CapsuleFrame | null = null;
+  const veil = createVeil(window);
 
   const apply = (next: CapsuleFrame): void => {
     const { x, y } = placeCapsuleOnSide(
@@ -197,9 +213,16 @@ export function createCapsuleWindow(options: CapsuleWindowOptions): CapsuleWindo
           workArea.height - 2 * EDGE_MARGIN,
         ),
       };
+      // Only on macOS, where it was checked: Windows builds a see-through
+      // window differently, and an opacity could break its transparency.
+      if (process.platform === "darwin") veil.lower();
       apply(frame);
+      options.beforeShow?.();
       window.show();
       window.focus();
+    },
+    unveil() {
+      veil.lift();
     },
     resize(height) {
       if (window.isDestroyed() || frame === null) {
@@ -218,6 +241,12 @@ export function createCapsuleWindow(options: CapsuleWindowOptions): CapsuleWindo
       }
       window.show();
       window.focus();
+    },
+    placement() {
+      if (window.isDestroyed() || frame === null) {
+        return null;
+      }
+      return { bounds: window.getBounds(), side: frame.side, workArea: frame.workArea };
     },
     hide() {
       if (!window.isDestroyed()) {

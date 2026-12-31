@@ -1,4 +1,15 @@
-import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
+import {
+  chmod,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import type { PathLike } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -112,6 +123,63 @@ describe("writeAtomicFile utility", () => {
 
     expect(await readFile(targetPath, "utf8")).toBe("published");
   });
+
+  describe.skipIf(process.platform === "win32")("behind a symbolic link", () => {
+    let link: string;
+    let linked: string;
+
+    beforeEach(async () => {
+      await mkdir(path.join(tempDir, "synced"));
+      linked = path.join(tempDir, "synced", "settings.json");
+      link = path.join(tempDir, "settings.json");
+    });
+
+    it("rewrites the file the link leads to, and keeps the link", async () => {
+      await writeFile(linked, "before");
+      // Through a second link, relative to its own folder.
+      await symlink("settings.json", path.join(tempDir, "synced", "alias.json"));
+      await symlink(path.join("synced", "alias.json"), link);
+
+      await writeAtomicFile(link, "after");
+
+      expect((await lstat(link)).isSymbolicLink()).toBe(true);
+      await expect(readFile(linked, "utf8")).resolves.toBe("after");
+      // The second link and the file, with no temporary file left beside them.
+      await expect(readdir(path.dirname(linked))).resolves.toHaveLength(2);
+    });
+
+    it("creates the file when the link leads to nothing yet", async () => {
+      await symlink(path.join("synced", "settings.json"), link);
+
+      await writeAtomicFile(link, "first");
+
+      expect((await lstat(link)).isSymbolicLink()).toBe(true);
+      await expect(readFile(linked, "utf8")).resolves.toBe("first");
+    });
+
+    it("still refuses a name already taken by a link when overwrite is false", async () => {
+      await symlink(path.join("synced", "settings.json"), link);
+
+      await expect(writeAtomicFile(link, "second", { overwrite: false })).rejects.toMatchObject({
+        code: "EEXIST",
+      });
+    });
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "gives the new file the permissions of the old one when asked to",
+    async () => {
+      const targetPath = path.join(tempDir, "shared.txt");
+      await writeFile(targetPath, "before");
+      // Group-writable: no usual umask lets a new file be created that way.
+      await chmod(targetPath, 0o664);
+
+      await writeAtomicFile(targetPath, "after", { keepPermissions: true });
+
+      expect((await stat(targetPath)).mode & 0o777).toBe(0o664);
+      await expect(readFile(targetPath, "utf8")).resolves.toBe("after");
+    },
+  );
 
   it.skipIf(process.platform === "win32")(
     "sets file permissions to 0600 and directory permissions to 0700 by default",

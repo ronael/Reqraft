@@ -1,6 +1,6 @@
 import { getPresetModels } from "@/models/presets.js";
 import { AUTO_PROFILE_ID } from "@/profiles/profile-ids.js";
-import { getProfileCatalog } from "@/profiles/catalog.js";
+import { getProfileCatalog, type ProfileCatalogProblem } from "@/profiles/catalog.js";
 import type { PromptProfile } from "@/profiles/types.js";
 import {
   getProviderDefinition,
@@ -9,7 +9,7 @@ import {
 } from "@/providers/catalog.js";
 import { printScreen } from "@/shared/terminal/text.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
-import { modelDescription, profileDescription } from "@/apps/cli/presentation/catalog-labels.js";
+import { modelDescription, profileDescription, profileProblemLine } from "@/i18n/catalog-labels.js";
 
 interface ListOutput {
   log(message: string): void;
@@ -25,7 +25,7 @@ function logProfile(profile: PromptProfile, output: ListOutput, t: Translator): 
 }
 
 function logProblems(
-  problems: readonly { path: string; detail: string }[],
+  problems: readonly ProfileCatalogProblem[],
   titleKey: "list.profiles.shadowed" | "list.profiles.invalid",
   output: ListOutput,
   t: Translator,
@@ -33,7 +33,7 @@ function logProblems(
   if (problems.length === 0) return;
   output.log(`\n  ${t(titleKey)}`);
   for (const problem of problems) {
-    output.log(`  ${problem.path} — ${problem.detail}`);
+    output.log(`  ${problem.path} — ${profileProblemLine(problem.reason, t)}`);
   }
 }
 

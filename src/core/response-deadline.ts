@@ -17,6 +17,9 @@
 
 export type ResponseTimeoutPhase = "first_token" | "idle";
 
+/** What a Node timer can count, 24 days. Past it, the timer fires at once. */
+export const LONGEST_TIMER_MS = 2 ** 31 - 1;
+
 export interface ResponseDeadlineOptions {
   firstTokenMs: number;
   idleMs: number;
@@ -41,7 +44,7 @@ export function startResponseDeadline(options: ResponseDeadlineOptions): Respons
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const arm = (delayMs: number): void => {
-    timer = setTimeout(check, delayMs);
+    timer = setTimeout(check, Math.min(delayMs, LONGEST_TIMER_MS));
     // The pending request keeps the process alive, not the clock watching it.
     if (typeof timer === "object" && "unref" in timer) timer.unref();
   };

@@ -34,6 +34,8 @@ const WRITABLE_FIELDS = [
   "timeoutMs",
   "maxOutputTokens",
   "desktopKeepOpenOnBlur",
+  // AgentsTab
+  "desktopReviewAgentDrafts",
   // SettingsApp
   "uiLocale",
   "desktopShortcuts",
@@ -81,6 +83,7 @@ describe("contrat config:write", () => {
       uiLocale: "fr",
       desktopShortcuts: { capture: "Command+Control+R" },
       desktopKeepOpenOnBlur: false,
+      desktopReviewAgentDrafts: false,
     };
 
     for (const field of WRITABLE_FIELDS) {
@@ -116,6 +119,10 @@ describe("contrat config:write", () => {
 
   it.each(Object.entries(FORBIDDEN_FIELDS))("refuse %s", (field, value) => {
     expect(ConfigWriteRequestSchema.safeParse({ [field]: value }).success).toBe(false);
+  });
+
+  it.each(["", "   "])("refuse un modèle vide (« %s »)", (defaultModel) => {
+    expect(ConfigWriteRequestSchema.safeParse({ defaultModel }).success).toBe(false);
   });
 
   it("refuse une clé inconnue", () => {

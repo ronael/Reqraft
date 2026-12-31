@@ -6,7 +6,6 @@ import {
 } from "@/apps/desktop/renderer/settings/SettingsApp.js";
 import {
   describeModelCatalog,
-  firstLiveModel,
   modelCatalogRequest,
   modelCatalogTone,
   modelForProvider,
@@ -75,30 +74,36 @@ describe("modelForProvider", () => {
     expect(modelForProvider(plain, "claude-haiku-4-5")).toBe("a-1");
   });
 
-  it("laisse l'identifiant en place pour un provider sans catalogue", () => {
-    // A custom endpoint publishes nothing: whatever was typed is all there is,
-    // and clearing it would silently discard the user's own model.
+  describe("vers un provider sans catalogue", () => {
     const custom = provider("openai-compatible", []);
-    expect(modelForProvider(custom, "mon-modele-local")).toBe("mon-modele-local");
-    expect(modelForProvider(undefined, "mon-modele-local")).toBe("mon-modele-local");
+    /** What OpenAI answers: far more than the list built into the app, dated names included. */
+    const live = [
+      { id: "gpt-5.1", name: "GPT 5.1" },
+      { id: "o3-2025-04-16", name: "o3" },
+    ];
+
+    it("laisse en place un identifiant qui n'est à personne d'autre", () => {
+      // A custom endpoint publishes nothing: whatever was typed is all there is,
+      // and clearing it would silently discard the user's own model.
+      const typed = "mon-modele-local";
+      expect(modelForProvider(custom, typed, [openai, custom], live)).toBe(typed);
+      expect(modelForProvider(undefined, typed)).toBe(typed);
+    });
+
+    it.each(["gpt-4.1-mini", "gpt-5.1-2025-11-13", "o3-2025-04-16", "o3"])(
+      "ne lui donne pas %s, un modèle d'OpenAI",
+      (model) => {
+        expect(modelForProvider(custom, model, [openai, custom], live)).toBeNull();
+      },
+    );
+
+    it("ne lui donne pas un modèle inconnu quand le catalogue de l'autre n'a pas été lu", () => {
+      expect(modelForProvider(custom, "o4-mini", [openai, custom], [])).toBeNull();
+    });
   });
 
-  it("ne garde pas pour un point d'accès le modèle d'un autre fournisseur", () => {
-    const anthropic = provider("anthropic", [["claude-haiku-4-5", true]]);
-    const custom = provider("openai-compatible", []);
-
-    expect(modelForProvider(custom, "claude-haiku-4-5", [anthropic, openai, custom])).toBe("");
-    expect(modelForProvider(custom, "qwen3.5:4b", [anthropic, openai, custom])).toBe("qwen3.5:4b");
-  });
-});
-
-describe("firstLiveModel", () => {
-  it("ne propose un modèle du catalogue qu'à la place d'un modèle retiré", () => {
-    const models = [{ id: "qwen3.5:4b" }, { id: "gemma4:e4b" }];
-
-    expect(firstLiveModel("", models)).toBe("qwen3.5:4b");
-    expect(firstLiveModel("gemma4:e4b", models)).toBeUndefined();
-    expect(firstLiveModel("", [])).toBeUndefined();
+  it("garde la version datée d'un modèle que le nouveau provider publie", () => {
+    expect(modelForProvider(openai, "gpt-4.1-mini-2025-04-14")).toBe("gpt-4.1-mini-2025-04-14");
   });
 });
 
@@ -126,6 +131,20 @@ describe("modelCatalogRequest", () => {
         {
           status: "ready",
           response: {
+            id: "local",
+            outcome: "invalid_configuration",
+            models: [],
+            truncated: false,
+          },
+        },
+        t,
+      ),
+    ).toBe("L'URL de base doit commencer par http:// ou https://.");
+    expect(
+      describeModelCatalog(
+        {
+          status: "ready",
+          response: {
             id: "openai",
             outcome: "ok",
             models: [
@@ -138,6 +157,12 @@ describe("modelCatalogRequest", () => {
         t,
       ),
     ).toBe("2 modèles disponibles.");
+  });
+
+  it("accorde le compte d'un catalogue d'un seul modèle", () => {
+    const models = [{ id: "llama3.1", name: "Llama 3.1" }];
+    const response = { id: "local", outcome: "ok", models, truncated: false } as const;
+    expect(describeModelCatalog({ status: "ready", response }, t)).toBe("1 modèle disponible.");
   });
 });
 
@@ -208,9 +233,10 @@ describe("settingsNavIndicatorOffset", () => {
     expect(settingsNavIndicatorOffset("profiles")).toBe(0);
     expect(settingsNavIndicatorOffset("providers")).toBe(38);
     expect(settingsNavIndicatorOffset("models")).toBe(76);
-    expect(settingsNavIndicatorOffset("preferences")).toBe(114);
-    expect(settingsNavIndicatorOffset("updates")).toBe(152);
-    expect(settingsNavIndicatorOffset("diagnostic")).toBe(190);
+    expect(settingsNavIndicatorOffset("agents")).toBe(114);
+    expect(settingsNavIndicatorOffset("preferences")).toBe(152);
+    expect(settingsNavIndicatorOffset("updates")).toBe(190);
+    expect(settingsNavIndicatorOffset("diagnostic")).toBe(228);
   });
 });
 

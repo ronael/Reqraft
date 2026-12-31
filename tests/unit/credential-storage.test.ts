@@ -1,9 +1,10 @@
-import { EventEmitter } from "node:events";
-import { PassThrough } from "node:stream";
+import { PassThrough, Readable } from "node:stream";
+import { inspect } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   credentialStatus,
   hydrateCredentials,
+  isCredentialStored,
   login,
   logout,
   supportsSecureCredentialStorage,
@@ -20,49 +21,43 @@ interface CommandOutput {
 // offers no injection point for them, so the process boundary is faked: no
 // test ever runs a real command against a real keychain.
 const system = vi.hoisted(() => ({
-  execFile: vi.fn<(file: string, args: readonly string[]) => Promise<CommandOutput>>(),
-  spawn: vi.fn<(command: string, args: readonly string[]) => EventEmitter>(),
+  execFile:
+    vi.fn<
+      (
+        file: string,
+        args: readonly string[],
+        options?: { timeout?: number },
+      ) => Promise<CommandOutput>
+    >(),
+  /** What the commands run through execFile received on their standard input. */
+  stdin: [] as string[],
+  /** Set when a command stops before reading it: writing then fails. */
+  brokenPipe: undefined as Error | undefined,
 }));
 
 vi.mock("node:child_process", async (importOriginal) => {
   const { promisify } = await import("node:util");
+  const { Writable } = await import("node:stream");
   return {
     ...(await importOriginal<Record<string, unknown>>()),
     // Like the real execFile, the fake exposes its promise form through
-    // promisify.custom, which is what the module ends up calling.
-    execFile: Object.assign(vi.fn(), { [promisify.custom]: system.execFile }),
-    spawn: system.spawn,
+    // promisify.custom, which is what the module ends up calling, and that
+    // promise carries the running process.
+    execFile: Object.assign(vi.fn(), {
+      [promisify.custom]: (...command: Parameters<typeof system.execFile>) => {
+        const stdin = new Writable({
+          write(chunk: Buffer, _encoding, done) {
+            system.stdin.push(chunk.toString("utf8"));
+            done(system.brokenPipe);
+          },
+        });
+        return Object.assign(system.execFile(...command), { child: { stdin } });
+      },
+    }),
   };
 });
 
 const en = createTranslator("en");
-
-type SecretToolOutcome = { readonly exitCode: number } | { readonly startError: Error };
-
-/** A `secret-tool store` process: it takes the key on stdin, then exits or fails to start. */
-class SecretToolStoreProcess extends EventEmitter {
-  receivedOnStdin = "";
-  readonly stdin = {
-    end: (input: string): void => {
-      this.receivedOnStdin += input;
-      setImmediate(() => {
-        this.settle();
-      });
-    },
-  };
-
-  constructor(private readonly outcome: SecretToolOutcome) {
-    super();
-  }
-
-  private settle(): void {
-    if ("startError" in this.outcome) {
-      this.emit("error", this.outcome.startError);
-    } else {
-      this.emit("close", this.outcome.exitCode);
-    }
-  }
-}
 
 function runOn(platform: NodeJS.Platform): void {
   vi.spyOn(process, "platform", "get").mockReturnValue(platform);
@@ -72,6 +67,25 @@ function runOn(platform: NodeJS.Platform): void {
 function commandFailure(code: number | string): Error {
   return Object.assign(new Error(`Command failed: ${String(code)}`), { code });
 }
+
+/** A command execFile stopped itself, because it outlived its `timeout`. */
+function commandTimedOut(): Error {
+  return Object.assign(new Error("Command failed: security"), {
+    code: null,
+    killed: true,
+    signal: "SIGTERM",
+  });
+}
+
+/** All that the desktop's console prints of an error: its causes and their fields too. */
+function printed(error: unknown): string {
+  return inspect(error, { depth: null });
+}
+
+/** What every `security` command is started with: a locked keychain waits forever. */
+const KEYCHAIN_LIMIT = { timeout: 10_000 };
+/** On Linux, unlocking takes a password: `secret-tool` gets the time to type it. */
+const SECRET_TOOL_LIMIT = { timeout: 30_000 };
 
 /**
  * Answers each command line listed with its stdout. Any other command fails,
@@ -116,9 +130,25 @@ function storageUnavailable(provider: string): object {
   };
 }
 
+function keychainTimeout(provider: string, seconds = 10): object {
+  return {
+    errorCode: "credential.storage_timeout",
+    exitCode: EXIT_CODES.INVALID_CONFIGURATION,
+    params: { provider, seconds },
+  };
+}
+
+/** A key no provider issues: it holds a line break or another control character. */
+const MALFORMED_KEY = {
+  errorCode: "credential.placeholder",
+  exitCode: EXIT_CODES.INVALID_CONFIGURATION,
+  params: { reason: "control-character" },
+};
+
 beforeEach(() => {
   system.execFile.mockReset();
-  system.spawn.mockReset();
+  system.stdin.length = 0;
+  system.brokenPipe = undefined;
 });
 
 afterEach(() => {
@@ -229,6 +259,17 @@ describe("loading stored keys at startup", () => {
     expect(system.execFile).not.toHaveBeenCalled();
   });
 
+  it("names the key variable that holds an invisible character", async () => {
+    runOn("darwin");
+
+    await expect(
+      hydrateCredentials({ OPENAI_API_KEY: "sk-proj-\u200Bcopied" }),
+    ).rejects.toMatchObject({
+      ...MALFORMED_KEY,
+      params: { envName: "OPENAI_API_KEY", reason: "control-character" },
+    });
+  });
+
   it("rejects a placeholder key variable before reading the keychain", async () => {
     runOn("darwin");
 
@@ -238,6 +279,73 @@ describe("loading stored keys at startup", () => {
       params: { envName: "MISTRAL_API_KEY" },
     });
     expect(system.execFile).not.toHaveBeenCalled();
+  });
+});
+
+describe("a locked Linux keyring that nobody unlocks", () => {
+  const act = {
+    "reading the keys": () => hydrateCredentials({}),
+    "saving a key": () =>
+      login(
+        "openai",
+        {
+          env: {},
+          output: recordingOutput(),
+          readSecret: typed("sk-proj-typed"),
+          validateCredential: acceptKey,
+        },
+        en,
+      ),
+    "removing a key": () => logout("openai", { output: recordingOutput() }, en),
+  };
+
+  it.each(Object.entries(act))("stops waiting when %s", async (_, run) => {
+    runOn("linux");
+    system.execFile.mockImplementation((_file, args) =>
+      Promise.reject(args.includes("openai") ? commandTimedOut() : commandFailure(1)),
+    );
+
+    await expect(run()).rejects.toMatchObject(keychainTimeout("openai", 30));
+    expect(system.execFile.mock.calls.map(([, , options]) => options)).toEqual(
+      expect.arrayContaining([SECRET_TOOL_LIMIT]),
+    );
+  });
+});
+
+describe("typing the key", () => {
+  function typing(...input: string[]): Promise<string> {
+    vi.spyOn(process, "stdin", "get").mockReturnValue(
+      Readable.from(input) as unknown as typeof process.stdin,
+    );
+    vi.spyOn(process.stdout, "write").mockReturnValue(true);
+    let saved = "";
+    return login(
+      "openai",
+      {
+        env: {},
+        output: recordingOutput(),
+        validateCredential: acceptKey,
+        setCredential: (_, secret) => {
+          saved = secret;
+          return Promise.resolve();
+        },
+      },
+      en,
+    ).then(() => saved);
+  }
+
+  it.each([
+    ["with a line break", ["sk-proj-piped\n"]],
+    ["without a line break, as printf sends it", ["sk-proj-piped"]],
+  ])("reads a key sent by a script %s", async (_, input) => {
+    await expect(typing(...input)).resolves.toBe("sk-proj-piped");
+  });
+
+  it.each([
+    ["Ctrl+C", ["sk-proj", "\u0003"]],
+    ["an input that is closed", []],
+  ])("says that no key came after %s", async (_, input) => {
+    await expect(typing(...input)).rejects.toMatchObject({ errorCode: "credential.empty" });
   });
 });
 
@@ -267,40 +375,28 @@ describe("reporting where each key comes from", () => {
       new Set([
         "security find-generic-password -s reqraft:anthropic -w",
         "security find-generic-password -s reqraft:mistral -w",
+        "security find-generic-password -s reqraft:mistral",
       ]),
+    );
+  });
+
+  it("does not call a key that the keychain refuses to give not configured", async () => {
+    runOn("darwin");
+    commandsAnswering({ "security find-generic-password -s reqraft:openai": "keychain: login" });
+    const output = recordingOutput();
+
+    await credentialStatus({ env: {}, output }, en);
+
+    expect(output.lines).toEqual(
+      expect.arrayContaining(["openai     secure storage, locked", "mistral    not configured"]),
     );
   });
 });
 
 describe("saving a key at login", () => {
-  it("saves a validated key in the macOS keychain", async () => {
-    runOn("darwin");
-    system.execFile.mockResolvedValue({ stdout: "", stderr: "" });
-    const output = recordingOutput();
-
-    await login(
-      "anthropic",
-      { env: {}, output, readSecret: typed("sk-ant-typed"), validateCredential: acceptKey },
-      en,
-    );
-
-    expect(system.execFile).toHaveBeenCalledExactlyOnceWith("security", [
-      "add-generic-password",
-      "-U",
-      "-s",
-      "reqraft:anthropic",
-      "-a",
-      "reqraft",
-      "-w",
-      "sk-ant-typed",
-    ]);
-    expect(output.lines).toContain("anthropic key saved in secure system storage.");
-  });
-
   it("hands the key to secret-tool on stdin, never on its command line", async () => {
     runOn("linux");
-    const secretTool = new SecretToolStoreProcess({ exitCode: 0 });
-    system.spawn.mockReturnValue(secretTool);
+    system.execFile.mockResolvedValue({ stdout: "", stderr: "" });
     const output = recordingOutput();
 
     await login(
@@ -309,16 +405,13 @@ describe("saving a key at login", () => {
       en,
     );
 
-    expect(system.spawn).toHaveBeenCalledExactlyOnceWith("secret-tool", [
-      "store",
-      "--label=Reqraft API key",
-      "service",
-      "reqraft",
-      "provider",
-      "openai",
-    ]);
-    expect(secretTool.receivedOnStdin).toBe("sk-proj-typed");
-    expect(output.lines).toContain("openai key saved in secure system storage.");
+    expect(system.execFile).toHaveBeenCalledExactlyOnceWith(
+      "secret-tool",
+      ["store", "--label=Reqraft API key", "service", "reqraft", "provider", "openai"],
+      SECRET_TOOL_LIMIT,
+    );
+    expect(system.stdin.join("")).toBe("sk-proj-typed");
+    expect(output.lines).toContain("OpenAI key saved in secure system storage.");
   });
 
   it("warns that a key variable from the environment keeps priority", async () => {
@@ -338,7 +431,7 @@ describe("saving a key at login", () => {
     );
 
     expect(output.lines.slice(-3)).toEqual([
-      "mistral key saved in secure system storage.",
+      "Mistral key saved in secure system storage.",
       "Warning: MISTRAL_API_KEY is already set and takes priority over secure storage.",
       "Remove that variable if it contains an old key, then restart your terminal.",
     ]);
@@ -346,7 +439,7 @@ describe("saving a key at login", () => {
 
   it("reports unavailable storage when secret-tool refuses the key", async () => {
     runOn("linux");
-    system.spawn.mockReturnValue(new SecretToolStoreProcess({ exitCode: 1 }));
+    system.execFile.mockRejectedValue(commandFailure(1));
     const output = recordingOutput();
 
     await expect(
@@ -356,13 +449,12 @@ describe("saving a key at login", () => {
         en,
       ),
     ).rejects.toMatchObject(storageUnavailable("openai"));
-    expect(output.lines).not.toContain("openai key saved in secure system storage.");
+    expect(output.lines).not.toContain("OpenAI key saved in secure system storage.");
   });
 
   it("reports unavailable storage when secret-tool is not installed", async () => {
     runOn("linux");
-    const missingTool = commandFailure("ENOENT");
-    system.spawn.mockReturnValue(new SecretToolStoreProcess({ startError: missingTool }));
+    system.execFile.mockRejectedValue(commandFailure("ENOENT"));
 
     await expect(
       login(
@@ -375,26 +467,30 @@ describe("saving a key at login", () => {
         },
         en,
       ),
-    ).rejects.toMatchObject({ ...storageUnavailable("deepseek"), cause: missingTool });
+    ).rejects.toMatchObject({
+      ...storageUnavailable("deepseek"),
+      cause: { message: "secret-tool failed (ENOENT)" },
+    });
   });
 
-  it("reports unavailable storage when the keychain refuses the key", async () => {
-    runOn("darwin");
-    const refusal = commandFailure(1);
-    system.execFile.mockRejectedValue(refusal);
+  it("saves a pasted key without the spaces and the line break around it", async () => {
+    const validateCredential = vi.fn(acceptKey);
+    const setCredential = vi.fn(acceptKey);
 
-    await expect(
-      login(
-        "anthropic",
-        {
-          env: {},
-          output: recordingOutput(),
-          readSecret: typed("sk-ant-typed"),
-          validateCredential: acceptKey,
-        },
-        en,
-      ),
-    ).rejects.toMatchObject({ ...storageUnavailable("anthropic"), cause: refusal });
+    await login(
+      "openai",
+      {
+        env: {},
+        output: recordingOutput(),
+        readSecret: typed("\tsk-proj-typed \n"),
+        validateCredential,
+        setCredential,
+      },
+      en,
+    );
+
+    expect(validateCredential).toHaveBeenCalledExactlyOnceWith("openai", "sk-proj-typed");
+    expect(setCredential).toHaveBeenCalledExactlyOnceWith("openai", "sk-proj-typed");
   });
 
   it("refuses to store a key on Windows", async () => {
@@ -413,14 +509,38 @@ describe("saving a key at login", () => {
       ),
     ).rejects.toMatchObject(storageUnavailable("openai"));
     expect(system.execFile).not.toHaveBeenCalled();
-    expect(system.spawn).not.toHaveBeenCalled();
+    expect(system.execFile).not.toHaveBeenCalled();
   });
 
   it.each([
-    { input: "no key", secret: "", refusal: { message: "No key provided." } },
+    { input: "no key", secret: "", refusal: { errorCode: "credential.empty" } },
     {
       input: "a placeholder in any case",
       secret: " API-KEY ",
+      refusal: {
+        errorCode: "credential.placeholder",
+        exitCode: EXIT_CODES.INVALID_CONFIGURATION,
+      },
+    },
+    // `security -i` would run what follows the line break as another command.
+    {
+      input: "a key broken over two lines",
+      secret: "sk-proj-\ntyped",
+      refusal: MALFORMED_KEY,
+    },
+    {
+      input: "a key holding a control character",
+      secret: "sk-proj\u0000-typed",
+      refusal: MALFORMED_KEY,
+    },
+    {
+      input: "a key copied from a web page with a zero-width space",
+      secret: "sk-proj\u200B-typed",
+      refusal: MALFORMED_KEY,
+    },
+    {
+      input: "the example that `rp init` shows",
+      secret: "your-key",
       refusal: {
         errorCode: "credential.placeholder",
         exitCode: EXIT_CODES.INVALID_CONFIGURATION,
@@ -445,6 +565,101 @@ describe("saving a key at login", () => {
     ).rejects.toMatchObject(refusal);
     expect(validateCredential).not.toHaveBeenCalled();
     expect(setCredential).not.toHaveBeenCalled();
+  });
+});
+
+describe("saving a key in the macOS keychain", () => {
+  // Any account can read a command's arguments with `ps` while it runs.
+  it.each([
+    { kind: "an ordinary key", key: "sk-ant-typed", quoted: '"sk-ant-typed"' },
+    {
+      kind: "a key holding quotes and backslashes",
+      key: String.raw`sk "ant" \typed\ $HOME`,
+      quoted: String.raw`"sk \"ant\" \\typed\\ $HOME"`,
+    },
+  ])("hands $kind to the macOS keychain on stdin, never in the arguments", async (example) => {
+    runOn("darwin");
+    system.execFile.mockResolvedValue({ stdout: "", stderr: "" });
+    const output = recordingOutput();
+
+    await login(
+      "anthropic",
+      { env: {}, output, readSecret: typed(example.key), validateCredential: acceptKey },
+      en,
+    );
+
+    expect(system.execFile).toHaveBeenCalledExactlyOnceWith("security", ["-i"], KEYCHAIN_LIMIT);
+    expect(system.stdin).toEqual([
+      `add-generic-password -U -s reqraft:anthropic -a reqraft -w ${example.quoted}\n`,
+    ]);
+    expect(output.lines).toContain("Anthropic key saved in secure system storage.");
+  });
+
+  it.each([
+    { outcome: "refuses it", killed: false, expected: storageUnavailable("anthropic") },
+    { outcome: "does not answer", killed: true, expected: keychainTimeout("anthropic") },
+  ])("keeps the key out of the error when the keychain $outcome", async ({ killed, expected }) => {
+    runOn("darwin");
+    // As execFile reports it: the message quotes the whole command line, then
+    // what the command printed, which may quote the line it was given.
+    system.execFile.mockImplementation((file, args) => {
+      const cmd = [file, ...args].join(" ");
+      const stderr = 'security: bad line: add-generic-password -w "sk-ant-typed"';
+      return Promise.reject(
+        Object.assign(new Error(`Command failed: ${cmd}\n${stderr}`), { cmd, killed, stderr }),
+      );
+    });
+
+    const failure = await login(
+      "anthropic",
+      {
+        env: {},
+        output: recordingOutput(),
+        readSecret: typed("sk-ant-typed"),
+        validateCredential: acceptKey,
+      },
+      en,
+    ).catch((error: unknown) => error);
+
+    expect(failure).toMatchObject(expected);
+    expect(printed(failure)).not.toContain("sk-ant-typed");
+  });
+
+  it("never sends a line longer than the keychain command reads", async () => {
+    runOn("darwin");
+
+    await expect(
+      login(
+        "anthropic",
+        {
+          env: {},
+          output: recordingOutput(),
+          readSecret: typed("k".repeat(4_096)),
+          validateCredential: acceptKey,
+        },
+        en,
+      ),
+    ).rejects.toMatchObject(storageUnavailable("anthropic"));
+    expect(system.execFile).not.toHaveBeenCalled();
+  });
+
+  it("survives a keychain command that stops before reading the key", async () => {
+    runOn("darwin");
+    system.brokenPipe = Object.assign(new Error("write EPIPE"), { code: "EPIPE" });
+    system.execFile.mockRejectedValue(commandFailure(1));
+
+    await expect(
+      login(
+        "anthropic",
+        {
+          env: {},
+          output: recordingOutput(),
+          readSecret: typed("sk-ant-typed"),
+          validateCredential: acceptKey,
+        },
+        en,
+      ),
+    ).rejects.toMatchObject(storageUnavailable("anthropic"));
   });
 });
 
@@ -509,14 +724,14 @@ describe("typing a key at the interactive prompt", () => {
       { env: {}, validateCredential, setCredential: acceptKey },
       en,
     );
-    expect(terminal).toContain("openai API key (hidden input): ");
+    expect(terminal).toContain("OpenAI API key (hidden input): ");
     keyboard.write("  sk-proj-typed-secret  \r");
     await loggingIn;
 
     expect(validateCredential).toHaveBeenCalledWith("openai", "sk-proj-typed-secret");
     expect(terminal.join("")).not.toContain("sk-proj-typed-secret");
     expect(terminal).toContain("Checking the key… ");
-    expect(terminal).toContain("openai key saved in secure system storage.");
+    expect(terminal).toContain("OpenAI key saved in secure system storage.");
   });
 });
 
@@ -524,24 +739,77 @@ describe("removing a key at logout", () => {
   it.each([
     {
       platform: "darwin",
-      file: "security",
-      args: ["delete-generic-password", "-s", "reqraft:openai"],
+      commands: [["security", ["delete-generic-password", "-s", "reqraft:openai"], KEYCHAIN_LIMIT]],
     },
     {
       platform: "linux",
-      file: "secret-tool",
-      args: ["clear", "service", "reqraft", "provider", "openai"],
+      commands: ["search", "clear"].map((action) => [
+        "secret-tool",
+        [action, "service", "reqraft", "provider", "openai"],
+        SECRET_TOOL_LIMIT,
+      ]),
     },
-  ] as const)("deletes the stored key on $platform", async ({ platform, file, args }) => {
+  ] as const)("deletes the stored key on $platform", async ({ platform, commands }) => {
     runOn(platform);
-    system.execFile.mockResolvedValue({ stdout: "", stderr: "" });
+    system.execFile.mockResolvedValue({ stdout: "[/12]\nlabel = reqraft", stderr: "" });
     const output = recordingOutput();
 
     await logout("openai", { output }, en);
 
-    expect(system.execFile).toHaveBeenCalledExactlyOnceWith(file, args);
-    expect(output.lines).toEqual(["openai key removed from secure storage."]);
+    expect(system.execFile.mock.calls).toEqual(commands);
+    expect(output.lines).toEqual(["OpenAI key removed from secure storage."]);
   });
+
+  // With nothing to clear, `secret-tool` 0.20 reads an error that is not there.
+  it("does not let secret-tool clear nothing, which crashes an old one", async () => {
+    runOn("linux");
+    system.execFile.mockImplementation((_file, [action]) =>
+      action === "search"
+        ? Promise.resolve({ stdout: "", stderr: "" })
+        : Promise.reject(Object.assign(new Error("crashed"), { code: null, signal: "SIGSEGV" })),
+    );
+    const output = recordingOutput();
+
+    await logout("openai", { output }, en);
+
+    expect(output.lines).toEqual(["No OpenAI key in secure storage: nothing to remove."]);
+  });
+
+  it.each([
+    { platform: "darwin", nothingStored: commandFailure(44) },
+    // `secret-tool` says it by its exit code alone.
+    { platform: "linux", nothingStored: Object.assign(commandFailure(1), { stderr: "" }) },
+  ] as const)(
+    "says that there was no key to delete on $platform",
+    async ({ platform, nothingStored }) => {
+      runOn(platform);
+      system.execFile.mockRejectedValue(nothingStored);
+      const output = recordingOutput();
+
+      await logout("openai", { output }, en);
+
+      expect(output.lines).toEqual(["No OpenAI key in secure storage: nothing to remove."]);
+    },
+  );
+
+  it.each([
+    { platform: "darwin", failure: commandFailure(36) },
+    {
+      platform: "linux",
+      failure: Object.assign(commandFailure(1), { stderr: "secret-tool: Cannot autolaunch D-Bus" }),
+    },
+  ] as const)(
+    "does not take another failure for it on $platform",
+    async ({ platform, failure }) => {
+      runOn(platform);
+      system.execFile.mockRejectedValue(failure);
+
+      await expect(logout("openai", { output: recordingOutput() }, en)).rejects.toMatchObject({
+        ...storageUnavailable("openai"),
+        cause: failure,
+      });
+    },
+  );
 
   it("reports unavailable storage when secret-tool is not installed", async () => {
     runOn("linux");
@@ -563,5 +831,151 @@ describe("removing a key at logout", () => {
       storageUnavailable("anthropic"),
     );
     expect(system.execFile).not.toHaveBeenCalled();
+  });
+});
+
+describe("asking whether a key is stored", () => {
+  const found = { stdout: "[1]\nlabel = Reqraft API key\n", stderr: "" };
+
+  it("does not ask macOS for the key itself, so nothing has to be unlocked", async () => {
+    runOn("darwin");
+    system.execFile.mockResolvedValueOnce({ stdout: "keychain: login", stderr: "" });
+    expect(await isCredentialStored("openai")).toBe(true);
+    expect(system.execFile.mock.calls).toEqual([
+      ["security", ["find-generic-password", "-s", "reqraft:openai"], KEYCHAIN_LIMIT],
+    ]);
+
+    system.execFile.mockRejectedValueOnce(commandFailure(44));
+    expect(await isCredentialStored("openai")).toBe(false);
+  });
+
+  it("reads on Linux whether the search finds something", async () => {
+    runOn("linux");
+    system.execFile.mockResolvedValueOnce(found);
+    expect(await isCredentialStored("openai")).toBe(true);
+    expect(system.execFile.mock.calls).toEqual([
+      ["secret-tool", ["search", "service", "reqraft", "provider", "openai"], SECRET_TOOL_LIMIT],
+    ]);
+
+    system.execFile.mockResolvedValueOnce({ stdout: "", stderr: "" });
+    expect(await isCredentialStored("openai")).toBe(false);
+  });
+
+  it.each([
+    { platform: "darwin", failure: commandFailure(36) },
+    { platform: "darwin", failure: commandTimedOut() },
+    { platform: "linux", failure: commandFailure("ENOENT") },
+    {
+      platform: "linux",
+      failure: Object.assign(commandFailure(1), { stderr: "secret-tool: Cannot autolaunch D-Bus" }),
+    },
+  ] as const)("does not guess when $platform gives no answer", async ({ platform, failure }) => {
+    runOn(platform);
+    system.execFile.mockRejectedValue(failure);
+
+    expect(await isCredentialStored("openai")).toBeUndefined();
+  });
+
+  it("knows nothing on Windows, where the desktop keeps the keys itself", async () => {
+    runOn("win32");
+
+    expect(await isCredentialStored("openai")).toBeUndefined();
+    expect(system.execFile).not.toHaveBeenCalled();
+  });
+});
+
+describe("a macOS keychain that does not answer", () => {
+  /**
+   * The keychain as a locked one behaves: `security` waits on its unlock
+   * prompt for `timedOut` until execFile stops it, and answers at once for
+   * the other providers. A save always waits: its provider is on its standard
+   * input, not in its arguments.
+   */
+  function keychainWaitingOn(
+    timedOut: string,
+    stored: Readonly<Record<string, string>> = {},
+  ): void {
+    system.execFile.mockImplementation((_file, args) => {
+      const provider = args.find((arg) => arg.startsWith("reqraft:"))?.slice("reqraft:".length);
+      if (provider === timedOut || args[0] === "-i") return Promise.reject(commandTimedOut());
+      const secret = provider === undefined ? undefined : stored[provider];
+      return secret === undefined
+        ? Promise.reject(commandFailure(44))
+        : Promise.resolve({ stdout: `${secret}\n`, stderr: "" });
+    });
+  }
+
+  it("stops every security command after 10 seconds", async () => {
+    runOn("darwin");
+    system.execFile.mockResolvedValue({ stdout: "", stderr: "" });
+
+    await hydrateCredentials({});
+    await login(
+      "openai",
+      {
+        env: {},
+        output: recordingOutput(),
+        readSecret: typed("sk-proj-typed"),
+        validateCredential: acceptKey,
+      },
+      en,
+    );
+    await logout("openai", { output: recordingOutput() }, en);
+
+    const subcommands = system.execFile.mock.calls.map(([file, args, options]) => {
+      expect(file).toBe("security");
+      expect(options).toEqual(KEYCHAIN_LIMIT);
+      return args[0];
+    });
+    expect(new Set(subcommands)).toEqual(
+      new Set(["find-generic-password", "-i", "delete-generic-password"]),
+    );
+  });
+
+  it("stops the command line with its own error instead of reading the key as missing", async () => {
+    runOn("darwin");
+    keychainWaitingOn("openai");
+
+    await expect(hydrateCredentials({})).rejects.toMatchObject(keychainTimeout("openai"));
+  });
+
+  it("lets the desktop read that provider as not configured and still load the others", async () => {
+    runOn("darwin");
+    keychainWaitingOn("openai", { anthropic: "sk-ant-stored", mistral: "ms-stored" });
+    const env: NodeJS.ProcessEnv = {};
+
+    await hydrateCredentials(env, { onKeychainTimeout: "not-configured" });
+
+    expect(env).toEqual({ ANTHROPIC_API_KEY: "sk-ant-stored", MISTRAL_API_KEY: "ms-stored" });
+  });
+
+  it("reports the timeout, not unavailable storage, when saving or removing a key", async () => {
+    runOn("darwin");
+    keychainWaitingOn("anthropic");
+
+    await expect(
+      login(
+        "anthropic",
+        {
+          env: {},
+          output: recordingOutput(),
+          readSecret: typed("sk-ant-typed"),
+          validateCredential: acceptKey,
+        },
+        en,
+      ),
+    ).rejects.toMatchObject(keychainTimeout("anthropic"));
+    await expect(logout("anthropic", { output: recordingOutput() }, en)).rejects.toMatchObject(
+      keychainTimeout("anthropic"),
+    );
+  });
+
+  it("stops the key report with the same error", async () => {
+    runOn("darwin");
+    keychainWaitingOn("deepseek");
+
+    await expect(
+      credentialStatus({ env: {}, output: recordingOutput() }, en),
+    ).rejects.toMatchObject(keychainTimeout("deepseek"));
   });
 });

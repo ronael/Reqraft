@@ -23,6 +23,11 @@ export interface ProviderDefinition {
   isCustom: boolean;
   isLocal: boolean;
   isTest: boolean;
+  /**
+   * The provider's own page where an API key is created. The desktop offers
+   * it at first launch: someone without a key otherwise has nowhere to go.
+   */
+  keyPageUrl?: string;
 }
 
 export const PROVIDER_DEFINITIONS = [
@@ -36,6 +41,7 @@ export const PROVIDER_DEFINITIONS = [
     isCustom: false,
     isLocal: false,
     isTest: false,
+    keyPageUrl: "https://platform.claude.com/settings/keys",
   },
   {
     id: "openai",
@@ -47,6 +53,7 @@ export const PROVIDER_DEFINITIONS = [
     isCustom: false,
     isLocal: false,
     isTest: false,
+    keyPageUrl: "https://platform.openai.com/api-keys",
   },
   {
     id: "deepseek",
@@ -58,6 +65,7 @@ export const PROVIDER_DEFINITIONS = [
     isCustom: false,
     isLocal: false,
     isTest: false,
+    keyPageUrl: "https://platform.deepseek.com/api_keys",
   },
   {
     id: "mistral",
@@ -69,6 +77,7 @@ export const PROVIDER_DEFINITIONS = [
     isCustom: false,
     isLocal: false,
     isTest: false,
+    keyPageUrl: "https://console.mistral.ai/api-keys",
   },
   {
     id: OPENAI_COMPATIBLE_PROVIDER_ID,

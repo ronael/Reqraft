@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from "@testing-library/react";
+import { formatAccelerator } from "@/apps/desktop/renderer/shared/shortcut-labels.js";
 import { userEvent, type UserEvent } from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi, type Mock } from "vitest";
 import {
@@ -32,6 +33,7 @@ const DEMONSTRATIONS: Record<Ecran["visual"], string> = {
   mail: t("onboarding.tour.mail.subjectValue"),
   chat: t("onboarding.tour.chat.placeholder"),
   code: "Header.tsx",
+  agents: "rp edit",
   profiles: t("onboarding.tour.profiles.detects"),
   providers: t("onboarding.tour.providers.ecosystemTitle"),
   privacy: t("onboarding.tour.privacy.keychain"),
@@ -216,8 +218,9 @@ describe("la visite de bienvenue, au clavier", () => {
 });
 
 describe("les raccourcis montrés par la visite", () => {
+  // ⌘⌃R, le défaut de macOS : la visite écrivait ⌘⌥R en dur, qui ne répondait pas.
   const MAC = {
-    global: `${t("shortcut.cmd")} + ${t("shortcut.option")} + R`,
+    global: formatAccelerator("Command+Control+R", t, "darwin"),
     comparer: "⌘D",
   };
   const PC = {

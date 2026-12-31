@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { CircleCheck, Copy, RefreshCw, TriangleAlert } from "lucide-react";
 import type { DoctorCheck, DoctorReport } from "@/apps/desktop/shared/ipc-contract.js";
 import { useT, type Translate } from "../shared/i18n.js";
@@ -36,16 +36,6 @@ import {
  * n'est pas une relance évidente.
  */
 
-/**
- * Ce que la copie est en train de faire, pour ce que l'utilisateur en voit.
- *
- * La réussite n'y figure plus : « rapport copié » est un accusé de réception,
- * qui s'annonce et s'efface. Il occupait la ligne où se lit l'état du
- * diagnostic — la seule information durable de cet onglet — et la masquait
- * jusqu'au prochain clic. L'échec, lui, reste : il demande une décision.
- */
-type CopyStatus = "idle" | "copying" | "error";
-
 export interface DiagnosticTabProps {
   doctor: DoctorReport | null;
   running: boolean;
@@ -54,6 +44,8 @@ export interface DiagnosticTabProps {
   onRunDoctor(): void;
   /** Emmène vers l'onglet qui contient le réglage fautif. */
   onOpenTab(tab: DiagnosticTarget): void;
+  /** What went wrong, said by the window; `null` once something else is asked. */
+  onFailure(message: string | null): void;
 }
 
 export function DiagnosticTab({
@@ -62,48 +54,51 @@ export function DiagnosticTab({
   failed,
   onRunDoctor,
   onOpenTab,
+  onFailure,
 }: Readonly<DiagnosticTabProps>): React.JSX.Element {
   const t = useT();
-  const [copyStatus, setCopyStatus] = useState<CopyStatus>("idle");
+  const [copying, setCopying] = useState(false);
   const [busyAction, setBusyAction] = useState<DiagnosticActionKind | null>(null);
   const { toast, show: annoncer, dismiss: fermerAnnonce } = useToast();
-  const rerunOnReturn = useRef(false);
 
   const copyReport = useCallback(() => {
-    setCopyStatus("copying");
+    setCopying(true);
+    onFailure(null);
     // Aucun argument, et surtout aucun texte : le processus principal
     // reconstruit le rapport, le formate et l'écrit lui-même dans le
     // presse-papiers. Le renderer ne fait que demander.
     void window.reqraft
       .copyDoctorReport()
       .then(() => {
-        setCopyStatus("idle");
         annoncer(t("settings.reportCopied"));
       })
       .catch(() => {
-        setCopyStatus("error");
+        onFailure(t("settings.reportCopyFailed"));
+      })
+      .finally(() => {
+        setCopying(false);
       });
-  }, [annoncer, t]);
+  }, [annoncer, onFailure, t]);
 
   /**
-   * Une permission accordée dans les Réglages système l'est hors de l'app.
+   * What the lines describe changes outside the window: a permission granted in
+   * System Settings, a key that `rp auth` saves or removes, a file corrected by
+   * hand. The focus coming back is the only moment the answer exists, so each
+   * return runs the diagnostic again.
    *
-   * On ne peut donc pas relire l'état au moment du clic — la personne n'a même
-   * pas encore quitté la fenêtre. Le retour du focus est le seul instant où la
-   * réponse existe : le diagnostic est rejoué une fois, et la ligne devient
-   * verte sans que quiconque ait à repenser à cliquer « Relancer ».
+   * Not behind a locked keychain: the diagnostic makes the system ask for it,
+   * and closing that question without an answer brings back the focus, which
+   * would ask again. Nor during a run, for the same reason.
    */
+  const waitsForKeychain =
+    doctor?.checks.some(({ remedy }) => remedy === "unlock-keychain") === true;
   useEffect(() => {
-    const onFocus = (): void => {
-      if (!rerunOnReturn.current) return;
-      rerunOnReturn.current = false;
-      onRunDoctor();
-    };
-    window.addEventListener("focus", onFocus);
+    if (running || waitsForKeychain) return undefined;
+    window.addEventListener("focus", onRunDoctor);
     return () => {
-      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("focus", onRunDoctor);
     };
-  }, [onRunDoctor]);
+  }, [onRunDoctor, running, waitsForKeychain]);
 
   const runAction = useCallback(
     (kind: DiagnosticActionKind) => {
@@ -114,6 +109,7 @@ export function DiagnosticTab({
         return;
       }
       setBusyAction(kind);
+      onFailure(null);
       void performAction(kind)
         .then((announcementKey) => {
           annoncer(t(announcementKey));
@@ -124,16 +120,13 @@ export function DiagnosticTab({
           }
         })
         .catch(() => {
-          annoncer(t("settings.remedy.actionFailed"), "error");
+          onFailure(t("settings.remedy.actionFailed"));
         })
         .finally(() => {
           setBusyAction(null);
         });
-      if (kind === "open-accessibility-settings" || kind === "open-automation-settings") {
-        rerunOnReturn.current = true;
-      }
     },
-    [annoncer, onOpenTab, onRunDoctor, t],
+    [annoncer, onFailure, onOpenTab, onRunDoctor, t],
   );
 
   const hasReport = doctor !== null;
@@ -142,14 +135,14 @@ export function DiagnosticTab({
   const passing = checks.filter((check) => check.ok);
   const loading = running && !hasReport;
   const rerunDiagnostic = (): void => {
-    setCopyStatus("idle");
+    onFailure(null);
     onRunDoctor();
   };
   const state: DiagnosticState = {
     hasReport,
     running,
     failed,
-    copyStatus,
+    copying,
     failing: failing.length,
   };
 
@@ -164,8 +157,10 @@ export function DiagnosticTab({
             <Button
               variant="neutral"
               onClick={copyReport}
-              disabled={!hasReport || running || copyStatus === "copying"}
-              aria-busy={copyStatus === "copying"}
+              // Not during a check: the click may be the one that brings the
+              // window back, and starts it. The copy makes its own report.
+              disabled={!hasReport || copying}
+              aria-busy={copying}
             >
               <Copy size={13} aria-hidden />
               {t("settings.copyReport")}
@@ -178,10 +173,7 @@ export function DiagnosticTab({
         </div>
 
         <div className="settings-messages diagnostic-summary">
-          <InlineMessage
-            tone={diagnosticTone(state)}
-            role={failed || copyStatus === "error" ? "alert" : "status"}
-          >
+          <InlineMessage tone={diagnosticTone(state)} role={failed ? "alert" : "status"}>
             {diagnosticMessage(state, t)}
           </InlineMessage>
         </div>
@@ -409,14 +401,13 @@ export interface DiagnosticState {
   hasReport: boolean;
   running: boolean;
   failed: boolean;
-  copyStatus: CopyStatus;
+  copying: boolean;
   failing: number;
 }
 
 export function diagnosticTone(state: DiagnosticState): MessageTone {
-  if (state.running || state.copyStatus === "copying") return "pending";
+  if (state.running || state.copying) return "pending";
   if (state.failed) return "error";
-  if (state.copyStatus === "error") return "error";
   if (!state.hasReport) return "info";
   return state.failing === 0 ? "success" : "warning";
 }
@@ -426,8 +417,7 @@ export function diagnosticMessage(state: DiagnosticState, t: Translate): string 
   // Avant tout le reste : un diagnostic qui n'a pas pu tourner ne dit rien de
   // l'installation, et laisser « Tout est en ordre » serait un mensonge.
   if (state.failed) return t("settings.diagnosticFailed");
-  if (state.copyStatus === "copying") return t("settings.copyingReport");
-  if (state.copyStatus === "error") return t("settings.reportCopyFailed");
+  if (state.copying) return t("settings.copyingReport");
   if (!state.hasReport) return t("settings.diagnosticReady");
   if (state.failing === 0) return t("settings.diagnosticAllClear");
   if (state.failing === 1) return t("settings.diagnosticIssue");

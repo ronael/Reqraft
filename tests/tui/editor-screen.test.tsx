@@ -554,7 +554,7 @@ describe("EditorScreen · overlays", () => {
     screen.setOverlay({ active: "profile", index: 0, query: "zzzz-introuvable" });
     await screen.settle();
 
-    expect(screen.frame()).toContain(t("tui.picker.noMatch"));
+    expect(screen.frame()).toContain(t("tui.picker.noMatch.profile"));
   });
 });
 

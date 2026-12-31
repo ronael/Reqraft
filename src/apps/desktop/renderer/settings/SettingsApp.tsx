@@ -1,5 +1,12 @@
 import { BrandMark } from "../shared/BrandMark.js";
-import { type ComponentType, useCallback, useEffect, useState } from "react";
+import {
+  type ComponentType,
+  type Dispatch,
+  type SetStateAction,
+  useCallback,
+  useEffect,
+  useState,
+} from "react";
 import {
   CircleArrowUp,
   Cpu,
@@ -8,22 +15,31 @@ import {
   KeyRound,
   Plus,
   SlidersHorizontal,
+  SquareTerminal,
   Stethoscope,
   Type,
   UserRound,
   Waypoints,
 } from "lucide-react";
 import {
+  isEndpointAddress,
+  isEndpointId,
+  isKeyVariableName,
+  SETTINGS_TAB_IDS,
+  type SettingsTabId,
   type DesktopUpdateState,
   type DoctorReport,
+  type EndpointDraft,
   type PermissionsState,
   type ProviderStatus,
   type ProviderTestRequest,
   type ProviderTestResponse,
   type SafeConfig,
+  type ShortcutIntent,
   type ShortcutStateInfo,
 } from "@/apps/desktop/shared/ipc-contract.js";
 
+import { AgentsTab } from "./AgentsTab.js";
 import { DiagnosticTab } from "./DiagnosticTab.js";
 import { ModelsTab } from "./ModelsTab.js";
 import { ProfilesTab } from "./ProfilesTab.js";
@@ -36,17 +52,21 @@ import {
   builtinTestRequest,
   findDefaultProviderRow,
 } from "./ProviderRow.js";
-import { useT, type Translate } from "../shared/i18n.js";
+import { useT, useWindowTitle, type Translate } from "../shared/i18n.js";
 import { Button } from "../shared/Button.js";
 import { InlineMessage } from "../shared/InlineMessage.js";
 import { ipcFailureMessage } from "../shared/ipc-failure.js";
 import { ProviderLogo } from "./ProviderLogo.js";
 import { PreferencesTab } from "./PreferencesTab.js";
 import { UpdatesTab } from "./UpdatesTab.js";
+import { useDrafts } from "./useDrafts.js";
+import { WindowTitleBar } from "../shared/WindowTitleBar.js";
+import { useNewestValue } from "../shared/useNewestValue.js";
 import { version } from "@/version.js";
 
-const TABS = ["profiles", "providers", "models", "preferences", "updates", "diagnostic"] as const;
-type Tab = (typeof TABS)[number];
+// La liste vit dans le contrat : la capsule ouvre les Réglages sur l'un d'eux.
+const TABS = SETTINGS_TAB_IDS;
+type Tab = SettingsTabId;
 const SETTINGS_NAV_ITEM_HEIGHT = 36;
 const SETTINGS_NAV_GAP = 2;
 
@@ -86,6 +106,11 @@ const TAB_META: Record<
     titleKey: "settings.nav.models",
     detailKey: "settings.models.detail",
   },
+  agents: {
+    icon: SquareTerminal,
+    titleKey: "settings.nav.agents",
+    detailKey: "settings.agents.detail",
+  },
   preferences: {
     icon: SlidersHorizontal,
     titleKey: "settings.nav.preferences",
@@ -111,18 +136,31 @@ const TAB_META: Record<
  */
 export function SettingsApp(): React.JSX.Element {
   const t = useT();
+  useWindowTitle("main.settingsTitle");
   const [tab, setTab] = useState<Tab>(() => initialSettingsTab());
   const [tabSwitched, setTabSwitched] = useState(false);
-  const [config, setConfig] = useState<SafeConfig | null>(null);
+  const {
+    value: config,
+    showSaved: showConfig,
+    showRead: showConfigRead,
+  } = useNewestValue<SafeConfig | null>(null);
   // La lecture peut échouer : un fichier de configuration modifié à la main qui
   // ne se lit plus. Sans cet état, les onglets qui en dépendent restaient vides,
   // la barre d'état annonçait une lecture sans fin, et le rejet n'était
   // rattrapé nulle part.
   const [configError, setConfigError] = useState<string | null>(null);
-  const [providers, setProviders] = useState<ProviderStatus[]>([]);
-  const [shortcuts, setShortcuts] = useState<ShortcutStateInfo | null>(null);
-  const [permissions, setPermissions] = useState<PermissionsState | null>(null);
-  const [doctor, setDoctor] = useState<DoctorReport | null>(null);
+  const {
+    value: knownProviders,
+    showSaved: showProviders,
+    showRead: showProvidersRead,
+  } = useNewestValue<ProviderStatus[] | null>(null);
+  const [providersError, setProvidersError] = useState<string | null>(null);
+  const { value: shortcuts, showRead: showShortcutsRead } =
+    useNewestValue<ShortcutStateInfo | null>(null);
+  const { value: permissions, showRead: showPermissionsRead } =
+    useNewestValue<PermissionsState | null>(null);
+  const [permissionsFailed, setPermissionsFailed] = useState(false);
+  const { value: doctor, showRead: showReport } = useNewestValue<DoctorReport | null>(null);
   const [doctorRunning, setDoctorRunning] = useState(false);
   // Le diagnostic lui-même peut échouer : `doctor:run` traverse la
   // configuration, le trousseau et chaque adaptateur. Sans cet état, un rejet
@@ -130,6 +168,12 @@ export function SettingsApp(): React.JSX.Element {
   // promesse rejetée n'était rattrapée nulle part.
   const [doctorFailed, setDoctorFailed] = useState(false);
   const [updates, setUpdates] = useState<DesktopUpdateState | null>(null);
+  // What was asked for and did not happen, until something else is asked for: a
+  // choice that nothing had saved looked saved. Here and not in the tabs: a tab
+  // goes away when another one opens, and the refusal of a key takes the time of
+  // a request to come back.
+  const [failure, setFailure] = useState<string | null>(null);
+  const drafts = useDrafts();
 
   const openTab = useCallback(
     (next: Tab) => {
@@ -140,34 +184,93 @@ export function SettingsApp(): React.JSX.Element {
     [tab],
   );
 
-  useEffect(() => {
-    const refreshShortcuts = (): void => {
-      void window.reqraft.shortcutsState().then(setShortcuts);
+  const checkForUpdates = useCallback(() => {
+    const show = (status: DesktopUpdateState["status"]): void => {
+      setUpdates((current) => ({
+        status,
+        currentVersion: current?.currentVersion ?? version,
+      }));
     };
-    void window.reqraft
-      .readConfig()
-      .then(setConfig)
-      .catch((cause: unknown) => {
-        setConfigError(ipcFailureMessage(cause));
+    show("checking");
+    window.reqraft
+      .checkForUpdates()
+      .then(setUpdates)
+      .catch(() => {
+        show("error");
       });
-    void window.reqraft.providersStatus().then(setProviders);
-    refreshShortcuts();
-    void window.reqraft.permissionsState().then(setPermissions);
-    void window.reqraft.updatesState().then(setUpdates);
-    window.addEventListener("focus", refreshShortcuts);
+  }, []);
+
+  const readConfig = useCallback(() => {
+    showConfigRead(window.reqraft.readConfig()).catch((cause: unknown) => {
+      setConfigError(ipcFailureMessage(cause));
+    });
+  }, [showConfigRead]);
+
+  const readProviders = useCallback(() => {
+    showProvidersRead(window.reqraft.providersStatus()).catch((cause: unknown) => {
+      setProvidersError(ipcFailureMessage(cause));
+    });
+  }, [showProvidersRead]);
+
+  const readShortcuts = useCallback(() => {
+    // Nothing is lost without an answer: the last one stays, and coming back to
+    // the window asks again.
+    showShortcutsRead(window.reqraft.shortcutsState()).catch(() => undefined);
+  }, [showShortcutsRead]);
+
+  const readPermissions = useCallback(async () => {
+    try {
+      await showPermissionsRead(window.reqraft.permissionsState());
+      setPermissionsFailed(false);
+    } catch {
+      setPermissionsFailed(true);
+    }
+  }, [showPermissionsRead]);
+
+  useEffect(() => {
+    // What changes outside the application: a shortcut, a permission granted in
+    // the system's settings, a setting written by `rp config set`, a key that
+    // `rp auth` saved or removed. Read again on coming back, the only moment
+    // when the answer exists; without one, the last answer stays.
+    const readFromOutside = (): void => {
+      readConfig();
+      readProviders();
+      readShortcuts();
+      void readPermissions();
+    };
+    readFromOutside();
+    window.reqraft
+      .updatesState()
+      .then((state) => {
+        setUpdates(state);
+        // A check started before the window opened only answers those who ask
+        // for one: this gives that very check back, not a second one.
+        if (state.status === "checking") checkForUpdates();
+      })
+      // The tab then says that nothing was checked, and offers to do it.
+      .catch(() => undefined);
+    window.addEventListener("focus", readFromOutside);
     return () => {
-      window.removeEventListener("focus", refreshShortcuts);
+      window.removeEventListener("focus", readFromOutside);
+    };
+  }, [checkForUpdates, readConfig, readPermissions, readProviders, readShortcuts]);
+
+  // A field saves itself when it is left, and closing the window does not leave
+  // it: the value being typed was lost.
+  useEffect(() => {
+    const leaveField = (): void => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    };
+    window.addEventListener("beforeunload", leaveField);
+    return () => {
+      window.removeEventListener("beforeunload", leaveField);
     };
   }, []);
 
   const runDoctor = useCallback(() => {
     setDoctorRunning(true);
     setDoctorFailed(false);
-    void window.reqraft
-      .runDoctor()
-      .then((report) => {
-        setDoctor(report);
-      })
+    void showReport(window.reqraft.runDoctor())
       .catch(() => {
         // Le rapport précédent reste affiché s'il y en avait un : il décrit
         // encore la dernière mesure réussie, et l'effacer remplacerait une
@@ -178,7 +281,7 @@ export function SettingsApp(): React.JSX.Element {
       .finally(() => {
         setDoctorRunning(false);
       });
-  }, []);
+  }, [showReport]);
 
   /**
    * Le diagnostic est rejoué à chaque entrée dans l'onglet, pas une seule fois
@@ -196,53 +299,69 @@ export function SettingsApp(): React.JSX.Element {
     runDoctor();
   }, [runDoctor, tab]);
 
-  const patchConfig = useCallback((patch: Parameters<typeof window.reqraft.writeConfig>[0]) => {
-    void window.reqraft.writeConfig(patch).then(async (nextConfig) => {
-      setConfig(nextConfig);
-      if (patch.desktopShortcuts !== undefined) {
-        setShortcuts(await window.reqraft.shortcutsState());
-      }
-    });
-  }, []);
+  const patchConfig = useCallback(
+    (patch: Parameters<typeof window.reqraft.writeConfig>[0]) => {
+      setFailure(null);
+      window.reqraft
+        .writeConfig(patch)
+        .then((nextConfig) => {
+          showConfig(nextConfig);
+          if (patch.desktopShortcuts !== undefined) readShortcuts();
+        })
+        .catch((cause: unknown) => {
+          setFailure(t("settings.notSaved", { reason: ipcFailureMessage(cause) }));
+        });
+    },
+    [readShortcuts, showConfig, t],
+  );
 
-  const askPermissions = useCallback(() => {
-    void window.reqraft
-      .requestPermissions()
-      .then(() => window.reqraft.permissionsState())
-      .then(setPermissions);
-  }, []);
-
-  const checkForUpdates = useCallback(() => {
-    setUpdates((current) => ({
-      status: "checking",
-      currentVersion: current?.currentVersion ?? version,
-    }));
-    void window.reqraft.checkForUpdates().then(setUpdates);
-  }, []);
+  /** Says that an action failed: the button seemed to do nothing. */
+  const attempt = useCallback(
+    (action: Promise<void>) => {
+      setFailure(null);
+      action.catch(() => {
+        setFailure(t("settings.remedy.actionFailed"));
+      });
+    },
+    [t],
+  );
 
   // The raw accelerator, not the main process's label: the row compares it to
   // the configured choice, and comparing two strings produced by two different
-  // formatters is a false mismatch waiting to happen.
-  const captureShortcut =
-    shortcuts?.registered.find((entry) => entry.intent === "capture")?.accelerator ?? "";
-  const inputShortcut =
-    shortcuts?.registered.find((entry) => entry.intent === "input")?.accelerator ?? "";
-  const popoverShortcut =
-    shortcuts?.registered.find((entry) => entry.intent === "popover")?.accelerator ?? "";
-  const replaceShortcut =
-    shortcuts?.registered.find((entry) => entry.intent === "replace")?.accelerator ?? "";
+  // formatters is a false mismatch waiting to happen. Null until the main
+  // process has registered them: nothing is refused yet.
+  const activeShortcut = (intent: ShortcutIntent): string | null =>
+    shortcuts === null
+      ? null
+      : (shortcuts.registered.find((entry) => entry.intent === intent)?.accelerator ?? "");
   const rejectedShortcuts = shortcuts?.rejected ?? [];
   const conflictingShortcuts = shortcuts?.conflicts ?? [];
   const hasNoShortcut = shortcuts !== null && shortcuts.registered.length === 0;
+  const providers = knownProviders ?? [];
   const configuredProviderCount = providers.filter((provider) => provider.configured).length;
   const activeTab = TAB_META[tab];
+  // Once read, the settings stay on screen: a file that stops being readable
+  // refuses the next change, which says so.
+  const unreadable = config === null ? configError : null;
+  // Until they are read, the empty list of providers has to be explained.
+  const topMessage = failure ?? (knownProviders === null ? providersError : null);
 
   function permissionDetail(): string {
+    if (permissionsFailed) return t("settings.permissionsUnreadable");
     if (permissions?.reason !== undefined) {
-      return permissions.reason;
+      const refused = permissions.permissionMissing && !permissions.accessibility;
+      return refused
+        ? `${permissions.reason} ${t("settings.accessibilityAlreadyTicked")}`
+        : permissions.reason;
     }
     if (permissions?.canReplace === true) {
-      return t("settings.permissionsGranted");
+      // « Accessibilité et Automatisation » sont des mots de macOS : ailleurs,
+      // rien n'a été accordé, la capture marche simplement.
+      return t(
+        window.reqraft.platform === "darwin"
+          ? "settings.permissionsGranted"
+          : "settings.captureAvailable",
+      );
     }
     return t("settings.permissionsNeeded");
   }
@@ -256,11 +375,9 @@ export function SettingsApp(): React.JSX.Element {
 
   return (
     <main className="settings">
-      <div className="settings-titlebar">
-        <div className="settings-titlebar-spacer" aria-hidden />
-        <div className="settings-title">Reqraft</div>
+      <WindowTitleBar>
         <span className="settings-ready">{t("settings.ready")}</span>
-      </div>
+      </WindowTitleBar>
 
       <div className="settings-shell">
         <aside className="settings-sidebar">
@@ -307,26 +424,42 @@ export function SettingsApp(): React.JSX.Element {
             </div>
           </header>
 
+          {/* Out of the part that scrolls: the setting refused may be at the very
+              bottom, and the sentence is read without leaving it. */}
+          {topMessage !== null && unreadable === null && (
+            <InlineMessage tone="error" role="alert" className="settings-failure">
+              {topMessage}
+            </InlineMessage>
+          )}
+
           <div key={tab} className={settingsTabClass("settings-panel", tabSwitched)}>
-            {configError !== null && (
+            {unreadable !== null && (
               <InlineMessage tone="error" role="alert" className="settings-config-notice">
-                {t("settings.configUnreadable", { reason: configError })}
+                {t("settings.configUnreadable", { reason: unreadable })}
               </InlineMessage>
             )}
 
             {tab === "preferences" && config !== null && (
               <PreferencesTab
-                captureShortcut={captureShortcut}
-                inputShortcut={inputShortcut}
-                popoverShortcut={popoverShortcut}
-                replaceShortcut={replaceShortcut}
+                captureShortcut={activeShortcut("capture")}
+                inputShortcut={activeShortcut("input")}
+                popoverShortcut={activeShortcut("popover")}
+                replaceShortcut={activeShortcut("replace")}
                 rejectedShortcuts={rejectedShortcuts}
                 conflictingShortcuts={conflictingShortcuts}
                 shortcutsSuspended={shortcuts?.suspended ?? false}
                 hasNoShortcut={hasNoShortcut}
                 permissionDetail={permissionDetail()}
-                canReplace={permissions?.canReplace ?? null}
-                onAskPermissions={askPermissions}
+                canReplace={permissionsFailed ? false : (permissions?.canReplace ?? null)}
+                permissionMissing={
+                  // Only macOS has something to allow, and to ask again for.
+                  permissionsFailed
+                    ? window.reqraft.platform === "darwin"
+                    : (permissions?.permissionMissing ?? false)
+                }
+                onAskPermissions={() => {
+                  attempt(window.reqraft.requestPermissions().then(readPermissions));
+                }}
                 chosen={config.desktopShortcuts ?? {}}
                 onChoose={(intent, accelerator) => {
                   patchConfig({
@@ -347,7 +480,7 @@ export function SettingsApp(): React.JSX.Element {
                   patchConfig({ uiLocale: preference });
                 }}
                 onOpenWelcomeTour={() => {
-                  void window.reqraft.openWelcomeTour();
+                  attempt(window.reqraft.openWelcomeTour());
                 }}
                 keepOpenOnBlur={config.desktopKeepOpenOnBlur ?? true}
                 timeoutMs={config.timeoutMs}
@@ -363,10 +496,14 @@ export function SettingsApp(): React.JSX.Element {
                 providers={providers}
                 config={config}
                 onChanged={(response) => {
-                  setConfig(response.config);
-                  setProviders(response.providers);
+                  showConfig(response.config);
+                  showProviders(response.providers);
                 }}
-                onProvidersChanged={setProviders}
+                onProvidersChanged={showProviders}
+                onInterrupted={readProviders}
+                onFailure={setFailure}
+                draft={drafts.endpoint}
+                onDraftChange={drafts.setEndpoint}
               />
             )}
 
@@ -377,8 +514,20 @@ export function SettingsApp(): React.JSX.Element {
             {tab === "profiles" && config !== null && (
               <ProfilesTab
                 config={config}
+                draft={drafts.profile}
+                onDraftChange={drafts.setProfile}
+                onFailure={setFailure}
                 onSelectDefault={(id) => {
                   patchConfig({ defaultProfile: id });
+                }}
+              />
+            )}
+
+            {tab === "agents" && config !== null && (
+              <AgentsTab
+                reviewInApp={config.desktopReviewAgentDrafts ?? true}
+                onReviewInAppChange={(desktopReviewAgentDrafts) => {
+                  patchConfig({ desktopReviewAgentDrafts });
                 }}
               />
             )}
@@ -390,6 +539,7 @@ export function SettingsApp(): React.JSX.Element {
                 failed={doctorFailed}
                 onRunDoctor={runDoctor}
                 onOpenTab={openTab}
+                onFailure={setFailure}
               />
             )}
 
@@ -398,7 +548,7 @@ export function SettingsApp(): React.JSX.Element {
                 state={updates}
                 onCheck={checkForUpdates}
                 onOpenDownload={() => {
-                  void window.reqraft.openUpdateDownload();
+                  attempt(window.reqraft.openUpdateDownload());
                 }}
               />
             )}
@@ -502,34 +652,31 @@ interface ProvidersTabProps {
   config: SafeConfig;
   onChanged(response: { config: SafeConfig; providers: ProviderStatus[] }): void;
   onProvidersChanged(providers: ProviderStatus[]): void;
-}
-
-interface EndpointForm {
-  mode: "create" | "update";
-  id: string;
-  name: string;
-  baseUrl: string;
-  apiKeyEnv: string;
+  /** A change failed, perhaps half-way: the providers have to be read again. */
+  onInterrupted(): void;
+  /** What went wrong, said by the window; `null` once something else is asked. */
+  onFailure(message: string | null): void;
+  /** Held by the window: this tab goes away as soon as another one opens. */
+  draft: EndpointDraft | null;
+  onDraftChange: Dispatch<SetStateAction<EndpointDraft | null>>;
 }
 
 /** What stands between this endpoint form and a working provider. */
 export function findEndpointProblem(
-  form: EndpointForm,
+  form: EndpointDraft,
   takenIds: readonly string[],
   t: Translate = (key) => key,
 ): string | undefined {
-  const id = form.id.trim();
-  if (!id) return t("settings.identifierMissing");
-  if (!/^[a-z0-9-]+$/.test(id)) {
-    return t("settings.identifierFormat");
+  // A saved one keeps its identifier, and its field is locked.
+  if (form.mode === "create") {
+    const id = form.id.trim();
+    if (!id) return t("settings.identifierMissing");
+    if (!isEndpointId(id)) return t("settings.identifierFormat");
+    if (takenIds.includes(id)) return t("settings.identifierTaken");
   }
-  if (form.mode === "create" && takenIds.includes(id)) {
-    return t("settings.identifierTaken");
-  }
-  const parsed = URL.parse(form.baseUrl.trim());
-  if (parsed?.protocol !== "http:" && parsed?.protocol !== "https:") {
-    return t("settings.baseUrlScheme");
-  }
+  if (!isEndpointAddress(form.baseUrl.trim())) return t("settings.baseUrlScheme");
+  const keyVariable = form.apiKeyEnv.trim();
+  if (keyVariable && !isKeyVariableName(keyVariable)) return t("settings.keyVariableFormat");
   return undefined;
 }
 
@@ -541,9 +688,8 @@ function ProvidersTab(props: Readonly<ProvidersTabProps>): React.JSX.Element {
   // cannot be read back from the provider once created. Both destructive
   // actions here ask first.
   const [confirming, setConfirming] = useState<string | null>(null);
-  const [form, setForm] = useState<EndpointForm | null>(null);
+  const { draft: form, onDraftChange: setForm, onFailure } = props;
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   // One check at a time, and only ever the one that was asked for. Two running
   // together would race their results onto the same rows, and a second click on
   // a row already running would test the same thing twice for one answer.
@@ -560,14 +706,15 @@ function ProvidersTab(props: Readonly<ProvidersTabProps>): React.JSX.Element {
 
   function run(action: () => Promise<void>): void {
     setBusy(true);
-    setError(null);
+    onFailure(null);
     // Anything that changes a key or an endpoint invalidates every verdict on
     // screen: a result kept next to the row it no longer describes is worse
     // than no result at all.
     setResults({});
     void action()
       .catch((cause: unknown) => {
-        setError(ipcFailureMessage(cause));
+        onFailure(ipcFailureMessage(cause));
+        props.onInterrupted();
       })
       .finally(() => {
         setBusy(false);
@@ -581,9 +728,10 @@ function ProvidersTab(props: Readonly<ProvidersTabProps>): React.JSX.Element {
         secret,
         preferKeychain: provider.source === "environment",
       });
-      // Cleared at once: a key left in a rendered field is a key on screen.
-      setSecret("");
-      setEditing(null);
+      // Cleared at once: a key left in a rendered field is a key on screen. Only
+      // this one: another may have been pasted on another row meanwhile.
+      setSecret((current) => (current === secret ? "" : current));
+      setEditing((current) => (current === provider.id ? null : current));
       props.onProvidersChanged(response.providers);
     });
   };
@@ -606,21 +754,22 @@ function ProvidersTab(props: Readonly<ProvidersTabProps>): React.JSX.Element {
           ...(form.apiKeyEnv.trim() ? { apiKeyEnv: form.apiKeyEnv.trim() } : {}),
         }),
       );
-      setForm(null);
+      // Only what was saved is cleared: another provider may be open by now.
+      setForm((current) => (current === form ? null : current));
     });
   };
 
   const runTest = (key: string, request: ProviderTestRequest): void => {
     if (testing !== null) return;
     setTesting(key);
-    setError(null);
+    onFailure(null);
     void window.reqraft
       .testProvider(request)
       .then((result) => {
         setResults((current) => ({ ...current, [key]: result }));
       })
       .catch((cause: unknown) => {
-        setError(ipcFailureMessage(cause));
+        onFailure(ipcFailureMessage(cause));
       })
       .finally(() => {
         setTesting(null);
@@ -665,11 +814,13 @@ function ProvidersTab(props: Readonly<ProvidersTabProps>): React.JSX.Element {
               onTest={builtinTest(provider)}
               onSecretChange={setSecret}
               onStartEdit={() => {
+                onFailure(null);
                 setSecret("");
                 setConfirming(null);
                 setEditing(provider.id);
               }}
               onCancel={() => {
+                onFailure(null);
                 setSecret("");
                 setEditing(null);
               }}
@@ -697,7 +848,7 @@ function ProvidersTab(props: Readonly<ProvidersTabProps>): React.JSX.Element {
           {!form && (
             <Button
               onClick={() => {
-                setError(null);
+                onFailure(null);
                 setForm({
                   mode: "create",
                   id: "local",
@@ -758,7 +909,7 @@ function ProvidersTab(props: Readonly<ProvidersTabProps>): React.JSX.Element {
                     <Button
                       variant="neutral"
                       onClick={() => {
-                        setError(null);
+                        onFailure(null);
                         setForm({
                           mode: "update",
                           id,
@@ -822,18 +973,12 @@ function ProvidersTab(props: Readonly<ProvidersTabProps>): React.JSX.Element {
             onChange={setForm}
             onCancel={() => {
               setForm(null);
-              setError(null);
+              onFailure(null);
             }}
             onSave={saveEndpoint}
           />
         )}
       </section>
-
-      {error !== null && (
-        <div className="settings-warning" role="alert">
-          {error}
-        </div>
-      )}
 
       <p className="settings-note muted">{t("settings.providerTestNote")}</p>
 
@@ -843,10 +988,10 @@ function ProvidersTab(props: Readonly<ProvidersTabProps>): React.JSX.Element {
 }
 
 interface EndpointFormProps {
-  form: EndpointForm;
+  form: EndpointDraft;
   problem: string | undefined;
   busy: boolean;
-  onChange(next: EndpointForm): void;
+  onChange(next: EndpointDraft): void;
   onCancel(): void;
   onSave(): void;
 }
@@ -858,7 +1003,7 @@ function EndpointForm(props: Readonly<EndpointFormProps>): React.JSX.Element {
     title: string,
     detail: string,
     value: string,
-    key: keyof EndpointForm,
+    key: "id" | "name" | "baseUrl" | "apiKeyEnv",
     Icon: ComponentType<{ size?: number; "aria-hidden"?: boolean }>,
     mono = true,
     disabled = false,
@@ -875,9 +1020,9 @@ function EndpointForm(props: Readonly<EndpointFormProps>): React.JSX.Element {
         <input
           className={mono ? "settings-input mono" : "settings-input"}
           value={value}
-          disabled={disabled}
+          disabled={disabled || props.busy}
           onChange={(event) => {
-            props.onChange({ ...form, [key]: event.target.value });
+            props.onChange({ ...form, [key]: event.target.value, typed: true });
           }}
         />
       </span>
@@ -935,7 +1080,7 @@ function EndpointForm(props: Readonly<EndpointFormProps>): React.JSX.Element {
           </span>
         )}
         <div className="settings-actions provider-form-actions">
-          <Button variant="neutral" onClick={props.onCancel}>
+          <Button variant="neutral" disabled={props.busy} onClick={props.onCancel}>
             {t(CANCEL_KEY)}
           </Button>
           <Button disabled={props.problem !== undefined || props.busy} onClick={props.onSave}>

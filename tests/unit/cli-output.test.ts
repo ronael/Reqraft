@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  formatDiff,
-  formatExplain,
-  formatQuality,
-  formatStats,
-} from "@/apps/cli/commands/reprompt.js";
+import { formatExplain, formatQuality, formatStats } from "@/apps/cli/commands/reprompt.js";
+import { formatDiff } from "@/apps/cli/ui/result-view.js";
 import type { RepromptResult } from "@/core/types.js";
 
 function makeResult(overrides: Partial<RepromptResult> = {}): RepromptResult {
