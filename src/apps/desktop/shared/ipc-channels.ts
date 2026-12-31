@@ -71,6 +71,12 @@ export const IPC_CHANNELS = {
   capsulePainted: "capsule:painted",
   windowOpenSettings: "window:open-settings",
   windowOpenWelcomeTour: "window:open-welcome-tour",
+  // La fenêtre Reqraft, le contenu du panneau dans une fenêtre ordinaire. Le
+  // panneau l'ouvre en lui confiant son texte ; la fenêtre le reprend en se
+  // montant, par une demande et non par un message poussé, qui se perdrait
+  // tant que son renderer n'écoute pas encore — la leçon de `capsule:pending`.
+  windowOpenApp: "window:open-app",
+  appWindowPending: "app-window:pending",
   shortcutsState: "shortcuts:state",
   // Reprend les raccourcis globaux suspendus depuis le menu de la barre. La
   // suspension est visible dans le Diagnostic ; sans ce canal, la seule façon
@@ -158,6 +164,8 @@ export const REQUEST_CHANNELS = [
   IPC_CHANNELS.capsulePainted,
   IPC_CHANNELS.windowOpenSettings,
   IPC_CHANNELS.windowOpenWelcomeTour,
+  IPC_CHANNELS.windowOpenApp,
+  IPC_CHANNELS.appWindowPending,
   IPC_CHANNELS.shortcutsState,
   IPC_CHANNELS.shortcutsResume,
   IPC_CHANNELS.onboardingState,

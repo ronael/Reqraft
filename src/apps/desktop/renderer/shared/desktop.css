@@ -107,8 +107,11 @@ body {
  * lui et coupe tout ce qu'il peint au-dehors. Il devient donc opaque, et porte
  * son contour à l'intérieur. `outline` ne prend pas de place : la géométrie de
  * la capsule, calculée au pixel, ne bouge pas.
+ *
+ * La fenêtre Reqraft n'est pas concernée : opaque partout, elle a le cadre de
+ * son système, et un contour de plus le doublerait.
  */
-:root:not([data-platform="darwin"]) :is(.capsule, .popover) {
+:root:not([data-platform="darwin"]) :is(.capsule, .popover:not(.popover-window)) {
   background: rgb(16, 16, 23);
   box-shadow: none;
   outline: 1px solid rgba(255, 255, 255, 0.14);
@@ -930,6 +933,207 @@ kbd {
 
 .popover-settings:hover {
   color: #ffffff;
+}
+
+/*
+ * « Ouvrir dans une fenêtre », au bout de la rangée du profil.
+ *
+ * La boîte de la pastille de profil, sa voisine : 16px de haut, bordure
+ * transparente comprise, pour que les deux restent de la même taille. Une icône
+ * seule, parce que le panneau n'a pas la place d'une phrase ; son libellé est
+ * dans l'infobulle et pour les lecteurs d'écran.
+ */
+.popover-open-window {
+  margin-left: auto;
+  min-height: 0;
+  padding: 1px 3px;
+  border-radius: 6px;
+  background: transparent;
+  color: #71717a;
+  transition:
+    color 120ms ease-out,
+    background-color 120ms ease-out,
+    border-color 120ms ease-out;
+}
+
+.popover-open-window:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+  color: #e4e4e7;
+}
+
+.popover-open-window:focus-visible {
+  outline: 2px solid var(--rq-accent, #8b5cf6);
+  outline-offset: 1px;
+}
+
+/* ── Fenêtre Reqraft : le panneau, dans une fenêtre ordinaire ─────────── */
+
+/*
+ * Le même composant que le panneau, mis en page pour une fenêtre.
+ *
+ * Opaque comme les Réglages : une fenêtre de travail ne laisse pas lire ce qui
+ * est derrière elle, et n'a ni ombre ni coins à elle, son système les dessine.
+ * La grille place les mêmes pièces sans changer leur ordre dans le document :
+ * le profil et le niveau en tête, puis le prompt et le résultat — côte à côte
+ * dès qu'il y a la place, l'un sous l'autre sinon —, puis le pied.
+ *
+ * Tout s'aligne sur un retrait de 20px, et le prompt comme le résultat
+ * reprennent la typographie de la capsule : 13px sur 21, à chasse fixe.
+ */
+.popover-window {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-areas:
+    "titlebar"
+    "controls"
+    "input"
+    "content"
+    "footer";
+  /* Le pied fait 35px, bordure comprise, puis la marge. */
+  --rq-toast-offset: 47px;
+  border-radius: 0;
+  background: #0b0b10;
+  box-shadow: none;
+  font-size: 13px;
+}
+
+.popover-window > .settings-titlebar {
+  grid-area: titlebar;
+}
+
+.popover-window > .popover-controls {
+  grid-area: controls;
+  gap: 8px;
+  padding: 8px 20px;
+}
+
+.popover-window > .popover-input-zone {
+  grid-area: input;
+  display: grid;
+  min-height: 0;
+  padding: 0;
+}
+
+/* Le champ remplit sa moitié : la barre de défilement longe le bord du volet,
+   pas celui du texte. */
+.popover-window .popover-input {
+  height: 100%;
+  padding: 16px 20px;
+  font-size: 13px;
+  line-height: 21px;
+  overflow-y: auto;
+}
+
+.popover-window .popover-input::placeholder,
+.popover-placeholder {
+  color: #52525b;
+}
+
+.popover-window > .popover-content {
+  grid-area: content;
+}
+
+.popover-window .popover-section {
+  padding: 16px 20px;
+}
+
+/*
+ * Les intitulés « Réception… » et « Dernier résultat », pour les lecteurs
+ * d'écran seulement.
+ *
+ * Dans le panneau ils séparent le résultat du reste. Ici le volet le fait :
+ * affichés, ils décalaient d'une ligne le début du résultat par rapport à
+ * celui du prompt. Le curseur qui clignote dit déjà qu'une réponse arrive.
+ */
+.popover-window .popover-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.popover-window .popover-result,
+.popover-placeholder {
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  line-height: 21px;
+}
+
+.popover-window .popover-result {
+  color: #e4e4e7;
+}
+
+/* Une erreur prend la place du résultat : sa première ligne commence à la
+   hauteur de celle du prompt, comme le texte qu'elle remplace. */
+.popover-window .error-detail {
+  margin: 0;
+  font-size: 13px;
+  line-height: 21px;
+}
+
+.popover-window .error-detail + .error-detail {
+  margin-top: 4px;
+}
+
+.popover-window > .popover-footer {
+  grid-area: footer;
+  padding: 10px 20px;
+  font-size: 11px;
+}
+
+.popover-window .popover-settings {
+  font-size: 11px;
+}
+
+/* Assez large pour deux colonnes de texte lisibles : prompt et résultat côte
+   à côte, séparés par un filet. */
+@media (min-width: 720px) {
+  .popover-window {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "titlebar titlebar"
+      "controls controls"
+      "input content"
+      "footer footer";
+  }
+
+  .popover-window > .popover-input-zone {
+    border-right: 1px solid rgba(255, 255, 255, 0.07);
+    border-bottom: none;
+  }
+}
+
+/*
+ * La liste des profils remplace le corps, comme dans le panneau. Sur toute la
+ * largeur d'une grande fenêtre ses lignes seraient illisibles d'un bout à
+ * l'autre : elle garde la largeur d'une liste, au centre, dans un cadre qui
+ * la tient avec son pied « Gérer les profils… ».
+ */
+.popover-window.popover-window-picking {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "titlebar"
+    "sheet"
+    "footer";
+}
+
+.popover-window > .profile-sheet {
+  grid-area: sheet;
+  justify-self: center;
+  width: min(100% - 40px, 560px);
+  margin: 20px 0;
+  padding-top: 6px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  background: rgb(16, 16, 23);
 }
 
 /* ── Réglages (coquille lot 4, onglets lot 5) ────────────────────────── */

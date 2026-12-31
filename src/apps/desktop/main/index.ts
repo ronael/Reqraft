@@ -100,7 +100,9 @@ import { CAPSULE_WIDTH, createCapsuleWindow, type CapsuleWindow } from "./window
 import { createPopoverWindow, type PopoverWindow } from "./windows/popover.js";
 import { createReplaceNoticeWindow } from "./windows/replace-notice.js";
 import { ReplaceNotice } from "./replace-notice.js";
-import { createSettingsWindow } from "./windows/settings.js";
+import { createAppWindowController, type AppWindowController } from "./windows/app-window.js";
+import { appWindowIpc } from "./ipc-app-window.js";
+import { createSettingsOpener } from "./windows/settings.js";
 import { revealExistingWindow } from "./windows/reveal.js";
 import { createStartupGate, type StartupGate } from "./startup-gate.js";
 import {
@@ -276,6 +278,19 @@ function replaceNoticeScenarioTargets(
       };
     },
     anyWindowFocused: () => BrowserWindow.getFocusedWindow() !== null,
+  };
+}
+
+/** The Reqraft window, as the e2e scenarios reach it. */
+function appWindowScenarioTargets(
+  appWindow: AppWindowController,
+): Pick<E2eScenarioTargets, "openAppWindow" | "appWindow" | "dockVisible"> {
+  return {
+    openAppWindow: () => {
+      appWindow.open();
+    },
+    appWindow: () => appWindow.current(),
+    dockVisible: () => (process.platform === "darwin" ? (app.dock?.isVisible() ?? null) : null),
   };
 }
 
@@ -602,6 +617,7 @@ function reportRejectedShortcuts(resolution: ShortcutResolution): void {
 /** What the menu-bar icon and a second launch reach, once start-up has built it. */
 interface DesktopSurfaces {
   readonly popover: PopoverWindow;
+  readonly openAppWindow: () => void;
   readonly openSettings: () => void;
   /** The capture shortcut actually registered, as its menu label, or null. */
   readonly captureShortcutLabel: () => string | null;
@@ -619,6 +635,11 @@ function createMainTray(startup: StartupGate<DesktopSurfaces>): TrayController {
   return createTray({
     onTogglePopover: (bounds) => {
       startup.current()?.popover.toggle(bounds);
+    },
+    onOpenAppWindow: () => {
+      startup.whenReady((surfaces) => {
+        surfaces.openAppWindow();
+      });
     },
     onOpenSettings: () => {
       startup.whenReady((surfaces) => {
@@ -698,6 +719,36 @@ function createWindowEnvironment(): {
     windowDefaults: { preloadPath: path.join(mainDir, "../preload/index.cjs") },
     withSurface: (surface, params) => devServerSurfaceUrl(devServerUrl, surface, params),
   };
+}
+
+type WithSurface = ReturnType<typeof createWindowEnvironment>["withSurface"];
+
+/**
+ * The Reqraft window, wired to the runs and to the panel.
+ *
+ * Opening it puts the panel away: the panel floats above every window, and
+ * would cover the one just asked for. Its size is kept beside the
+ * application's own files, not in the settings file the CLI shares.
+ */
+function createDesktopAppWindow(
+  windowDefaults: { preloadPath: string },
+  withSurface: WithSurface,
+  repromptService: RepromptService,
+  popover: PopoverWindow,
+): AppWindowController {
+  return createAppWindowController({
+    ...windowDefaults,
+    rendererUrl: rqRendererUrl("window"),
+    devServerUrl: withSurface("window"),
+    sizeFile: path.join(app.getPath("userData"), "app-window.json"),
+    beforeOpen: () => {
+      popover.hide();
+    },
+    handOverRun: (from, to) => repromptService.handOver(from, to),
+    onClosed: (contents) => {
+      repromptService.release(contents);
+    },
+  });
 }
 
 function windowsCredentialFile(): string {
@@ -1047,26 +1098,11 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
   let shortcutResolution: ShortcutResolution = { registered: [], rejected: [], conflicts: [] };
   const registerGlobalShortcut = createShortcutRegistrar();
 
-  let settingsWindow: Electron.BrowserWindow | null = null;
-  const openSettings = (tab?: string): void => {
-    const params: Record<string, string> = {};
-    if (tab !== undefined) {
-      params.tab = tab;
-    }
-    if (settingsWindow === null || settingsWindow.isDestroyed()) {
-      settingsWindow = createSettingsWindow({
-        ...windowDefaults,
-        rendererUrl: rqRendererUrl("settings", params),
-        devServerUrl: withSurface("settings", params),
-      });
-      settingsWindow.on("closed", () => {
-        settingsWindow = null;
-      });
-    } else {
-      settingsWindow.show();
-      settingsWindow.focus();
-    }
-  };
+  const settings = createSettingsOpener(windowDefaults.preloadPath, (params) => ({
+    rendererUrl: rqRendererUrl("settings", params),
+    devServerUrl: withSurface("settings", params),
+  }));
+  const openSettings = settings.open;
 
   // Onboarding window: also carries the once-per-installation welcome tour.
   let onboardingWindow: Electron.BrowserWindow | null = null;
@@ -1114,6 +1150,8 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     },
   });
 
+  const appWindow = createDesktopAppWindow(windowDefaults, withSurface, repromptService, popover);
+
   registerIpcHandlers({
     ipcMain: answerOwnPages(ipcMain, isOwnPage),
     clipboard: systemClipboard,
@@ -1137,6 +1175,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     openWelcomeTour: () => {
       openOnboarding(true);
     },
+    ...appWindowIpc(appWindow),
     openKeyPage: (url) => shell.openExternal(url),
     loginItem: createLoginItemController(),
     openInputCapsule: shortcutHandlers.onInput,
@@ -1169,12 +1208,19 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
   // launch asked for in the meantime is served now.
   startup.open({
     popover,
+    openAppWindow: () => {
+      appWindow.open();
+    },
     openSettings: () => {
       openSettings();
     },
     captureShortcutLabel: () => captureShortcutLabel(shortcutResolution),
     revealForSecondLaunch: () => {
-      revealExistingWindow([settingsWindow, popover.window, capsule.window], openSettings);
+      // La fenêtre Reqraft d'abord : ouverte, c'est là qu'on travaille.
+      revealExistingWindow(
+        [appWindow.current(), settings.current(), popover.window, capsule.window],
+        openSettings,
+      );
     },
   });
 
@@ -1211,7 +1257,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     await reportDesktopE2eReadiness({
       capsule: capsule.window,
       popover: popover.window,
-      settings: settingsWindow,
+      settings: settings.current(),
       onboarding: onboardingWindow,
       shortcuts: shortcutResolution,
       permissionsProbe,
@@ -1219,8 +1265,9 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
         repromptService,
         shortcutHandlers,
         ...windowScenarioTargets({ currentCapsule: () => capsule, liveCapsule, popover }),
+        ...appWindowScenarioTargets(appWindow),
         capsulePending: () => ouvertures.pending(),
-        settingsWindow: () => requireSettingsWindow(settingsWindow),
+        settingsWindow: () => requireSettingsWindow(settings.current()),
         openSettings,
         ...systemScenarioTargets,
         ...e2eSuspensionTargets(tray),

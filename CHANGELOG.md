@@ -45,6 +45,12 @@
 
 ### Desktop application
 
+- A Reqraft window, besides the panel and the capsule: the panel's text,
+  profile, level and result in an ordinary window, which you can resize and
+  leave behind other windows. While it is open it is in the Dock and ⌘Tab on
+  macOS, and in the taskbar on Windows, and it opens again at the size you
+  left it. Open it from the menu-bar or tray menu, or with the panel's new
+  "Open in a window" button, which takes the panel's text and result along.
 - The built-in profiles are described in the language of the interface. They
   were described in French whatever it was.
 - Settings › Profiles gives the path of a profile file it cannot use.
