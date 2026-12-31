@@ -35,8 +35,14 @@
   used like any other. It was neither listed nor reported.
 - A profile file saved in an older encoding is reported. It was used with its
   accents lost.
+- A profile that the system refuses to save or delete, in a protected folder for
+  example, is reported with its file and in the language of the interface. The
+  desktop app showed the system's own error in English.
 - A personal profile that a project replaces with its own no longer prints a
   warning before every command. `rp profiles` still says which one is used.
+- The desktop app says so when a new profile's identifier is too long, reserved
+  by Windows (`con`) or another name of a built-in profile (`web-designer`). The
+  first two showed raw JSON; the third was saved, then never offered.
 
 ### Rewriting
 
@@ -81,10 +87,37 @@
   leave behind other windows. While it is open it is in the Dock and ⌘Tab on
   macOS, and in the taskbar on Windows, and it opens again at the size you
   left it. Open it from the menu-bar or tray menu, or with the panel's new
-  "Open in a window" button, which takes the panel's text and result along.
+  "Open in a window" button, which takes the panel's text and result along. If
+  the window already holds a text, nothing is replaced: the panel says so, and
+  keeps its own. Closing the window only puts it away: open it again, and your
+  text and its result are still there until you quit Reqraft. A rewrite in
+  progress stops.
+- A profile created, renamed or deleted in the settings reaches the capsule, the
+  panel and the Reqraft window at once. They kept the list they had at launch
+  until Reqraft was restarted, and could send a profile that no longer existed.
+- Settings now say, beside the language, that changing it restarts Reqraft and
+  loses a text you have not copied.
 - The built-in profiles are described in the language of the interface. They
   were described in French whatever it was.
 - Settings › Profiles gives the path of a profile file it cannot use.
+- On the first launch, the setup opens after the discovery even when a key is
+  already on the computer. The window closed at the end of the discovery, on a
+  provider, a model and a language you had not chosen. Leaving the setup half
+  way no longer counts as finishing it.
+- The language chosen in the setup applies at once, to the panel, the capsule
+  and the menu-bar or tray menu. They kept the system's language until the next
+  launch.
+- On macOS, opening Reqraft again from the Finder, Spotlight or the Dock while
+  it runs shows a window. Nothing happened. During the setup, it brings the
+  setup back rather than Settings.
+- On macOS, the menu bar at the top of the screen speaks the language of the
+  interface, and ⌘W closes the window you are in, or hides the panel and the
+  capsule. The menus were in English and ⌘W did nothing.
+- A profile or a compatible provider you are writing in Settings stays there
+  while you look at another tab. Changing tab erased it.
+- Saving one key no longer erases the one you are pasting for another provider,
+  in Settings as in the setup, and "Cancel" is off while a key is being saved:
+  it closed the field, and the key was saved all the same.
 - Setup no longer ends on the Profiles tab with no word on how to use
   Reqraft. Its last step shows the shortcuts actually registered, offers to
   open Reqraft at login (checked), and can open the capsule to try it.
@@ -101,11 +134,12 @@
   it showed ⌘⌥R, while the default is ⌘⌃R.
 - The menu-bar or tray menu recalls the capture shortcut.
 - A failed rewrite no longer leaves only esc in the capsule. It offers to try
-  again (⌘R, Ctrl+R elsewhere) and, when the fix is in Settings, ⏎ opens
-  Providers or Diagnostics on that tab.
+  again (⌘R, Ctrl+R elsewhere) and, when the fix is in Settings, ⏎ opens them on
+  the right tab, Providers or Models.
 - Interrupting a rewrite keeps the text already received, marked as
   incomplete, so it can still be edited, copied or pasted back. It used to
-  vanish, and ⏎ then reported a failed replacement.
+  vanish, and ⏎ then reported a failed replacement. Interrupted in its first
+  moment, a rewrite stops too: the button did nothing, and it was billed.
 - esc in the capsule's profile list closes the list only. It used to close the
   whole capsule and lose the result.
 - The capsule's esc button answers clicks: it sat in the window's drag area,
@@ -117,15 +151,25 @@
   ⌘V, the notification area rather than the menu bar, and no drawn macOS
   title bar under the native one. Outside macOS, Settings and Diagnostics no
   longer list Accessibility and Automation, which only macOS asks for.
-- A provider error in a desktop window points to Settings (Providers or
-  Diagnostics) instead of suggesting `rp auth login` or `rp doctor`, which no
-  window can run.
+- A provider error in a desktop window points to Settings (Providers or Models)
+  instead of suggesting `rp auth login` or `rp doctor`, which no window can run.
 - When macOS refuses Accessibility or Automation, the capsule says what it
   blocked (copying the selection, or pasting the result back) and what to
   allow, and its button opens that pane of System Settings, replacing a path
   to retrace by hand. A refused paste keeps the capsule open on the copied
   result, so ⏎ tries again once the permission is granted. The French notice
   names « Événements système », as French macOS lists it.
+- On macOS, give Reqraft Accessibility again after this update. System Settings
+  still shows it as allowed, but macOS no longer recognises it, and ticking the
+  box again does nothing: remove Reqraft from the list with “−”, then add it back
+  with “+”. The capsule, Settings and Diagnostics now say so.
+- Diagnostics asks the system the very question a capture starts with. It asked
+  another one, and could announce that replacing worked while every capture
+  failed. On Linux, where Reqraft cannot replace a text yet, it no longer says
+  that it can.
+- When macOS does not answer in time, for instance while it asks whether to allow
+  Reqraft, the capsule says so. It showed the script Reqraft had sent. On Linux,
+  it says that a selection cannot be read yet, instead of a technical error.
 - A replacement shows a small notice where the capsule was: “Replacing…”
   while the text is pasted, then “Replaced in Notes · ⌘Z to undo”. The capsule
   used to vanish with no sign until the text changed, which took a moment for
@@ -138,9 +182,25 @@
 - The direct replacement no longer pastes a result wherever you went while it
   was being written. Switch windows before the end, and the capsule keeps the
   result and says so; ⏎ then replaces the current selection.
-- A capsule opened again while the previous replacement was finishing stays
-  open. It was closed, or given the message of the previous one. A second press
-  of the capture shortcut no longer starts a second, billed rewrite.
+- A capsule opened again while the previous replacement was finishing, or while
+  the settings were opening from the previous one, stays open. It was closed, or
+  given the message of the previous one. A second press of the capture shortcut
+  no longer starts a second, billed rewrite.
+- The commands under a result are all visible. In French, on Windows or with a
+  long profile name, the last one, `esc`, was cut by the edge of the capsule.
+  They go on to a second row when one is not enough.
+- ⏎ says that it copies when there is no application to paste into, as with a
+  text typed in the empty capsule. It said “replace”, hid the capsule, brought
+  it back and reported a replacement that had failed.
+- A result copied instead of pasted stays readable until the capsule closes. It
+  disappeared under the message, as if the text had been lost.
+- The comparison held with ⌥, or Alt, ends when you go to another application
+  with that key down, as Alt+Tab does. The capsule stayed on the comparison.
+- esc hides the capsule and keeps what you were typing. It destroyed the window,
+  the text with it, and the next opening had to build another one.
+- esc, pressed before the capsule has read the selection, stops there. The
+  rewrite still started once the text arrived, in a closed capsule, and was
+  billed.
 - A copy that does not go through, because another program holds the clipboard,
   is tried again, then reported. It was announced as done, and during a capture
   or a replacement the text copied earlier could take its place.
@@ -155,12 +215,20 @@
   it takes the place of.
 - What you type in the empty capsule is kept, with its profile and its level,
   until its rewrite is pasted or copied. It comes back after a selection, or
-  after esc.
+  after esc. Copying something else, or a copy that fails, does not lose it.
 - The capture shortcut, pressed while the empty capsule has the keyboard, takes
   the selection behind it. It used to do nothing. With nothing selected, the
   text being written stays.
-- With nothing selected, the capsule no longer offers a result Reqraft copied
-  itself as if it were the text you had copied.
+- With nothing selected, the capsule no longer offers a result of Reqraft as if
+  it were the text you had copied, whether you copied it with its command or
+  selected a part of it yourself.
+- A shortcut pressed while a result is being pasted waits its turn. If that
+  paste fails, the capsule comes back with the result and the reason, and stays:
+  the empty capsule used to take its place, and the result was lost. Two
+  shortcuts pressed in a row no longer make a capture read Reqraft's own window
+  instead of your selection.
+- The direct replacement, used with nothing selected or stopped by an error, no
+  longer says that ⏎ replaces the current selection when you leave the capsule.
 - On macOS, the capsule appears once it has drawn what it now holds. It could
   show its previous text for a moment first.
 - Reqraft no longer uses the processor while it waits in the background. From
@@ -219,6 +287,21 @@
 - A key saved with `rp auth login` shows as stored by the system, and Settings
   can remove it. It showed as read from an environment variable. A key entered
   in place of a saved one is used at once: the old one stayed until a restart.
+- Settings, the setup and Diagnostics say when a saved key is no longer in secure
+  storage, because `rp auth logout` removed it for example: Reqraft only has it in
+  memory, and loses it when it quits. The key was still shown as stored by the
+  system. All three also notice, when you come back to them, a key that `rp auth`
+  saved or removed: the setup went on asking for a key it had.
+- When a key was saved or removed but the settings could not be written, Settings
+  show what became of the key. They went on showing the opposite.
+- A compatible endpoint that `rp init` saved with capitals or spaces in its
+  identifier can be tested, changed and removed in Settings, and its models
+  listed. Each of these ended on an error.
+- Where Settings ask for the name of the variable that holds a key, the key itself
+  is refused, with the reason. It was saved in plain text in the settings file.
+- A key that `rp auth login` replaces while the desktop app or the interactive
+  interface is open is used as soon as the provider refuses the earlier one, for
+  the list of models too. Every request failed until a restart.
 - On Windows, a damaged key file no longer hides every key and blocks new ones.
   It is renamed `credentials.v1.invalid-<date>-<time>.json` in the same folder,
   and a key can be saved again right away.
@@ -228,7 +311,9 @@
   and when Settings changes a shortcut.
 - When the macOS keychain does not answer within 10 seconds, for instance
   because it is locked and nobody answers its prompt, the app no longer waits
-  for it: that provider shows as not configured.
+  for it. A rewrite, the Test button, the list of models and Diagnostics then
+  say that the key is locked, and what to do. They also say so when access to
+  the key was refused: it was called missing.
 - On macOS, the result goes back to the application it came from even when
   another one has the same name, as two Electron apps in development do. It
   went to the first of them. An application with a quotation mark in its name
@@ -240,6 +325,58 @@
   (X25519MLKEM768), as browsers do. Its requests used only a classical one,
   which a large enough quantum computer could break, even on traffic recorded
   today. A provider that does not support it is reached as before.
+- A rewrite started in the panel can be stopped. While it runs, "reformulate"
+  becomes "interrupt" (⌘., Ctrl+. elsewhere), as in the capsule, and the text
+  already received stays, marked as incomplete, to be edited or copied. The
+  button did nothing until the answer had arrived.
+- An error in the panel starts with its title, in red, as in the capsule. It read
+  like a result.
+- The panel applies the default profile set in Settings. It started on Auto, and
+  asked for it every time. It now names the default profile, follows it when it
+  changes, and leaves it only for one you pick there. The capsule applied it
+  already, but showed "auto" until the rewrite started.
+- In the list of profiles, Enter does what the element you reached with Tab
+  says: it opens the settings on "Manage profiles", goes back on the back
+  button, and picks the profile that has the focus. It picked the highlighted
+  one every time. In Settings, a drop-down list closes when Tab leaves it.
+- In the list of profiles, the arrows keep the highlighted one in view. Past the
+  last row shown, they went on out of sight.
+- Settings no longer saves a value that makes every rewrite fail: an empty model,
+  or a response timeout beyond what the app can count. It says what is wrong
+  beside the field. Switching to a compatible endpoint no longer keeps the model
+  of the previous provider: the endpoint is used once you give one of its models.
+- The Models tab warns when the provider does not list the saved model, before a
+  rewrite fails. Any name was accepted without a word. It offers every Claude
+  model: Anthropic gives twenty at a time, and the older ones were missing.
+- On macOS, an access granted in System Settings shows in Reqraft's Settings and
+  in its Diagnostic as soon as you come back to them. "Allow…" stayed there until
+  the window was closed.
+- Settings opened while the app was still looking for an update shows the answer.
+  The Updates tab stayed on "Checking…", its button disabled, until the window
+  was closed.
+- The icon in the menu bar or the notification area shows a rewrite in progress
+  until the last one ends. With two at once, one in the capsule and one in the
+  panel for example, it went back to rest when the first ended.
+- Settings and the setup carry their own names, in the Windows taskbar and
+  Alt+Tab for example. Every window was called "Reqraft".
+- Settings says when a change could not be saved, and why: a file it may not
+  write to, or a full disk, for example. The change was lost without a word. A
+  button whose action fails says so too, in Settings, the setup, the panel and
+  the capsule: it seemed to do nothing. In Settings, the reason stays when you
+  open another tab: a key refused after that was never reported.
+- What `rp profiles` and `rp config` write while the app runs is used by the next
+  rewrite, and shows when you come back to the app. A profile created there was
+  unknown to the app until its next launch, even as the default one.
+- Closing Settings keeps the profile or the compatible provider being written
+  until you quit Reqraft. Both were lost with the window.
+- A value typed in Settings is kept when you close the window or quit Reqraft
+  without leaving its field, and when the click that leaves the field changes
+  another setting. It was lost in the first two cases, and one of the two changes
+  could be in the third.
+- On Windows, clicking Reqraft's icon closes the panel, even with the setting that
+  hides it when you click elsewhere. The same click opened it again.
+- On a small screen with a large display scale, Settings and the setup fit in the
+  screen. Their last lines, and the buttons there, were below its edge.
 
 ### Command line
 

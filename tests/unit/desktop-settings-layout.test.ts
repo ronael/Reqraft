@@ -37,6 +37,12 @@ describe("desktop settings layout", () => {
     expect(panel).toContain("overflow-y: auto");
     expect(panel).toContain("min-height: 0");
   });
+
+  it("scrolls the sidebar too, instead of running it under the status bar", () => {
+    // 464 pixels of height, on a small screen with a large display scale, are
+    // less than the tabs and the context take.
+    expect(ownRuleBody(".settings-sidebar")).toContain("overflow-y: auto");
+  });
 });
 
 describe("groupes de réglages partagés", () => {

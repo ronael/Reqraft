@@ -19,7 +19,8 @@ export interface ShortcutHandlerDependencies {
     /** The capsule was given a selection, and still works on it. */
     readonly holdsSelection: boolean;
     trigger(): Promise<CaptureSelectionResponse | null>;
-    settled(): Promise<void>;
+    /** Once the replacement in progress is over: `false` when it failed. */
+    settled(): Promise<boolean>;
     clear(): void;
   };
   liveCapsule: () => ShortcutCapsule;
@@ -43,29 +44,49 @@ export interface ShortcutHandlerDependencies {
  * que l'enchaînement d'un raccourci après l'autre se vérifie sans fenêtre.
  */
 export function createShortcutHandlers(deps: ShortcutHandlerDependencies): ShortcutHandlers {
-  /** The capture in progress, until its capsule is open. */
-  let capturing: Promise<void> | null = null;
+  /** What the shortcuts opened so far, each one once the one before it is done. */
+  let queue: Promise<void> = Promise.resolve();
+  /** A capture was asked for, and its capsule is not open yet. */
+  let capturing = false;
+
+  /**
+   * Opens what a shortcut asks for once what came before it is over.
+   *
+   * Opened during a paste or a capture, a window would receive its keystroke,
+   * and the capsule of that capture would cover what was asked for after it. A
+   * paste that fails brings its capsule back with the result and the reason:
+   * what was asked for meanwhile is dropped, or it would take their place.
+   */
+  const inTurn = (open: () => void | Promise<void>): Promise<void> => {
+    const pasted = deps.captureService.settled();
+    queue = queue
+      .then(async () => {
+        if (await pasted) await open();
+      })
+      .catch((error: unknown) => {
+        console.error("Reqraft: a shortcut failed:", error);
+      });
+    return queue;
+  };
 
   // Record the source app and capture BEFORE the capsule takes the focus
   // (§5.2), then show anchored at the cursor (§3) and tell the renderer to
   // start a fresh session — the window persists between triggers, it is
   // hidden, never destroyed. The direct-replace shortcut takes the same path:
   // only the end of the session differs, and the renderer owns that decision.
-  const captureThenOpen = (autoApply: boolean): void => {
+  const captureThenOpen = async (autoApply: boolean, cursor: Electron.Point): Promise<void> => {
     const capsule = deps.liveCapsule();
     // The capsule already works on the selection a second press would read
     // again. Without one — opened to write in, or after a capture that found
     // nothing — the selection behind it was never read, and is what is asked
     // for: the shortcut did nothing then, with no word of why.
     if (capsule.isFocused() && deps.captureService.holdsSelection) return;
-    if (capturing !== null) return;
 
-    const cursor = deps.cursor();
     // Read before the capture hides a capsule that holds the keyboard.
     const wasOnScreen = capsule.window.isVisible();
     // The capsule opens whatever the capture did. `trigger()` already
-    // degrades a failed capture to an empty one, and this catch is the belt
-    // to that braces: a rejection here would leave the user pressing a
+    // degrades a failed capture to an empty one, and the catch below is the
+    // belt to that braces: a rejection here would leave the user pressing a
     // shortcut that does nothing but print to a console they never see.
     const show = (): void => {
       // `liveCapsule()` comme la branche saisie : la capture aussi doit
@@ -79,60 +100,58 @@ export function createShortcutHandlers(deps: ShortcutHandlerDependencies): Short
         ...(wasOnScreen ? { wasOnScreen } : {}),
       });
     };
-    // Le panneau et la capsule peuvent tenir le clavier sans passer devant
-    // l'application où est la sélection : la capture le leur reprend d'abord,
-    // sinon c'est eux qu'elle lirait (voir `releaseKeyboard`).
-    capturing = releaseKeyboard(deps.popover.window)
-      .then(async () => {
-        await releaseKeyboard(capsule.window);
-        return await deps.captureService.trigger();
-      })
-      .then((captured) => {
-        if (captured !== null) show();
-      })
-      .catch((error: unknown) => {
-        console.error("Reqraft: capture failed:", error);
-        // Or the capsule would read the previous selection as this one.
-        deps.captureService.clear();
-        show();
-      })
-      .finally(() => {
-        capturing = null;
-      });
+    try {
+      // Le panneau et la capsule peuvent tenir le clavier sans passer devant
+      // l'application où est la sélection : la capture le leur reprend d'abord,
+      // sinon c'est eux qu'elle lirait (voir `releaseKeyboard`).
+      await releaseKeyboard(deps.popover.window);
+      await releaseKeyboard(capsule.window);
+      if ((await deps.captureService.trigger()) !== null) show();
+    } catch (error) {
+      console.error("Reqraft: capture failed:", error);
+      // Or the capsule would read the previous selection as this one.
+      deps.captureService.clear();
+      show();
+    }
   };
 
-  // Ouverte pendant un collage ou une capture, une fenêtre en recevrait la
-  // frappe. Et la capsule de cette capture passerait devant ce qu'on vient de
-  // demander.
-  const afterKeystrokes = (open: () => void) => (): void => {
-    void Promise.resolve(capturing)
-      .catch(() => undefined)
-      .then(async () => {
-        await deps.captureService.settled();
-      })
-      .then(open);
+  const capture = (autoApply: boolean): void => {
+    // Pressed twice, the shortcut would start two rewrites of the same text.
+    if (capturing) return;
+    capturing = true;
+    // Where the person was when asking, not once the paste before it is over.
+    const cursor = deps.cursor();
+    void inTurn(async () => {
+      await captureThenOpen(autoApply, cursor);
+    }).finally(() => {
+      capturing = false;
+    });
   };
 
   return {
     onCapture: () => {
-      captureThenOpen(false);
+      capture(false);
     },
     onReplace: () => {
-      captureThenOpen(true);
+      capture(true);
     },
-    onInput: afterKeystrokes(() => {
-      deps.captureService.clear();
-      const target = deps.liveCapsule();
-      deps.replaceNotice.dismiss();
-      target.show({ kind: "centered" }, "input");
-      deps.ouvertures.annonce(target, { mode: "input" });
-    }),
+    onInput: () => {
+      void inTurn(() => {
+        deps.captureService.clear();
+        const target = deps.liveCapsule();
+        deps.replaceNotice.dismiss();
+        target.show({ kind: "centered" }, "input");
+        deps.ouvertures.annonce(target, { mode: "input" });
+      });
+    },
     // La vraie fenêtre popover, la même que celle du clic sur l'icône : deux
     // chemins vers deux fenêtres se seraient répondu en double, et le panneau
     // n'a qu'un état visible à tenir. Bascule et non ouverture, pour que le
     // même raccourci referme ce qu'il vient d'ouvrir.
-    onPopover: afterKeystrokes(() => {
-      deps.popover.toggle(deps.trayBounds());
-    }),
+    onPopover: () => {
+      void inTurn(() => {
+        deps.popover.toggle(deps.trayBounds());
+      });
+    },
   };
 }

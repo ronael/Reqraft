@@ -42,7 +42,15 @@ function fakeWindow(name: Holder, desk: { keyboard: Holder }) {
   };
 }
 
-function desk(options: { selected: string | null; copied?: string; readingMs?: number }) {
+function desk(options: {
+  selected: string | null;
+  copied?: string;
+  readingMs?: number;
+  /** The application the text came from refuses to come back in front. */
+  pasteFails?: boolean;
+  /** What is selected once the result is pasted over the selection. */
+  selectedNext?: string;
+}) {
   const state = { keyboard: "app" as Holder, selected: options.selected };
   let clipboard = options.copied ?? "";
   const capsuleWindow = fakeWindow("capsule", state);
@@ -51,7 +59,10 @@ function desk(options: { selected: string | null; copied?: string; readingMs?: n
   const captureService = new CaptureService({
     bridge: {
       frontmostApp: () => Promise.resolve("Notes"),
-      activateApp: () => Promise.resolve(true),
+      activateApp: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        return options.pasteFails !== true;
+      },
       // Accessibility reads the element that has the keyboard.
       readSelection: async () => {
         const { readingMs } = options;
@@ -61,12 +72,16 @@ function desk(options: { selected: string | null; copied?: string; readingMs?: n
         return state.keyboard === "app" ? state.selected : null;
       },
       // So does ⌘C, and a window of Reqraft answers it with its last result.
-      sendKeystroke: () => {
+      sendKeystroke: (letter) => {
+        if (letter === "v") {
+          if (state.keyboard === "app") state.selected = options.selectedNext ?? null;
+          return Promise.resolve();
+        }
         const copied = state.keyboard === "app" ? state.selected : "dernier résultat de Reqraft";
         clipboard = copied ?? clipboard;
         return Promise.resolve();
       },
-      hasAutomation: () => Promise.resolve(true),
+      probe: () => Promise.resolve(),
     },
     clipboard: {
       readText: () => clipboard,
@@ -114,7 +129,29 @@ function desk(options: { selected: string | null; copied?: string; readingMs?: n
       expect(openings).toHaveLength(count);
     });
   };
-  return { state, captureService, capsuleWindow, panelWindow, shortcuts, openings, read, opened };
+  /** ⏎ on the result, as `pasteIntoSource` does it. */
+  const accept = async (text: string): Promise<boolean> => {
+    capsuleWindow.hide();
+    const { applied } = await captureService.replace(text);
+    if (!applied) capsuleWindow.show();
+    return applied;
+  };
+  return {
+    state,
+    captureService,
+    capsuleWindow,
+    panelWindow,
+    shortcuts,
+    openings,
+    read,
+    opened,
+    accept,
+  };
+}
+
+/** Long enough for everything already asked for to have happened. */
+function aMoment(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 60));
 }
 
 describe("the capture shortcut, after a window of Reqraft took the keyboard", () => {
@@ -148,7 +185,7 @@ describe("the capture shortcut, after a window of Reqraft took the keyboard", ()
     shortcuts.onReplace();
     await opened(2);
 
-    expect(read).toEqual([{ empty: true, reason: "no selection" }]);
+    expect(read).toEqual([{ empty: true, reason: "no selection", sourceApp: "Notes" }]);
     expect(openings[1]).toEqual({ mode: "capture", autoApply: true, wasOnScreen: true });
   });
 
@@ -179,8 +216,10 @@ describe("the capture shortcut, after a window of Reqraft took the keyboard", ()
 });
 
 describe("a shortcut pressed while a capture runs", () => {
-  it("opens the empty capsule last, once the capture is over", async () => {
-    const { shortcuts, openings, opened } = desk({ selected: "la sélection", readingMs: 20 });
+  // Nothing selected: the capsule of the first one would be hidden for the
+  // second to read behind it.
+  it.each(["la sélection", null])("opens the empty capsule last (%s)", async (selected) => {
+    const { shortcuts, openings, opened } = desk({ selected, readingMs: 20 });
 
     shortcuts.onCapture();
     // Ignored, and the empty capsule still waits for the first one.
@@ -204,9 +243,56 @@ describe("a shortcut pressed while a capture runs", () => {
     shortcuts.onCapture();
     await opened(2);
 
-    expect(read[1]).toEqual({ empty: true });
+    expect(read[1]).toEqual({ empty: true, sourceApp: null });
     expect(logged).toHaveBeenCalledOnce();
     logged.mockRestore();
+  });
+});
+
+describe("a shortcut pressed while a result is being pasted", () => {
+  it("leaves on screen the result that could not be pasted", async () => {
+    const { shortcuts, capsuleWindow, panelWindow, openings, opened, accept } = desk({
+      selected: "la sélection",
+      pasteFails: true,
+    });
+    shortcuts.onCapture();
+    await opened(1);
+
+    const applied = accept("le résultat");
+    shortcuts.onInput();
+    shortcuts.onCapture();
+    shortcuts.onPopover();
+    await expect(applied).resolves.toBe(false);
+    await aMoment();
+
+    // The capsule is back with the result and the reason: nothing takes its place.
+    expect(openings).toHaveLength(1);
+    expect(panelWindow.isVisible()).toBe(false);
+    expect(capsuleWindow.isFocused()).toBe(true);
+
+    // Once it was seen, the same shortcut opens an empty capsule.
+    shortcuts.onInput();
+    await opened(2);
+  });
+
+  it("does not let the empty capsule take the keyboard from the capture asked for after it", async () => {
+    const { shortcuts, openings, read, opened, accept } = desk({
+      selected: "la sélection",
+      selectedNext: "la suivante",
+      readingMs: 20,
+    });
+    shortcuts.onCapture();
+    await opened(1);
+
+    const applied = accept("le résultat");
+    shortcuts.onInput();
+    shortcuts.onCapture();
+    await expect(applied).resolves.toBe(true);
+    await opened(3);
+
+    expect(read[1]).toEqual({ text: "la suivante", sourceApp: "Notes" });
+    expect(openings.map(({ mode }) => mode)).toEqual(["capture", "input", "capture"]);
+    expect(openings[2]?.wasOnScreen).toBe(true);
   });
 });
 
@@ -224,6 +310,35 @@ describe("the copied text offered when nothing is selected", () => {
     await expect(own.captureService.trigger()).resolves.toEqual({
       empty: true,
       reason: "no selection",
+      sourceApp: "Notes",
+    });
+  });
+
+  it("is never a result copied by hand", async () => {
+    const { captureService } = desk({ selected: null, copied: "un passage du résultat" });
+    captureService.rememberCopyByHand("un passage du résultat");
+
+    await expect(captureService.trigger()).resolves.toEqual({
+      empty: true,
+      reason: "no selection",
+      sourceApp: "Notes",
+    });
+  });
+
+  it("is not mixed up by a capture that copies a result selected in a window", async () => {
+    // That copy is the capture's own: the clipboard then gets back the result
+    // copied before it, which must still be known as one.
+    const { captureService } = desk({ selected: null, copied: "le résultat copié" });
+    captureService.rememberCopy("le résultat copié");
+
+    const capture = captureService.trigger();
+    captureService.rememberCopyByHand("un passage du résultat affiché");
+    await capture;
+
+    await expect(captureService.trigger()).resolves.toEqual({
+      empty: true,
+      reason: "no selection",
+      sourceApp: "Notes",
     });
   });
 });
@@ -242,7 +357,7 @@ describe("⌘C in a window of Reqraft", () => {
           typed.push(letter);
           return Promise.resolve();
         },
-        hasAutomation: () => Promise.resolve(true),
+        probe: () => Promise.resolve(),
       },
       () => focused,
     );

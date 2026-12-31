@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import type { ReqraftBridge } from "@/apps/desktop/shared/ipc-contract.js";
 import { formatMessage, type Translate } from "@/i18n/desktop/format.js";
 import { platformWords } from "./platform-words.js";
 
@@ -26,11 +27,10 @@ const TranslateContext = createContext<Translate>(renderKey);
 /**
  * La langue affichée, et de quoi en montrer une autre.
  *
- * `previewLocale` ne change que cette fenêtre : le menu de la barre et les
- * titres sont écrits par le processus principal au démarrage et ne peuvent
- * plus être réétiquetés. Les écrans qui offrent le choix disent donc qu'il
- * prend effet au prochain lancement — l'aperçu sert seulement à voir ce qu'on
- * choisit.
+ * `previewLocale` ne change que cette fenêtre, pour voir ce qu'on choisit. Le
+ * reste suit quand le choix est enregistré : à la fin de la configuration, le
+ * processus principal change de langue et prévient chaque fenêtre
+ * (`locale:changed`) ; dans les Réglages, l'application se relance.
  */
 export interface LocaleControls {
   locale: UiLocale | null;
@@ -42,13 +42,20 @@ const LocaleContext = createContext<LocaleControls>({
   previewLocale: () => undefined,
 });
 
+interface TranslationProviderProps {
+  /** Tells when to read the labels again: `onLocaleChanged` of the bridge. */
+  onLocaleChanged?: ReqraftBridge["onLocaleChanged"];
+  children: React.ReactNode;
+}
+
 export function TranslationProvider({
+  onLocaleChanged,
   children,
-}: Readonly<{ children: React.ReactNode }>): React.JSX.Element {
+}: Readonly<TranslationProviderProps>): React.JSX.Element {
   const [messages, setMessages] = useState<Record<string, string> | null>(null);
   const [locale, setLocale] = useState<UiLocale | null>(null);
 
-  useEffect(() => {
+  const readLabels = useCallback(() => {
     window.reqraft
       .readLocale()
       .then((response) => {
@@ -60,9 +67,15 @@ export function TranslationProvider({
         document.documentElement.lang = response.locale;
       })
       .catch(() => {
-        setMessages({});
+        // Des libellés déjà là valent mieux que des clés.
+        setMessages((current) => current ?? {});
       });
   }, []);
+
+  useEffect(() => {
+    readLabels();
+    return onLocaleChanged?.(readLabels);
+  }, [onLocaleChanged, readLabels]);
 
   const previewLocale = useCallback((next: UiLocale) => {
     // La langue choisie est affichée tout de suite, mais les libellés
@@ -102,4 +115,19 @@ export function useT(): Translate {
 
 export function useLocale(): LocaleControls {
   return useContext(LocaleContext);
+}
+
+/**
+ * The title of this window, in the taskbar and Alt+Tab.
+ *
+ * Electron gives a window the title of its page, and they all load the same one:
+ * the title set at its creation is replaced. The page gives it back, in the
+ * language it shows. Without labels it keeps its own, rather than a key.
+ */
+export function useWindowTitle(key: string): void {
+  const t = useT();
+  const { locale } = useLocale();
+  useEffect(() => {
+    if (locale !== null) document.title = t(key);
+  }, [key, locale, t]);
 }

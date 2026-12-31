@@ -7,8 +7,9 @@ import { resolveUiLocale, systemLocaleCandidates, type UiLocale } from "@/i18n/l
  * Le menu de la barre, l'infobulle, les messages de permission et les erreurs
  * levées par l'IPC sont écrits ici puis lus dans le renderer : les faire
  * traverser en clair est le seul moyen de ne pas dupliquer le catalogue côté
- * fenêtre. La langue est résolue une fois au démarrage — la changer demande un
- * redémarrage, comme le prévoit le réglage.
+ * fenêtre. La langue est résolue au démarrage. La configuration du premier
+ * lancement peut encore la changer (`showChosenLocale` dans `index.ts`) ; dans
+ * les Réglages, la changer relance l'application.
  *
  * L'anglais est en place avant même la lecture de la configuration : un
  * démarrage qui échoue doit encore pouvoir dire pourquoi.

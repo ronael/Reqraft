@@ -265,13 +265,21 @@ describeElectron("desktop Electron smoke", () => {
       // le mauvais panneau des Réglages Système.
       const payload = await runDesktopProbe();
 
-      expect(["none", "accessibility", "automation", "both", "wayland"]).toContain(
-        payload.permissions.gap,
-      );
+      expect([
+        "none",
+        "accessibility",
+        "automation",
+        "both",
+        "reading",
+        "linux",
+        "wayland",
+      ]).toContain(payload.permissions.gap);
       if (payload.permissions.canReplace) {
         expect(payload.permissions.gap).toBe("none");
       } else {
-        expect(payload.permissions.message).toMatch(/Accessibility|Automation|Wayland/);
+        expect(payload.permissions.message).toMatch(
+          /Accessibility|Automation|permission|in front|Linux|Wayland/,
+        );
       }
     },
     ELECTRON_TEST_TIMEOUT_MS,
@@ -937,15 +945,15 @@ describeElectron("fenêtre Reqraft — du panneau à une fenêtre ordinaire", ()
   );
 
   it(
-    "se rouvre vide, à la taille qu'on lui avait laissée",
+    "se rouvre avec ce qu'elle contenait, à la taille qu'on lui avait laissée",
     async () => {
       const ui = await releve();
       const rouverte = mesure(ui.measures, "reopened");
 
       expect(ui.sizeFound).toEqual(ui.sizeLeft);
-      expect(rouverte.promptValue).toBe("");
-      expect(rouverte.resultValue).toBeNull();
-      expect(rouverte.placeholder).toBe(true);
+      expect(rouverte.promptValue).toContain("point 40");
+      expect(rouverte.resultValue).toContain("point 40");
+      expect(rouverte.placeholder).toBe(false);
     },
     ELECTRON_TEST_TIMEOUT_MS,
   );

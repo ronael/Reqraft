@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { setMainLocale } from "@/apps/desktop/main/i18n.js";
 import {
   desktopMenuTemplate,
   FORBIDDEN_MENU_ROLES,
@@ -61,6 +62,52 @@ describe("le gabarit du menu desktop", () => {
 
   it("n'a rien à montrer sous Windows dans l'application livrée", () => {
     expect(desktopMenuTemplate({ devTools: false, platform: "win32" })).toEqual([]);
+  });
+});
+
+/** Every entry, submenus included, separators left out. */
+function entries(items: MenuTemplateItem[]): MenuTemplateItem[] {
+  return items
+    .filter((item) => item.type !== "separator")
+    .flatMap((item) => [item, ...entries(item.submenu ?? [])]);
+}
+
+describe("the macOS menu bar", () => {
+  afterEach(() => {
+    setMainLocale("en");
+  });
+
+  const menu = (): MenuTemplateItem[] =>
+    entries(desktopMenuTemplate({ devTools: false, platform: "darwin" }));
+
+  it("carries its own labels, or Electron writes its own, in English", () => {
+    // Except the first menu: macOS writes the application's name there.
+    const unlabelled = menu().filter((item) => item.label === undefined);
+    expect(unlabelled.map((item) => item.role)).toEqual(["appMenu"]);
+  });
+
+  it("speaks the language of the interface, read each time it is installed", () => {
+    setMainLocale("fr");
+    const labels = menu().map((item) => item.label);
+    expect(labels).toContain("Édition");
+    expect(labels).toContain("Coller");
+    expect(labels).toContain("Fenêtre");
+    expect(labels).toContain("Quitter Reqraft");
+    expect(labels).not.toContain("Paste");
+  });
+
+  it("closes the window holding the keyboard with ⌘W, and nothing without one", () => {
+    const item = menu().find((entry) => entry.accelerator === "Command+W");
+    const close = vi.fn();
+
+    item?.click?.(item, { close });
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(() => item?.click?.(item, undefined)).not.toThrow();
+  });
+
+  it("leaves Windows without that shortcut, which would close the capsule", () => {
+    const portable = entries(desktopMenuTemplate({ devTools: true, platform: "win32" }));
+    expect(portable.some((entry) => entry.accelerator !== undefined)).toBe(false);
   });
 });
 

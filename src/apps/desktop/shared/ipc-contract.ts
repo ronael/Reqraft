@@ -13,12 +13,13 @@ import {
   CUSTOM_PROFILE_ID_REGEX,
   isValidCustomProfileId,
 } from "@/profiles/custom.js";
-import { AUTO_PROFILE_ID, BUILTIN_PROFILE_IDS } from "@/profiles/profile-ids.js";
+import { AUTO_PROFILE_ID, BUILTIN_PROFILE_IDS, isTakenByReqraft } from "@/profiles/profile-ids.js";
 import {
   BUILTIN_PROVIDER_IDS,
   CREDENTIAL_PROVIDER_IDS,
   OPENAI_COMPATIBLE_PROVIDER_ID,
 } from "@/providers/catalog.js";
+import { isEndpointAddress, isEndpointId, isKeyVariableName } from "@/providers/endpoint-rules.js";
 import type { SetupBlocker } from "@/config/setup.js";
 import {
   FIDELITY_MODE_IDS,
@@ -31,6 +32,12 @@ import {
  * importing from the core tree, which its bundle must stay free of.
  */
 export { AUTO_PROFILE_ID };
+
+/** The rule `WritableProfileIdSchema` applies, for the form to say it first. */
+export { isTakenByReqraft, isValidCustomProfileId };
+
+/** What an endpoint's settings may hold, for the forms to say it first. */
+export { isEndpointAddress, isEndpointId, isKeyVariableName };
 
 /**
  * IPC contract (DESKTOP.md §8.1): payload types and the Zod schemas validating
@@ -118,6 +125,11 @@ export const ResultAcceptRequestSchema = z
   .strict();
 export type ResultAcceptRequest = z.infer<typeof ResultAcceptRequestSchema>;
 
+/** What was copied by hand out of a result: a part of it, as it was selected. */
+export const ResultCopiedRequestSchema = z
+  .object({ text: z.string().min(1).max(RESULT_ACCEPT_TEXT_MAX_LENGTH) })
+  .strict();
+
 /** Channels documented as `void` input accept no payload at all. */
 export const EmptyRequestSchema = z.undefined();
 
@@ -195,7 +207,8 @@ export const APP_WINDOW_DRAFT_MAX_LENGTH = 1_000_000;
 export const AppWindowDraftSchema = z
   .object({
     input: z.string().max(APP_WINDOW_DRAFT_MAX_LENGTH),
-    profileId: z.string().min(1),
+    /** Absent, no profile was chosen: the default one applies. */
+    profileId: z.string().min(1).optional(),
     level: RepromptLevelSchema,
     edited: z.string().max(RESULT_ACCEPT_TEXT_MAX_LENGTH).optional(),
   })
@@ -212,27 +225,38 @@ export interface WindowOpenAppResponse {
   /**
    * Le brouillon est entré dans la fenêtre, et le panneau peut le laisser.
    *
-   * Faux quand la fenêtre était déjà ouverte : elle garde alors son propre
-   * texte, et le panneau le sien. Rien ne remplace un texte dans le dos de
-   * celui qui l'écrit.
+   * Faux quand la fenêtre contient déjà quelque chose : elle garde alors son
+   * propre texte, et le panneau le sien. Rien ne remplace un texte dans le dos
+   * de celui qui l'écrit.
    */
   moved: boolean;
 }
 
+/**
+ * What the last run of a window left there: its result or, interrupted, the
+ * part of the text it had already shown.
+ */
+export type LastRun = { runId: string } & (
+  { result: RepromptResult; partial?: undefined } | { partial: string; result?: undefined }
+);
+
 /** Ce que la fenêtre Reqraft reprend en s'ouvrant. */
 export interface AppWindowSession {
   input: string;
-  profileId: string;
+  profileId?: string;
   level: (typeof REPROMPT_LEVEL_IDS)[number];
   /**
    * Le dernier résultat du panneau, avec son run : c'est ce run que la copie
    * nomme, et le processus principal l'a confié à la fenêtre.
    */
-  result?: { runId: string; result: RepromptResult; edited?: string };
+  result?: LastRun & { edited?: string };
 }
 
 /** La reprise en attente, ou `null` : une fenêtre ouverte sans brouillon. */
 export type AppWindowPendingResponse = AppWindowSession | null;
+
+/** `app-window:answer` : vide, la fenêtre prend ce que le panneau lui propose. */
+export const AppWindowAnswerRequestSchema = z.object({ accept: z.boolean() }).strict();
 
 /**
  * Lire une autre langue que celle du démarrage.
@@ -283,9 +307,13 @@ export const ConfigWriteRequestSchema = ConfigFieldsSchema.pick({
   uiLocale: true,
   desktopKeepOpenOnBlur: true,
 })
-  // La version stricte de la même forme : un intent inconnu sous
-  // `desktopShortcuts` serait enregistré sans jamais être enregistrable.
-  .extend({ desktopShortcuts: DesktopShortcutsConfigSchema.strict().optional() })
+  // The strict version of the same shape: an unknown intent under
+  // `desktopShortcuts` would be saved and never registered. And every request
+  // would be refused with an empty model.
+  .extend({
+    defaultModel: z.string().trim().min(1),
+    desktopShortcuts: DesktopShortcutsConfigSchema.strict().optional(),
+  })
   .partial()
   .strict();
 export type ConfigWriteRequest = z.infer<typeof ConfigWriteRequestSchema>;
@@ -320,12 +348,14 @@ export interface RepromptStartResponse {
  *
  * `sourceApp` vaut `null` quand l'application source n'a pas pu être
  * identifiée : le texte capturé est gardé, et le résultat sera copié au lieu
- * d'être recollé.
+ * d'être recollé. Sans sélection aussi : ce qui s'écrit alors dans la capsule
+ * se colle dans l'application connue, et se copie quand il n'y en a pas.
  */
 export type CaptureSelectionResponse =
   | { text: string; sourceApp: string | null }
   | {
       empty: true;
+      sourceApp: string | null;
       reason?: string;
       clipboardText?: string;
       /** Set when a macOS permission stopped the copy: the capsule offers its pane. */
@@ -372,8 +402,12 @@ export type SafeConfig = Pick<Config, ConfigKey> & {
   desktopKeepOpenOnBlur?: boolean;
 };
 
+/**
+ * Where a provider's key comes from. `memory` is a stored key that secure
+ * storage no longer has: the app still uses it, and loses it when it quits.
+ */
 export type ProviderCredentialSource =
-  "environment" | "keychain" | "config" | "builtin" | "not_configured";
+  "environment" | "keychain" | "memory" | "config" | "builtin" | "not_configured";
 
 /**
  * A provider the catalogue knows about.
@@ -433,6 +467,8 @@ export const DOCTOR_REMEDIES = [
   "grant-permissions",
   /** Wayland refuse l'injection par conception (§5.4) : mode plancher assumé. */
   "wayland-floor",
+  /** Tout est accordé, et l'application de devant reste illisible. */
+  "restart-or-report",
   /** Aucune combinaison enregistrée pour cette commande : en choisir une. */
   "pick-shortcut",
   /** Une autre application détient la combinaison : la libérer ou en changer. */
@@ -443,6 +479,9 @@ export const DOCTOR_REMEDIES = [
   "resume-shortcuts",
   /** Configuration de fournisseur incomplète : clé ou endpoint à corriger. */
   "configure-provider",
+  "save-key-again",
+  /** Le trousseau a la clé et ne l'a pas donnée : verrouillé, ou accès refusé. */
+  "unlock-keychain",
 ] as const;
 
 export type DoctorRemedy = (typeof DOCTOR_REMEDIES)[number];
@@ -477,6 +516,8 @@ export interface DoctorCopyResponse {
 export interface PermissionsState {
   accessibility: boolean;
   canReplace: boolean;
+  /** Il reste une autorisation de macOS à accorder. */
+  permissionMissing: boolean;
   reason?: string;
 }
 
@@ -561,14 +602,29 @@ export interface ProfileCatalogProblemInfo {
 export interface ProfileCatalogResponse {
   entries: ProfileCatalogEntry[];
   problems: ProfileCatalogProblemInfo[];
+  /** The profile of a run that names none, as the configuration sets it. */
+  defaultProfile: string;
 }
 
 /**
- * Same rule everywhere a provider identifier is accepted: it becomes a key in
- * the configuration file, and a mixed-case one would not match the endpoint it
- * was meant to name.
+ * An endpoint the configuration holds, by its key in that file.
+ *
+ * The rule of `isEndpointId` is for a new one: an earlier `rp init` accepted
+ * any identifier, and those endpoints are tested, changed and removed like the
+ * others. The main process looks the key up, and refuses one it does not find.
  */
-const PROVIDER_ID_ERROR = "A provider identifier must be lowercase.";
+const SavedEndpointIdSchema = z.string().trim().min(1);
+
+const EndpointAddressSchema = z
+  .string()
+  .trim()
+  .refine(isEndpointAddress, { error: "The base URL must start with http:// or https://." });
+
+/** The message never repeats the value: it may be the key itself. */
+const KeyVariableSchema = z
+  .string()
+  .trim()
+  .refine(isKeyVariableName, { error: "The name of the variable is expected, not the key." });
 
 const PROFILE_ID_ERROR =
   "A profile identifier must be normalised: lowercase letters, digits and hyphens only.";
@@ -731,28 +787,59 @@ export interface ShortcutStateInfo {
  */
 export const ProviderSaveRequestSchema = z
   .object({
-    id: z
-      .string()
-      .trim()
-      .min(1)
-      .regex(/^[a-z0-9-]+$/, PROVIDER_ID_ERROR),
+    id: SavedEndpointIdSchema,
     name: z.string().trim().min(1).optional(),
-    baseUrl: z
-      .string()
-      .trim()
-      .refine(
-        (value) => {
-          const parsed = URL.parse(value);
-          return parsed?.protocol === "http:" || parsed?.protocol === "https:";
-        },
-        { error: "L'URL de base doit commencer par http:// ou https://." },
-      ),
-    apiKeyEnv: z.string().trim().min(1).optional(),
+    baseUrl: EndpointAddressSchema,
+    apiKeyEnv: KeyVariableSchema.optional(),
   })
   .strict();
 export type ProviderSaveRequest = z.infer<typeof ProviderSaveRequestSchema>;
 
-export const ProviderDeleteRequestSchema = z.object({ id: z.string().trim().min(1) }).strict();
+/** Something was typed in this form: one that was only opened is not kept. */
+const TypedSchema = z.literal(true).optional();
+
+/** A profile being written, before it is saved. */
+export const ProfileDraftSchema = z
+  .object({
+    mode: z.enum(["create", "update", "duplicate"]),
+    /** The profile being edited, or the one a duplicate was taken from. */
+    sourceId: z.string().optional(),
+    id: z.string(),
+    name: z.string(),
+    description: z.string(),
+    extends: z.string(),
+    defaultLevel: RepromptLevelSchema,
+    instructions: z.string(),
+    typed: TypedSchema,
+  })
+  .strict();
+export type ProfileDraft = z.infer<typeof ProfileDraftSchema>;
+
+/** A compatible provider being written, before it is saved. */
+export const EndpointDraftSchema = z
+  .object({
+    mode: z.enum(["create", "update"]),
+    id: z.string(),
+    name: z.string(),
+    baseUrl: z.string(),
+    apiKeyEnv: z.string(),
+    typed: TypedSchema,
+  })
+  .strict();
+export type EndpointDraft = z.infer<typeof EndpointDraftSchema>;
+
+/**
+ * What the main process keeps for Settings while the application runs.
+ *
+ * Closed on purpose, and without a place for a key: one being typed never
+ * leaves its field.
+ */
+export const SettingsDraftsSchema = z
+  .object({ profile: ProfileDraftSchema.nullable(), endpoint: EndpointDraftSchema.nullable() })
+  .strict();
+export type SettingsDrafts = z.infer<typeof SettingsDraftsSchema>;
+
+export const ProviderDeleteRequestSchema = z.object({ id: SavedEndpointIdSchema }).strict();
 export type ProviderDeleteRequest = z.infer<typeof ProviderDeleteRequestSchema>;
 
 /**
@@ -773,16 +860,7 @@ export type ProviderTestBuiltinId = (typeof PROVIDER_TEST_BUILTIN_IDS)[number];
 
 export const ProviderTestRequestSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("builtin"), id: z.enum(PROVIDER_TEST_BUILTIN_IDS) }).strict(),
-  z
-    .object({
-      kind: z.literal("endpoint"),
-      id: z
-        .string()
-        .trim()
-        .min(1)
-        .regex(/^[a-z0-9-]+$/, PROVIDER_ID_ERROR),
-    })
-    .strict(),
+  z.object({ kind: z.literal("endpoint"), id: SavedEndpointIdSchema }).strict(),
 ]);
 export type ProviderTestRequest = z.infer<typeof ProviderTestRequestSchema>;
 
@@ -797,6 +875,8 @@ export type ProviderTestRequest = z.infer<typeof ProviderTestRequestSchema>;
 export const PROVIDER_TEST_OUTCOMES = [
   "ok",
   "missing_configuration",
+  /** Secure storage has the key, and did not give it. */
+  "key_locked",
   "invalid_configuration",
   "unreachable",
   "error",
@@ -846,16 +926,7 @@ export type ModelCatalogBuiltinId = (typeof MODEL_CATALOG_BUILTIN_IDS)[number];
 
 export const ModelsListRequestSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("builtin"), id: ModelCatalogBuiltinIdSchema }).strict(),
-  z
-    .object({
-      kind: z.literal("endpoint"),
-      id: z
-        .string()
-        .trim()
-        .min(1)
-        .regex(/^[a-z0-9-]+$/, PROVIDER_ID_ERROR),
-    })
-    .strict(),
+  z.object({ kind: z.literal("endpoint"), id: SavedEndpointIdSchema }).strict(),
 ]);
 export type ModelsListRequest = z.infer<typeof ModelsListRequestSchema>;
 
@@ -1040,23 +1111,10 @@ export const OnboardingCompleteRequestSchema = z
         id: z
           .string()
           .trim()
-          .min(1)
-          .regex(/^[a-z0-9-]+$/, PROVIDER_ID_ERROR),
+          .refine(isEndpointId, { error: "A provider identifier must be lowercase." }),
         name: z.string().trim().min(1).optional(),
-        // `.url()` alone is not enough: `localhost:11434` parses, with
-        // `localhost:` as its protocol, and only fails when the first request
-        // is made. The scheme is checked here instead.
-        baseUrl: z
-          .string()
-          .trim()
-          .refine(
-            (value) => {
-              const parsed = URL.parse(value);
-              return parsed?.protocol === "http:" || parsed?.protocol === "https:";
-            },
-            { error: "L'URL de base doit commencer par http:// ou https://." },
-          ),
-        apiKeyEnv: z.string().trim().min(1).optional(),
+        baseUrl: EndpointAddressSchema,
+        apiKeyEnv: KeyVariableSchema.optional(),
       })
       .strict()
       .optional(),
@@ -1229,6 +1287,8 @@ export interface ReqraftBridge {
    * lui, le processus principal applique le résultat qu'il a lui-même produit.
    */
   acceptResult(runId: string, mode: ResultAcceptMode, text?: string): Promise<ResultAcceptResponse>;
+  /** A result, or a part of it, was copied by hand: see `CaptureService`. */
+  resultCopied(text: string): Promise<void>;
   readConfig(): Promise<SafeConfig>;
   writeConfig(patch: ConfigWriteRequest): Promise<SafeConfig>;
   providersStatus(): Promise<ProviderStatus[]>;
@@ -1254,6 +1314,8 @@ export interface ReqraftBridge {
   resizeCapsule(height: number): Promise<void>;
   /** Dit que cette ouverture est dessinée : la fenêtre peut se montrer. */
   capsulePainted(openingId: number): Promise<void>;
+  /** Hides the capsule. `window.close()` would destroy it, with the text being written. */
+  hideCapsule(): Promise<void>;
   /** Sans onglet, les Réglages s'ouvrent sur leur onglet par défaut. */
   openSettings(tab?: SettingsTabId): Promise<void>;
   openWelcomeTour(): Promise<void>;
@@ -1265,6 +1327,11 @@ export interface ReqraftBridge {
   openAppWindow(draft?: AppWindowDraft): Promise<WindowOpenAppResponse>;
   /** Ce que la fenêtre Reqraft reprend en s'ouvrant, une seule fois. */
   appWindowPending(): Promise<AppWindowPendingResponse>;
+  /** Answers an offer of the panel, and returns what the window takes over by accepting. */
+  answerAppWindowOffer(accept: boolean): Promise<AppWindowPendingResponse>;
+  /** What was being written in Settings when its window closed. */
+  settingsDrafts(): Promise<SettingsDrafts>;
+  keepSettingsDrafts(drafts: SettingsDrafts): Promise<void>;
   /** Ouvre, dans le navigateur, la page où ce fournisseur crée une clé. */
   openProviderKeyPage(provider: ProviderKeyPageRequest["provider"]): Promise<void>;
   loginItemState(): Promise<LoginItemState>;
@@ -1289,6 +1356,12 @@ export interface ReqraftBridge {
   onRunDone(listener: (payload: RunDonePayload) => void): Unsubscribe;
   onRunError(listener: (payload: RunErrorPayload) => void): Unsubscribe;
   onRunCancelled(listener: (payload: RunCancelledPayload) => void): Unsubscribe;
+  /** The panel offers its text to the Reqraft window, already there. */
+  onAppWindowOffered(listener: () => void): Unsubscribe;
+  /** The profiles changed, whatever changed them: the new catalogue. */
+  onProfilesChanged(listener: (payload: ProfileCatalogResponse) => void): Unsubscribe;
   onCapsuleOpened(listener: (payload: CapsuleOpenedPayload) => void): Unsubscribe;
   onReplaceNotice(listener: (payload: ReplaceNoticePayload) => void): Unsubscribe;
+  /** The interface language changed: the labels are to be read again. */
+  onLocaleChanged(listener: () => void): Unsubscribe;
 }

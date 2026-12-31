@@ -38,6 +38,8 @@ volontairement ni aux permissions, ni aux frappes système, ni au presse-papiers
 - [ ] Le menu de la barre et l'infobulle du tray sont dans la langue résolue au
       démarrage (config → `REQRAFT_UI_LOCALE` → langue système → `en`).
 - [ ] La version affichée dans les réglages correspond à `src/version.ts`.
+- [ ] Réglages ouverts sur « Ouverture de session », couper Reqraft dans Réglages
+      Système › Général › Ouverture, puis revenir : la ligne le dit aussitôt.
 - [ ] Aucune requête réseau autre que le provider configuré (vérifier au
       moniteur réseau pendant une session complète).
 
@@ -50,9 +52,14 @@ volontairement ni aux permissions, ni aux frappes système, ni au presse-papiers
 - [ ] Le message de dégradation et le Diagnostic nomment **laquelle** des deux
       permissions manque (Accessibilité vs Automatisation).
 - [ ] Accorder l'Accessibilité seule → une action d'injection échoue encore ;
-      le message pointe l'Automatisation (erreur `osascript -1002`).
+      le message pointe l'Automatisation (erreur `osascript` -1743).
 - [ ] Les deux permissions accordées → capture et remplacement fonctionnent
-      sans relance de l'app.
+      sans relance de l'app, et le Diagnostic annonce le remplacement possible.
+      Ces deux constats vont ensemble : l'un sans l'autre est un défaut.
+- [ ] Mise à jour par-dessus une version plus ancienne : Reqraft est toujours
+      coché dans Accessibilité, mais macOS refuse. La capsule et le Diagnostic
+      disent de le retirer de la liste avec « − », puis de l'ajouter à nouveau
+      avec « + » ; après quoi le remplacement marche.
 - [ ] Révoquer une permission pendant que l'app tourne → l'état se met à jour
       (au plus au prochain déclenchement), sans crash.
 
@@ -132,21 +139,52 @@ Tester dans **trois applications différentes** (ex. Safari, Notes, VS Code).
 - [ ] Ouverture des réglages depuis le popover.
 - [ ] Perte de focus → le popover se ferme sans laisser de fenêtre fantôme.
 
-## 7. Raccourcis configurés
+## 7. Fenêtre Reqraft
 
-- [ ] Les trois raccourcis globaux par défaut se déclenchent (avec sélection,
-      saisie libre centrée et popover).
+- [ ] Menu de l'icône → « Ouvrir la fenêtre Reqraft » : une fenêtre ordinaire
+      s'ouvre, présente dans le Dock et dans `⌘Tab`, et reste derrière quand on
+      clique dans une autre application.
+- [ ] Popover avec un texte et son résultat → « Ouvrir dans une fenêtre » : le
+      texte, le profil, le niveau et le résultat passent dans la fenêtre, et le
+      popover se vide.
+- [ ] Même geste quand la fenêtre a déjà un texte : rien n'y est remplacé, et le
+      popover le dit en gardant le sien.
+- [ ] Écrire un long texte, le lancer avec `⌘⏎`, le corriger, le copier : tout se
+      lit à la taille minimale comme en plein écran, sans rien de coupé.
+- [ ] Interrompre une reformulation : elle s'arrête, et le texte déjà reçu reste.
+- [ ] Redimensionner, fermer avec `⌘W` ou le bouton rouge : Reqraft quitte le
+      Dock. Rouvrir : même taille, même texte, même résultat.
+- [ ] La fermer pendant que les Réglages sont ouverts : ils restent devant, et
+      l'icône ne quitte le Dock qu'avec eux.
+- [ ] `⌘H` avec la fenêtre ouverte, puis `⌘⌃R` sur une sélection ailleurs : seule
+      la capsule apparaît. L'icône du Dock ou `⌘Tab` ramène la fenêtre.
+- [ ] La fermer sur un écran externe, le débrancher, la rouvrir : elle tient dans
+      l'écran du Mac.
+- [ ] Réglages réduits par le bouton jaune, puis « Réglages… » dans le menu de
+      l'icône : ils reviennent devant.
+- [ ] `⌘⌃R` sur une sélection d'une autre application, la fenêtre ouverte : la
+      capsule prend la sélection, et la fenêtre garde son texte.
+- [ ] Profil créé, renommé ou supprimé dans les Réglages : la liste de la fenêtre
+      suit aussitôt.
+- [ ] Quitter Reqraft, le relancer : la fenêtre est vide, à la même taille.
+
+## 8. Raccourcis configurés
+
+- [ ] Les quatre raccourcis globaux par défaut se déclenchent (avec sélection,
+      saisie libre centrée, popover et remplacement direct).
+- [ ] Ouvrir les Réglages dès le lancement : les raccourcis montrent « … », puis
+      les vrais, jamais « Aucun raccourci global disponible ».
 - [ ] Changer un raccourci dans les réglages → ré-enregistrement à chaud, le
       nouveau raccourci marche sans relance.
 - [ ] Donner la même combinaison à deux commandes → le doublon est signalé
       comme conflit Reqraft, la première commande reste active et la seconde
       reçoit un repli distinct.
-- [ ] Menu tray → cocher « Suspendre les raccourcis globaux » : les trois
+- [ ] Menu tray → cocher « Suspendre les raccourcis globaux » : les quatre
       combinaisons cessent de répondre, la case reste cochée et l'infobulle
-      annonce la suspension ; décocher réactive les trois raccourcis.
-- [ ] Pendant la suspension, changer une combinaison dans Préférences puis
-      reprendre : la nouvelle combinaison fonctionne, l'ancienne non.
-- [ ] « Réinitialiser » remet les trois menus sur Automatique et réactive les
+      annonce la suspension ; décocher réactive les quatre raccourcis.
+- [ ] Pendant la suspension, changer une combinaison dans l'onglet « Réglages »
+      puis reprendre : la nouvelle combinaison fonctionne, l'ancienne non.
+- [ ] « Réinitialiser » remet les quatre menus sur Automatique et réactive les
       combinaisons de la chaîne de repli actuellement disponibles.
 - [ ] Libérer dans une autre app une combinaison précédemment refusée, puis
       cliquer « Retester » : elle devient active sans relancer Reqraft.
@@ -165,24 +203,24 @@ Tester dans **trois applications différentes** (ex. Safari, Notes, VS Code).
       profil) doit rendre un résultat nu, pas une comparaison rouverte sur
       l'ancien « avant ».
 
-## 8. Relance après changement de langue
+## 9. Relance après changement de langue
 
-- [ ] Réglages → Préférences → changer la langue d'interface (`fr` ↔ `en`).
+- [ ] Réglages → onglet « Réglages » → changer la langue d'interface (`fr` ↔ `en`).
 - [ ] L'interface annonce que Reqraft redémarre automatiquement.
 - [ ] L'application **se relance automatiquement**.
-- [ ] Après relance, la fenêtre de réglages **se rouvre sur l'onglet
-      Préférences**, dans la nouvelle langue.
+- [ ] Après relance, la fenêtre de réglages **se rouvre sur le même onglet**, dans
+      la nouvelle langue.
 - [ ] Menu de la barre, titres de fenêtre et infobulle du tray sont entièrement
       dans la nouvelle langue (pas de mélange).
 
-## 9. Seconde instance
+## 10. Seconde instance
 
 - [ ] App déjà lancée, ouvrir une seconde instance → aucune nouvelle instance ;
       une fenêtre existante repasse au premier plan.
 - [ ] Le raccourci global continue de fonctionner (pas de vol entre instances,
       DESKTOP.md §5.8).
 
-## 10. Provider mock et erreur provider
+## 11. Provider mock et erreur provider
 
 - [ ] Provider `mock` configuré → cycle complet capture → capsule → résultat →
       remplacement sans réseau.
@@ -190,13 +228,18 @@ Tester dans **trois applications différentes** (ex. Safari, Notes, VS Code).
 - [ ] Provider en erreur (clé absente ou invalide, endpoint injoignable) → la
       capsule passe en état `error` avec un message lisible, pas de sablier
       figé ; `esc` ferme proprement.
+- [ ] Un modèle que le provider n'a pas (`rp config set defaultModel gpt`) → la
+      capsule, le popover et la fenêtre nomment ce modèle et disent où en choisir
+      un autre ; l'onglet Modèles le signale sous le champ.
+- [ ] Avec une clé d'essai, `rp auth logout` pendant que l'app tourne → Providers
+      et Diagnostic disent qu'elle sera perdue en quittant, jamais « protégée ».
 - [ ] Après une erreur, `⌘R` relance une génération depuis `analysis` (barre
       d'activité visible, pied cohérent).
 - [ ] Génération interrompue avec `⌘.` → texte partiel conservé si présent,
       sinon fermeture ; aucun abonnement de streaming ne fuit (relancer
       plusieurs fois, vérifier l'absence de doublons de `run:delta`).
 
-## 11. Presse-papiers image
+## 12. Presse-papiers image
 
 - [ ] Copier une image (Aperçu, capture d'écran `⌘⇧4`), sélectionner du texte,
       déclencher le raccourci → **pas de tentative de capture** : la capsule
@@ -204,7 +247,7 @@ Tester dans **trois applications différentes** (ex. Safari, Notes, VS Code).
 - [ ] L'image est toujours dans le presse-papiers après coup (aucun
       aller-retour destructeur).
 
-## 12. Mesure du cycle sélection → capsule → remplacement
+## 13. Mesure du cycle sélection → capsule → remplacement
 
 - [ ] Chronométrer, hors temps provider, le trajet
       `sélection → raccourci → capsule visible → résultat → remplacement

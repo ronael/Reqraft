@@ -61,9 +61,14 @@ export function createWindowsBridge(ask: AskWindows): DesktopNativeBridge {
    */
   let target: Promise<WindowsSource> | null = null;
 
-  async function readSource(): Promise<WindowsSource> {
+  async function activeWindow(): Promise<WindowsSource> {
     const source = await ask("source", {});
     if (source === null) throw new Error(t("main.windowsNoActiveWindow"));
+    return source;
+  }
+
+  async function readSource(): Promise<WindowsSource> {
+    const source = await activeWindow();
     rememberedSources.set(source.name, source);
     return source;
   }
@@ -93,6 +98,8 @@ export function createWindowsBridge(ask: AskWindows): DesktopNativeBridge {
       const keys = TERMINAL_WINDOW_CLASSES.has(windowClass) ? TERMINAL_KEYS : APPLICATION_KEYS;
       await ask("press", keys[letter]);
     },
-    hasAutomation: () => Promise.resolve(true),
+    probe: async () => {
+      await activeWindow();
+    },
   };
 }

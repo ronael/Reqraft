@@ -40,10 +40,11 @@ const MENU_GAP = 6;
 const MENU_MAX_HEIGHT = 220;
 
 type SelectKeyAction =
-  "close" | "open" | "previous" | "next" | "first" | "last" | "commit" | "typeahead";
+  "close" | "leave" | "open" | "previous" | "next" | "first" | "last" | "commit" | "typeahead";
 
 const OPEN_KEY_ACTIONS: Readonly<Record<string, SelectKeyAction>> = {
   Escape: "close",
+  Tab: "leave",
   ArrowDown: "next",
   ArrowUp: "previous",
   Home: "first",
@@ -194,9 +195,11 @@ export function Select({
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
     const action = actionForKey(event, open);
     if (action === null) return;
-    event.preventDefault();
+    // Tab still moves the focus: only the list has to go.
+    if (action !== "leave") event.preventDefault();
     switch (action) {
       case "close":
+      case "leave":
         setOpen(false);
         break;
       case "open":

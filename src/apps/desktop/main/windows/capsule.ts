@@ -39,6 +39,8 @@ export interface CapsuleWindowOptions {
    * Absent: the capsule hides when it loses the focus.
    */
   keepOpenOnBlur?: () => boolean;
+  /** See `HiddenWindows.keepAway`. */
+  beforeShow?: () => void;
 }
 
 export interface CapsuleWindow {
@@ -145,9 +147,9 @@ export function createCapsuleWindow(options: CapsuleWindowOptions): CapsuleWindo
     }
   });
 
-  // esc / ⏎ call `window.close()` in the renderer: convert that into a hide.
-  // Letting the window be destroyed would kill the NEXT shortcut trigger
-  // ("Object has been destroyed" on show).
+  // Closed by the system, the window only hides: destroyed, it would take the
+  // text being written with it. The page asks with `capsule:hide`, because its
+  // own `window.close()` destroys the window without this event.
   let quitting = false;
   app.on("before-quit", () => {
     quitting = true;
@@ -215,6 +217,7 @@ export function createCapsuleWindow(options: CapsuleWindowOptions): CapsuleWindo
       // window differently, and an opacity could break its transparency.
       if (process.platform === "darwin") veil.lower();
       apply(frame);
+      options.beforeShow?.();
       window.show();
       window.focus();
     },

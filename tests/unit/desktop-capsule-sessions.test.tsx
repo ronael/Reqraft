@@ -30,7 +30,7 @@ const EMPTY_CAPSULE = { id: 1, mode: "input" } as const;
 const TYPED = "un brouillon écrit dans la capsule vide";
 const TYPED_RESULT = "Un brouillon rédigé dans la capsule vide.";
 const SELECTION_RESULT = "Peux-tu me faire un point demain sur le projet ?";
-const NOTHING_SELECTED = { empty: true, reason: "no selection" } as const;
+const NOTHING_SELECTED = { empty: true, sourceApp: "Notes", reason: "no selection" } as const;
 
 const PROFILES: ProfileCatalogEntry[] = ["auto", "writing", "email"].map((id) => ({
   id,
@@ -157,7 +157,7 @@ describe("a selection, after the empty capsule", () => {
   it("drops the announcement of the previous capsule at once", async () => {
     const harness = monterCapsule({ pending: EMPTY_CAPSULE });
     await rewriteWhatIsTyped(harness);
-    fireEvent.click(commande(EN["capsule.copy"]));
+    fireEvent.keyDown(document.body, { key: "c", metaKey: true });
     await screen.findByText(EN["capsule.copied"]);
 
     open(harness, { id: 2, mode: "capture" });
@@ -174,9 +174,9 @@ describe("a selection, after the empty capsule", () => {
       Promise.resolve({ applied: mode === "copy" }),
     );
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    fireEvent.click(commande(EN["capsule.replace"]));
+    fireEvent.click(commande(EN["capsule.copyAndClose"]));
     await waitFor(() => {
-      expect(harness.bridge.acceptResult).toHaveBeenCalledTimes(2);
+      expect(harness.bridge.acceptResult).toHaveBeenCalledTimes(1);
     });
 
     open(harness, { id: 2, mode: "capture" });
@@ -259,20 +259,21 @@ describe("what someone was writing", () => {
 
   it.each([
     [
-      "pasted",
+      "copied with Enter",
       () => {
-        fireEvent.click(commande(EN["capsule.replace"]));
+        fireEvent.click(commande(EN["capsule.copyAndClose"]));
       },
     ],
     [
-      "copied",
+      "copied with ⌘C",
       () => {
-        fireEvent.click(commande(EN["capsule.copy"]));
+        fireEvent.keyDown(document.body, { key: "c", metaKey: true });
       },
     ],
     [
       "copied by hand",
       () => {
+        champResultat().select();
         fireEvent.copy(champResultat());
       },
     ],
@@ -374,7 +375,7 @@ describe("a shortcut pressed with nothing selected", () => {
     });
     await send();
     await arriveAuResultat(harness, "Copié plus tôt.");
-    fireEvent.click(commande(EN["capsule.copy"]));
+    fireEvent.click(commande(`${EN["capsule.copy"]}$`));
     await screen.findByText(EN["capsule.copied"]);
 
     open(harness, { id: 3, mode: "input" });
@@ -419,5 +420,68 @@ describe("the window, veiled until the opening is drawn", () => {
     expect(harness.bridge.captureSelection).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("No selection.")).not.toBeNull();
     expect((await field()).value).toBe(TYPED);
+  });
+});
+
+describe("the profiles, changed in the settings while the capsule is there", () => {
+  async function names(): Promise<string[]> {
+    fireEvent.click(await screen.findByTitle(EN["capsule.changeProfile"]));
+    await screen.findByRole("dialog");
+    return [...document.querySelectorAll(".profile-option-name")].map((n) => n.textContent);
+  }
+
+  it("offers a new profile without a relaunch", async () => {
+    const harness = monterCapsule({ pending: EMPTY_CAPSULE, profiles: PROFILES });
+    await type(TYPED);
+
+    act(() => {
+      harness.push.profiles([
+        ...PROFILES,
+        { id: "support", name: "support", description: "", origin: "local" },
+      ]);
+    });
+
+    expect(await names()).toEqual(["auto", "writing", "email", "support"]);
+  });
+
+  it("names the default profile until another one is chosen", async () => {
+    const harness = monterCapsule({
+      pending: EMPTY_CAPSULE,
+      profiles: PROFILES,
+      defaultProfile: "writing",
+    });
+    const chip = await screen.findByTitle(EN["capsule.changeProfile"]);
+    expect(chip.textContent).toBe("writing");
+
+    act(() => {
+      harness.push.profiles(PROFILES, "email");
+    });
+
+    expect(chip.textContent).toBe("email");
+    fireEvent.click(chip);
+    await screen.findByRole("dialog");
+    expect(document.querySelector('[aria-current="true"] .profile-option-name')?.textContent).toBe(
+      "email",
+    );
+  });
+
+  it("goes back to the default profile when the chosen one is gone", async () => {
+    const harness = monterCapsule({
+      pending: EMPTY_CAPSULE,
+      profiles: PROFILES,
+      defaultProfile: "writing",
+    });
+    await type(TYPED);
+    fireEvent.click(await screen.findByTitle(EN["capsule.changeProfile"]));
+    fireEvent.click(await screen.findByText("email"));
+
+    act(() => {
+      harness.push.profiles(PROFILES.filter(({ id }) => id !== "email"));
+    });
+    expect(screen.getByTitle(EN["capsule.changeProfile"]).textContent).toBe("writing");
+    await send();
+
+    await runCount(harness, 1);
+    expect(harness.bridge.startReprompt).toHaveBeenCalledWith({ input: TYPED, level: "standard" });
   });
 });

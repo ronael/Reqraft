@@ -1,3 +1,5 @@
+import { t } from "./i18n.js";
+
 /**
  * Native bridge used by the desktop capture flow.
  *
@@ -25,6 +27,24 @@ export interface DesktopNativeBridge {
    * capture always runs first.
    */
   sendKeystroke: (letter: "c" | "v") => Promise<void>;
-  /** macOS Automation probe; other adapters return true. */
-  hasAutomation: () => Promise<boolean>;
+  /**
+   * Asks what every capture asks first, for the diagnostic, and fails the same
+   * way. Nothing is remembered: a capture may be open meanwhile.
+   */
+  probe: () => Promise<void>;
+}
+
+/**
+ * Linux: nothing reads or types into another application yet. The capsule says
+ * so and works with what is written in it or on the clipboard.
+ */
+export function createUnsupportedBridge(): DesktopNativeBridge {
+  const unsupported = (): Promise<never> => Promise.reject(new Error(t("main.captureUnsupported")));
+  return {
+    frontmostApp: unsupported,
+    activateApp: unsupported,
+    readSelection: unsupported,
+    sendKeystroke: unsupported,
+    probe: unsupported,
+  };
 }

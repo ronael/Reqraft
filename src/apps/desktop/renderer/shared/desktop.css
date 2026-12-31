@@ -129,6 +129,14 @@ body {
   bottom: calc(100% + 12px);
 }
 
+/*
+ * At the end, the footer has no command left but esc. The last announcement
+ * goes into it: above, it covered a short result for as long as it stayed.
+ */
+.capsule-ending > .toast-layer {
+  bottom: 10px;
+}
+
 /* ── Bandeau : origine du texte + profil détecté ─────────────────────── */
 
 .capsule-band {
@@ -718,32 +726,36 @@ button:disabled {
 }
 
 /*
- * Les raccourcis défilent au lieu d'être coupés.
+ * Les raccourcis passent sur une seconde rangée au lieu d'être coupés.
  *
- * À sept commandes la rangée dépasse les 560px de la capsule, et la dernière
- * — `esc fermer` — se trouvait tranchée par le bord. Une barre de défilement
- * visible dans un pied de 27px serait pire que le mal : elle est masquée, le
- * geste reste possible au trackpad.
+ * À sept commandes la rangée dépasse vite les 560px de la capsule : en
+ * français, avec les touches de Windows ou un profil au nom long. Elle défilait
+ * sans que rien ne le dise, et la dernière commande — `esc fermer` — restait
+ * tranchée par le bord. Le cas courant tient sur une rangée, d'où l'écart
+ * resserré.
  */
 .capsule-keys {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: 5px 10px;
   padding: 6px 14px;
   border-top: 1px solid rgba(255, 255, 255, 0.05);
   font-size: 11px;
   color: #71717a;
-  overflow-x: auto;
-  scrollbar-width: none;
 }
 
-.capsule-keys::-webkit-scrollbar {
-  display: none;
+.capsule-keys .capsule-key {
+  gap: 4px;
 }
 
-/* Sinon les commandes se compriment au lieu de défiler. */
-.capsule-keys > * {
-  flex-shrink: 0;
+/* L'en-tête porte le nom entier. En bloc : l'ellipse n'agit pas sur un `flex`. */
+.capsule-keys .profile-chip {
+  display: block;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /*
@@ -885,6 +897,18 @@ kbd {
   letter-spacing: 0.05em;
   color: #52525b;
   margin-bottom: 4px;
+}
+
+/*
+ * "Interrupted: this text is incomplete.", in place of the result's label.
+ *
+ * It is a sentence, so without the label's capitals, and it also shows in the
+ * window, where the label only exists for screen readers.
+ */
+.popover-partial {
+  margin: 0 0 4px;
+  font-size: 11px;
+  line-height: 16px;
 }
 
 /*
@@ -1056,6 +1080,13 @@ kbd {
   white-space: nowrap;
 }
 
+/* One line of text, no more: the result stays level with the prompt beside it. */
+.popover-window .popover-partial {
+  margin: 0;
+  font-size: 12px;
+  line-height: 21px;
+}
+
 .popover-window .popover-result,
 .popover-placeholder {
   margin: 0;
@@ -1068,16 +1099,12 @@ kbd {
   color: #e4e4e7;
 }
 
-/* Une erreur prend la place du résultat : sa première ligne commence à la
-   hauteur de celle du prompt, comme le texte qu'elle remplace. */
+/* Une erreur prend la place du résultat : son titre commence à la hauteur du
+   prompt, comme le texte qu'elle remplace. */
+.popover-window .error-title,
 .popover-window .error-detail {
-  margin: 0;
   font-size: 13px;
   line-height: 21px;
-}
-
-.popover-window .error-detail + .error-detail {
-  margin-top: 4px;
 }
 
 .popover-window > .popover-footer {
@@ -1194,6 +1221,8 @@ kbd {
   width: 228px;
   flex-shrink: 0;
   padding: 14px 12px;
+  /* On a short screen, its end ran under the status bar, over that bar's text. */
+  overflow-y: auto;
   border-right: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(16, 16, 23, 0.42);
 }
@@ -1341,7 +1370,7 @@ kbd {
 
 .settings-sidebar-note {
   margin-top: auto;
-  padding: 0 8px;
+  padding: 12px 8px 0;
   font-size: 10px;
   line-height: 16px;
   color: #3f3f46;
@@ -4174,12 +4203,17 @@ kbd {
   width: min(200px, 30vw);
 }
 
-.settings-row-error {
+.settings-row-error,
+.settings-row-warning {
   display: block;
   margin-top: 6px;
   color: #fda4af;
   font-size: 11px;
   line-height: 16px;
+}
+
+.settings-row-warning {
+  color: var(--rq-msg-warning-text);
 }
 
 .provider-form {
@@ -4389,6 +4423,12 @@ kbd {
  */
 .settings-config-notice {
   margin: 10px 0 16px;
+}
+
+/* Beside the panel that scrolls, on the same margins. */
+.settings-failure {
+  flex-shrink: 0;
+  margin: 0 24px 14px;
 }
 
 .settings-state {
@@ -4837,6 +4877,8 @@ kbd {
   gap: 8px;
   width: 100%;
   min-height: 26px;
+  /* The arrows bring a row back into view with the title of its group. */
+  scroll-margin-top: 22px;
   justify-content: flex-start;
   border-radius: 6px;
   background: transparent;

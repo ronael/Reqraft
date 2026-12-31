@@ -23,6 +23,31 @@ export interface Point {
 /** Electron's `Display.workArea`: the screen minus menu bar and Dock. */
 export interface WorkArea extends Point, Size {}
 
+/** What an ordinary window takes on a screen: its size, and the least it accepts. */
+export interface SizeOnScreen extends Size {
+  minWidth: number;
+  minHeight: number;
+}
+
+/**
+ * The size and the minimum an ordinary window takes on this screen.
+ *
+ * A laptop screen with large text can be shorter than the minimum itself: the
+ * end of the window, and its buttons, stayed below the edge, out of reach.
+ */
+export function sizeOnScreen(wanted: Size, min: Size, available: Size): SizeOnScreen {
+  return {
+    width: within(Math.max(wanted.width, min.width), available.width),
+    height: within(Math.max(wanted.height, min.height), available.height),
+    minWidth: within(min.width, available.width),
+    minHeight: within(min.height, available.height),
+  };
+}
+
+function within(value: number, available: number): number {
+  return Math.min(value, Math.max(available, 1));
+}
+
 /** Margin kept between the capsule and the work-area edges. */
 export const EDGE_MARGIN = 12;
 /** Vertical gap below the cursor, so the capsule does not cover the caret. */

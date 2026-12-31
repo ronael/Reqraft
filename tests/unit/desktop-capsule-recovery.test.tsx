@@ -133,6 +133,58 @@ describe("un run interrompu garde ce qu'il avait reçu", () => {
   });
 });
 
+describe("une demande que le processus principal refuse", () => {
+  const REFUS = new Error("Error invoking remote method: Error: no answer");
+
+  function annonce(): string | null | undefined {
+    return document.querySelector(".toast-text")?.textContent;
+  }
+
+  it("se dit quand on interrompt : la génération continue", async () => {
+    const harness = monterCapsule();
+    harness.bridge.cancelReprompt.mockRejectedValue(REFUS);
+    expect(await screen.findByText(EN["capsule.receiving"])).toBeDefined();
+
+    await harness.user.click(commande(EN["capsule.interrupt"]));
+
+    await waitFor(() => {
+      expect(annonce()).toBe(EN["settings.remedy.actionFailed"]);
+    });
+  });
+
+  it("se dit quand « Gérer les profils » n'ouvre rien", async () => {
+    const harness = monterCapsule({ profiles: PROFILES });
+    harness.bridge.openSettings.mockRejectedValue(REFUS);
+    await arriveAuResultat(harness, "Fais un point demain sur le projet.");
+    await harness.user.click(commande("^writing$"));
+
+    await harness.user.click(await screen.findByText(EN["picker.manage"]));
+
+    await waitFor(() => {
+      expect(annonce()).toBe(EN["settings.remedy.actionFailed"]);
+    });
+  });
+
+  it("reste sans suite quand la capsule est déjà passée à autre chose", async () => {
+    // Rien à dire : la génération abandonnée n'a plus d'écran. Une vraie
+    // fonction, pas un espion : il rattraperait le refus à la place de la capsule.
+    const harness = monterCapsule();
+    const arrets: string[] = [];
+    window.reqraft.cancelReprompt = (runId) => {
+      arrets.push(runId);
+      return Promise.reject(REFUS);
+    };
+    expect(await screen.findByText(EN["capsule.receiving"])).toBeDefined();
+
+    harness.push.opened({ id: 2, mode: "input" });
+
+    await waitFor(() => {
+      expect(arrets).toEqual(["run-1"]);
+    });
+    expect(annonce()).toBeUndefined();
+  });
+});
+
 describe("esc dans la liste des profils", () => {
   it("referme la liste, pas la capsule, et le résultat reste", async () => {
     const harness = monterCapsule({ profiles: PROFILES });

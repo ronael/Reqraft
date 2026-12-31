@@ -15,7 +15,8 @@ export const DESKTOP_FR = {
   "capsule.permission.replaceBlocked": "macOS a bloqué le remplacement",
   "capsule.permission.allowAutomation":
     "Autorise Reqraft à contrôler « Événements système » dans Automatisation.",
-  "capsule.permission.allowAccessibility": "Active Reqraft dans Accessibilité.",
+  "capsule.permission.allowAccessibility":
+    "Active Reqraft dans Accessibilité. S'il y est déjà, retire-le avec « − », puis ajoute-le à nouveau avec « + ».",
   "capsule.permission.resultCopied": "Ton résultat est copié : {paste} pour le coller.",
   "capsule.permission.clipboardInField": "En attendant, ton dernier texte copié est dans le champ.",
   "capsule.analysingIntent": "Analyse de l'intention…",
@@ -31,6 +32,7 @@ export const DESKTOP_FR = {
   "capsule.compare": "comparer",
   "capsule.compareTitle": "Comparaison épinglée ({compare}) · {hold} maintenu pour un coup d'œil",
   "capsule.copy": "copier",
+  "capsule.copyAndClose": "copier et fermer",
   "capsule.rerun": "relancer",
   "capsule.correctOnly": "Corriger",
   "capsule.correctOnlyTitle":
@@ -43,7 +45,7 @@ export const DESKTOP_FR = {
   "capsule.sourceEditedDetail": "le résultat vient du texte de départ précédent",
   "capsule.editedDetail": "les vérifications portaient sur la réponse initiale",
   "capsule.informativeSignals": "signaux informatifs",
-  "capsule.checkResult": "vérifie que le résultat conserve ton intention",
+  "capsule.checkResult": "le sens est à vérifier",
   "capsule.level": "niveau",
   "capsule.error": "Erreur",
   "capsule.retry": "réessayer",
@@ -58,10 +60,10 @@ export const DESKTOP_FR = {
   "capsule.editLabel": "Résultat — modifiable avant de remplacer ou de copier",
   "capsule.editEmpty": "Le résultat est vide : écris quelque chose avant de l'appliquer.",
   "capsule.editPromptLabel": "Prompt de départ — modifiable avant de relancer",
-  "capsule.promptEmpty": "Le prompt de départ est vide : écris quelque chose avant de relancer.",
+  "capsule.promptEmpty": "Le prompt est vide : il faut un texte à reformuler.",
   "capsule.replaceUnavailable": "Remplacement indisponible — résultat copié, {paste} pour coller.",
   "capsule.autoApplyLeft":
-    "Pas de remplacement automatique : vous avez changé de fenêtre. ⏎ remplace la sélection actuelle.",
+    "Pas de remplacement automatique : une autre fenêtre est passée devant. ⏎ remplace la sélection actuelle.",
   "capsule.autoApplyReview":
     "Pas de remplacement automatique : ce résultat est à relire. ⏎ le remplace.",
   "capsule.replaceFailed": "Le remplacement a échoué — le résultat reste affiché.",
@@ -129,13 +131,15 @@ export const DESKTOP_FR = {
   "settings.diagnosticPassed": "Contrôles réussis ({count})",
   "settings.diagnosticFailed": "Le diagnostic n'a pas pu s'exécuter. Réessayez.",
   "settings.remedy.grantAccessibility":
-    "Reqraft a besoin de l'Accessibilité pour taper le remplacement. Autorisez-la, ou ouvrez Réglages système › Confidentialité et sécurité › Accessibilité si l'invite ne s'affiche plus.",
+    "Reqraft a besoin de l'Accessibilité pour taper le remplacement. Autorisez-la, ou ouvrez Réglages système › Confidentialité et sécurité › Accessibilité si l'invite ne s'affiche plus. Si Reqraft y est déjà coché, retirez-le de la liste avec « − », puis ajoutez-le à nouveau avec « + » : macOS peut le demander après une mise à jour.",
   "settings.remedy.grantAutomation":
     "macOS demande l'Automatisation au premier remplacement, et ne la redemande jamais. Cochez Reqraft sous Événements système dans Confidentialité et sécurité › Automatisation.",
   "settings.remedy.grantPermissions":
     "Le remplacement devient disponible dès que l'autorisation manquante est accordée. En attendant, accepter un résultat le copie, prêt à être collé avec {paste}.",
   "settings.remedy.waylandFloor":
     "Wayland refuse l'injection de frappe par conception. Rien à autoriser : ⏎ copie le résultat, et {paste} le colle où vous voulez.",
+  "settings.remedy.restartOrReport":
+    "Relancez Reqraft. Si rien ne change, copiez ce diagnostic et signalez le problème sur GitHub. En attendant, accepter un résultat le copie, prêt à être collé avec {paste}.",
   "settings.remedy.pickShortcut":
     "Aucune combinaison n'a pu être enregistrée pour cette commande. Choisissez-en une autre dans Réglages.",
   "settings.remedy.freeShortcut":
@@ -143,9 +147,13 @@ export const DESKTOP_FR = {
   "settings.remedy.resolveShortcutConflict":
     "Deux commandes Reqraft demandent la même combinaison. Changez-en une dans Réglages.",
   "settings.remedy.resumeShortcuts":
-    "Les raccourcis globaux sont suspendus depuis la {trayArea}. Reprenez-les pour retrouver les trois commandes.",
+    "Les raccourcis globaux sont suspendus depuis la {trayArea}. Reprenez-les pour les retrouver.",
   "settings.remedy.configureProvider":
     "Ce fournisseur n'a pas de configuration utilisable. Ajoutez ou remplacez sa clé dans Providers.",
+  "settings.remedy.saveKeyAgain":
+    "Reqraft n'a plus cette clé qu'en mémoire et la perdra en quittant. Enregistrez-la à nouveau dans Providers.",
+  "settings.remedy.unlockKeychain":
+    "Déverrouillez le trousseau, ou acceptez quand le système demande l'accès, puis relancez le diagnostic.",
   "settings.remedy.openSystemSettings": "Ouvrir les Réglages système",
   "settings.remedy.openShortcuts": "Ouvrir Réglages",
   "settings.remedy.openProviders": "Providers",
@@ -164,6 +172,7 @@ export const DESKTOP_FR = {
   "settings.footer": "Local-first · aucun prompt stocké",
   "settings.loadingConfig": "Lecture des réglages",
   "settings.configUnreadable": "Configuration illisible : {reason}",
+  "settings.notSaved": "Ce changement n'a pas été enregistré. {reason}",
   "settings.configUnreadableStatus": "Configuration illisible",
   "settings.builtinProviders": "Fournisseurs intégrés",
   "settings.compatibleProviders": "Fournisseurs compatibles OpenAI",
@@ -183,7 +192,8 @@ export const DESKTOP_FR = {
   "settings.providerTestOk": "Configuration locale valide.",
   "settings.providerTestMissing": "Configuration incomplète : {list}.",
   "settings.providerTestMissingUnknown": "Configuration incomplète.",
-  "settings.providerTestInvalid": "Configuration refusée par le fournisseur.",
+  "settings.providerTestLocked":
+    "Le trousseau garde cette clé sans la donner. Déverrouillez-le, puis testez à nouveau.",
   "settings.providerTestUnreachable": "Fournisseur injoignable.",
   "settings.providerTestError": "Le test n'a pas abouti.",
   "settings.providerTestNote":
@@ -193,23 +203,29 @@ export const DESKTOP_FR = {
   "settings.noKeyStored": "Aucune clé enregistrée.",
   "settings.secureStorageUnavailable": SECURE_STORAGE_UNAVAILABLE,
   "settings.keyInKeychain": "Clé protégée par le stockage sécurisé du système.",
+  "settings.keyInMemory":
+    "Clé absente du stockage sécurisé du système : Reqraft ne l'a plus qu'en mémoire et la perdra en quittant. Remplacez-la ici pour la garder.",
   "settings.keyNotNeeded": "Aucune clé nécessaire.",
   "settings.keyFromEnv": "Clé lue dans {envName}.",
   "settings.defaultProvider": "Provider par défaut",
-  "settings.defaultProviderDetail": "Utilisé par la capsule et le popover.",
+  "settings.defaultProviderDetail": "Utilisé pour toutes les reformulations.",
   "settings.defaultBadge": "Par défaut",
-  "settings.defaultBadgeTitle": "Le fournisseur utilisé par la capsule et le popover.",
+  "settings.defaultBadgeTitle": "Le fournisseur utilisé pour toutes les reformulations.",
   "settings.defaultBadgeEndpointTitle":
     "Premier endpoint déclaré : celui utilisé pour les requêtes compatibles OpenAI.",
   "settings.defaultModel": "Modèle par défaut",
   "settings.defaultModelDetail": "Les modèles pris en charge par ce provider, ou le vôtre.",
   "settings.modelId": "Identifiant du modèle",
   "settings.modelIdDetail": "Envoyé tel quel au provider choisi.",
+  "settings.modelNotListed":
+    "« {model} » n'est pas dans la liste de ce provider. S'il n'existe pas, chaque demande sera refusée.",
+  "settings.modelIdNeeded": "Ce fournisseur servira dès que vous aurez indiqué un de ses modèles.",
   "settings.otherModel": "Autre identifiant…",
   "settings.refresh": "Actualiser",
   "settings.refreshModels": "Actualiser le catalogue de modèles",
   "settings.modelCatalogLoading": "Chargement du catalogue du provider…",
   "settings.modelCatalogReady": "{count} modèles disponibles.",
+  "settings.modelCatalogReadyOne": "{count} modèle disponible.",
   "settings.modelCatalogReadyTruncated": "{count} premiers modèles disponibles ; liste raccourcie.",
   "settings.modelCatalogEmpty":
     "Le provider a renvoyé un catalogue vide. Saisissez un identifiant.",
@@ -219,7 +235,9 @@ export const DESKTOP_FR = {
   "settings.modelCatalogMissing":
     "Configuration manquante : {list}. Saisissez un identifiant si nécessaire.",
   "settings.modelCatalogMissingUnknown": "La configuration du provider est incomplète.",
-  "settings.modelCatalogError": "Catalogue indisponible. L’identifiant actuel est conservé.",
+  "settings.modelCatalogLocked":
+    "Le trousseau garde la clé sans la donner. Déverrouillez-le, puis actualisez le catalogue.",
+  "settings.modelCatalogError": "Catalogue indisponible. Vous pouvez saisir un identifiant.",
   "settings.defaultLevel": "Niveau par défaut",
   "settings.defaultLevelDetail": "S'applique quand le profil ne force aucun niveau.",
   // Ce qui change de nom d'un système à l'autre, offert à chaque libellé
@@ -237,8 +255,11 @@ export const DESKTOP_FR = {
   "settings.macosPermissions": "Permissions macOS",
   "settings.permissionsGranted": "Accessibilité et Automatisation accordées.",
   "settings.permissionsNeeded": "Requises pour la capture et le remplacement.",
+  "settings.accessibilityAlreadyTicked":
+    "Si Reqraft est déjà coché dans Accessibilité, retirez-le avec « − », puis ajoutez-le à nouveau avec « + ».",
   "settings.permissionsOk": "Accordées",
   "settings.permissionsChecking": "Vérification…",
+  "settings.permissionsUnreadable": "Reqraft n'a pas pu vérifier ses autorisations.",
   "settings.allow": "Autoriser…",
   "settings.rerunDiagnostic": "Relancer le diagnostic",
   "settings.diagnosticRunning": "Diagnostic en cours…",
@@ -258,6 +279,8 @@ export const DESKTOP_FR = {
     "L'identifiant n'accepte que des minuscules, des chiffres et des tirets.",
   "settings.identifierMissing": "Donnez un identifiant à ce fournisseur.",
   "settings.baseUrlScheme": "L'URL de base doit commencer par http:// ou https://.",
+  "settings.keyVariableFormat":
+    "Donnez le nom de la variable, pas la clé\u00a0: lettres, chiffres et tirets bas, comme GATEWAY_API_KEY.",
   "settings.automatic": "Automatique",
   "settings.noCustomProvider":
     "Aucun fournisseur personnalisé. Ajoutez-en un pour appeler un serveur local ou une passerelle compatible.",
@@ -270,7 +293,7 @@ export const DESKTOP_FR = {
   "settings.replaceEnvInApp":
     "Cette clé vient de l'environnement de lancement. Remplacez-la ici pour utiliser plutôt le stockage sécurisé du système.",
   "profiles.intro":
-    "Le profil sélectionné est celui que la capsule utilise. Un profil intégré se duplique pour obtenir une copie modifiable.",
+    "Le profil sélectionné s'applique quand vous n'en choisissez pas un autre. Un profil intégré se duplique pour obtenir une copie modifiable.",
   "profiles.empty":
     "Aucun profil local. « Nouveau profil local » en crée un, ou dupliquez un profil intégré.",
   "profiles.new": "Nouveau profil local",
@@ -293,7 +316,8 @@ export const DESKTOP_FR = {
     "La copie reprend la description, le niveau et les instructions du profil source. Choisissez seulement son identifiant local et son nom.",
   "profiles.nameRequired": "Le nom est obligatoire.",
   "profiles.idRequired": "L'identifiant est obligatoire.",
-  "profiles.idInvalid": "Identifiant invalide : minuscules, chiffres et tirets uniquement.",
+  "profiles.idInvalid":
+    "Identifiant invalide ou réservé : minuscules, chiffres et tirets uniquement, 64 caractères au plus.",
   "profiles.idTaken": "L'identifiant « {id} » est déjà pris.",
   "profiles.descriptionRequired": "La description est obligatoire.",
   "profiles.instructionsRequired": "Les instructions sont obligatoires.",
@@ -363,8 +387,12 @@ export const DESKTOP_FR = {
   "settings.loginItemManagedBySystem":
     "Géré par Windows : Paramètres\u00a0›\u00a0Applications\u00a0›\u00a0Démarrage.",
   "settings.loginItemOpenSystem": "Ouvrir",
+  "settings.loginItemFailed":
+    "Reqraft n'a pas pu faire ce changement. Vous pouvez le faire dans les réglages du système.",
   "onboarding.keyFromEnv": "Clé détectée dans {envName}.",
   "onboarding.keyInKeychain": "Clé trouvée dans le stockage sécurisé du système.",
+  "onboarding.keyInMemory":
+    "Clé absente du stockage sécurisé du système : Reqraft la perdra en quittant. Enregistrez-la à nouveau.",
   "onboarding.providerDeclared": "Fournisseur déclaré dans votre configuration.",
   "onboarding.keyNotNeeded": "Aucune clé nécessaire.",
   "onboarding.keyNotNeededProvider": "Aucune clé nécessaire pour ce fournisseur.",
@@ -391,6 +419,7 @@ export const DESKTOP_FR = {
   "replaceNotice.pastedIn": "Collé dans {app}",
   "replaceNotice.undo": "{undo} pour annuler",
   "popover.openWindow": "Ouvrir dans une fenêtre",
+  "popover.windowBusy": "La fenêtre a déjà un texte : celui-ci reste ici.",
   "popover.resultPlaceholder": "La reformulation apparaîtra ici.",
   "picker.title": "Profils",
   "picker.available": "{count} disponibles",
@@ -410,6 +439,33 @@ export const DESKTOP_FR = {
   "main.traySettings": "Réglages…",
   "main.traySuspendShortcuts": "Suspendre les raccourcis globaux",
   "main.trayQuit": "Quitter Reqraft",
+  "main.menuAbout": "À propos de Reqraft",
+  "main.menuServices": "Services",
+  "main.menuHide": "Masquer Reqraft",
+  "main.menuHideOthers": "Masquer les autres",
+  "main.menuShowAll": "Tout afficher",
+  "main.menuEdit": "Édition",
+  "main.menuUndo": "Annuler",
+  "main.menuRedo": "Rétablir",
+  "main.menuCut": "Couper",
+  "main.menuCopy": "Copier",
+  "main.menuPaste": "Coller",
+  "main.menuPasteAndMatchStyle": "Coller et adapter le style",
+  "main.menuDelete": "Supprimer",
+  "main.menuSelectAll": "Tout sélectionner",
+  "main.menuSubstitutions": "Substitutions",
+  "main.menuShowSubstitutions": "Afficher les substitutions",
+  "main.menuSmartQuotes": "Guillemets intelligents",
+  "main.menuSmartDashes": "Tirets intelligents",
+  "main.menuTextReplacement": "Remplacement de texte",
+  "main.menuSpeech": "Parole",
+  "main.menuStartSpeaking": "Commencer la lecture",
+  "main.menuStopSpeaking": "Arrêter la lecture",
+  "main.menuWindow": "Fenêtre",
+  "main.menuCloseWindow": "Fermer la fenêtre",
+  "main.menuMinimize": "Minimiser",
+  "main.menuZoom": "Réduire/agrandir",
+  "main.menuBringAllToFront": "Tout ramener au premier plan",
   "main.trayIdle": "Reqraft — prêt",
   "main.trayBusy": "Reqraft — reformulation en cours…",
   "main.trayError": "Reqraft — une erreur est survenue",
@@ -426,20 +482,26 @@ export const DESKTOP_FR = {
   "main.permissionsAutomationMissing": "Accessibilité accordée, Automatisation refusée.",
   "main.permissionsNoneGranted":
     "Ni Accessibilité ni Automatisation accordées : la capsule fonctionne en saisie manuelle.",
-  "main.permissionsWayland": "Wayland bloque l'injection de frappes.",
   "main.permissionsWaylandDetail":
     "Wayland bloque l'injection de frappes par conception : la capsule fonctionne, mais ⏎ copie au lieu de remplacer.",
+  "main.permissionsLinuxDetail":
+    "Reqraft ne sait pas encore lire une sélection ni remplacer un texte sous Linux : la capsule fonctionne, mais ⏎ copie au lieu de remplacer.",
+  "main.permissionsReadingFailed": "Reqraft ne sait pas quelle application est devant : {detail}",
   "main.permissionsNotNeeded": "Aucune permission requise sur cette plateforme.",
   "main.permissionsPending": "Permissions pas encore vérifiées.",
   "main.captureClipboardNotText": "presse-papiers non textuel",
   "main.captureNoSelection": "aucune sélection",
   "main.captureAccessibilityDenied":
-    "accès Accessibilité refusé : autorisez Reqraft dans Réglages Système › Confidentialité et sécurité › Accessibilité",
+    "accès Accessibilité refusé : autoriser Reqraft dans Réglages Système › Confidentialité et sécurité › Accessibilité, ou le retirer de la liste et l'ajouter à nouveau s'il y est déjà coché",
   "main.captureAutomationDenied":
-    "accès Automatisation refusé : autorisez Reqraft à contrôler « System Events » dans Réglages Système › Confidentialité et sécurité › Automatisation",
+    "accès Automatisation refusé : autoriser Reqraft à contrôler « Événements système » dans Réglages Système › Confidentialité et sécurité › Automatisation",
   "main.captureFailed": "capture impossible : {detail}",
   "main.windowsNoAnswer": "Windows n'a pas répondu",
+  "main.macosNoAnswer":
+    "macOS n'a pas répondu à temps (une demande d'autorisation pour Reqraft attend peut-être une réponse)",
   "main.windowsNoActiveWindow": "aucune fenêtre active",
+  "main.macosNoActiveApp": "macOS ne nomme aucune application devant",
+  "main.captureUnsupported": "Reqraft ne sait pas encore lire une sélection sous Linux",
   "main.clipboardBusy": "presse-papiers occupé par un autre programme",
   "main.replaceNotEditable": "ce texte n'est pas modifiable",
   "main.replaceSourceInactive": "application source non réactivée",
@@ -447,6 +509,8 @@ export const DESKTOP_FR = {
   "main.replaceFailed": "remplacement impossible : {detail}",
   "main.doctorConfigIncomplete": "configuration incomplète",
   "main.doctorValidationError": "erreur de validation",
+  "main.doctorKeyInMemory": "clé absente du stockage sécurisé du système",
+  "main.doctorKeyLocked": "clé gardée par le trousseau, qui ne l'a pas donnée",
   "main.doctorPermissionGranted": "accordée",
   "main.doctorNoRejection": "aucun refus",
   "main.doctorRejectedBySystem": "refusés par le système : {list}",
@@ -469,16 +533,21 @@ export const DESKTOP_FR = {
     "Le fournisseur {provider} ne peut pas être choisi à la configuration.",
   "main.errorProviderNoStoredKey":
     "Le fournisseur {provider} n'a pas de clé dans le stockage sécurisé.",
+  "main.errorFileRefused":
+    "Reqraft n'a pas pu lire ou écrire un fichier dans {folder}. L'accès à ce dossier est peut-être refusé, ou le disque plein.",
   "main.errorProviderUnknown": "Aucun fournisseur personnalisé nommé {id}.",
+  "main.errorValueRefused":
+    "Reqraft n'a pas accepté cette valeur : elle est à corriger avant de réessayer.",
   "main.errorProfileBuiltin":
     "« {id} » est un profil intégré : il n'est ni modifiable ni supprimable. Dupliquez-le pour en obtenir une copie.",
   "main.errorProfileIsDefault":
     "« {id} » est le profil par défaut : choisissez-en un autre avant de le supprimer.",
   // Espaces insécables : un chemin des Réglages ne se coupe pas, même dans le popover.
-  "main.keyRejectedAction": "Ajoutez ou remplacez la clé dans Réglages\u00a0›\u00a0Providers.",
+  // Et l'infinitif : la capsule, qui tutoie, montre ces textes comme les fenêtres.
+  "main.keyRejectedAction": "Ajouter ou remplacer la clé dans Réglages\u00a0›\u00a0Providers.",
   "main.endpointKeyRejectedAction":
-    "Vérifiez la variable de clé de cet endpoint dans Réglages\u00a0›\u00a0Providers.",
-  "main.keyMissingAction": "Ajoutez la clé dans Réglages\u00a0›\u00a0Providers.",
+    "Vérifier la variable de clé de cet endpoint dans Réglages\u00a0›\u00a0Providers.",
+  "main.keyMissingAction": "Ajouter la clé dans Réglages\u00a0›\u00a0Providers.",
   "main.endpointMissingAction": "Ajouter l'endpoint dans Réglages\u00a0›\u00a0Providers.",
   "main.endpointInvalidAction": "Corriger l'adresse dans Réglages\u00a0›\u00a0Providers.",
   "main.endpointNotFoundAction":
@@ -522,7 +591,8 @@ export const DESKTOP_FR = {
   "settings.shortcutsSuspended":
     "Les raccourcis globaux sont suspendus. Réactivez-les depuis l'icône Reqraft de la {trayArea}.",
   "settings.language": "Langue de l'interface",
-  "settings.languageDetail": "Reqraft redémarre automatiquement quand ce choix change.",
+  "settings.languageDetail":
+    "Reqraft redémarre quand ce choix change : copiez d'abord un texte en cours, sinon il est perdu.",
   "settings.keepOpenOnBlur": "Quand une fenêtre perd le focus",
   "settings.keepOpenOnBlurDetail": "Capsule et popover, quand vous cliquez ailleurs",
   "settings.keepOpenOnBlurKeep": "La garder ouverte",
@@ -549,11 +619,13 @@ export const DESKTOP_FR = {
   "settings.timeoutDetail": "Le temps laissé au fournisseur avant d'abandonner l'exécution.",
   "settings.timeoutUnit": "secondes",
   "settings.timeoutInvalid": "Indiquez une durée en secondes supérieure à 0.",
+  "settings.timeoutTooLong":
+    "Le délai ne peut pas dépasser 2\u202f147\u202f483 secondes, soit 24 jours.",
   "settings.maxOutputTokens": "Tokens de sortie maximum",
   "settings.maxOutputTokensDetail": "Laissez vide pour laisser le fournisseur décider.",
   "settings.maxOutputTokensAuto": "Automatique",
   "settings.maxOutputTokensInvalid": "Indiquez un entier supérieur à 0, ou laissez vide.",
-  "profiles.tooltipInUse": "Profil utilisé par la capsule",
+  "profiles.tooltipInUse": "Profil utilisé par défaut",
   "profiles.tooltipAutoNoDuplicate": "Le profil automatique ne se duplique pas",
   "profiles.tooltipAutoNoExport": "Le profil automatique ne s'exporte pas",
   "onboarding.language": "Langue",
@@ -649,13 +721,17 @@ export const DESKTOP_FR = {
   "settings.confirmRemoveEndpoint": "Retirer « {id} » de votre configuration ?",
   "settings.confirmDeleteKey":
     "Supprimer la clé {provider} du stockage sécurisé ? Elle sera définitivement perdue, et une clé API ne se réaffiche pas chez le fournisseur. Il faudra en générer une nouvelle.",
+  "settings.confirmForgetKey":
+    "Oublier la clé {provider} ? Reqraft ne l'a plus qu'en mémoire : elle sera définitivement perdue, et une clé API ne se réaffiche pas chez le fournisseur. Il faudra en générer une nouvelle.",
   "picker.availableOne": "{count} disponible",
   "capsule.replaceUnavailableWhy":
     "Remplacement indisponible ({reason}) — résultat copié, {paste} pour coller.",
   "capsule.replaceFailedWhy": "Le remplacement a échoué ({reason}) — le résultat reste affiché.",
-  "capsule.inventionDetected": "! absent de votre demande",
-  "capsule.inventedPaths": "chemins que vous n'avez pas cités : {list}",
-  "capsule.inventedCommands": "commandes que vous n'avez pas demandées : {list}",
+  "capsule.inventionDetected": "! absent de la demande",
+  "capsule.inventedPaths": "chemins absents de la demande : {list}",
+  "capsule.inventedCommands": "commandes absentes de la demande : {list}",
+  "capsule.codeAltered": "! code modifié",
+  "capsule.alteredCodeBlocks": "code changé ou absent du résultat : {list}",
   "capsule.technicalTermsMissing": "! termes techniques perdus",
   "capsule.missingTechnicalTermsLabel": "absents du résultat :",
   "capsule.missingTechnicalTerms": "absents du résultat : {list}",

@@ -4,7 +4,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import { SettingsApp } from "@/apps/desktop/renderer/settings/SettingsApp.js";
 import { TranslationProvider } from "@/apps/desktop/renderer/shared/i18n.js";
 import { IPC_CHANNELS } from "@/apps/desktop/shared/ipc-channels.js";
-import type { ReqraftBridge, SafeConfig } from "@/apps/desktop/shared/ipc-contract.js";
+import type {
+  PermissionsState,
+  ReqraftBridge,
+  SafeConfig,
+} from "@/apps/desktop/shared/ipc-contract.js";
 import { createDesktopTranslator, DESKTOP_MESSAGES } from "@/i18n/desktop/index.js";
 import { createTranslator } from "@/i18n/translate.js";
 import {
@@ -13,6 +17,7 @@ import {
   joindreProcessusPrincipal,
   type CanalPrincipal,
 } from "./desktop-main-process.js";
+import { openSettings } from "./desktop-settings-harness.js";
 
 /**
  * La fenêtre de réglages montée pour de vrai, avec le seul contact qu'elle a
@@ -34,7 +39,14 @@ const tPartage = createTranslator("en");
  * sujet, et la configuration est la seule chose dont les onglets ne peuvent
  * pas se passer.
  */
-function installerPont(principal: CanalPrincipal): void {
+function installerPont(
+  principal: CanalPrincipal,
+  permissions: PermissionsState = {
+    accessibility: true,
+    canReplace: true,
+    permissionMissing: false,
+  },
+): void {
   const pont = {
     platform: "darwin",
     readLocale: (locale = "en") => Promise.resolve({ locale, messages: DESKTOP_MESSAGES[locale] }),
@@ -42,8 +54,10 @@ function installerPont(principal: CanalPrincipal): void {
     providersStatus: () => Promise.resolve([]),
     shortcutsState: () =>
       Promise.resolve({ registered: [], rejected: [], conflicts: [], suspended: false }),
-    permissionsState: () => Promise.resolve({ accessibility: true, canReplace: true }),
+    permissionsState: () => Promise.resolve(permissions),
     updatesState: () => Promise.resolve({ status: "idle", currentVersion: "0.0.0" }),
+    settingsDrafts: () => Promise.resolve({ profile: null, endpoint: null }),
+    keepSettingsDrafts: () => Promise.resolve(),
   } satisfies Partial<ReqraftBridge>;
   // Les autres fonctions du pont restent absentes : un appel inattendu doit
   // échouer bruyamment, pas rendre `undefined`.
@@ -52,6 +66,26 @@ function installerPont(principal: CanalPrincipal): void {
 
 afterEach(() => {
   cleanup();
+  window.history.replaceState(null, "", "/");
+});
+
+describe("le titre de la fenêtre, celui de la barre des tâches", () => {
+  it("dit que ce sont les réglages : la page est la même que pour les autres fenêtres", async () => {
+    document.title = "Reqraft";
+    openSettings("preferences");
+
+    await waitFor(() => {
+      expect(document.title).toBe(t("main.settingsTitle"));
+    });
+  });
+
+  it("reste celui de la page quand les libellés ne viennent pas", async () => {
+    document.title = "Reqraft";
+    openSettings("preferences", { readLocale: () => Promise.reject(new Error("unreadable")) });
+
+    await screen.findByText("settings.captureShortcut");
+    expect(document.title).toBe("Reqraft");
+  });
 });
 
 describe("l'ouverture des réglages", () => {
@@ -74,5 +108,33 @@ describe("l'ouverture des réglages", () => {
     });
     // La barre d'état ne promet plus des réglages qui ne viendront pas.
     expect(screen.queryByText(t("settings.loadingConfig"))).toBeNull();
+  });
+});
+
+describe("les autorisations de macOS dans les Réglages", () => {
+  it.each([
+    { missing: "l'Accessibilité", accessibility: false, hint: true },
+    { missing: "l'Automatisation", accessibility: true, hint: false },
+  ])("disent quoi faire d'une case déjà cochée quand il manque $missing : $hint", async (row) => {
+    // Après une mise à jour, Reqraft est encore coché dans Accessibilité et
+    // macOS le refuse quand même : le bouton mène à une case déjà cochée.
+    installerPont(joindreProcessusPrincipal(dependancesSansTrousseau()), {
+      accessibility: row.accessibility,
+      canReplace: false,
+      permissionMissing: true,
+      reason: "Refused.",
+    });
+    window.history.replaceState(null, "", "/?tab=preferences");
+
+    render(
+      <TranslationProvider>
+        <SettingsApp />
+      </TranslationProvider>,
+    );
+
+    const detail = await screen.findByText(/^Refused\./);
+    expect(detail.textContent).toBe(
+      row.hint ? `Refused. ${t("settings.accessibilityAlreadyTicked")}` : "Refused.",
+    );
   });
 });

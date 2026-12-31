@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { t } from "./i18n.js";
 import type { DesktopNativeBridge } from "./native-bridge.js";
 import { permissionOf } from "./native-permission.js";
 
@@ -21,6 +22,23 @@ export interface OsascriptOptions {
 
 export type OsascriptRunner = (script: string, options?: OsascriptOptions) => Promise<string>;
 
+/**
+ * osascript was stopped before it answered.
+ *
+ * The first question ever asked to System Events ends here: macOS asks whether
+ * Reqraft may control it, and the question waits for the person.
+ */
+export class MacosNoAnswerError extends Error {
+  constructor() {
+    super(t("main.macosNoAnswer"));
+  }
+}
+
+/** `36:90: execution error: Error: …` only says where the script stopped. */
+function withoutPosition(message: string): string {
+  return message.replace(/^(?:\d+:\d+: )?execution error: (?:Error: )*/, "");
+}
+
 export function createOsascriptRunner(exec: typeof execFile = execFile): OsascriptRunner {
   return (script, { timeoutMs = 3000, language = "AppleScript" } = {}) =>
     new Promise((resolve, reject) => {
@@ -30,7 +48,11 @@ export function createOsascriptRunner(exec: typeof execFile = execFile): Osascri
         { timeout: timeoutMs },
         (error, stdout, stderr) => {
           if (error) {
-            reject(new Error(stderr.trim() || error.message));
+            // Stopped at the time limit, it wrote nothing, and Node's message
+            // is the command line: the whole script.
+            const stopped = error.killed === true;
+            const message = withoutPosition(stderr.trim()) || error.message;
+            reject(stopped ? new MacosNoAnswerError() : new Error(message));
             return;
           }
           resolve(stdout.trim());
@@ -118,6 +140,9 @@ export function bringToFrontScript(processId: number): string {
   return `tell application "System Events" to set frontmost of (first application process whose unix id is ${String(processId)}) to true`;
 }
 
+/** Programs named after nothing the person knows: Warp calls its own `stable`. */
+const APP_NAMES: ReadonlyMap<string, string> = new Map([["stable", "Warp"]]);
+
 export function createMacosBridge(
   run: OsascriptRunner,
   wait: (ms: number) => Promise<void> = delay,
@@ -129,13 +154,14 @@ export function createMacosBridge(
     const output = await run(FRONTMOST_PROCESS_SCRIPT);
     const [, id, name] = /^(\d+), (.+)$/s.exec(output) ?? [];
     if (id === undefined || name === undefined) {
-      throw new Error("System Events did not name the frontmost application.");
+      throw new Error(t("main.macosNoActiveApp"));
     }
     return { id: Number(id), name };
   }
 
   async function frontmostApp(): Promise<string> {
-    const { id, name } = await frontmostProcess();
+    const { id, name: program } = await frontmostProcess();
+    const name = APP_NAMES.get(program) ?? program;
     rememberedProcesses.set(name, id);
     return name;
   }
@@ -179,16 +205,11 @@ export function createMacosBridge(
     await run(keystrokeScript(letter), { language: "JavaScript" });
   }
 
-  async function hasAutomation(): Promise<boolean> {
-    try {
-      await run('tell application "System Events" to get name of first application process');
-      return true;
-    } catch {
-      return false;
-    }
+  async function probe(): Promise<void> {
+    await frontmostProcess();
   }
 
-  return { frontmostApp, activateApp, readSelection, sendKeystroke, hasAutomation };
+  return { frontmostApp, activateApp, readSelection, sendKeystroke, probe };
 }
 
 /** `{ "text": "…" }` from the read script; anything else counts as unreadable. */

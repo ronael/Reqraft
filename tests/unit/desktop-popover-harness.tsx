@@ -39,12 +39,16 @@ export const EN = DESKTOP_EN;
 
 export interface PopoverBridgeSpies {
   startReprompt: Mock<(request: RepromptStartRequest) => Promise<RepromptStartResponse>>;
+  cancelReprompt: Mock<(runId: string) => Promise<void>>;
   acceptResult: Mock<
     (runId: string, mode: ResultAcceptMode, text?: string) => Promise<ResultAcceptResponse>
   >;
+  /** What was copied by hand out of a result. */
+  resultCopied: Mock<(text: string) => Promise<void>>;
   openSettings: Mock<() => Promise<void>>;
   openAppWindow: Mock<(draft?: AppWindowDraft) => Promise<WindowOpenAppResponse>>;
   appWindowPending: Mock<() => Promise<AppWindowPendingResponse>>;
+  answerAppWindowOffer: Mock<(accept: boolean) => Promise<AppWindowPendingResponse>>;
 }
 
 export interface PopoverPush {
@@ -52,6 +56,10 @@ export interface PopoverPush {
   done(payload: RunDonePayload): void;
   error(payload: RunErrorPayload): void;
   cancelled(runId: string): void;
+  /** Un profil créé, renommé ou supprimé dans les réglages, ou un autre par défaut. */
+  profiles(entries: ProfileCatalogEntry[], defaultProfile?: string): void;
+  /** Le panneau propose son texte à la fenêtre. */
+  offered(): void;
 }
 
 export interface PopoverHarness {
@@ -65,6 +73,8 @@ export interface PopoverHarness {
 
 export interface PopoverHarnessOptions {
   profiles?: ProfileCatalogEntry[];
+  /** Le profil réglé par défaut (`auto` sans cela). */
+  defaultProfile?: string;
   /** Ce que `result:accept` répond. */
   accept?: ResultAcceptResponse;
   /** Le système dont le renderer doit présenter et écouter les raccourcis. */
@@ -73,11 +83,18 @@ export interface PopoverHarnessOptions {
   layout?: "panel" | "window";
   /** Ce que la fenêtre reprend en se montant. */
   pending?: AppWindowPendingResponse;
+  /** Ce que la fenêtre reçoit quand elle accepte ce que le panneau lui propose. */
+  offer?: AppWindowPendingResponse;
   /** Ce que `window:open-app` répond : la fenêtre a-t-elle pris le texte ? */
   openWindow?: WindowOpenAppResponse;
 }
 
-const EMPTY_CATALOG: ProfileCatalogResponse = { entries: [], problems: [] };
+function catalogue(
+  entries: ProfileCatalogEntry[],
+  defaultProfile = "auto",
+): ProfileCatalogResponse {
+  return { entries, problems: [], defaultProfile };
+}
 
 export function repromptResult(rewritten: string, original = "note brute"): RepromptResult {
   return {
@@ -98,6 +115,8 @@ interface Listeners {
   done: ((payload: RunDonePayload) => void)[];
   error: ((payload: RunErrorPayload) => void)[];
   cancelled: ((payload: { runId: string }) => void)[];
+  profiles: ((payload: ProfileCatalogResponse) => void)[];
+  offered: (() => void)[];
 }
 
 function subscription<T>(
@@ -119,16 +138,25 @@ function subscription<T>(
  * l'utilisateur ne voit jamais.
  */
 export async function monterPopover(options: PopoverHarnessOptions = {}): Promise<PopoverHarness> {
-  const listeners: Listeners = { delta: [], done: [], error: [], cancelled: [] };
+  const listeners: Listeners = {
+    delta: [],
+    done: [],
+    error: [],
+    cancelled: [],
+    offered: [],
+    profiles: [],
+  };
   let runs = 0;
 
   const startReprompt: PopoverBridgeSpies["startReprompt"] = vi.fn(() => {
     runs += 1;
     return Promise.resolve({ runId: `run-${String(runs)}`, requestedProfile: "writing" });
   });
+  const cancelReprompt: PopoverBridgeSpies["cancelReprompt"] = vi.fn(() => Promise.resolve());
   const acceptResult: PopoverBridgeSpies["acceptResult"] = vi.fn(() =>
     Promise.resolve(options.accept ?? { applied: true }),
   );
+  const resultCopied: PopoverBridgeSpies["resultCopied"] = vi.fn(() => Promise.resolve());
   const openSettings: PopoverBridgeSpies["openSettings"] = vi.fn(() => Promise.resolve());
   const openAppWindow: PopoverBridgeSpies["openAppWindow"] = vi.fn(() =>
     Promise.resolve(options.openWindow ?? { moved: true }),
@@ -136,21 +164,26 @@ export async function monterPopover(options: PopoverHarnessOptions = {}): Promis
   const appWindowPending: PopoverBridgeSpies["appWindowPending"] = vi.fn(() =>
     Promise.resolve(options.pending ?? null),
   );
+  const answerAppWindowOffer: PopoverBridgeSpies["answerAppWindowOffer"] = vi.fn((accept) =>
+    Promise.resolve(accept ? (options.offer ?? null) : null),
+  );
 
   const partial = {
     platform: options.platform ?? "darwin",
     startReprompt,
+    cancelReprompt,
     acceptResult,
+    resultCopied,
     openSettings,
     openAppWindow,
     appWindowPending,
+    answerAppWindowOffer,
+    onAppWindowOffered: (listener: () => void) => subscription(listeners.offered, listener),
     profileCatalog: () =>
-      Promise.resolve(
-        options.profiles === undefined
-          ? EMPTY_CATALOG
-          : { entries: options.profiles, problems: [] },
-      ),
+      Promise.resolve(catalogue(options.profiles ?? [], options.defaultProfile)),
     readLocale: () => Promise.resolve({ locale: "en" as const, messages: DESKTOP_EN }),
+    onProfilesChanged: (listener: (payload: ProfileCatalogResponse) => void) =>
+      subscription(listeners.profiles, listener),
     onRunDelta: (listener: (payload: RunDeltaPayload) => void) =>
       subscription(listeners.delta, listener),
     onRunDone: (listener: (payload: RunDonePayload) => void) =>
@@ -162,7 +195,7 @@ export async function monterPopover(options: PopoverHarnessOptions = {}): Promis
   };
 
   // Le pont réel porte une quarantaine de fonctions ; le popover en touche
-  // onze. Les autres restent absentes : un appel inattendu doit échouer
+  // quinze. Les autres restent absentes : un appel inattendu doit échouer
   // bruyamment, pas rendre `undefined`.
   window.reqraft = partial as unknown as ReqraftBridge;
 
@@ -178,7 +211,16 @@ export async function monterPopover(options: PopoverHarnessOptions = {}): Promis
   };
 
   return {
-    bridge: { startReprompt, acceptResult, openSettings, openAppWindow, appWindowPending },
+    bridge: {
+      startReprompt,
+      cancelReprompt,
+      acceptResult,
+      resultCopied,
+      openSettings,
+      openAppWindow,
+      appWindowPending,
+      answerAppWindowOffer,
+    },
     push: {
       delta: (payload) => {
         diffuser(listeners.delta, payload);
@@ -191,6 +233,12 @@ export async function monterPopover(options: PopoverHarnessOptions = {}): Promis
       },
       cancelled: (runId) => {
         diffuser(listeners.cancelled, { runId });
+      },
+      profiles: (entries, defaultProfile) => {
+        diffuser(listeners.profiles, catalogue(entries, defaultProfile ?? options.defaultProfile));
+      },
+      offered: () => {
+        diffuser(listeners.offered, undefined);
       },
     },
     user: userEvent.setup({ document }),
@@ -238,6 +286,27 @@ export async function arriveAuResultat(
     expect(harness.bridge.startReprompt).toHaveBeenCalled();
   });
   await pousserResultat(harness, rewritten);
+}
+
+/**
+ * Écrit un prompt, lance, et attend le début de la réponse à l'écran.
+ *
+ * Le premier fragment est retenté pour la même raison que le résultat : tant
+ * que `reprompt:start` n'a pas répondu, il appartient à un run inconnu.
+ */
+export async function commenceARecevoir(
+  harness: PopoverHarness,
+  prompt: string,
+  recu: string,
+): Promise<void> {
+  await harness.user.type(champPrompt(), prompt);
+  await harness.user.click(commande(EN["capsule.reformulate"]));
+  await waitFor(() => {
+    if (screen.queryByText(recu) === null) {
+      harness.push.delta({ runId: harness.dernierRunId(), chunk: recu });
+    }
+    expect(screen.getByText(recu)).toBeDefined();
+  });
 }
 
 export async function pousserResultat(harness: PopoverHarness, rewritten: string): Promise<void> {

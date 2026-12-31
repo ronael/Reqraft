@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { trackLaunchKeys } from "@/auth/launch-keys.js";
 import { ConfigSchema } from "@/config/schema.js";
 import { createDesktopCredentialEnvironment } from "@/apps/desktop/main/credential-environment.js";
 
@@ -53,6 +54,20 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe("a storage that cannot be read", () => {
+  it("leaves the variable it was to replace", async () => {
+    const launchKeys = trackLaunchKeys({ ANTHROPIC_API_KEY: "environment-key" });
+    const failure = new Error("The storage cannot be read.");
+
+    await expect(
+      launchKeys.replaceWithStored(["anthropic"], () => Promise.reject(failure)),
+    ).rejects.toBe(failure);
+
+    expect(launchKeys.env.ANTHROPIC_API_KEY).toBe("environment-key");
+    expect(launchKeys.inUse("anthropic")).toBe(true);
+  });
 });
 
 describe("desktop credential environment", () => {

@@ -3,6 +3,7 @@ import { IPC_CHANNELS } from "@/apps/desktop/shared/ipc-channels.js";
 import type {
   CapsuleOpenedPayload,
   DesktopPlatform,
+  ProfileCatalogResponse,
   ReplaceNoticePayload,
   ReqraftBridge,
   RunCancelledPayload,
@@ -46,6 +47,7 @@ const bridge: ReqraftBridge = {
       mode,
       ...(text === undefined ? {} : { text }),
     }),
+  resultCopied: (text) => ipcRenderer.invoke(IPC_CHANNELS.resultCopied, { text }),
   readConfig: () => ipcRenderer.invoke(IPC_CHANNELS.configRead),
   writeConfig: (patch) => ipcRenderer.invoke(IPC_CHANNELS.configWrite, patch),
   providersStatus: () => ipcRenderer.invoke(IPC_CHANNELS.providersStatus),
@@ -77,14 +79,18 @@ const bridge: ReqraftBridge = {
   // Un nombre, rien d'autre : la fenêtre reste hors de portée du renderer.
   resizeCapsule: (height) => ipcRenderer.invoke(IPC_CHANNELS.capsuleResize, { height }),
   capsulePainted: (id) => ipcRenderer.invoke(IPC_CHANNELS.capsulePainted, { id }),
+  hideCapsule: () => ipcRenderer.invoke(IPC_CHANNELS.capsuleHide),
   openSettings: (tab) =>
     ipcRenderer.invoke(IPC_CHANNELS.windowOpenSettings, tab === undefined ? undefined : { tab }),
   openWelcomeTour: () => ipcRenderer.invoke(IPC_CHANNELS.windowOpenWelcomeTour),
   openAppWindow: (draft) =>
     ipcRenderer.invoke(IPC_CHANNELS.windowOpenApp, draft === undefined ? undefined : { draft }),
   appWindowPending: () => ipcRenderer.invoke(IPC_CHANNELS.appWindowPending),
+  answerAppWindowOffer: (accept) => ipcRenderer.invoke(IPC_CHANNELS.appWindowAnswer, { accept }),
   openProviderKeyPage: (provider) =>
     ipcRenderer.invoke(IPC_CHANNELS.providerOpenKeyPage, { provider }),
+  settingsDrafts: () => ipcRenderer.invoke(IPC_CHANNELS.settingsDrafts),
+  keepSettingsDrafts: (drafts) => ipcRenderer.invoke(IPC_CHANNELS.settingsKeepDrafts, drafts),
   loginItemState: () => ipcRenderer.invoke(IPC_CHANNELS.loginItemState),
   setLoginItem: (enabled) => ipcRenderer.invoke(IPC_CHANNELS.loginItemSet, { enabled }),
   openLoginItemSettings: () => ipcRenderer.invoke(IPC_CHANNELS.loginItemOpenSystemSettings),
@@ -120,6 +126,14 @@ const bridge: ReqraftBridge = {
     subscribe(IPC_CHANNELS.runCancelled, (payload) => {
       listener(payload as RunCancelledPayload);
     }),
+  onAppWindowOffered: (listener) =>
+    subscribe(IPC_CHANNELS.appWindowOffered, () => {
+      listener();
+    }),
+  onProfilesChanged: (listener) =>
+    subscribe(IPC_CHANNELS.profilesChanged, (payload) => {
+      listener(payload as ProfileCatalogResponse);
+    }),
   onCapsuleOpened: (listener) =>
     subscribe(IPC_CHANNELS.capsuleOpened, (payload) => {
       listener(payload as CapsuleOpenedPayload);
@@ -127,6 +141,10 @@ const bridge: ReqraftBridge = {
   onReplaceNotice: (listener) =>
     subscribe(IPC_CHANNELS.replaceNotice, (payload) => {
       listener(payload as ReplaceNoticePayload);
+    }),
+  onLocaleChanged: (listener) =>
+    subscribe(IPC_CHANNELS.localeChanged, () => {
+      listener();
     }),
 };
 

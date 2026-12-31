@@ -2,9 +2,15 @@ import { z } from "zod";
 import type {
   AppWindowDraft,
   AppWindowSession,
-  RepromptResult,
+  LastRun,
 } from "@/apps/desktop/shared/ipc-contract.js";
-import type { Point, Size, WorkArea } from "./placement.js";
+import {
+  sizeOnScreen,
+  type Point,
+  type Size,
+  type SizeOnScreen,
+  type WorkArea,
+} from "./placement.js";
 
 /**
  * La géométrie de la fenêtre Reqraft, et ce qu'elle reprend du panneau.
@@ -57,12 +63,8 @@ export function parseSavedSize(text: string | undefined): Size | null {
  * fenêtre agrandie sur un grand écran puis rouverte sur celui d'un portable
  * aurait son pied, et ses commandes, sous le bord de l'écran.
  */
-export function fitAppWindowSize(saved: Size | null, workArea: WorkArea): Size {
-  const wanted = saved ?? APP_WINDOW_DEFAULT_SIZE;
-  return {
-    width: fit(wanted.width, APP_WINDOW_MIN_SIZE.width, workArea.width),
-    height: fit(wanted.height, APP_WINDOW_MIN_SIZE.height, workArea.height),
-  };
+export function fitAppWindowSize(saved: Size | null, workArea: WorkArea): SizeOnScreen {
+  return sizeOnScreen(saved ?? APP_WINDOW_DEFAULT_SIZE, APP_WINDOW_MIN_SIZE, workArea);
 }
 
 /** Au centre de la zone de travail, celle de l'écran où se trouve le pointeur. */
@@ -80,16 +82,8 @@ export function centerInWorkArea(size: Size, workArea: WorkArea): Point {
  * de confier à la fenêtre : sans lui, la copie dans la fenêtre nommerait un run
  * qui ne lui appartient pas. La reprise du résultat suit le résultat.
  */
-export function appWindowSession(
-  draft: AppWindowDraft,
-  run: { runId: string; result: RepromptResult } | null,
-): AppWindowSession {
+export function appWindowSession(draft: AppWindowDraft, run: LastRun | null): AppWindowSession {
   const { edited, ...text } = draft;
   if (run === null) return text;
   return { ...text, result: edited === undefined ? run : { ...run, edited } };
-}
-
-/** Le plus petit écran l'emporte sur le minimum : rien ne doit dépasser du bord. */
-function fit(value: number, min: number, available: number): number {
-  return Math.min(Math.max(value, min), Math.max(available, 1));
 }

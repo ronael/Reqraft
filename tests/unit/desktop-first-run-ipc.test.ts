@@ -16,6 +16,7 @@ function principal(dependances: Record<string, unknown> = {}) {
     loadConfig: () => Promise.resolve(DEFAULT_CONFIG),
     saveConfig: () => Promise.resolve(),
     hydrateCredentials: () => Promise.resolve(),
+    isCredentialStored: () => Promise.resolve(false),
     configFileExists: () => true,
     ...dependances,
   });

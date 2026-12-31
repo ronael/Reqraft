@@ -31,6 +31,7 @@ export function ProfileSheet(props: Readonly<ProfileSheetProps>): React.JSX.Elem
   const [query, setQuery] = useState("");
   const [highlighted, setHighlighted] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   const matches = useMemo(() => filterProfiles(props.entries, query), [props.entries, query]);
   const groups = useMemo(() => groupProfiles(matches), [matches]);
@@ -45,6 +46,25 @@ export function ProfileSheet(props: Readonly<ProfileSheetProps>): React.JSX.Elem
     setHighlighted(0);
   }, [query]);
 
+  const walk = (step: 1 | -1): void => {
+    if (walkable.length === 0) return;
+    const next = (highlighted + step + walkable.length) % walkable.length;
+    setHighlighted(next);
+    // The panel shows five rows or so: past them, the arrows walked out of sight.
+    const option = listRef.current?.querySelectorAll(".profile-option").item(next);
+    if (typeof option?.scrollIntoView === "function") option.scrollIntoView({ block: "nearest" });
+  };
+
+  /**
+   * The keys of the list stop here. A browser runs React's update between two
+   * listeners of the same key press: the window, by then without its list, took
+   * esc for its own, and the capsule closed with its result.
+   */
+  const claim = (event: React.KeyboardEvent): void => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
   return (
     <section
       className="profile-sheet"
@@ -52,22 +72,15 @@ export function ProfileSheet(props: Readonly<ProfileSheetProps>): React.JSX.Elem
       aria-label={t("picker.dialogLabel")}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
-          event.preventDefault();
+          claim(event);
           props.onClose();
           return;
         }
         if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-          event.preventDefault();
-          const step = event.key === "ArrowDown" ? 1 : -1;
-          setHighlighted((current) =>
-            walkable.length === 0 ? 0 : (current + step + walkable.length) % walkable.length,
-          );
-          return;
-        }
-        if (event.key === "Enter") {
-          event.preventDefault();
-          const target = walkable[highlighted];
-          if (target) props.onSelect(target.id);
+          claim(event);
+          // Back where Enter takes the profile the arrows highlight.
+          searchRef.current?.focus();
+          walk(event.key === "ArrowDown" ? 1 : -1);
         }
       }}
     >
@@ -98,10 +111,17 @@ export function ProfileSheet(props: Readonly<ProfileSheetProps>): React.JSX.Elem
           onChange={(event) => {
             setQuery(event.target.value);
           }}
+          // Here only: anywhere else, Enter belongs to the button that has the focus.
+          onKeyDown={(event) => {
+            if (event.key !== "Enter") return;
+            claim(event);
+            const target = walkable[highlighted];
+            if (target) props.onSelect(target.id);
+          }}
         />
       </div>
 
-      <div className="profile-sheet-list">
+      <div className="profile-sheet-list" ref={listRef}>
         {walkable.length === 0 && <p className="profile-sheet-empty">{t("picker.noMatch")}</p>}
         {groups.map((group) => (
           <div key={group.origin} className="profile-sheet-group">
@@ -121,6 +141,9 @@ export function ProfileSheet(props: Readonly<ProfileSheetProps>): React.JSX.Elem
                   aria-current={active}
                   title={entry.description}
                   onMouseEnter={() => {
+                    setHighlighted(index);
+                  }}
+                  onFocus={() => {
                     setHighlighted(index);
                   }}
                   onClick={() => {

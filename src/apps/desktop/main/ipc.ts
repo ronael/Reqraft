@@ -5,10 +5,13 @@ import { writeFile } from "node:fs/promises";
 import { executeReprompt } from "@/application/reprompt.js";
 import {
   hydrateCredentials,
+  isCredentialStored,
   login,
   logout,
   supportsSecureCredentialStorage,
+  type StoredKeyCheck,
 } from "@/auth/credentials.js";
+import { trackLaunchKeys, withLatestKey, type LaunchKeys } from "@/auth/launch-keys.js";
 import {
   configPath,
   loadConfig,
@@ -17,16 +20,15 @@ import {
   DEFAULT_CONFIG,
 } from "@/config/loader.js";
 import { createInitConfig, evaluateSetupState } from "@/config/setup.js";
-import { getFallbackModelForProvider, getPresetModels } from "@/models/presets.js";
+import { getFallbackModelForProvider } from "@/models/presets.js";
 import { profileDescription, profileProblemText } from "@/i18n/catalog-labels.js";
 import { DESKTOP_MESSAGES } from "@/i18n/desktop/index.js";
 import { createTranslator } from "@/i18n/translate.js";
-import { ConfigSchema, type Config } from "@/config/schema.js";
+import type { Config } from "@/config/schema.js";
 import {
   getProviderDefinition,
   getProviderEnvName,
   isCredentialProvider,
-  listCredentialProviders,
   listProviderDefinitions,
   DEFAULT_PROVIDER_ID,
   OPENAI_COMPATIBLE_PROVIDER_ID,
@@ -34,6 +36,7 @@ import {
   type CredentialProvider,
   type InitProvider,
 } from "@/providers/catalog.js";
+import { isEndpointId, isKeyVariableName } from "@/providers/endpoint-rules.js";
 import { createProvider } from "@/providers/registry.js";
 import type { ProviderAdapter, ProviderHealth } from "@/core/types.js";
 import { REPROMPT_POLICY } from "@/core/reprompt-policy.js";
@@ -72,7 +75,6 @@ import {
   ProfileSaveRequestSchema,
   RepromptCancelRequestSchema,
   RepromptStartRequestSchema,
-  ResultAcceptRequestSchema,
   WindowOpenSettingsRequestSchema,
   type DoctorReport,
   type DesktopUpdateState,
@@ -83,7 +85,6 @@ import {
   type ModelsListRequest,
   type ModelsListResponse,
   type OnboardingStateResponse,
-  type ProviderModelOption,
   type ProviderStatus,
   type ProviderTestOutcome,
   type ProviderTestRequest,
@@ -95,16 +96,19 @@ import {
   type LoginItemState,
 } from "@/apps/desktop/shared/ipc-contract.js";
 import { RepromptService, type RunEventSender } from "./reprompt-service.js";
-import { registerFirstRunHandlers } from "./ipc-first-run.js";
+import { createSetupMemory, registerFirstRunHandlers, type SetupMemory } from "./ipc-first-run.js";
 import { registerAppWindowHandlers, type AppWindowIpcDependencies } from "./ipc-app-window.js";
+import { registerResultHandlers } from "./ipc-result.js";
+import { registerSettingsDraftHandlers } from "./ipc-settings-drafts.js";
+import { listProviderStatuses, modelsForProvider } from "./provider-statuses.js";
 import { buildDoctorReport, formatDoctorReport } from "./doctor.js";
-import { trackLaunchKeys, type LaunchKeys } from "./credential-environment.js";
 import { failuresAsSentences, rendererFailure } from "./ipc-failures.js";
 import type { CaptureService } from "./capture-service.js";
 import { writeClipboard, type WritableClipboard } from "./clipboard-write.js";
-import { pasteIntoSource, type PasteHooks } from "./paste.js";
-import type { PermissionsReport } from "./permissions.js";
+import type { PasteHooks } from "./paste.js";
+import { isPermissionMissing, type PermissionsReport } from "./permissions.js";
 import { mainLocale, t } from "./i18n.js";
+import { configChanges, type ChangeConfig } from "./config-changes.js";
 import { applySavedPreferences } from "./saved-preferences.js";
 import { version } from "@/version.js";
 
@@ -141,6 +145,8 @@ export interface DesktopIpcDependencies extends PasteHooks, AppWindowIpcDependen
   loadUserConfig?: () => Promise<Config>;
   saveConfig?: (config: Config) => Promise<void>;
   hydrateCredentials?: (env: NodeJS.ProcessEnv) => Promise<void>;
+  /** Asks the storage that `hydrateCredentials` reads whether it has a key. */
+  isCredentialStored?: StoredKeyCheck;
   env?: NodeJS.ProcessEnv;
   /** In place of `env` in the app, where secure storage has already filled it. */
   launchKeys?: LaunchKeys;
@@ -210,8 +216,11 @@ export interface DesktopIpcDependencies extends PasteHooks, AppWindowIpcDependen
    * une machine dont le home n'est pas celui qui exécute la suite.
    */
   homeDir?: () => string;
-  /** Lot 5: registered/rejected global shortcuts (settings Shortcuts tab). */
-  shortcutState?: () => ShortcutStateInfo;
+  /**
+   * Lot 5: registered/rejected global shortcuts (settings Shortcuts tab).
+   * Answers once they are registered, which can come after the windows open.
+   */
+  shortcutState?: () => ShortcutStateInfo | Promise<ShortcutStateInfo>;
   /**
    * Suspend ou reprend les raccourcis globaux, comme la case du menu tray.
    *
@@ -263,6 +272,11 @@ export interface DesktopIpcDependencies extends PasteHooks, AppWindowIpcDependen
     secret: string,
     env: NodeJS.ProcessEnv,
   ) => Promise<void>;
+  /**
+   * Applies the language chosen in the setup to what is already on screen: the
+   * menus and the windows were built at launch, in the system's language.
+   */
+  onUiLocaleChosen?: (uiLocale: Config["uiLocale"]) => void;
   /** Called once onboarding leaves the installation in a usable state. */
   onOnboardingComplete?: () => void;
   /** Called when a configured installation has finished or skipped its tour. */
@@ -304,12 +318,15 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
     dependencies.secureCredentialStorageAvailable ??
     supportsSecureCredentialStorage(dependencies.platform ?? process.platform);
   const load = dependencies.loadConfig ?? loadConfig;
-  const loadUser = dependencies.loadUserConfig ?? dependencies.loadConfig ?? loadUserConfig;
-  const save = dependencies.saveConfig ?? saveConfig;
+  const change = configChanges({
+    load: dependencies.loadUserConfig ?? dependencies.loadConfig ?? loadUserConfig,
+    save: dependencies.saveConfig ?? saveConfig,
+  });
   const hydrate = dependencies.hydrateCredentials ?? hydrateCredentials;
+  const isStored = dependencies.isCredentialStored ?? isCredentialStored;
   const service =
     dependencies.service ?? new RepromptService({ executeReprompt, loadConfig: load, env });
-  const { ipcMain, clipboard } = dependencies;
+  const { ipcMain } = dependencies;
   ipcMain.handle(IPC_CHANNELS.repromptStart, (event, payload) => {
     const request = RepromptStartRequestSchema.parse(payload);
     return service.start(request, event.sender);
@@ -324,37 +341,10 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
     EmptyRequestSchema.parse(payload);
     // The stash was filled by the global-shortcut trigger, before the capsule
     // took the focus. Without it there is nothing to capture: free input.
-    return dependencies.captureService?.consumeStashed() ?? { empty: true };
+    return dependencies.captureService?.consumeStashed() ?? { empty: true, sourceApp: null };
   });
 
-  ipcMain.handle(IPC_CHANNELS.resultAccept, async (_event, payload) => {
-    // La validation d'abord, le run ensuite : un texte hors bornes est refusé
-    // quel que soit le run, et l'acceptation entière échoue plutôt que de
-    // retomber sur le résultat d'origine — accepter silencieusement autre chose
-    // que ce que la capsule montrait serait pire qu'une erreur.
-    const { runId, mode, text } = ResultAcceptRequestSchema.parse(payload);
-    // Le résultat du run, ou le texte reçu avant une interruption : la capsule
-    // garde ce dernier à l'écran (§8.2), il doit donc rester acceptable.
-    const stored = service.acceptableText(runId);
-    if (stored === undefined) {
-      return { applied: false };
-    }
-    // Une seule opération, un seul message : le texte repris à la main arrive
-    // avec l'acceptation, jamais par un enregistrement préalable. Il n'y a donc
-    // pas d'instant où le texte appliqué pourrait différer de celui affiché.
-    const accepted = text ?? stored;
-    if (mode === "copy") {
-      const applied = await writeClipboard(clipboard, accepted);
-      if (applied) dependencies.captureService?.rememberCopy(accepted);
-      return { applied };
-    }
-    // "replace" reinjects into the recorded source app — never into whatever
-    // is frontmost now, which would be the capsule itself (§5.2).
-    if (!dependencies.captureService) {
-      return { applied: false };
-    }
-    return await pasteIntoSource(dependencies, dependencies.captureService, accepted);
-  });
+  registerResultHandlers({ ...dependencies, service });
 
   ipcMain.handle(IPC_CHANNELS.configRead, async (_event, payload) => {
     EmptyRequestSchema.parse(payload);
@@ -363,18 +353,23 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
 
   ipcMain.handle(IPC_CHANNELS.configWrite, async (_event, payload) => {
     const patch = ConfigWriteRequestSchema.parse(payload);
-    // Même raison que `rp config set` : on écrit dans la configuration de la
-    // personne, donc on part d'elle. L'effective y ferait entrer les valeurs du
-    // projet courant, qui n'ont rien à faire dans un fichier permanent.
-    const current = await loadUser();
     // The desktop surface never enables telemetry, whatever the renderer asks.
-    const merged: Config = ConfigSchema.parse({ ...current, ...patch, telemetry: false });
-    await save(merged);
-    applySavedPreferences(dependencies, patch, { before: current, after: merged, env });
-    return sanitizeConfigForRenderer(merged);
+    const saved = await change((current) => ({ ...current, ...patch, telemetry: false }));
+    applySavedPreferences(dependencies, patch, { ...saved, env });
+    return sanitizeConfigForRenderer(saved.after);
   });
 
-  registerProviderStatusHandler(ipcMain, launchKeys, hydrate, load, secureCredentialStorage);
+  const providerStatuses = (): Promise<ProviderStatus[]> =>
+    listProviderStatuses({
+      launchKeys,
+      isStored,
+      load,
+      secureCredentialStorage,
+    });
+  ipcMain.handle(IPC_CHANNELS.providersStatus, async (_event, payload) => {
+    EmptyRequestSchema.parse(payload);
+    return await providerStatuses();
+  });
 
   registerUpdateHandlers(dependencies);
 
@@ -382,7 +377,8 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
   const storeCredential = dependencies.storeCredential ?? defaultStoreCredential;
   const removeCredential = dependencies.removeCredential ?? defaultRemoveCredential;
   const onboardingState = (): Promise<OnboardingStateResponse> =>
-    buildOnboardingState(launchKeys, hydrate, load, configExists, secureCredentialStorage);
+    buildOnboardingState(providerStatuses, load, configExists);
+  const setup = createSetupMemory({ configExists, change });
 
   ipcMain.handle(IPC_CHANNELS.onboardingState, async (_event, payload) => {
     EmptyRequestSchema.parse(payload);
@@ -391,13 +387,7 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
 
   ipcMain.handle(IPC_CHANNELS.onboardingTourComplete, async (_event, payload) => {
     EmptyRequestSchema.parse(payload);
-    const current = await loadUser();
-    await save(
-      ConfigSchema.parse({
-        ...current,
-        desktopWelcomeTourVersion: CURRENT_WELCOME_TOUR_VERSION,
-      }),
-    );
+    await setup.tourSeen();
     const state = await onboardingState();
     if (!state.required) {
       dependencies.onWelcomeTourComplete?.();
@@ -408,24 +398,23 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
   registerCredentialSaveHandler({
     ipcMain,
     launchKeys,
-    load,
-    loadUser,
-    save,
+    setup,
     hydrate,
     storeCredential,
     secureCredentialStorage,
+    providerStatuses,
   });
 
   registerProviderManagementHandlers({
     ipcMain,
     launchKeys,
     load,
-    loadUser,
-    save,
+    change,
     hydrate,
+    isStored,
     removeCredential,
     create: dependencies.createProvider ?? createProvider,
-    secureCredentialStorage,
+    providerStatuses,
   });
 
   ipcMain.handle(IPC_CHANNELS.onboardingComplete, async (_event, payload) => {
@@ -434,22 +423,25 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
       throw new Error(t("main.errorProviderNotSelectable", { provider: request.provider }));
     }
 
-    // Built by the shared domain, so the file the desktop writes is the file
-    // `rp init` would have written — one configuration, two front ends.
-    const existing = configExists() ? await load() : undefined;
-    const config = createInitConfig({
-      provider: request.provider as InitProvider,
-      model: request.model,
-      profile: request.profile,
-      level: request.level,
-      ...(request.uiLocale === undefined ? {} : { uiLocale: request.uiLocale }),
-      copyAfterGeneration: existing?.copyAfterGeneration ?? DEFAULT_CONFIG.copyAfterGeneration,
-      stream: existing?.stream ?? DEFAULT_CONFIG.stream,
-      timeoutMs: existing?.timeoutMs ?? DEFAULT_CONFIG.timeoutMs,
-      compatibleProvider: request.compatibleProvider,
-      existing,
+    const { after: config } = await change((current) => {
+      const existing = configExists() ? current : undefined;
+      // Built by the shared domain, so the file the desktop writes is the file
+      // `rp init` would have written — one configuration, two front ends.
+      const chosen = createInitConfig({
+        provider: request.provider as InitProvider,
+        model: request.model,
+        profile: request.profile,
+        level: request.level,
+        ...(request.uiLocale === undefined ? {} : { uiLocale: request.uiLocale }),
+        copyAfterGeneration: existing?.copyAfterGeneration ?? DEFAULT_CONFIG.copyAfterGeneration,
+        stream: existing?.stream ?? DEFAULT_CONFIG.stream,
+        timeoutMs: existing?.timeoutMs ?? DEFAULT_CONFIG.timeoutMs,
+        compatibleProvider: request.compatibleProvider,
+        existing,
+      });
+      return setup.complete(chosen);
     });
-    await save(config);
+    dependencies.onUiLocaleChosen?.(config.uiLocale);
 
     // Recomputed from what was actually saved: a provider chosen without its
     // key leaves the installation unusable, and the wizard has to keep the
@@ -461,34 +453,11 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
     return { config: sanitizeConfigForRenderer(config), state };
   });
 
-  registerDoctorHandlers(dependencies, env);
+  registerDoctorHandlers(dependencies, launchKeys);
 
   registerDiagnosticActionHandlers(dependencies);
 
-  ipcMain.handle(IPC_CHANNELS.permissionsState, async (_event, payload) => {
-    EmptyRequestSchema.parse(payload);
-    if (!dependencies.probePermissions) {
-      // No probe wired (tests): the explicit degraded mode promised by §2.6.
-      return { accessibility: false, canReplace: false, reason: t("main.permissionsPending") };
-    }
-    const report = await dependencies.probePermissions();
-    return {
-      accessibility: report.accessibility,
-      canReplace: report.canReplace,
-      ...(report.gap === "none" ? {} : { reason: report.message }),
-    };
-  });
-
-  ipcMain.handle(IPC_CHANNELS.permissionsRequest, async (_event, payload) => {
-    EmptyRequestSchema.parse(payload);
-    // Only ever on explicit user action, never at startup (§5.9). The system
-    // answer arrives asynchronously: re-probe afterwards.
-    dependencies.requestAccessibility?.();
-    const report = dependencies.probePermissions
-      ? await dependencies.probePermissions()
-      : { accessibility: false };
-    return { accessibility: report.accessibility };
-  });
+  registerPermissionHandlers(dependencies);
 
   ipcMain.handle(IPC_CHANNELS.profilesList, (_event, payload) => {
     EmptyRequestSchema.parse(payload);
@@ -513,9 +482,9 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
 
   ipcMain.handle(IPC_CHANNELS.localeRead, (_event, payload) => {
     const request = LocaleReadRequestSchema.parse(payload);
-    // Par défaut, la langue arrêtée au démarrage — pas celle du fichier : sans
-    // cela, une fenêtre ouverte après un changement de réglage parlerait une
-    // autre langue que le menu de la barre, qui ne peut plus être réétiqueté.
+    // Par défaut, la langue du processus principal — pas celle du fichier : sans
+    // cela, une fenêtre ouverte entre un changement de réglage et la relance
+    // parlerait une autre langue que le menu de la barre.
     const locale = request?.locale ?? mainLocale();
     return { locale, messages: DESKTOP_MESSAGES[locale] };
   });
@@ -533,6 +502,7 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
   ipcMain.handle(IPC_CHANNELS.capsulePainted, (event, payload) => {
     dependencies.capsulePainted?.(CapsulePaintedRequestSchema.parse(payload).id, event.sender);
   });
+  ipcMain.handle(IPC_CHANNELS.capsuleHide, () => dependencies.hideCapsule?.());
 
   ipcMain.handle(IPC_CHANNELS.windowOpenSettings, (_event, payload) => {
     const request = WindowOpenSettingsRequestSchema.parse(payload);
@@ -547,10 +517,47 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
   registerFirstRunHandlers(dependencies);
   registerAppWindowHandlers(dependencies);
 
+  registerSettingsDraftHandlers(ipcMain);
+
   ipcMain.handle(IPC_CHANNELS.shortcutsState, (_event, payload) => {
     EmptyRequestSchema.parse(payload);
     // Without a wired source (tests), report the honest empty state.
     return dependencies.shortcutState?.() ?? EMPTY_SHORTCUT_STATE;
+  });
+}
+
+function registerPermissionHandlers(dependencies: DesktopIpcDependencies): void {
+  const { ipcMain } = dependencies;
+
+  ipcMain.handle(IPC_CHANNELS.permissionsState, async (_event, payload) => {
+    EmptyRequestSchema.parse(payload);
+    if (!dependencies.probePermissions) {
+      // No probe wired (tests): the explicit degraded mode promised by §2.6.
+      return {
+        accessibility: false,
+        canReplace: false,
+        permissionMissing: false,
+        reason: t("main.permissionsPending"),
+      };
+    }
+    const report = await dependencies.probePermissions();
+    return {
+      accessibility: report.accessibility,
+      canReplace: report.canReplace,
+      permissionMissing: isPermissionMissing(report),
+      ...(report.gap === "none" ? {} : { reason: report.message }),
+    };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.permissionsRequest, async (_event, payload) => {
+    EmptyRequestSchema.parse(payload);
+    // Only ever on explicit user action, never at startup (§5.9). The system
+    // answer arrives asynchronously: re-probe afterwards.
+    dependencies.requestAccessibility?.();
+    const report = dependencies.probePermissions
+      ? await dependencies.probePermissions()
+      : { accessibility: false };
+    return { accessibility: report.accessibility };
   });
 }
 
@@ -586,6 +593,15 @@ function registerProfileIpcHandlers(
   const { ipcMain } = dependencies;
   const profilesDir = dependencies.profilesDir;
 
+  /** A configuration that cannot be read is for the run to report: the list stays. */
+  async function defaultProfile(): Promise<string> {
+    try {
+      return (await load()).defaultProfile;
+    } catch {
+      return AUTO_PROFILE_ID;
+    }
+  }
+
   async function readCatalog(): Promise<ProfileCatalogResponse> {
     const catalog = await loadProfileCatalog({ profilesDir, projectProfilesDir: null });
     const messages = createTranslator(mainLocale());
@@ -618,6 +634,7 @@ function registerProfileIpcHandlers(
         detail: profileProblemText(problem.reason, messages),
         kind: problem.kind,
       })),
+      defaultProfile: await defaultProfile(),
     };
   }
 
@@ -728,74 +745,29 @@ export function sanitizeConfigForRenderer(config: Config): SafeConfig {
     Object.entries(providers).map(([id, provider]) => [
       id,
       // Rebuilt field by field: `customHeaders` may carry an Authorization
-      // token and never crosses the IPC.
+      // token and never crosses the IPC. Nor does a key that an earlier
+      // `rp init` saved in place of the variable's name.
       {
         type: provider.type,
         name: provider.name,
         baseUrl: provider.baseUrl,
-        apiKeyEnv: provider.apiKeyEnv,
+        apiKeyEnv: shownVariableName(provider.apiKeyEnv),
       },
     ]),
   );
   return { ...rest, providers: safeProviders };
 }
 
-async function listProviderStatuses(
-  launchKeys: LaunchKeys,
-  hydrate: (env: NodeJS.ProcessEnv) => Promise<void>,
-  load: () => Promise<Config>,
-  secureCredentialStorage = supportsSecureCredentialStorage(),
-): Promise<ProviderStatus[]> {
-  // Hydration fills a throwaway copy: it also finds a key `rp auth login` saved
-  // since the app started. Values never leave the main.
-  const hydrated = { ...launchKeys.env };
-  await hydrate(hydrated);
-  const config = await load();
-
-  const statuses: ProviderStatus[] = listCredentialProviders().map((definition) => {
-    const envName = getProviderEnvName(definition.id);
-    const shared = {
-      id: definition.id,
-      label: getProviderDefinition(definition.id).label,
-      models: modelsForProvider(definition.id),
-      requiresApiKey: true,
-      supportsSecureAuth: secureCredentialStorage,
-      envName,
-    };
-    if (launchKeys.inUse(definition.id)) {
-      return { ...shared, configured: true, source: "environment" as const };
-    }
-    if (hydrated[envName]) {
-      return { ...shared, configured: true, source: "keychain" as const };
-    }
-    return { ...shared, configured: false, source: "not_configured" as const };
-  });
-
-  const customProviders = config.providers ?? {};
-  const hasCustom = Object.keys(customProviders).length > 0;
-  statuses.push({
-    id: OPENAI_COMPATIBLE_PROVIDER_ID,
-    label: getProviderDefinition(OPENAI_COMPATIBLE_PROVIDER_ID).label,
-    configured: hasCustom,
-    source: hasCustom ? "config" : "not_configured",
-    // A custom endpoint publishes no catalogue: its model is typed in.
-    models: [],
-    requiresApiKey: false,
-    supportsSecureAuth: false,
-  });
-  return statuses;
-}
-
 interface ProviderHandlerDependencies {
   ipcMain: IpcMainLike;
   launchKeys: LaunchKeys;
   load: () => Promise<Config>;
-  loadUser: () => Promise<Config>;
-  save: (config: Config) => Promise<void>;
+  change: ChangeConfig;
   hydrate: (env: NodeJS.ProcessEnv) => Promise<void>;
+  isStored: StoredKeyCheck;
   removeCredential: (provider: CredentialProvider) => Promise<void>;
   create: NonNullable<DesktopIpcDependencies["createProvider"]>;
-  secureCredentialStorage: boolean;
+  providerStatuses: () => Promise<ProviderStatus[]>;
 }
 
 /**
@@ -806,22 +778,20 @@ interface ProviderHandlerDependencies {
  * and because `registerIpcHandlers` is long enough already.
  */
 function registerProviderManagementHandlers(dependencies: ProviderHandlerDependencies): void {
-  const { ipcMain, launchKeys, load, save, hydrate, create, secureCredentialStorage } =
-    dependencies;
-  const { env } = launchKeys;
+  const { ipcMain, launchKeys, change, providerStatuses } = dependencies;
 
   ipcMain.handle(IPC_CHANNELS.providerTest, async (_event, payload) => {
     const request = ProviderTestRequestSchema.parse(payload);
-    return await testProvider(request, { env, load, hydrate, create });
+    return await testProvider(request, dependencies);
   });
 
-  // Registered here rather than on its own: it needs exactly the same four
+  // Registered here rather than on its own: it needs exactly the same
   // dependencies, and it builds its adapter through the same resolution as the
   // check above — the tab must never list one provider's models while the
   // check reports on another.
   ipcMain.handle(IPC_CHANNELS.modelsList, async (_event, payload) => {
     const request = ModelsListRequestSchema.parse(payload);
-    return await listProviderModels(request, { env, load, hydrate, create });
+    return await listProviderModels(request, dependencies);
   });
 
   ipcMain.handle(IPC_CHANNELS.credentialDelete, async (_event, payload) => {
@@ -833,99 +803,99 @@ function registerProviderManagementHandlers(dependencies: ProviderHandlerDepende
     // Before the settings are written: if that fails, the variable is back all
     // the same, and the next start keeps it, finding nothing stored.
     launchKeys.restore(provider);
-    const config = await dependencies.loadUser();
-    const preferred = config.desktopKeychainProviders ?? [];
-    if (preferred.includes(provider)) {
-      const others = preferred.filter((id) => id !== provider);
-      await save({ ...config, desktopKeychainProviders: others });
-    }
-    return {
-      providers: await listProviderStatuses(launchKeys, hydrate, load, secureCredentialStorage),
-    };
+    await change((config) => {
+      const preferred = config.desktopKeychainProviders ?? [];
+      if (!preferred.includes(provider)) return config;
+      return { ...config, desktopKeychainProviders: preferred.filter((id) => id !== provider) };
+    });
+    return { providers: await providerStatuses() };
   });
 
   ipcMain.handle(IPC_CHANNELS.providerSave, async (_event, payload) => {
     const request = ProviderSaveRequestSchema.parse(payload);
-    const config = await load();
-    const existing = config.providers?.[request.id];
-
-    const next = ConfigSchema.parse({
-      ...config,
-      providers: {
-        ...(config.providers ?? {}),
-        [request.id]: {
-          type: OPENAI_COMPATIBLE_PROVIDER_ID,
-          ...(request.name === undefined ? {} : { name: request.name }),
-          baseUrl: request.baseUrl,
-          ...(request.apiKeyEnv === undefined ? {} : { apiKeyEnv: request.apiKeyEnv }),
-          // Carried over rather than taken from the request: headers may hold
-          // an Authorization token, so they never cross to the renderer, and a
-          // round trip through the settings must not quietly drop them.
-          ...(existing?.customHeaders === undefined
-            ? {}
-            : { customHeaders: existing.customHeaders }),
+    const { after } = await change((config) => {
+      const existing = findEndpoint(config, request.id);
+      if (existing === undefined && !isEndpointId(request.id)) {
+        throw new Error(t("settings.identifierFormat"));
+      }
+      return {
+        ...config,
+        providers: {
+          ...(config.providers ?? {}),
+          [request.id]: {
+            type: OPENAI_COMPATIBLE_PROVIDER_ID,
+            ...(request.name === undefined ? {} : { name: request.name }),
+            baseUrl: request.baseUrl,
+            ...(request.apiKeyEnv === undefined ? {} : { apiKeyEnv: request.apiKeyEnv }),
+            // Carried over rather than taken from the request: headers may hold
+            // an Authorization token, so they never cross to the renderer, and a
+            // round trip through the settings must not quietly drop them.
+            ...(existing?.customHeaders === undefined
+              ? {}
+              : { customHeaders: existing.customHeaders }),
+          },
         },
-      },
+      };
     });
-    await save(next);
     return {
-      config: sanitizeConfigForRenderer(next),
-      providers: await listProviderStatuses(launchKeys, hydrate, load, secureCredentialStorage),
+      config: sanitizeConfigForRenderer(after),
+      providers: await providerStatuses(),
     };
   });
 
   ipcMain.handle(IPC_CHANNELS.providerDelete, async (_event, payload) => {
     const { id } = ProviderDeleteRequestSchema.parse(payload);
-    const config = await load();
-    if (!config.providers?.[id]) {
-      throw new Error(t("main.errorProviderUnknown", { id }));
-    }
+    const { after } = await change((config) => {
+      if (!config.providers || findEndpoint(config, id) === undefined) {
+        throw new Error(t("main.errorProviderUnknown", { id }));
+      }
 
-    const remaining = Object.fromEntries(
-      Object.entries(config.providers).filter(([key]) => key !== id),
-    );
+      const remaining = Object.fromEntries(
+        Object.entries(config.providers).filter(([key]) => key !== id),
+      );
 
-    // Removing the last endpoint while the configuration still points at the
-    // compatible provider would leave nothing to call. The default moves back
-    // to a provider that exists, with the model that goes with it.
-    const orphaned =
-      config.defaultProvider === OPENAI_COMPATIBLE_PROVIDER_ID &&
-      Object.keys(remaining).length === 0;
+      // Removing the last endpoint while the configuration still points at the
+      // compatible provider would leave nothing to call. The default moves back
+      // to a provider that exists, with the model that goes with it.
+      const orphaned =
+        config.defaultProvider === OPENAI_COMPATIBLE_PROVIDER_ID &&
+        Object.keys(remaining).length === 0;
 
-    const next = ConfigSchema.parse({
-      ...config,
-      ...(orphaned
-        ? {
-            defaultProvider: DEFAULT_PROVIDER_ID,
-            defaultModel: getFallbackModelForProvider(DEFAULT_PROVIDER_ID) ?? config.defaultModel,
-          }
-        : {}),
-      providers: Object.keys(remaining).length > 0 ? remaining : undefined,
+      return {
+        ...config,
+        ...(orphaned
+          ? {
+              defaultProvider: DEFAULT_PROVIDER_ID,
+              defaultModel: getFallbackModelForProvider(DEFAULT_PROVIDER_ID) ?? config.defaultModel,
+            }
+          : {}),
+        providers: Object.keys(remaining).length > 0 ? remaining : undefined,
+      };
     });
-    await save(next);
     return {
-      config: sanitizeConfigForRenderer(next),
-      providers: await listProviderStatuses(launchKeys, hydrate, load, secureCredentialStorage),
+      config: sanitizeConfigForRenderer(after),
+      providers: await providerStatuses(),
     };
   });
 }
 
-/**
- * Names a configuration entry may take before it is allowed across the bridge.
- *
- * `missingConfiguration` is written by the adapter, and the compatible one is
- * pointed at an endpoint the user chose. Nothing today puts a value in that
- * list, and this makes sure nothing ever starts: an environment variable name
- * or `baseUrl` passes, a key or a URL does not.
- */
-const CONFIGURATION_NAME_PATTERN = /^[A-Za-z0-9_.-]{1,64}$/;
-
-interface ProviderTestContext {
-  env: NodeJS.ProcessEnv;
-  load: () => Promise<Config>;
-  hydrate: (env: NodeJS.ProcessEnv) => Promise<void>;
-  create: NonNullable<DesktopIpcDependencies["createProvider"]>;
+/** The endpoint saved under this identifier, never what every object carries. */
+function findEndpoint(
+  config: Config,
+  id: string,
+): NonNullable<Config["providers"]>[string] | undefined {
+  return config.providers && Object.hasOwn(config.providers, id) ? config.providers[id] : undefined;
 }
+
+/** The variable's name, or nothing when a key was saved in its place. */
+function shownVariableName(name: string | undefined): string | undefined {
+  return name !== undefined && isKeyVariableName(name) ? name : undefined;
+}
+
+type ProviderTestContext = Pick<
+  ProviderHandlerDependencies,
+  "launchKeys" | "load" | "hydrate" | "isStored" | "create"
+>;
 
 /**
  * Les deux canaux du diagnostic, enregistrés ensemble.
@@ -936,7 +906,7 @@ interface ProviderTestContext {
  */
 function registerDoctorHandlers(
   dependencies: DesktopIpcDependencies,
-  env: NodeJS.ProcessEnv,
+  launchKeys: LaunchKeys,
 ): void {
   const { ipcMain, clipboard } = dependencies;
 
@@ -947,13 +917,14 @@ function registerDoctorHandlers(
     const permissions = dependencies.probePermissions
       ? await dependencies.probePermissions()
       : undefined;
-    const shortcuts = dependencies.shortcutState?.();
+    const shortcuts = await dependencies.shortcutState?.();
     return await buildDoctorReport({
-      env,
+      launchKeys,
       permissions,
       shortcuts,
       loadConfig: dependencies.loadConfig,
       hydrateCredentials: dependencies.hydrateCredentials,
+      isCredentialStored: dependencies.isCredentialStored,
     });
   };
 
@@ -999,8 +970,11 @@ async function testProvider(
   if ("verdict" in resolved) {
     return { id: request.id, ...resolved.verdict };
   }
-  return await runValidation(request.id, resolved.build);
+  return await runValidation(request, resolved.build, context);
 }
+
+type RequestedProvider =
+  { kind: "builtin"; id: BuiltinProvider } | { kind: "endpoint"; id: string };
 
 /** A conclusion reached without ever building an adapter. */
 interface ProviderVerdict {
@@ -1024,12 +998,12 @@ type ProviderResolution = { build: () => ProviderAdapter } | { verdict: Provider
  * request schema: the two accept different sets of built-in identifiers.
  */
 async function resolveProviderAdapter(
-  request: { kind: "builtin"; id: BuiltinProvider } | { kind: "endpoint"; id: string },
+  request: RequestedProvider,
   context: ProviderTestContext,
 ): Promise<ProviderResolution> {
   // Hydration copies keychain entries into a throwaway environment, exactly as
   // the statuses do. The values stay on this side of the bridge.
-  const hydrated = { ...context.env };
+  const hydrated = { ...context.launchKeys.env };
   await context.hydrate(hydrated);
   const config = await context.load();
 
@@ -1037,18 +1011,16 @@ async function resolveProviderAdapter(
     // Refused before anything is built: an endpoint the configuration does not
     // hold is a request the renderer had no way to produce, and answering it
     // with a verdict would dress a contract violation up as a test result.
-    const endpoint = config.providers?.[request.id];
+    const endpoint = findEndpoint(config, request.id);
     if (!endpoint) {
       throw new Error(t("main.errorProviderUnknown", { id: request.id }));
     }
     if (endpoint.apiKeyEnv && !hydrated[endpoint.apiKeyEnv]) {
-      const missing = CONFIGURATION_NAME_PATTERN.test(endpoint.apiKeyEnv)
-        ? [endpoint.apiKeyEnv]
-        : undefined;
+      const missing = shownVariableName(endpoint.apiKeyEnv);
       return {
         verdict: {
           outcome: "missing_configuration",
-          ...(missing ? { missing } : {}),
+          ...(missing === undefined ? {} : { missing: [missing] }),
         },
       };
     }
@@ -1072,22 +1044,41 @@ function verdictOfHealth(health: ProviderHealth): ProviderVerdict {
   if (health.ok) {
     return { outcome: "ok" };
   }
-  const missing = (health.missingConfiguration ?? []).filter((name) =>
-    CONFIGURATION_NAME_PATTERN.test(name),
-  );
+  // Written by the adapter: a name or `baseUrl` may cross, a key or a URL not.
+  const missing = (health.missingConfiguration ?? []).filter(isKeyVariableName);
   return {
     outcome: outcomeOfHealthCode(health.code),
     ...(missing.length > 0 ? { missing } : {}),
   };
 }
 
+/**
+ * What an adapter says of its configuration, key included.
+ *
+ * A key can be missing because its storage kept it. Naming the variable then
+ * sends someone to add a key that is already there.
+ */
+async function checkConfiguration(
+  request: RequestedProvider,
+  adapter: ProviderAdapter,
+  { isStored }: ProviderTestContext,
+): Promise<ProviderVerdict> {
+  const verdict = verdictOfHealth(await adapter.validateConfiguration());
+  if (verdict.outcome !== "missing_configuration" || request.kind !== "builtin") return verdict;
+  const { id } = request;
+  const isLocked = isCredentialProvider(id) && (await isStored(id)) === true;
+  return isLocked ? { outcome: "key_locked" } : verdict;
+}
+
 /** Builds the adapter and turns whatever comes back into a closed verdict. */
 async function runValidation(
-  id: string,
+  request: RequestedProvider,
   build: () => ProviderAdapter,
+  context: ProviderTestContext,
 ): Promise<ProviderTestResponse> {
+  const { id } = request;
   try {
-    return { id, ...verdictOfHealth(await build().validateConfiguration()) };
+    return { id, ...(await checkConfiguration(request, build(), context)) };
   } catch {
     // Swallowed on purpose. A registry error carries a provider id, an adapter
     // error can carry a URL, and a rejected fetch carries the host it tried —
@@ -1189,7 +1180,7 @@ async function listProviderModels(
     truncated: false,
   };
 
-  try {
+  const list = async (): Promise<ModelsListResponse> => {
     const resolved = await resolveProviderAdapter(request, context);
     if ("verdict" in resolved) {
       return { id: request.id, ...empty, ...resolved.verdict };
@@ -1198,7 +1189,7 @@ async function listProviderModels(
     if (!adapter.listModels) {
       return { id: request.id, outcome: "unsupported", ...empty };
     }
-    const verdict = verdictOfHealth(await adapter.validateConfiguration());
+    const verdict = await checkConfiguration(request, adapter, context);
     if (verdict.outcome !== "ok") {
       return { id: request.id, ...empty, ...verdict };
     }
@@ -1206,6 +1197,12 @@ async function listProviderModels(
       AbortSignal.timeout(REPROMPT_POLICY.runtime.connectionCheckTimeoutMs),
     );
     return { id: request.id, outcome: "ok", ...sanitizeModelCatalog(catalog) };
+  };
+
+  try {
+    // A compatible endpoint may bear a provider's name, and has no stored key.
+    const provider = request.kind === "builtin" ? request.id : OPENAI_COMPATIBLE_PROVIDER_ID;
+    return await withLatestKey(context.launchKeys, context.hydrate, provider, list);
   } catch {
     // Swallowed for the same reason `runValidation` swallows: an adapter error
     // carries the URL it called, a rejected fetch carries the host, and a
@@ -1230,18 +1227,6 @@ function outcomeOfHealthCode(code: ProviderHealth["code"]): ProviderTestOutcome 
   }
 }
 
-/** The preset catalogue for one provider, in the shape the renderer reads. */
-function modelsForProvider(providerId: string): ProviderModelOption[] {
-  return getPresetModels()
-    .filter((preset) => preset.provider === providerId)
-    .map((preset) => ({
-      id: preset.id,
-      name: preset.name,
-      description: preset.description,
-      recommended: preset.recommended === true,
-    }));
-}
-
 /**
  * Everything the onboarding window needs, in one round trip.
  *
@@ -1251,13 +1236,11 @@ function modelsForProvider(providerId: string): ProviderModelOption[] {
  * renders.
  */
 export async function buildOnboardingState(
-  launchKeys: LaunchKeys,
-  hydrate: (env: NodeJS.ProcessEnv) => Promise<void>,
+  providerStatuses: () => Promise<ProviderStatus[]>,
   load: () => Promise<Config>,
   configFileExists: () => boolean,
-  secureCredentialStorage = supportsSecureCredentialStorage(),
 ): Promise<OnboardingStateResponse> {
-  const statuses = await listProviderStatuses(launchKeys, hydrate, load, secureCredentialStorage);
+  const statuses = await providerStatuses();
   const statusById = new Map(statuses.map((status) => [status.id, status]));
   const config = await load();
 
@@ -1351,28 +1334,14 @@ function registerUpdateHandlers(dependencies: DesktopIpcDependencies): void {
   });
 }
 
-function registerProviderStatusHandler(
-  ipcMain: IpcMainLike,
-  launchKeys: LaunchKeys,
-  hydrate: (env: NodeJS.ProcessEnv) => Promise<void>,
-  load: () => Promise<Config>,
-  secureCredentialStorage: boolean,
-): void {
-  ipcMain.handle(IPC_CHANNELS.providersStatus, async (_event, payload) => {
-    EmptyRequestSchema.parse(payload);
-    return listProviderStatuses(launchKeys, hydrate, load, secureCredentialStorage);
-  });
-}
-
 function registerCredentialSaveHandler(options: {
   ipcMain: IpcMainLike;
   launchKeys: LaunchKeys;
-  load: () => Promise<Config>;
-  loadUser: () => Promise<Config>;
-  save: (config: Config) => Promise<void>;
+  setup: SetupMemory;
   hydrate: (env: NodeJS.ProcessEnv) => Promise<void>;
   storeCredential: NonNullable<DesktopIpcDependencies["storeCredential"]>;
   secureCredentialStorage: boolean;
+  providerStatuses: () => Promise<ProviderStatus[]>;
 }): void {
   options.ipcMain.handle(IPC_CHANNELS.credentialSave, async (_event, payload) => {
     const request = CredentialSaveRequestSchema.parse(payload);
@@ -1400,27 +1369,13 @@ function registerCredentialSaveHandler(options: {
       throw rendererFailure(error, getProviderDefinition(request.provider).label);
     }
     if (selectStoredCredential) {
-      const current = await options.loadUser();
-      const preferred = new Set(current.desktopKeychainProviders ?? []);
-      preferred.add(request.provider);
-      if (!current.desktopKeychainProviders?.includes(request.provider)) {
-        await options.save(
-          ConfigSchema.parse({ ...current, desktopKeychainProviders: [...preferred] }),
-        );
-      }
+      await options.setup.preferStoredKey(request.provider);
       // The main process owns one long-lived environment shared by generation,
       // diagnostics and provider tests. Persisting a key without hydrating that
       // environment makes the save appear successful but unusable until restart
       // (most visible with the Windows DPAPI backend).
       await options.launchKeys.replaceWithStored([request.provider], options.hydrate);
     }
-    return {
-      providers: await listProviderStatuses(
-        options.launchKeys,
-        options.hydrate,
-        options.load,
-        options.secureCredentialStorage,
-      ),
-    };
+    return { providers: await options.providerStatuses() };
   });
 }

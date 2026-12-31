@@ -39,6 +39,17 @@ describe("window:open-app", () => {
     expect(openAppWindow).toHaveBeenCalledWith({ ...DRAFT, edited: "repris" }, harness.sender);
   });
 
+  it("passe un brouillon pour lequel aucun profil n'a été choisi", async () => {
+    const harness = setup({});
+    const openAppWindow = vi.fn(() => ({ moved: true }));
+    registerIpcHandlers({ ipcMain: harness.ipcMain, clipboard: harness.clipboard, openAppWindow });
+    const draft = { input: DRAFT.input, level: DRAFT.level };
+
+    await harness.ipcMain.invoke(IPC_CHANNELS.windowOpenApp, { draft }, harness.sender);
+
+    expect(openAppWindow).toHaveBeenCalledWith(draft, harness.sender);
+  });
+
   it("ouvre une fenêtre vide quand rien n'est envoyé", async () => {
     const harness = setup({});
     const openAppWindow = vi.fn(() => ({ moved: false }));
@@ -149,6 +160,35 @@ describe("le run du panneau, confié à la fenêtre", () => {
     expect(runs.storedResult(runId)).toBeUndefined();
   });
 
+  it("confie aussi le texte d'un run interrompu, que le panneau montre encore", async () => {
+    const execute = vi.fn(
+      (input: ExecuteRepromptInput) =>
+        new Promise<ExecuteRepromptResult>((_resolve, reject) => {
+          input.onDelta?.('{"rewritten":"Écris un mail');
+          input.signal?.addEventListener("abort", () => {
+            reject(new Error("aborted"));
+          });
+        }),
+    );
+    const runs = service(execute);
+    const panel = createFakeSender();
+    const window = createFakeSender();
+    const { runId } = await runs.start({ input: "long" }, panel.sender);
+    await vi.waitFor(() => {
+      expect(execute).toHaveBeenCalledOnce();
+    });
+    runs.cancel(runId);
+    await vi.waitFor(() => {
+      expect(runs.acceptableText(runId)).toBe("Écris un mail");
+    });
+
+    expect(runs.handOver(panel.sender, window.sender)).toEqual({ runId, partial: "Écris un mail" });
+
+    // Il appartient à la fenêtre : le panneau qui se tait ne l'efface plus.
+    runs.release(panel.sender);
+    expect(runs.acceptableText(runId)).toBe("Écris un mail");
+  });
+
   it("ne confie rien sans résultat terminé", async () => {
     const runs = service(() => new Promise<ExecuteRepromptResult>(() => undefined));
     const panel = createFakeSender();
@@ -160,7 +200,42 @@ describe("le run du panneau, confié à la fenêtre", () => {
   });
 });
 
-describe("la fenêtre fermée", () => {
+describe("la fenêtre rangée", () => {
+  it("arrête son run en cours : personne ne paie pour une fenêtre fermée", async () => {
+    const execute = vi.fn(
+      (input: ExecuteRepromptInput) =>
+        new Promise<ExecuteRepromptResult>((_resolve, reject) => {
+          input.signal?.addEventListener("abort", () => {
+            reject(new Error("aborted"));
+          });
+        }),
+    );
+    const runs = service(execute);
+    const window = createFakeSender();
+    await runs.start({ input: "long" }, window.sender);
+    await vi.waitFor(() => {
+      expect(execute).toHaveBeenCalledOnce();
+    });
+
+    runs.stop(window.sender);
+
+    await vi.waitFor(() => {
+      expect(window.sent.map(({ channel }) => channel)).toContain(IPC_CHANNELS.runCancelled);
+    });
+  });
+
+  it("garde le résultat qu'elle montrera encore en se rouvrant", async () => {
+    const runs = service();
+    const window = createFakeSender();
+    const runId = await finishedRun(runs, window);
+
+    runs.stop(window.sender);
+
+    expect(runs.acceptableText(runId)).toBe(FAKE_RESULT.rewritten);
+  });
+});
+
+describe("la fenêtre fermée avec l'application", () => {
   it("arrête son run en cours", async () => {
     const execute = vi.fn(
       (input: ExecuteRepromptInput) =>
@@ -207,20 +282,54 @@ describe("la fenêtre fermée", () => {
   });
 });
 
+describe("app-window:answer", () => {
+  it("passe la réponse de la fenêtre, et lui rend ce qu'elle reprend", async () => {
+    const harness = setup({});
+    const session = { ...DRAFT };
+    const appWindowAnswer = vi.fn(() => session);
+    registerIpcHandlers({
+      ipcMain: harness.ipcMain,
+      clipboard: harness.clipboard,
+      appWindowAnswer,
+    });
+
+    await expect(
+      harness.ipcMain.invoke(IPC_CHANNELS.appWindowAnswer, { accept: true }, harness.sender),
+    ).resolves.toEqual(session);
+    expect(appWindowAnswer).toHaveBeenCalledWith(harness.sender, true);
+  });
+
+  it("ne rend rien sans fenêtre câblée, et refuse une réponse mal formée", async () => {
+    const harness = setup({});
+    await expect(
+      harness.ipcMain.invoke(IPC_CHANNELS.appWindowAnswer, { accept: true }, harness.sender),
+    ).resolves.toBeNull();
+    await expect(
+      harness.ipcMain.invoke(IPC_CHANNELS.appWindowAnswer, { accept: "oui" }, harness.sender),
+    ).rejects.toThrow();
+  });
+});
+
 describe("appWindowIpc", () => {
-  it("passe un brouillon avec la fenêtre qui l'envoie, et ouvre telle quelle sans lui", () => {
-    const open = vi.fn(() => ({ moved: true }));
+  it("passe un brouillon avec la fenêtre qui l'envoie, et ouvre telle quelle sans lui", async () => {
+    const open = vi.fn();
+    const take = vi.fn(() => Promise.resolve({ moved: true }));
     const pending = vi.fn(() => null);
-    const ipc = appWindowIpc({ open, pending });
+    const answer = vi.fn(() => null);
+    const ipc = appWindowIpc({ open, take, pending, answer });
     const panel = createFakeSender().sender;
 
-    expect(ipc.openAppWindow(DRAFT, panel)).toEqual({ moved: true });
-    expect(open).toHaveBeenLastCalledWith({ draft: DRAFT, from: panel });
+    await expect(ipc.openAppWindow(DRAFT, panel)).resolves.toEqual({ moved: true });
+    expect(take).toHaveBeenCalledWith({ draft: DRAFT, from: panel });
+    expect(open).not.toHaveBeenCalled();
 
-    ipc.openAppWindow(undefined, panel);
-    expect(open).toHaveBeenLastCalledWith(undefined);
+    await expect(ipc.openAppWindow(undefined, panel)).resolves.toEqual({ moved: false });
+    expect(open).toHaveBeenCalledOnce();
+    expect(take).toHaveBeenCalledOnce();
 
     expect(ipc.appWindowPending(panel)).toBeNull();
     expect(pending).toHaveBeenCalledWith(panel);
+    expect(ipc.appWindowAnswer(panel, true)).toBeNull();
+    expect(answer).toHaveBeenCalledWith(panel, true);
   });
 });

@@ -1,22 +1,23 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { BrowserWindow, app, screen } from "electron";
+import { IPC_CHANNELS } from "@/apps/desktop/shared/ipc-channels.js";
 import type {
   AppWindowDraft,
   AppWindowPendingResponse,
   AppWindowSession,
-  RepromptResult,
+  LastRun,
   WindowOpenAppResponse,
 } from "@/apps/desktop/shared/ipc-contract.js";
 import type { RunEventSender } from "../reprompt-service.js";
 import {
-  APP_WINDOW_MIN_SIZE,
   appWindowSession,
   centerInWorkArea,
   fitAppWindowSize,
   parseSavedSize,
 } from "./app-window-geometry.js";
-import type { Size } from "./placement.js";
+import { bringForward } from "./bring-forward.js";
+import type { Point, Size, SizeOnScreen } from "./placement.js";
 
 /**
  * La fenêtre Reqraft : le contenu du panneau, dans une fenêtre ordinaire.
@@ -27,9 +28,12 @@ import type { Size } from "./placement.js";
  * que l'on retrouve comme n'importe quelle application — dans le Dock et ⌘Tab
  * sur macOS, dans la barre des tâches sous Windows — tant qu'elle est ouverte.
  *
- * Fermer la détruit, comme les Réglages : c'est ce qui la retire du Dock et de
- * la barre des tâches, et un run qu'elle avait lancé s'arrête avec elle. Sa
- * taille, elle, est gardée d'une ouverture et d'un lancement à l'autre.
+ * Fermer la range, comme le panneau : on y écrit des textes longs, et un geste
+ * réflexe — ⌘W, le bouton rouge — ne doit pas les jeter, ni le résultat que
+ * l'on vient de payer. Elle quitte le Dock et la barre des tâches, son run en
+ * cours s'arrête, et la rouvrir montre ce qu'elle contenait. Tout cela tient en
+ * mémoire : rien n'est écrit sur le disque, et quitter Reqraft l'oublie. Sa
+ * taille, elle, est gardée d'un lancement à l'autre.
  */
 
 /** Le fond du renderer, posé aussi sur la fenêtre : rien de blanc au redimensionnement. */
@@ -47,39 +51,67 @@ export interface AppWindowOptions {
    * above every window, and would cover the one just asked for.
    */
   beforeOpen?: () => void;
-  /** Gives the panel's last finished run to the new window: see `RepromptService.handOver`. */
-  handOverRun: (
-    from: RunEventSender,
-    to: RunEventSender,
-  ) => { runId: string; result: RepromptResult } | null;
-  /** The window closed for good: what it was running is let go. */
+  /** The other windows someone works in, while they are open: they keep the Dock icon. */
+  otherWindows: () => readonly Electron.BrowserWindow[];
+  /** Gives the panel's last run to the window: see `RepromptService.handOver`. */
+  handOverRun: (from: RunEventSender, to: RunEventSender) => LastRun | null;
+  /** The person closed the window: a rewrite in progress stops, its text stays. */
+  onPutAway: (contents: RunEventSender) => void;
+  /** The window is gone, with the application: what it was running is let go. */
   onClosed: (contents: RunEventSender) => void;
 }
 
+/** What the panel gives: its draft, and itself, whose last run goes along. */
+export interface AppWindowHandover {
+  draft: AppWindowDraft;
+  from: RunEventSender;
+}
+
 export interface AppWindowController {
+  /** Opens the window, or brings it back with what it holds. */
+  open(): void;
   /**
-   * Opens the window, or brings it back when it is already open.
+   * Opens the window with the panel's text and result, if it has room for them.
    *
-   * The panel's draft only fills a window this call opens. An open window
-   * holds what someone is writing in it, and nothing replaces that in their
-   * back: it comes forward as it is, and the panel keeps its own text.
+   * A new window takes them as its page mounts. One that exists, even put
+   * away, is asked first: only its page knows whether someone wrote in it.
+   * Empty, it takes them. Otherwise nothing replaces a text in its author's
+   * back: nothing moves, and the panel keeps its own, still open to say so.
+   *
+   * The answer waits for the page: until it holds the text, the panel does.
    */
-  open(handover?: { draft: AppWindowDraft; from: RunEventSender }): WindowOpenAppResponse;
+  take(handover: AppWindowHandover): Promise<WindowOpenAppResponse>;
   /** What the window takes over as it mounts, once, and only for that window. */
   pending(sender: RunEventSender): AppWindowPendingResponse;
-  /** The open window, or null once it is closed. */
+  /** The window answers an offer: what it takes over, or null when it declined. */
+  answer(sender: RunEventSender, hasRoom: boolean): AppWindowPendingResponse;
+  /** The open window, or null once the person closed it, even if it is kept aside. */
   current(): Electron.BrowserWindow | null;
 }
 
 export function createAppWindowController(options: AppWindowOptions): AppWindowController {
   let window: Electron.BrowserWindow | null = null;
-  let pending: AppWindowSession | null = null;
+  /** Le texte du panneau, tant que la page de la fenêtre ne l'a ni pris ni refusé. */
+  let offer: Offer | null = null;
+  // Montée, sa page écoute : avant, un message se perdrait.
+  let mounted = false;
+  // Un drapeau, pas `isVisible()` : réduite, masquée avec ⌘H ou pas encore
+  // peinte, la fenêtre est ouverte. Seule la fermer la range.
+  let putAway = false;
+  /** Its size as it opened, read from the window: the system may have rounded it. */
+  let openedSize: Size | null = null;
+  let quitting = false;
+  app.on("before-quit", () => {
+    quitting = true;
+  });
 
-  const current = (): Electron.BrowserWindow | null =>
+  const kept = (): Electron.BrowserWindow | null =>
     window === null || window.isDestroyed() ? null : window;
+  const current = (): Electron.BrowserWindow | null => (putAway ? null : kept());
 
   function create(): Electron.BrowserWindow {
     const created = buildAppWindow(options);
+    openedSize = created.getNormalBounds();
     // Gardés tant que la fenêtre vit : une fois détruite, la lire lève
     // « Object has been destroyed », et c'est justement à ce moment-là que
     // le service doit lâcher ce qu'elle avait lancé.
@@ -90,73 +122,174 @@ export function createAppWindowController(options: AppWindowOptions): AppWindowC
     const docked = showInDock();
     created.once("ready-to-show", () => {
       void docked.then(() => {
-        if (!created.isDestroyed()) bringForward(created);
+        if (current() === created) bringForward(created);
       });
     });
-    created.on("close", () => {
-      keepSize(options.sizeFile, created.getNormalBounds());
+    created.on("close", (event) => {
+      keepSize(options.sizeFile, openedSize, created.getNormalBounds());
+      // Quitter, éteindre l'ordinateur ou relancer Reqraft ferme pour de bon :
+      // une fenêtre qui s'y opposerait retiendrait l'application.
+      if (quitting) return;
+      event.preventDefault();
+      if (putAway) return;
+      putAway = true;
+      options.onPutAway(contents);
+      hideWindow(created, () => putAway);
+      leaveDock();
     });
     created.on("closed", () => {
       if (window === created) {
         window = null;
-        pending = null;
+        putAway = false;
+        mounted = false;
+        offer?.settle(false);
+        offer = null;
       }
       options.onClosed(contents);
-      hideFromDock(() => current() === null);
+      leaveDock();
     });
     return created;
   }
 
-  // Le Dock (macOS) : un clic sur son icône, ou une relance depuis le Finder,
-  // ramène la fenêtre — réduite, elle resterait sinon dans le Dock sans que
-  // l'icône y mène. Fermée, il n'y a plus d'icône, et rien à ramener.
+  /**
+   * Leaves the Dock with the last window.
+   *
+   * macOS puts another application in front of one that leaves the Dock: the
+   * settings, still open, would end up behind it.
+   */
+  function leaveDock(retry = true): void {
+    if (current() !== null) return;
+    const [open] = options.otherWindows();
+    if (open === undefined) {
+      hideFromDock(() => {
+        if (retry) leaveDock(false);
+      });
+      return;
+    }
+    // Asked again each time this window closes: one answer is enough.
+    open.removeListener("closed", onOtherWindowClosed);
+    open.once("closed", onOtherWindowClosed);
+  }
+
+  function onOtherWindowClosed(): void {
+    leaveDock();
+  }
+
+  /** Rend une fenêtre rangée, là où une neuve s'ouvrirait, avec ce qu'elle contient. */
+  function reopen(stored: Electron.BrowserWindow): void {
+    putAway = false;
+    // Agrandie, elle ignorerait sous Windows la taille qu'on lui donne.
+    if (stored.isMaximized()) stored.unmaximize();
+    const { minWidth, minHeight, ...bounds } = openingBounds(options.sizeFile);
+    // The screen may be a smaller one than at its last opening.
+    stored.setMinimumSize(minWidth, minHeight);
+    stored.setBounds(bounds);
+    openedSize = stored.getNormalBounds();
+    void showInDock().then(() => {
+      if (current() === stored) bringForward(stored);
+    });
+  }
+
+  /** La fenêtre, devant : créée, rendue ou ramenée. */
+  function show(): void {
+    options.beforeOpen?.();
+    const existing = kept();
+    if (existing === null) window = create();
+    else if (putAway) reopen(existing);
+    else bringForward(existing);
+  }
+
+  /** La page prend ce qu'on lui propose : c'est là que le panneau s'en sépare. */
+  function accept(contents: RunEventSender): AppWindowSession | null {
+    if (offer === null) return null;
+    const { handover, settle } = offer;
+    offer = null;
+    const session = appWindowSession(handover.draft, options.handOverRun(handover.from, contents));
+    settle(true);
+    return session;
+  }
+
+  // The Dock (macOS): a click on its icon, or a launch from the Finder, brings
+  // the window back. Minimised, it would stay there with no way in from the
+  // icon. Once it is closed, an icon kept for Settings leads to them
+  // (`answerRelaunches`), not here.
   app.on("activate", () => {
     const open = current();
     if (open !== null) bringForward(open);
   });
 
   return {
-    open(handover) {
-      options.beforeOpen?.();
-      const open = current();
-      if (open !== null) {
-        bringForward(open);
-        return { moved: false };
-      }
-      const created = create();
-      window = created;
-      pending =
-        handover === undefined
-          ? null
-          : appWindowSession(
-              handover.draft,
-              options.handOverRun(handover.from, created.webContents),
-            );
-      return { moved: handover !== undefined };
+    open() {
+      show();
+    },
+    take(handover) {
+      // Un second clic avant la réponse : c'est la même demande.
+      if (offer !== null) return offer.response;
+      offer = createOffer(handover);
+      const { response } = offer;
+      const existing = kept();
+      // Neuve, ou pas encore montée, elle est vide : elle prendra le texte en
+      // se montant.
+      if (existing !== null && mounted) existing.webContents.send(IPC_CHANNELS.appWindowOffered);
+      else show();
+      return response;
     },
     pending(sender) {
-      // Une autre surface charge le même preload : elle n'obtient rien.
-      const open = current();
+      // Une autre surface charge le même preload : elle n'obtient rien. Une
+      // fenêtre fermée avant d'avoir lu son texte y a encore droit : elle le
+      // montrera en se rouvrant.
+      const open = kept();
       if (open === null) return null;
       if (open.webContents !== sender) return null;
-      const session = pending;
-      pending = null;
-      return session;
+      mounted = true;
+      return accept(sender);
+    },
+    answer(sender, hasRoom) {
+      const open = kept();
+      if (offer === null || open === null) return null;
+      if (open.webContents !== sender) return null;
+      if (!hasRoom) {
+        offer.settle(false);
+        offer = null;
+        return null;
+      }
+      show();
+      return accept(sender);
     },
     current,
   };
 }
 
-function buildAppWindow(options: AppWindowOptions): Electron.BrowserWindow {
+/** Un texte proposé, et la réponse que le panneau attend. */
+interface Offer {
+  handover: AppWindowHandover;
+  settle: (moved: boolean) => void;
+  response: Promise<WindowOpenAppResponse>;
+}
+
+function createOffer(handover: AppWindowHandover): Offer {
+  let settle: Offer["settle"] = () => undefined;
+  const response = new Promise<WindowOpenAppResponse>((resolve) => {
+    settle = (moved) => {
+      resolve({ moved });
+    };
+  });
+  return { handover, settle, response };
+}
+
+/** Où la fenêtre s'ouvre, et se rouvre : à sa taille gardée, au centre de l'écran. */
+function openingBounds(sizeFile: string): SizeOnScreen & Point {
   // L'écran du pointeur : celui de l'icône que l'on vient de cliquer, ou du
-  // panneau d'où l'on vient. L'écran principal peut être un autre moniteur.
+  // panneau d'où l'on vient. L'écran principal peut être un autre moniteur, et
+  // celui où la fenêtre était a pu être débranché.
   const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-  const size = fitAppWindowSize(readSavedSize(options.sizeFile), workArea);
+  const size = fitAppWindowSize(readSavedSize(sizeFile), workArea);
+  return { ...size, ...centerInWorkArea(size, workArea) };
+}
+
+function buildAppWindow(options: AppWindowOptions): Electron.BrowserWindow {
   const window = new BrowserWindow({
-    ...size,
-    ...centerInWorkArea(size, workArea),
-    minWidth: APP_WINDOW_MIN_SIZE.width,
-    minHeight: APP_WINDOW_MIN_SIZE.height,
+    ...openingBounds(options.sizeFile),
     resizable: true,
     show: false,
     title: app.getName(),
@@ -176,20 +309,24 @@ function buildAppWindow(options: AppWindowOptions): Electron.BrowserWindow {
 }
 
 /**
- * Devant, avec le clavier.
+ * Hors de vue, sans la détruire.
  *
- * Reqraft n'est pas forcément l'application active : un clic dans le menu de
- * l'icône ou dans le panneau ne la rend pas active sur macOS. Sans l'activer,
- * la fenêtre s'ouvrirait derrière celle que l'on utilisait.
+ * macOS laisse un écran noir quand on cache une fenêtre en plein écran : elle
+ * en sort d'abord, et se cache une fois l'animation finie, si personne ne l'a
+ * rouverte entre-temps.
  */
-function bringForward(window: Electron.BrowserWindow): void {
-  if (window.isMinimized()) window.restore();
-  if (process.platform === "darwin") app.focus({ steal: true });
-  window.show();
-  window.focus();
+function hideWindow(window: Electron.BrowserWindow, stillPutAway: () => boolean): void {
+  if (!window.isFullScreen()) {
+    window.hide();
+    return;
+  }
+  window.once("leave-full-screen", () => {
+    if (stillPutAway()) window.hide();
+  });
+  window.setFullScreen(false);
 }
 
-/** macOS : l'icône du Dock et ⌘Tab, le temps que la fenêtre est ouverte. */
+/** macOS: the Dock icon and ⌘Tab, for as long as a window is open. */
 async function showInDock(): Promise<void> {
   if (process.platform === "darwin") await app.dock?.show();
 }
@@ -201,12 +338,12 @@ async function showInDock(): Promise<void> {
  */
 const DOCK_SHOW_HIDE_GAP_MS = 1100;
 
-function hideFromDock(stillClosed: () => boolean): void {
+function hideFromDock(whenIgnored: () => void): void {
   const dock = process.platform === "darwin" ? app.dock : undefined;
   if (dock === undefined) return;
   dock.hide();
   setTimeout(() => {
-    if (stillClosed() && dock.isVisible()) dock.hide();
+    if (dock.isVisible()) whenIgnored();
   }, DOCK_SHOW_HIDE_GAP_MS);
 }
 
@@ -220,13 +357,18 @@ function readSavedSize(file: string): Size | null {
 }
 
 /**
- * Écrit d'un trait, pendant la fermeture : à la sortie de l'application, une
- * écriture laissée en attente serait coupée avec le processus.
+ * Keeps the size someone gave the window, and that one only: a small screen
+ * reduces the window as it opens, and its size would replace the one chosen on
+ * a large screen.
+ *
+ * Written in one go, while the window closes: on the way out, a write left
+ * waiting would be cut short with the process.
  */
-function keepSize(file: string, bounds: Electron.Rectangle): void {
+function keepSize(file: string, opened: Size | null, { width, height }: Size): void {
+  if (opened?.width === width && opened.height === height) return;
   try {
     mkdirSync(path.dirname(file), { recursive: true });
-    writeFileSync(file, JSON.stringify({ width: bounds.width, height: bounds.height }));
+    writeFileSync(file, JSON.stringify({ width, height }));
   } catch (error) {
     console.error("Reqraft: could not keep the window size:", error);
   }

@@ -2,7 +2,6 @@ import {
   REPROMPT_LEVEL_IDS,
   type AppWindowDraft,
   type AppWindowSession,
-  type ProfileCatalogEntry,
   type RepromptResult,
 } from "@/apps/desktop/shared/ipc-contract.js";
 import { Maximize2 } from "lucide-react";
@@ -11,12 +10,14 @@ import { useT } from "../shared/i18n.js";
 import { ipcFailureMessage } from "../shared/ipc-failure.js";
 import { ProfileSheet } from "../shared/ProfilePicker.js";
 import { ResultEditor } from "../shared/ResultEditor.js";
+import { announceCopiedByHand, takenFromResult } from "../shared/copied-result.js";
 import {
   CAPSULE_SHORTCUTS,
   formatCapsuleShortcut,
   hasPrimaryModifier,
 } from "../shared/shortcut-labels.js";
 import { Toast, useToast } from "../shared/Toast.js";
+import { existingProfile, useProfiles } from "../shared/useProfiles.js";
 import { WindowTitleBar } from "../shared/WindowTitleBar.js";
 
 type Level = (typeof REPROMPT_LEVEL_IDS)[number];
@@ -30,7 +31,9 @@ export interface PopoverAppProps {
 }
 
 /**
- * A failed run, as the panel shows it: what went wrong, then what to do.
+ * A failed run, as the panel shows it: its title, what went wrong, what to do.
+ *
+ * It stands where the result would: without the title, it read like one.
  *
  * Every next action is shown: the main process words them for a window — a
  * Settings tab or the redact action, never an `rp` command or a CLI flag.
@@ -38,6 +41,7 @@ export interface PopoverAppProps {
  * where it is.
  */
 interface Failure {
+  title?: string;
   message: string;
   nextAction?: string;
   /** A refusal over a secret: the footer offers « Redact and continue ». */
@@ -88,14 +92,19 @@ export function PopoverApp(props: Readonly<PopoverAppProps>): React.JSX.Element 
   const t = useT();
   const platform = window.reqraft.platform;
   const [input, setInput] = useState("");
-  const [profiles, setProfiles] = useState<ProfileCatalogEntry[]>([]);
-  const [profileId, setProfileId] = useState("auto");
+  const { entries: profiles, defaultProfile } = useProfiles();
+  /** The profile chosen here, or `null`: the default one, which the request does not name. */
+  const [chosenProfile, setChosenProfile] = useState<string | null>(null);
+  const profileId = existingProfile(chosenProfile, profiles);
+  const shownProfile = profileId ?? defaultProfile;
   // The list replaces the body rather than floating over it: the window is
   // 320×260 and not resizable, so an overlay would be cut off by its edge.
   const [picking, setPicking] = useState(false);
   const [level, setLevel] = useState<Level>("standard");
   const [running, setRunning] = useState(false);
   const [streamed, setStreamed] = useState("");
+  /** The run was interrupted: `streamed` is what it had already written. */
+  const [interrupted, setInterrupted] = useState(false);
   const [lastResult, setLastResult] = useState<RepromptResult | null>(null);
   /**
    * Le résultat tel qu'il a été repris, ou `null` s'il n'a pas été touché.
@@ -108,19 +117,22 @@ export function PopoverApp(props: Readonly<PopoverAppProps>): React.JSX.Element 
   const [edited, setEdited] = useState<string | null>(null);
   const [failed, setFailed] = useState<Failure | null>(null);
   const activeRunId = useRef<string | null>(null);
+  /** The interruption was asked for before the page knew which run it was. */
+  const interruptionDemandee = useRef(false);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const { toast, show: annoncer, dismiss: fermerAnnonce } = useToast();
 
-  useEffect(() => {
-    window.reqraft
-      .profileCatalog()
-      .then((catalog) => {
-        setProfiles(catalog.entries);
-      })
-      .catch(() => {
-        setProfiles([]);
-      });
-  }, []);
+  /** The text of an interrupted run, incomplete, or `null`. */
+  const partial = interrupted && streamed !== "" ? streamed : null;
+  /** Le texte qui fait foi : celui affiché, repris ou non. */
+  const finalText = edited ?? lastResult?.rewritten ?? partial ?? "";
+  const resultatVisible = !running && (lastResult !== null || partial !== null);
+  const estVide = !running && input.trim() === "" && finalText.trim() === "";
+  // Lu par une écoute posée une seule fois, au montage.
+  const videRef = useRef(estVide);
+  useLayoutEffect(() => {
+    videRef.current = estVide;
+  }, [estVide]);
 
   useEffect(() => {
     const offDelta = window.reqraft.onRunDelta((payload) => {
@@ -137,6 +149,7 @@ export function PopoverApp(props: Readonly<PopoverAppProps>): React.JSX.Element 
     const offError = window.reqraft.onRunError((payload) => {
       if (payload.runId === activeRunId.current) {
         setFailed({
+          title: payload.error.title,
           message: payload.error.message,
           nextAction: payload.error.nextAction,
           canRedactSecrets: payload.canRedactSecrets === true,
@@ -144,8 +157,10 @@ export function PopoverApp(props: Readonly<PopoverAppProps>): React.JSX.Element 
         setRunning(false);
       }
     });
+    // Interrupted here, or by closing the window: the text already received stays.
     const offCancelled = window.reqraft.onRunCancelled((payload) => {
       if (payload.runId === activeRunId.current) {
+        setInterrupted(true);
         setRunning(false);
       }
     });
@@ -158,32 +173,65 @@ export function PopoverApp(props: Readonly<PopoverAppProps>): React.JSX.Element 
   }, []);
 
   /**
-   * La fenêtre reprend ce que le panneau lui a confié, une fois, en se montant.
+   * La fenêtre reprend ce que le panneau lui a confié : une fois en se montant,
+   * puis chaque fois qu'il lui propose son texte et qu'elle est vide.
+   *
+   * L'écoute est posée avant la demande : le processus principal ne propose
+   * rien à une fenêtre qui n'a pas encore demandé sa reprise.
    *
    * Sans garde de démontage : la reprise est consommée par la demande elle-même,
    * et l'abandonner pour un démontage la perdrait pour de bon.
    */
   useEffect(() => {
-    if (!inWindow) return;
-    const reprendre = (session: AppWindowSession): void => {
+    if (!inWindow) return undefined;
+    const reprendre = (session: AppWindowSession | null): void => {
+      if (session === null) return;
+      activeRunId.current = session.result?.runId ?? null;
       setInput(session.input);
-      setProfileId(session.profileId);
+      setChosenProfile(session.profileId ?? null);
       setLevel(session.level);
-      if (session.result !== undefined) {
-        activeRunId.current = session.result.runId;
-        setLastResult(session.result.result);
-        setEdited(session.result.edited ?? null);
-      }
+      setStreamed(session.result?.partial ?? "");
+      setInterrupted(session.result?.partial !== undefined);
+      setFailed(null);
+      setLastResult(session.result?.result ?? null);
+      setEdited(session.result?.edited ?? null);
+      setPicking(false);
     };
-    window.reqraft
-      .appWindowPending()
-      .then((session) => {
-        if (session !== null) reprendre(session);
-      })
-      .catch((reason: unknown) => {
-        setFailed({ message: ipcFailureMessage(reason) });
-      });
+    const signaler = (reason: unknown): void => {
+      setFailed({ message: ipcFailureMessage(reason) });
+    };
+    const offOffered = window.reqraft.onAppWindowOffered(() => {
+      window.reqraft.answerAppWindowOffer(videRef.current).then(reprendre).catch(signaler);
+    });
+    window.reqraft.appWindowPending().then(reprendre).catch(signaler);
+    return offOffered;
   }, [inWindow]);
+
+  const signalerEchec = useCallback(() => {
+    annoncer(t("settings.remedy.actionFailed"), "error");
+  }, [annoncer, t]);
+
+  const arreter = useCallback(
+    (runId: string) => {
+      window.reqraft.cancelReprompt(runId).catch(signalerEchec);
+    },
+    [signalerEchec],
+  );
+
+  const ouvrirReglages = useCallback(() => {
+    window.reqraft.openSettings().catch(signalerEchec);
+  }, [signalerEchec]);
+
+  /**
+   * Interrupts the run in progress, the way the capsule does.
+   *
+   * The main process may not have said yet which run this is: the request then
+   * leaves with its answer, or the button would do nothing.
+   */
+  const interrompre = useCallback(() => {
+    interruptionDemandee.current = true;
+    if (activeRunId.current !== null) arreter(activeRunId.current);
+  }, [arreter]);
 
   const lancer = useCallback(
     (redactSecrets: boolean) => {
@@ -200,7 +248,9 @@ export function PopoverApp(props: Readonly<PopoverAppProps>): React.JSX.Element 
       // précédent, ou sa reprise, ferait copier un texte que plus rien à l'écran
       // ne montre — et laisserait l'ancien résultat sous un écran d'erreur.
       activeRunId.current = null;
+      interruptionDemandee.current = false;
       setStreamed("");
+      setInterrupted(false);
       setFailed(null);
       setLastResult(null);
       setEdited(null);
@@ -208,19 +258,20 @@ export function PopoverApp(props: Readonly<PopoverAppProps>): React.JSX.Element 
       window.reqraft
         .startReprompt({
           input,
-          profileId,
+          ...(profileId === null ? {} : { profileId }),
           level,
           ...(redactSecrets ? { redactSecrets: true } : {}),
         })
         .then(({ runId }) => {
           activeRunId.current = runId;
+          if (interruptionDemandee.current) arreter(runId);
         })
         .catch((reason: unknown) => {
           setRunning(false);
           setFailed({ message: ipcFailureMessage(reason) });
         });
     },
-    [annoncer, input, profileId, level, running, t],
+    [annoncer, arreter, input, profileId, level, running, t],
   );
 
   const run = useCallback(() => {
@@ -233,25 +284,34 @@ export function PopoverApp(props: Readonly<PopoverAppProps>): React.JSX.Element 
    *
    * Quand la fenêtre les a pris, le panneau les laisse : deux copies du même
    * texte divergeraient à la première frappe, et le résultat appartient
-   * désormais au run de la fenêtre. Déjà ouverte, la fenêtre garde le sien, et
-   * le panneau le sien. Pendant une génération le bouton attend : le texte
-   * reçu arrive ici, pas là-bas.
+   * désormais au run de la fenêtre. Quand elle a déjà quelque chose, elle garde
+   * le sien et le panneau le sien, en le disant : resté muet, le bouton aurait
+   * l'air en panne. Un panneau vide, lui, n'a rien à garder, et la montre.
+   * Pendant une génération le bouton attend : le texte reçu arrive ici, pas
+   * là-bas.
    */
   const continuerEnFenetre = useCallback(() => {
     if (running) return;
+    const vide = estVide;
     const draft: AppWindowDraft = {
       input,
-      profileId,
+      ...(profileId === null ? {} : { profileId }),
       level,
       ...(edited === null ? {} : { edited }),
     };
     window.reqraft
       .openAppWindow(draft)
-      .then(({ moved }) => {
-        if (!moved) return;
+      .then(async ({ moved }) => {
+        if (!moved) {
+          if (vide) await window.reqraft.openAppWindow();
+          else annoncer(t("popover.windowBusy"), "warning");
+          return;
+        }
         activeRunId.current = null;
-        setInput("");
+        // Écrit pendant que la fenêtre se chargeait, un texte reste ici.
+        setInput((current) => (current === input ? "" : current));
         setStreamed("");
+        setInterrupted(false);
         setFailed(null);
         setLastResult(null);
         setEdited(null);
@@ -259,7 +319,7 @@ export function PopoverApp(props: Readonly<PopoverAppProps>): React.JSX.Element 
       .catch((reason: unknown) => {
         annoncer(ipcFailureMessage(reason), "error");
       });
-  }, [annoncer, edited, input, level, profileId, running]);
+  }, [annoncer, edited, estVide, input, level, profileId, running, t]);
 
   /**
    * Le texte à copier, ou `undefined` s'il n'a pas été repris.
@@ -269,7 +329,7 @@ export function PopoverApp(props: Readonly<PopoverAppProps>): React.JSX.Element 
    */
   const copier = useCallback(() => {
     const runId = activeRunId.current;
-    if (runId === null || lastResult === null) {
+    if (runId === null || !resultatVisible) {
       return;
     }
     if (edited !== null && edited.trim() === "") {
@@ -287,7 +347,7 @@ export function PopoverApp(props: Readonly<PopoverAppProps>): React.JSX.Element 
       .catch(() => {
         annoncer(t("clipboard.copyFailed"), "error");
       });
-  }, [annoncer, edited, lastResult, t]);
+  }, [annoncer, edited, resultatVisible, t]);
 
   /**
    * Les raccourcis du panneau, posés sur la fenêtre plutôt que sur un champ.
@@ -301,6 +361,12 @@ export function PopoverApp(props: Readonly<PopoverAppProps>): React.JSX.Element 
    */
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
+      // Interrupting waits for nothing else, the list of profiles included.
+      if (running && event.key === "." && hasPrimaryModifier(event, platform)) {
+        event.preventDefault();
+        interrompre();
+        return;
+      }
       // La feuille des profils a ses propres touches, et remplace le corps.
       if (picking) return;
       const cible = document.activeElement;
@@ -326,7 +392,7 @@ export function PopoverApp(props: Readonly<PopoverAppProps>): React.JSX.Element 
     return () => {
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [copier, picking, platform, run]);
+  }, [copier, interrompre, picking, platform, run, running]);
 
   /**
    * Une génération est une nouvelle lecture : elle commence par son début.
@@ -339,10 +405,7 @@ export function PopoverApp(props: Readonly<PopoverAppProps>): React.JSX.Element 
     if (contentRef.current !== null) contentRef.current.scrollTop = 0;
   }, [lastResult, running]);
 
-  const selectedProfile = profiles.find((entry) => entry.id === profileId);
-  /** Le texte qui fait foi : celui affiché, repris ou non. */
-  const finalText = edited ?? lastResult?.rewritten ?? "";
-  const resultatVisible = !running && lastResult !== null;
+  const selectedProfile = profiles.find((entry) => entry.id === shownProfile);
   // Dans la fenêtre, la place du résultat existe avant lui : vide, elle dit ce
   // qui viendra s'y poser, au lieu d'une moitié de fenêtre muette.
   const attenteVisible = inWindow && !running && failed === null && !resultatVisible;
@@ -354,19 +417,20 @@ export function PopoverApp(props: Readonly<PopoverAppProps>): React.JSX.Element 
         {titleBar}
         <ProfileSheet
           entries={profiles}
-          selectedId={profileId}
+          selectedId={shownProfile}
           onSelect={(id) => {
             // Volontairement sans relance, contrairement à la capsule : ici le
             // profil se choisit avant d'écrire, et relancer jetterait le
             // résultat que l'on est peut-être en train de corriger.
-            setProfileId(id);
+            setChosenProfile(id);
             setPicking(false);
           }}
           onClose={() => {
             setPicking(false);
           }}
-          onManage={() => void window.reqraft.openSettings()}
+          onManage={ouvrirReglages}
         />
+        <Toast toast={toast} onDismiss={fermerAnnonce} />
         <footer className="popover-footer">
           <span>
             <kbd>↑↓</kbd> {t("popover.browse")} · <kbd>⏎</kbd> {t("popover.choose")} ·{" "}
@@ -377,8 +441,17 @@ export function PopoverApp(props: Readonly<PopoverAppProps>): React.JSX.Element 
     );
   }
 
+  const takeByHand = (event: React.ClipboardEvent): void => {
+    const taken = takenFromResult(event.target);
+    if (taken !== null) announceCopiedByHand(taken);
+  };
+
   return (
-    <main className={inWindow ? "popover popover-window" : "popover"}>
+    <main
+      className={inWindow ? "popover popover-window" : "popover"}
+      onCopy={takeByHand}
+      onCut={takeByHand}
+    >
       {titleBar}
       <div className="popover-input-zone">
         <textarea
@@ -405,7 +478,7 @@ export function PopoverApp(props: Readonly<PopoverAppProps>): React.JSX.Element 
             setPicking(true);
           }}
         >
-          {selectedProfile?.name ?? profileId}
+          {selectedProfile?.name ?? shownProfile}
         </button>
         <button
           type="button"
@@ -454,6 +527,7 @@ export function PopoverApp(props: Readonly<PopoverAppProps>): React.JSX.Element 
 
         {failed !== null && (
           <div className="popover-section" role="alert">
+            <div className="error-title">× {failed.title ?? t("capsule.error")}</div>
             <p className="error-detail">{failed.message}</p>
             {failed.nextAction !== undefined && (
               <p className="error-detail muted">{failed.nextAction}</p>
@@ -463,7 +537,11 @@ export function PopoverApp(props: Readonly<PopoverAppProps>): React.JSX.Element 
 
         {resultatVisible && (
           <div className="popover-section">
-            <div className="popover-label">{t("popover.lastResult")}</div>
+            {partial === null ? (
+              <div className="popover-label">{t("popover.lastResult")}</div>
+            ) : (
+              <p className="popover-partial muted">{t("capsule.partialResult")}</p>
+            )}
             <ResultEditor
               value={finalText}
               label={t("popover.resultLabel")}
@@ -501,15 +579,27 @@ export function PopoverApp(props: Readonly<PopoverAppProps>): React.JSX.Element 
         )}
         {/* Le popover s'ouvre à la souris : son action principale doit s'y
             prendre aussi, pas seulement au clavier. */}
-        <button type="button" className="capsule-key popover-reformulate" onClick={run}>
-          <kbd>{formatCapsuleShortcut(CAPSULE_SHORTCUTS.submit, platform)}</kbd>
-          {t("capsule.reformulate")}
-        </button>
         <button
           type="button"
-          className="popover-settings"
-          onClick={() => void window.reqraft.openSettings()}
+          className="capsule-key popover-reformulate"
+          onClick={(event) => {
+            if (!running) {
+              run();
+              return;
+            }
+            // The second click of a double-click was meant for "rewrite".
+            if (event.detail !== 2) interrompre();
+          }}
         >
+          <kbd>
+            {formatCapsuleShortcut(
+              running ? CAPSULE_SHORTCUTS.interrupt : CAPSULE_SHORTCUTS.submit,
+              platform,
+            )}
+          </kbd>
+          {t(running ? "capsule.interrupt" : "capsule.reformulate")}
+        </button>
+        <button type="button" className="popover-settings" onClick={ouvrirReglages}>
           {t("popover.settings")}
         </button>
       </footer>

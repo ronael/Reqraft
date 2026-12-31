@@ -1,5 +1,7 @@
-import { BrowserWindow } from "electron";
+import { BrowserWindow, screen } from "electron";
 import { t } from "../i18n.js";
+import { bringForward } from "./bring-forward.js";
+import { sizeOnScreen, type Size } from "./placement.js";
 
 /**
  * Onboarding window: what someone sees when they installed the application and
@@ -11,8 +13,8 @@ import { t } from "../i18n.js";
  * handful of questions in one column, and giving it the settings' width would
  * leave the form stranded in empty space.
  */
-export const ONBOARDING_WIDTH = 680;
-export const ONBOARDING_HEIGHT = 600;
+const ONBOARDING_SIZE: Size = { width: 680, height: 600 };
+const ONBOARDING_MIN_SIZE: Size = { width: 560, height: 520 };
 
 export interface OnboardingWindowOptions {
   preloadPath: string;
@@ -23,10 +25,7 @@ export interface OnboardingWindowOptions {
 
 export function createOnboardingWindow(options: OnboardingWindowOptions): Electron.BrowserWindow {
   const window = new BrowserWindow({
-    width: ONBOARDING_WIDTH,
-    height: ONBOARDING_HEIGHT,
-    minWidth: 560,
-    minHeight: 520,
+    ...sizeOnScreen(ONBOARDING_SIZE, ONBOARDING_MIN_SIZE, screen.getPrimaryDisplay().workArea),
     resizable: true,
     show: false,
     title: t("main.onboardingTitle"),
@@ -43,10 +42,42 @@ export function createOnboardingWindow(options: OnboardingWindowOptions): Electr
   });
 
   window.once("ready-to-show", () => {
-    window.show();
-    window.focus();
+    bringForward(window);
   });
 
   void window.loadURL(options.devServerUrl ?? options.rendererUrl);
   return window;
+}
+
+/** The setup window, one at a time. It also carries the discovery of the app. */
+export interface OnboardingOpener {
+  /** Opens it, straight on the discovery when asked, or brings it back as it is. */
+  readonly open: (onDiscovery?: boolean) => void;
+  /** The open window, or null. */
+  readonly current: () => Electron.BrowserWindow | null;
+}
+
+export function createOnboardingOpener(
+  preloadPath: string,
+  urls: (
+    params?: Readonly<Record<string, string>>,
+  ) => Pick<OnboardingWindowOptions, "rendererUrl" | "devServerUrl">,
+): OnboardingOpener {
+  let window: Electron.BrowserWindow | null = null;
+  return {
+    open: (onDiscovery = false) => {
+      if (window !== null && !window.isDestroyed()) {
+        bringForward(window);
+        return;
+      }
+      window = createOnboardingWindow({
+        preloadPath,
+        ...urls(onDiscovery ? { tour: "1" } : undefined),
+      });
+      window.on("closed", () => {
+        window = null;
+      });
+    },
+    current: () => window,
+  };
 }
