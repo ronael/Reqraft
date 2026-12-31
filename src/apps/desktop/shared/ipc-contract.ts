@@ -1145,6 +1145,8 @@ export interface OnboardingCompleteResponse {
 export interface RunDeltaPayload {
   runId: string;
   chunk: string;
+  /** `chunk` is the whole text so far, and takes the place of what was shown. */
+  replaces?: true;
 }
 
 export interface RunDonePayload {

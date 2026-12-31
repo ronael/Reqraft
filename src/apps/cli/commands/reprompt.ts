@@ -35,7 +35,7 @@ import { formatDiff } from "@/apps/cli/ui/result-view.js";
 import { serializeJsonError, serializeJsonSuccess } from "@/apps/cli/presentation/json-contract.js";
 import { normalizeReqraftError, ReqraftError } from "@/core/errors.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
-import { formatUiError } from "@/shared/errors.js";
+import { formatErrorLine, formatUiError } from "@/shared/errors.js";
 import { currentShellEnvironment } from "@/shell/detector.js";
 
 export interface RepromptCliOptions {
@@ -132,7 +132,7 @@ function reportFatalError(
   provider: string,
   t: Translator,
 ): number {
-  output.error(`${t("common.error")} : ${formatUiError(error, provider, t)}`);
+  output.error(formatErrorLine(formatUiError(error, provider, t), t));
   if (verbose && error instanceof ReqraftError && error.detail) {
     output.error(error.detail);
   }
@@ -497,14 +497,14 @@ export function formatExplain(
 ): string {
   const color = options.color ?? false;
   const bullet = options.unicode === false ? ">" : "›";
-  const lines = [`${ansi(t("explain.changes"), ANSI.boldAccent, color)} :`];
+  const lines = [t("common.label", { label: ansi(t("explain.changes"), ANSI.boldAccent, color) })];
   for (const change of result.changes) {
     lines.push(`${ansi(bullet, ANSI.accent, color)} ${change}`);
   }
   const signals = visibleQualitySignals(result.quality);
   if (signals.length > 0) {
     lines.push("");
-    lines.push(`${ansi(t("explain.warnings"), ANSI.warning, color)} :`);
+    lines.push(t("common.label", { label: ansi(t("explain.warnings"), ANSI.warning, color) }));
     for (const signal of signals) {
       lines.push(`${ansi("!", ANSI.warning, color)} ${describeQualitySignal(signal, t)}`);
     }

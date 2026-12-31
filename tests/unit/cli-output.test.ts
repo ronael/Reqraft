@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { formatExplain, formatQuality, formatStats } from "@/apps/cli/commands/reprompt.js";
 import { formatDiff } from "@/apps/cli/ui/result-view.js";
 import type { RepromptResult } from "@/core/types.js";
+import { createTranslator } from "@/i18n/translate.js";
 
 function makeResult(overrides: Partial<RepromptResult> = {}): RepromptResult {
   return {
@@ -32,6 +33,20 @@ describe("CLI output formatting", () => {
 
     expect(output).toContain("\u001b[1;38;2;167;139;250mModifications\u001b[0m");
     expect(output).toContain("\u001b[38;2;167;139;250m›\u001b[0m Clarification du périmètre");
+  });
+
+  it("writes the headings of an explanation as English does", () => {
+    const result = makeResult({
+      changes: ["Scope made clear"],
+      quality: {
+        status: "review",
+        signals: [{ code: "model_warning", severity: "warning", detail: "No deadline given." }],
+      },
+    });
+
+    expect(formatExplain(result, { unicode: false }, createTranslator("en"))).toBe(
+      "Changes:\n> Scope made clear\n\nWarnings:\n! No deadline given.",
+    );
   });
 
   it("separates stats labels from their values while keeping plain text pipeable", () => {

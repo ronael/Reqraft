@@ -96,6 +96,38 @@ describe("le verdict détaillé", () => {
   });
 });
 
+describe("un texte entouré de lignes vides", () => {
+  // Un paragraphe sélectionné entier emporte souvent son saut de ligne.
+  const SELECTION = `\n${DEFAULT_CAPTURE_TEXT}\n\n`;
+
+  it("se montre sans elles, et part comme il a été sélectionné", async () => {
+    const harness = monterCapsule({ capture: { text: SELECTION, sourceApp: "Notes" } });
+    await arriveAuResultat(harness, MODEL_TEXT);
+
+    expect(champPrompt().value).toBe(DEFAULT_CAPTURE_TEXT);
+    // C'est ce double du texte qui donne sa hauteur au champ.
+    expect(champPrompt().parentElement?.dataset.replicatedValue).toBe(DEFAULT_CAPTURE_TEXT);
+    expect(harness.bridge.startReprompt).toHaveBeenCalledWith({
+      input: SELECTION,
+      level: "standard",
+    });
+  });
+
+  it("montre la ligne que l'on y ouvre, et relance avec elle", async () => {
+    const harness = monterCapsule({ capture: { text: SELECTION, sourceApp: "Notes" } });
+    await arriveAuResultat(harness, MODEL_TEXT);
+
+    await harness.user.type(champPrompt(), "{Enter}avec les chiffres{Enter}");
+    expect(champPrompt().value).toBe(`${DEFAULT_CAPTURE_TEXT}\navec les chiffres\n`);
+
+    await harness.user.click(commande(EN["capsule.rerun"]));
+    expect(harness.bridge.startReprompt).toHaveBeenLastCalledWith({
+      input: `\n${DEFAULT_CAPTURE_TEXT}\navec les chiffres\n\n\n`,
+      level: "standard",
+    });
+  });
+});
+
 describe("le prompt de départ modifié", () => {
   it("est celui que la relance envoie", async () => {
     const harness = monterCapsule();
@@ -445,6 +477,24 @@ describe("les raccourcis pendant l'édition", () => {
     await waitFor(() => {
       expect(champResultat().value).toBe(EDITED_TEXT);
     });
+  });
+});
+
+describe("le texte qui arrive", () => {
+  it("repart du début quand le processus principal le reprend", async () => {
+    const harness = monterCapsule();
+    await waitFor(() => {
+      expect(harness.bridge.startReprompt).toHaveBeenCalledTimes(1);
+    });
+    const runId = harness.dernierRunId();
+
+    harness.push.delta({ runId, chunk: "npm test\n" });
+    await screen.findByText(/npm test/);
+    harness.push.delta({ runId, chunk: "```\nnpm test\n```\nTrouve", replaces: true });
+    harness.push.delta({ runId, chunk: " pourquoi." });
+
+    const recu = await screen.findByText(/Trouve pourquoi\./);
+    expect(recu.textContent).toBe("```\nnpm test\n```\nTrouve pourquoi.");
   });
 });
 

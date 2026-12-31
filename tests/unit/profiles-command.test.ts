@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { commandName } from "@/i18n/command-name.js";
+import { createTranslator } from "@/i18n/translate.js";
 import { runProfilesAdd, runProfilesRemove } from "@/apps/cli/commands/profiles.js";
 import { loadProfileCatalog, resetProfileCatalog } from "@/profiles/catalog.js";
 import { getProfile } from "@/profiles/registry.js";
@@ -109,6 +110,33 @@ describe("rp profiles add — interactive wizard", () => {
     });
     // Usable immediately, without restarting the process.
     expect(getProfile("support-client")?.name).toBe("Support client");
+  });
+
+  // French puts a space before the colon, English does not. "!!!" gives no
+  // identifier to suggest, which is a question of its own.
+  it.each([
+    { locale: "en", name: "Support client", ending: /[^ ]: $/ },
+    { locale: "en", name: "!!!", ending: /[^ ]: $/ },
+    { locale: "fr", name: "Support client", ending: /[^ ] : $/ },
+  ] as const)("ends its questions as $locale does, for $name", async (asked) => {
+    const answer = scriptedAnswers([asked.name, ...VALID_ANSWERS.slice(1)]);
+    const questions: string[] = [];
+
+    await runProfilesAdd(
+      {
+        interactive: true,
+        ask: (question) => {
+          questions.push(question);
+          return answer(question);
+        },
+        output: captureOutput().output,
+        profilesDir,
+      },
+      createTranslator(asked.locale),
+    );
+
+    expect(questions).toHaveLength(VALID_ANSWERS.length);
+    for (const question of questions) expect(question).toMatch(asked.ending);
   });
 
   it("asks again after an invalid identifier", async () => {

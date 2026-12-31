@@ -52,14 +52,14 @@ export function formatExplain(
   result: Pick<RepromptResult, "changes"> & Partial<Pick<RepromptResult, "quality">>,
   t: Translator = DEFAULT_TRANSLATOR,
 ): string {
-  const lines = [`${t("explain.changes")} :`];
+  const lines = [t("common.label", { label: t("explain.changes") })];
   for (const change of result.changes) {
     lines.push(`- ${change}`);
   }
   const signals = result.quality === undefined ? [] : visibleQualitySignals(result.quality);
   if (signals.length > 0) {
     lines.push("");
-    lines.push(`${t("explain.warnings")} :`);
+    lines.push(t("common.label", { label: t("explain.warnings") }));
     for (const signal of signals) {
       lines.push(`- ${describeQualitySignal(signal, t)}`);
     }

@@ -5,6 +5,7 @@ import {
   formatInitPrompt,
   formatInitStatus,
 } from "@/apps/cli/ui/init-format.js";
+import { createTranslator } from "@/i18n/translate.js";
 
 const COLOR = { color: true, unicode: true } as const;
 
@@ -27,6 +28,9 @@ describe("init visual hierarchy", () => {
   it("keeps defaults visible in prompts and reserves status colours", () => {
     expect(formatInitPrompt("Ton choix", "2", COLOR)).toContain(
       "Ton choix \u001b[2m(2)\u001b[0m : ",
+    );
+    expect(formatInitPrompt("Your choice", "2", {}, createTranslator("en"))).toBe(
+      "Your choice (2): ",
     );
     expect(formatInitStatus("Clé détectée", "success", COLOR)).toContain(
       "\u001b[38;2;52;211;153m✓ Clé détectée\u001b[0m",

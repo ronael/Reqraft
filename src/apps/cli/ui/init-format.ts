@@ -1,5 +1,8 @@
+import { createTranslator, type Translator } from "@/i18n/translate.js";
 import { ansi, ANSI, type AnsiStyleOptions } from "./ansi.js";
 import { getSymbols } from "./theme/symbols.js";
+
+const DEFAULT_TRANSLATOR = createTranslator("fr");
 
 export type InitStatusTone = "success" | "warning" | "error" | "info";
 
@@ -42,10 +45,12 @@ export function formatInitPrompt(
   label: string,
   defaultValue: string,
   options: AnsiStyleOptions = {},
+  t: Translator = DEFAULT_TRANSLATOR,
 ): string {
   const defaultLabel = `(${defaultValue})`;
   const hint = defaultValue ? ` ${ansi(defaultLabel, ANSI.dim, options.color)}` : "";
-  return `${label}${hint} : `;
+  const question = t("common.label", { label: `${label}${hint}` });
+  return `${question} `;
 }
 
 export function formatInitStatus(

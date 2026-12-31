@@ -81,6 +81,10 @@ Only a 401 means that the key is refused (`provider.authentication_failed`). A
 403 (`provider.access_denied`) can come from what the key may do, but also from
 a country, a text or a budget that the provider does not accept.
 
+OpenAI answers with either status to a key restricted to other requests. Both are
+then `provider.access_denied`, with the reason `missing-permission`. The check of
+a key accepts that refusal: the provider knows the key.
+
 Cancellation and the generation timeout stay with the engine, which reads its
 own signals. One limit is not the engine's: `fetch` gives up on a connection
 that stays silent for five minutes, whatever the request's signal allows. Bun

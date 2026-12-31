@@ -483,7 +483,7 @@ function CapsuleSession(props: Readonly<CapsuleSessionProps>): React.JSX.Element
         if (streamedRef.current === "") {
           dispatch("first-chunk");
         }
-        setStreamedBoth((previous) => previous + payload.chunk);
+        setStreamedBoth((previous) => (payload.replaces ? "" : previous) + payload.chunk);
       }
     });
     const offDone = window.reqraft.onRunDone((payload) => {
