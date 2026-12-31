@@ -26,7 +26,7 @@ const { FakeWindow, created } = vi.hoisted(() => {
     visible = false;
     readonly loadURL = vi.fn(() => Promise.resolve());
     readonly setVisibleOnAllWorkspaces = vi.fn();
-    readonly webContents = { isDevToolsOpened: () => false };
+    readonly webContents = { isDevToolsOpened: () => false, isCrashed: () => false };
 
     constructor() {
       windows.push(this);

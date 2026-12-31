@@ -384,6 +384,19 @@ describe.each(["panel", "window"] as const)("une génération interrompue (%s)",
     });
   });
 
+  it("garde le texte repris depuis le début par le processus principal", async () => {
+    const harness = await monterPopover({ layout });
+    await commenceARecevoir(harness, PROMPT, "npm test");
+    act(() => {
+      const runId = harness.dernierRunId();
+      harness.push.delta({ runId, chunk: "```\nnpm test\n```\nTrouve", replaces: true });
+      harness.push.delta({ runId, chunk: " pourquoi." });
+    });
+    interrompu(harness);
+
+    expect(champResultat().value).toBe("```\nnpm test\n```\nTrouve pourquoi.");
+  });
+
   it("repart de rien à la génération suivante", async () => {
     const harness = await monterPopover({ layout });
     await commenceARecevoir(harness, PROMPT, RECU);

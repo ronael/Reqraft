@@ -59,17 +59,21 @@ function looksLikeEnvelope(trimmed: string): boolean {
 }
 
 /**
- * The prose so far, without the fence around it.
+ * The prose so far, without the fence around it, as `stripMarkdownFences` does.
  *
- * `stripMarkdownFences` takes it off the result too, unless another fence comes
- * further on: only the end tells, and nothing shown can be taken back.
+ * Another fence with text after it tells that the first one belongs to the
+ * text: its line, left out until then, comes back.
  */
 function proseSoFar(partial: string): string {
   const trimmed = partial.trimStart();
-  const [firstLine] = WRAPPER_FIRST_LINE.exec(trimmed) ?? [];
-  if (firstLine === undefined) return partial;
+  const [firstLine, fence] = WRAPPER_FIRST_LINE.exec(trimmed) ?? [];
+  if (firstLine === undefined || fence === undefined) return partial;
 
-  const body = trimmed.slice(firstLine.length).trimStart();
+  const inside = trimmed.slice(firstLine.length);
+  const nextFence = inside.indexOf(fence);
+  if (nextFence !== -1 && /[^`\s]/.test(inside.slice(nextFence))) return trimmed;
+
+  const body = inside.trimStart();
   // A line of backticks may close the fence: it waits for what follows.
   const lastLine = body.trimEnd().lastIndexOf("\n") + 1;
   return /^`+\s*$/.test(body.slice(lastLine)) ? body.slice(0, lastLine) : body;

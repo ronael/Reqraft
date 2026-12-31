@@ -107,6 +107,9 @@ describe("result view formatting", () => {
         "- Ambiguïté conservée.",
       ].join("\n"),
     );
+    expect(formatExplain(result, createTranslator("en")).split("\n")).toEqual(
+      expect.arrayContaining(["Changes:", "Warnings:"]),
+    );
   });
 });
 

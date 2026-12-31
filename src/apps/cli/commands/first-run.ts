@@ -894,7 +894,7 @@ async function askCustomHeaders(
   const savedNames = Object.keys(saved ?? {}).join(", ");
   for (;;) {
     const answer = await io.question(
-      formatInitPrompt(io.t("init.customHeaders"), savedNames, io.visual),
+      formatInitPrompt(io.t("init.customHeaders"), savedNames, io.visual, io.t),
     );
     if (!answer) {
       return saved;
@@ -968,7 +968,7 @@ async function askMenu(
 
   for (;;) {
     const answer = await io.question(
-      formatInitPrompt(io.t("init.yourChoice"), String(defaultIndex + 1), io.visual),
+      formatInitPrompt(io.t("init.yourChoice"), String(defaultIndex + 1), io.visual, io.t),
     );
     if (!answer) {
       return defaultIndex;
@@ -984,7 +984,7 @@ async function askMenu(
 async function askConfirm(io: InitIo, question: string, defaultValue: boolean): Promise<boolean> {
   const suffix = io.t(defaultValue ? "init.yesByDefault" : "init.noByDefault");
   for (;;) {
-    const answer = await io.question(formatInitPrompt(question, suffix, io.visual));
+    const answer = await io.question(formatInitPrompt(question, suffix, io.visual, io.t));
     if (!answer) {
       return defaultValue;
     }
@@ -1014,6 +1014,6 @@ async function askValidText(io: InitIo, asked: ValidTextQuestion): Promise<strin
 }
 
 async function askText(io: InitIo, question: string, defaultValue: string): Promise<string> {
-  const answer = await io.question(formatInitPrompt(question, defaultValue, io.visual));
+  const answer = await io.question(formatInitPrompt(question, defaultValue, io.visual, io.t));
   return answer ? answer : defaultValue;
 }

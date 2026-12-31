@@ -7,7 +7,7 @@ import type { ProviderAdapter, ProviderHealth } from "@/core/types.js";
 import { resolveProfile } from "@/profiles/registry.js";
 import { createProvider } from "@/providers/registry.js";
 import { hydrateCredentials, isCredentialStored, type StoredKeyCheck } from "@/auth/credentials.js";
-import { formatUiError } from "@/shared/errors.js";
+import { formatErrorLine, formatUiError } from "@/shared/errors.js";
 import { printKeyValue, printScreen } from "@/shared/terminal/text.js";
 import {
   getProviderEnvName,
@@ -93,7 +93,7 @@ export async function runDoctor(
   output.log("");
   for (const problem of problems) {
     output.error(
-      `${t("common.error")} : ${formatUiError(problem, config?.defaultProvider ?? "config", t)}`,
+      formatErrorLine(formatUiError(problem, config?.defaultProvider ?? "config", t), t),
     );
   }
   return normalizeReqraftError(problems[0]).exitCode;

@@ -4013,7 +4013,12 @@ kbd {
   gap: 8px;
 }
 
-@media (max-height: 560px) {
+/*
+ * Lower than the default window, as a framed one is on Windows from the start:
+ * the header makes room for the scene. Lower still, the scene is drawn smaller,
+ * or one of its windows would cover the request or the shortcut it is about.
+ */
+@media (max-height: 599px) {
   .onboarding-tour {
     padding-top: 10px;
     padding-bottom: 8px;
@@ -4047,6 +4052,24 @@ kbd {
   .onboarding-tour-header > p:last-child {
     margin-top: 3px;
     line-height: 15px;
+  }
+}
+
+@media (max-height: 560px) {
+  .onboarding-tour-scene-content {
+    zoom: 0.8;
+  }
+}
+
+@media (max-height: 505px) {
+  .onboarding-tour-icon {
+    display: none;
+  }
+}
+
+@media (max-height: 460px) {
+  .onboarding-tour-scene-content {
+    zoom: 0.68;
   }
 }
 

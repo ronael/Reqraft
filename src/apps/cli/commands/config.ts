@@ -18,7 +18,7 @@ import {
 import { AUTO_PROFILE_ID } from "@/profiles/profile-ids.js";
 import { getProfile, listProfiles } from "@/profiles/registry.js";
 import { OPENAI_COMPATIBLE_PROVIDER_ID } from "@/providers/catalog.js";
-import { formatUiError } from "@/shared/errors.js";
+import { formatErrorLine, formatUiError } from "@/shared/errors.js";
 import { describeModelMismatch } from "./model-mismatch.js";
 
 interface ConfigOutput {
@@ -54,7 +54,7 @@ export async function runConfig(
         return EXIT_CODES.INVALID_INPUT;
     }
   } catch (error) {
-    output.error(`${t("common.error")} : ${formatUiError(error, "config", t)}`);
+    output.error(formatErrorLine(formatUiError(error, "config", t), t));
     return EXIT_CODES.INVALID_CONFIGURATION;
   }
 }

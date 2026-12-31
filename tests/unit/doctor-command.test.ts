@@ -166,7 +166,7 @@ describe("rp doctor, when no request can succeed", () => {
     async (_what, config, message, exitCode) => {
       const { code, report, errors } = await diagnose(config);
 
-      expect(errors).toEqual([expect.stringContaining(`Error : ${message}`)]);
+      expect(errors).toEqual([expect.stringContaining(`Error: ${message}`)]);
       expect(code).toBe(exitCode);
       expect(report).toContain("Mock                 : OK");
     },
@@ -220,7 +220,7 @@ describe("rp doctor, when no request can succeed", () => {
     });
 
     expect(errors).toEqual([
-      "Error : This version of Reqraft cannot read defaultProvider in the configuration file: /home/reqraft/config.json.",
+      "Error: This version of Reqraft cannot read defaultProvider in the configuration file: /home/reqraft/config.json.",
     ]);
     expect(code).toBe(EXIT_CODES.INVALID_CONFIGURATION);
     expect(report).toContain("/home/reqraft/config.json");

@@ -15,6 +15,7 @@ import { EXIT_CODES } from "@/utils/exit-codes.js";
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("secure credentials", () => {
@@ -91,6 +92,48 @@ describe("secure credentials", () => {
     expect(setCredential).toHaveBeenCalledWith("openai", "sk-live-redacted-value");
     expect(writes).toEqual(["Vérification de la clé… "]);
     expect(logs.join("\n")).toContain("OPENAI_API_KEY est déjà définie");
+  });
+
+  // The check asks for the list of models. A key restricted to writing cannot
+  // read it, and rewrites all the same.
+  const RESTRICTED = "You have insufficient permissions for this operation.";
+  it.each([
+    { status: 401, error: { message: RESTRICTED, code: "missing_scope" }, stored: true },
+    { status: 403, error: { message: RESTRICTED, code: "missing_scope" }, stored: true },
+    { status: 401, error: { message: RESTRICTED, code: null }, stored: true },
+    { status: 403, error: RESTRICTED, stored: true },
+    {
+      status: 401,
+      error: { message: "Incorrect API key.", code: "invalid_api_key" },
+      stored: false,
+    },
+    {
+      status: 403,
+      error: {
+        message: "Country, region, or territory not supported",
+        code: "unsupported_country_region_territory",
+      },
+      stored: false,
+    },
+  ])("stores a key only when OpenAI knows it: $status, $error", async (answer) => {
+    const { status, error, stored } = answer;
+    const refusal = JSON.stringify({ error });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(new Response(refusal, { status }))),
+    );
+    const setCredential = vi.fn().mockResolvedValue(undefined);
+
+    const attempt = login("openai", {
+      env: {},
+      output: { log: vi.fn(), write: vi.fn() },
+      readSecret: () => Promise.resolve("sk-redacted-value"),
+      setCredential,
+    });
+
+    if (stored) await attempt;
+    else await expect(attempt).rejects.toBeInstanceOf(ProviderError);
+    expect(setCredential).toHaveBeenCalledTimes(stored ? 1 : 0);
   });
 
   it("does not store a placeholder credential", async () => {

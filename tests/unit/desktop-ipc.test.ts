@@ -300,6 +300,28 @@ describe("cycle de vie reprompt via IPC", () => {
     }
   });
 
+  it("reprend le texte depuis le début quand sa première ligne lui revient", async () => {
+    // Sans nom, le premier bloc pouvait entourer toute la réponse.
+    const execute = vi.fn((input: ExecuteRepromptInput): Promise<ExecuteRepromptResult> => {
+      for (const chunk of ["```\nnpm test\n", "```\n", "Trouve", " pourquoi."]) {
+        input.onDelta?.(chunk);
+      }
+      return Promise.resolve({ result: FAKE_RESULT, detectedProfile: false });
+    });
+    const harness = setup({ execute });
+    await harness.ipcMain.invoke(IPC_CHANNELS.repromptStart, { input: "demande" }, harness.sender);
+
+    await vi.waitFor(() => {
+      expect(sentChannels(harness, IPC_CHANNELS.runDone)).toHaveLength(1);
+    });
+
+    expect(sentChannels(harness, IPC_CHANNELS.runDelta)).toEqual([
+      { runId: "run-1", chunk: "npm test\n" },
+      { runId: "run-1", chunk: "```\nnpm test\n```\nTrouve", replaces: true },
+      { runId: "run-1", chunk: " pourquoi." },
+    ]);
+  });
+
   it("émet run:cancelled quand le run est interrompu", async () => {
     const execute = vi.fn(
       (input: ExecuteRepromptInput): Promise<ExecuteRepromptResult> =>
