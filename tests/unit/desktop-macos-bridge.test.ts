@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -146,6 +146,37 @@ describe("pont macOS", () => {
     expect(systemEvents.scripts).toEqual([]);
   });
 
+  it.each([
+    { front: "la source est déjà devant", id: 12, applied: true },
+    { front: "une autre application est devant", id: 90, applied: false },
+  ])("quand System Events ne la ramène pas et que $front : $applied", async ({ id, applied }) => {
+    const systemEvents = fakeSystemEvents([
+      { id: 12, name: "Notes" },
+      { id: 90, name: "Mail" },
+    ]);
+    const bridge = createMacosBridge((script) =>
+      script.includes("set frontmost of")
+        ? Promise.reject(new Error("System Events got an error: Invalid index. (-1719)"))
+        : systemEvents.run(script),
+    );
+    await bridge.frontmostApp();
+    systemEvents.bringToFront(id);
+
+    await expect(bridge.activateApp("Notes")).resolves.toBe(applied);
+  });
+
+  it("nomme la permission qui empêche de la ramener", async () => {
+    const systemEvents = fakeSystemEvents([{ id: 12, name: "Notes" }]);
+    const bridge = createMacosBridge((script) =>
+      script.includes("set frontmost of")
+        ? Promise.reject(new Error("Not authorized to send Apple events. (-1743)"))
+        : systemEvents.run(script),
+    );
+    await bridge.frontmostApp();
+
+    await expect(bridge.activateApp("Notes")).rejects.toThrow("-1743");
+  });
+
   it("passe le langage du script à osascript", async () => {
     const exec = vi.fn(
       (
@@ -221,6 +252,28 @@ describe.runIf(process.platform === "darwin")("scripts macOS réels", () => {
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
+  });
+
+  it.each([
+    ["lit l'application de devant", FRONTMOST_PROCESS_SCRIPT, / 1 whose frontmost = true/],
+    ["la ramène", bringToFrontScript(123), / 1 whose (?:unix id|«class idux») = 123/],
+  ])("l'AppleScript qui %s choisit bien le processus", (_label, script, filter) => {
+    // Une phrase peut compiler et vouloir dire autre chose : sans parenthèses,
+    // `whose` portait sur les propriétés demandées, et chaque lecture échouait.
+    // System Events demande une permission que les tests n'ont pas. Posée à
+    // osascript avec son vocabulaire, la question reste sans réponse, et
+    // l'erreur cite l'objet cherché.
+    const question = script.replace(
+      'tell application "System Events" to',
+      "tell current application to",
+    );
+    const { stderr } = spawnSync(
+      "/usr/bin/osascript",
+      ["-e", `using terms from application "System Events"\n${question}\nend using terms from`],
+      { encoding: "utf8" },
+    );
+
+    expect(stderr).toMatch(filter);
   });
 
   it("la lecture rend du JSON même sans permission d'Accessibilité", () => {

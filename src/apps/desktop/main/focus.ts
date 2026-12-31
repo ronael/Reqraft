@@ -24,7 +24,9 @@ export class FocusTracker {
       this.blockedBy = null;
     } catch (error) {
       // Without Automation there is no way to know the source app: replace
-      // degrades to copy, and says which permission would have avoided it.
+      // degrades to copy, and says which permission would have avoided it. Any
+      // other cause only shows here: the capsule says the source is unknown.
+      console.error("Reqraft: could not read the application in front:", error);
       this.sourceApp = null;
       this.blockedBy = permissionOf(error);
     }
