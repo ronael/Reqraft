@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProviderRequest } from "@/core/types.js";
+import { commandName } from "@/i18n/command-name.js";
 import {
   OpenAICompatibleProvider,
   type OpenAICompatibleOptions,
@@ -604,7 +605,7 @@ describe("OpenAI-compatible missing models", () => {
         params: { provider: "Ollama", model: "qwen3.5:4b", server: "ollama" },
       });
       expect(formatUiError(failure, "openai-compatible")).toBe(
-        "Le modèle « qwen3.5:4b » n’est pas installé sur Ollama. Télécharge-le avec « ollama pull qwen3.5:4b », ou choisis un modèle installé avec « rp init ».",
+        `Le modèle « qwen3.5:4b » n’est pas installé sur Ollama. Télécharge-le avec « ollama pull qwen3.5:4b », ou choisis un modèle installé avec « ${commandName()} init ».`,
       );
     },
   );
@@ -628,7 +629,7 @@ describe("OpenAI-compatible missing models", () => {
       params: { provider: "LM Studio", model: "qwen-x", server: "lmstudio" },
     });
     expect(formatUiError(failure, "openai-compatible")).toBe(
-      "Le modèle « qwen-x » n’est pas installé sur LM Studio. Choisis-en un autre avec --model, ou pour toutes les demandes avec « rp config set defaultModel <modèle> ».",
+      `Le modèle « qwen-x » n’est pas installé sur LM Studio. Choisis-en un autre avec --model, ou pour toutes les demandes avec « ${commandName()} config set defaultModel <modèle> ».`,
     );
   });
 

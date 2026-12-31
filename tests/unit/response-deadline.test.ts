@@ -3,6 +3,7 @@ import { rewrite } from "@/core/engine.js";
 import { RequestTimeoutError } from "@/core/errors.js";
 import { startResponseDeadline } from "@/core/response-deadline.js";
 import type { ProviderAdapter, ProviderRequest, ProviderResponse } from "@/core/types.js";
+import { commandName } from "@/i18n/command-name.js";
 import { resolveProfile } from "@/profiles/registry.js";
 import { formatUiError } from "@/shared/errors.js";
 
@@ -164,7 +165,7 @@ describe("the engine's deadline", () => {
     expect(error).toBeInstanceOf(RequestTimeoutError);
     expect(error).toMatchObject({ params: { timeoutMs: 1_000, phase: "first_token" } });
     expect(formatUiError(error, "openai-compatible")).toBe(
-      "Le provider n’a pas répondu dans le délai de 1000 ms. Un modèle local se charge peut-être encore : réessaie dans un instant. Si cela se répète, augmente le délai de réponse avec « rp config set timeoutMs 120000 ».",
+      `Le provider n’a pas répondu dans le délai de 1000 ms. Un modèle local se charge peut-être encore : réessaie dans un instant. Si cela se répète, augmente le délai de réponse avec « ${commandName()} config set timeoutMs 120000 ».`,
     );
   });
 
