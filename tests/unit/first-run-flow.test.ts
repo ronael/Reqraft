@@ -10,6 +10,7 @@ import { createProvider } from "@/providers/registry.js";
 import {
   type Answer,
   ENTER,
+  INPUT_ENDS,
   YES,
   NO,
   pick,
@@ -866,5 +867,28 @@ describe("rp init, unusable environment", () => {
       "Une configuration Reqraft existe déjà. Confirmer l'écrasement avec les valeurs par défaut ? (o/N) : ",
     );
     expect(await readSavedConfig()).toEqual(DEFAULT_CHOICES);
+  });
+});
+
+/** `rp agents`, offered once the rest is settled: it asks in a terminal of its own. */
+describe("rp init, the agents step", () => {
+  const CHOICES: readonly Answer[] = [ENTER, ENTER, ...KEEP_PREFERENCES];
+
+  it("comes last, once the configuration is saved", async () => {
+    const agentsStep = vi.fn(() => {
+      expect(existsSync(configPath())).toBe(true);
+      return Promise.resolve();
+    });
+    await runSetup([...CHOICES, SAVE, NO], { env: ANTHROPIC_ENV, agentsStep });
+    expect(agentsStep).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    { what: "a cancelled setup", answers: [...CHOICES, CANCEL] },
+    { what: "an input that closes on the last question", answers: [...CHOICES, SAVE, INPUT_ENDS] },
+  ])("does not come after $what", async ({ answers }) => {
+    const agentsStep = vi.fn(() => Promise.resolve());
+    await runSetup(answers, { env: ANTHROPIC_ENV, agentsStep });
+    expect(agentsStep).not.toHaveBeenCalled();
   });
 });

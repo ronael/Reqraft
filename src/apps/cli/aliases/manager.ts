@@ -1,16 +1,23 @@
-import { readFile } from "node:fs/promises";
-import { findDefinitions, type NameDefinition } from "./definitions.js";
-import type { ShellType } from "./detector.js";
 import { bashHandler } from "./shells/bash.js";
 import { fishHandler } from "./shells/fish.js";
 import { powershellHandler } from "./shells/powershell.js";
 import type { ShellHandler } from "./shells/types.js";
 import { zshHandler } from "./shells/zsh.js";
 import { ReqraftError } from "@/core/errors.js";
-import { writeAtomicFile } from "@/utils/atomic-write.js";
+import { findDefinitions, type NameDefinition } from "@/shell/definitions.js";
+import type { KnownShell } from "@/shell/detector.js";
+import {
+  appendBlock,
+  linesInBlock,
+  parseShellFile,
+  readShellText,
+  withoutBlock,
+  writeShellText,
+  type ShellFile,
+} from "@/shell/startup-file.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 
-const HANDLERS: Record<Exclude<ShellType, "unknown">, ShellHandler> = {
+const HANDLERS: Record<KnownShell, ShellHandler> = {
   bash: bashHandler,
   zsh: zshHandler,
   fish: fishHandler,
@@ -37,7 +44,7 @@ export interface AliasOperation {
   reloadCommand: string;
 }
 
-function isReserved(name: string, shell: Exclude<ShellType, "unknown">): boolean {
+function isReserved(name: string, shell: KnownShell): boolean {
   // PowerShell alone takes `RM` and `rm` for one name.
   const word = shell === "powershell" ? name.toLowerCase() : name;
   return (
@@ -46,7 +53,7 @@ function isReserved(name: string, shell: Exclude<ShellType, "unknown">): boolean
   );
 }
 
-function validateAlias(name: string, shell: Exclude<ShellType, "unknown">): void {
+function validateAlias(name: string, shell: KnownShell): void {
   if (!name || name.length === 0) {
     throw new ReqraftError("alias.name_empty", EXIT_CODES.INVALID_INPUT);
   }
@@ -58,132 +65,8 @@ function validateAlias(name: string, shell: Exclude<ShellType, "unknown">): void
   }
 }
 
-const UTF8_MARK = "\uFEFF";
-const NEWLINE = 0x0a;
-
-/** Where Reqraft's block starts and ends in a file, as indexes of its lines. */
-interface AliasBlock {
-  begin: number;
-  end: number;
-}
-
-interface ShellFile {
-  mark: string;
-  /**
-   * Every line with its own ending: put together again, they give the file back
-   * byte for byte. What Reqraft does not change stays as the person wrote it.
-   */
-  lines: string[];
-  /** Null while the file holds no block. */
-  block: AliasBlock | null;
-}
-
-/**
- * The lines of a file, or a refusal naming the first that is not UTF-8 text.
- *
- * `>> $PROFILE` in Windows PowerShell writes UTF-16, and older editors use the
- * system's own encoding. Read as UTF-8 and written back, such a file came out
- * garbled, all of it. A zero gives away UTF-16 that would pass for UTF-8.
- */
-function decodeLines(bytes: Buffer, configPath: string): string[] {
-  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-  const lines: string[] = [];
-  for (let start = 0; start < bytes.length;) {
-    const newline = bytes.indexOf(NEWLINE, start);
-    const end = newline === -1 ? bytes.length : newline + 1;
-    const line = bytes.subarray(start, end);
-    try {
-      if (line.includes(0)) throw new Error("Not text: the line holds a zero byte.");
-      lines.push(decoder.decode(line));
-    } catch (cause) {
-      throw new ReqraftError("alias.file_encoding", EXIT_CODES.INVALID_CONFIGURATION, {
-        params: { path: configPath, line: lines.length + 1 },
-        cause,
-      });
-    }
-    start = end;
-  }
-  return lines;
-}
-
-/**
- * Reqraft's block, or a refusal when its two marks do not make exactly one.
- *
- * A mark deleted by hand, or a block pasted twice, leaves no way to tell which
- * lines are Reqraft's. Guessing deleted everything up to the next mark.
- */
-function findBlock(
-  lines: readonly string[],
-  handler: ShellHandler,
-  configPath: string,
-): AliasBlock | null {
-  const marks = lines.flatMap((line, index) => {
-    const text = line.trim();
-    return text === handler.beginMarker || text === handler.endMarker ? [{ text, index }] : [];
-  });
-  const [first, second, extra] = marks;
-  if (first === undefined) return null;
-
-  const paired = first.text === handler.beginMarker && second?.text === handler.endMarker;
-  if (paired && extra === undefined) return { begin: first.index, end: second.index };
-
-  // After a whole block, another mark starts a second one. Otherwise, the first
-  // mark is the one that has lost its pair.
-  const wrong = paired && extra !== undefined ? extra : first;
-  throw new ReqraftError("alias.block_damaged", EXIT_CODES.INVALID_CONFIGURATION, {
-    params: {
-      path: configPath,
-      line: wrong.index + 1,
-      begin: handler.beginMarker,
-      end: handler.endMarker,
-    },
-  });
-}
-
-/**
- * A shell's file, empty when there is none yet.
- *
- * The mark that Windows PowerShell needs to read accents is kept apart: it
- * belongs to the file, not to its first line.
- */
 async function readShellFile(configPath: string, handler: ShellHandler): Promise<ShellFile> {
-  let bytes: Buffer;
-  try {
-    bytes = await readFile(configPath);
-  } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code === "ENOENT") {
-      return { mark: "", lines: [], block: null };
-    }
-    throw new ReqraftError("input.file_unreadable", EXIT_CODES.INVALID_CONFIGURATION, {
-      params: { path: configPath },
-      cause,
-    });
-  }
-
-  const [first = "", ...rest] = decodeLines(bytes, configPath);
-  const mark = first.startsWith(UTF8_MARK) ? UTF8_MARK : "";
-  const lines = [first.slice(mark.length), ...rest];
-  return { mark, lines, block: findBlock(lines, handler, configPath) };
-}
-
-async function writeShellFile(configPath: string, content: string): Promise<void> {
-  try {
-    await writeAtomicFile(configPath, content, {
-      mode: 0o644,
-      keepPermissions: true,
-      flush: true,
-    });
-  } catch (cause) {
-    throw new ReqraftError("alias.file_unwritable", EXIT_CODES.INVALID_CONFIGURATION, {
-      params: { path: configPath },
-      cause,
-    });
-  }
-}
-
-/** The lines between the two marks, the person's own among them. */
-function linesInBlock({ lines, block }: ShellFile): string[] {
-  return block === null ? [] : lines.slice(block.begin + 1, block.end);
+  return parseShellFile(await readShellText(configPath), handler, configPath);
 }
 
 /**
@@ -197,10 +80,7 @@ function upToDate(line: string, handler: ShellHandler): string {
   return name === null ? line : line.replace(line.trim(), () => handler.formatAlias(name));
 }
 
-export async function listAliases(
-  configPath: string,
-  shell: Exclude<ShellType, "unknown">,
-): Promise<string[]> {
+export async function listAliases(configPath: string, shell: KnownShell): Promise<string[]> {
   const handler = HANDLERS[shell];
   return linesInBlock(await readShellFile(configPath, handler))
     .map((line) => parseAliasLine(line, handler.name))
@@ -244,13 +124,7 @@ function withAlias(
 ): string {
   const { lines, block } = file;
   const added = handler.formatAlias(alias);
-  if (block === null) {
-    const newBlock = `${handler.beginMarker}\n${added}\n${handler.endMarker}\n`;
-    const content = lines.join("");
-    if (content === "") return newBlock;
-    // One blank line before the block, which `withoutAlias` takes back with it.
-    return `${content}${content.endsWith("\n") ? "" : "\n"}\n${newBlock}`;
-  }
+  if (block === null) return appendBlock(file, handler, [added]);
 
   const inside = linesInBlock(file).map((line, place) =>
     others.some(({ index }) => index === block.begin + 1 + place)
@@ -276,15 +150,12 @@ function withoutAlias(file: ShellFile, alias: string, handler: ShellHandler): st
   if (kept.some((line) => line.trim() !== "")) {
     return [...lines.slice(0, block.begin + 1), ...kept, ...lines.slice(block.end)].join("");
   }
-
-  const before = lines.slice(0, block.begin);
-  if (/^\r?\n$/.test(before.at(-1) ?? "")) before.pop();
-  return [...before, ...lines.slice(block.end + 1)].join("");
+  return withoutBlock(file);
 }
 
 export async function setAlias(
   configPath: string,
-  shell: Exclude<ShellType, "unknown">,
+  shell: KnownShell,
   alias: string,
   dryRun = false,
 ): Promise<AliasOperation> {
@@ -308,7 +179,7 @@ export async function setAlias(
   }
 
   const content = withAlias(file, alias, handler, others);
-  if (!dryRun) await writeShellFile(configPath, file.mark + content);
+  if (!dryRun) await writeShellText(configPath, file.mark + content);
 
   return {
     path: configPath,
@@ -327,7 +198,7 @@ export async function setAlias(
 
 export async function removeAlias(
   configPath: string,
-  shell: Exclude<ShellType, "unknown">,
+  shell: KnownShell,
   alias: string,
   dryRun = false,
 ): Promise<AliasOperation> {
@@ -341,7 +212,7 @@ export async function removeAlias(
   }
 
   const content = withoutAlias(file, alias, handler);
-  if (!dryRun) await writeShellFile(configPath, file.mark + content);
+  if (!dryRun) await writeShellText(configPath, file.mark + content);
 
   return {
     path: configPath,

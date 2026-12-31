@@ -71,6 +71,11 @@ describe("contrat IPC desktop (DESKTOP.md §8.1)", () => {
       providerDelete: "providers:delete",
       providerTest: "providers:test",
       modelsList: "models:list",
+      agentsState: "agents:state",
+      agentsSet: "agents:set",
+      agentsCopy: "agents:copy",
+      announcementsRead: "announcements:read",
+      announcementsDismiss: "announcements:dismiss",
       providerOpenKeyPage: "provider:open-key-page",
       settingsDrafts: "settings:drafts",
       settingsKeepDrafts: "settings:keep-drafts",
@@ -88,7 +93,7 @@ describe("contrat IPC desktop (DESKTOP.md §8.1)", () => {
       replaceNotice: "replace:notice",
       localeChanged: "locale:changed",
     });
-    expect(REQUEST_CHANNELS).toHaveLength(51);
+    expect(REQUEST_CHANNELS).toHaveLength(56);
     expect(PUSH_CHANNELS).toHaveLength(9);
   });
 
@@ -510,8 +515,24 @@ describe("config via IPC", () => {
 
     expect(harness.onKeepOpenOnBlurChanged).toHaveBeenCalledOnce();
     expect(harness.onKeepOpenOnBlurChanged).toHaveBeenCalledWith(false);
+    expect(harness.onReviewAgentDraftsChanged).not.toHaveBeenCalled();
     expect(harness.saveConfig).toHaveBeenCalledWith(
       expect.objectContaining({ desktopKeepOpenOnBlur: false }),
+    );
+  });
+
+  it("ouvre ou ferme aussitôt l'app aux brouillons des agents, puis enregistre le choix", async () => {
+    const harness = setup({});
+
+    await harness.ipcMain.invoke(
+      IPC_CHANNELS.configWrite,
+      { desktopReviewAgentDrafts: false },
+      harness.sender,
+    );
+
+    expect(harness.onReviewAgentDraftsChanged).toHaveBeenCalledExactlyOnceWith(false);
+    expect(harness.saveConfig).toHaveBeenCalledWith(
+      expect.objectContaining({ desktopReviewAgentDrafts: false }),
     );
   });
 

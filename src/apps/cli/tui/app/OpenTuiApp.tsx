@@ -44,6 +44,7 @@ import { EditorScreen, type ToastState } from "@/apps/cli/tui/screens/EditorScre
 import { PROMPT_EDITOR_ID } from "@/apps/cli/tui/primitives/TextEditor.js";
 import type { ToastTone } from "@/apps/cli/tui/components/Toast.js";
 import { useKeyboardRouting, usePasteRouting } from "@/apps/cli/tui/app/use-keyboard-routing.js";
+import { useAgentDraftStart, type AgentDraftSession } from "./use-agent-draft.js";
 import type { OverlayRoute } from "@/apps/cli/tui/model/keymap.js";
 import {
   createProfileForm,
@@ -123,6 +124,7 @@ const OVERLAY_OPENING_COMMANDS: ReadonlySet<CommandId> = new Set([
 export async function runOpenTuiAppV2(
   t: Translator = createTranslator("en"),
   options: RepromptCliOptions = NO_OPTIONS,
+  agentDraft?: AgentDraftSession,
   services: TuiServices = createTuiServices(process.env),
 ): Promise<void> {
   const renderer = await createCliRenderer(createOpenTuiRendererOptions());
@@ -131,6 +133,7 @@ export async function runOpenTuiAppV2(
       t={t}
       services={services}
       options={options}
+      agentDraft={agentDraft}
       onExit={() => {
         // `destroy()`, not `stop()`. `stop()` only halts the render loop — it
         // belongs to the start/pause/resume lifecycle and leaves the terminal
@@ -148,6 +151,8 @@ interface OpenTuiAppProps {
   services: TuiServices;
   /** The options of the command that opened the interface. */
   options?: RepromptCliOptions;
+  /** Set when that command is `rp edit`, on a terminal agent's draft. */
+  agentDraft?: AgentDraftSession;
   onExit(): void;
 }
 
@@ -159,12 +164,16 @@ export function OpenTuiApp({
   t,
   services,
   options = NO_OPTIONS,
+  agentDraft,
   onExit,
 }: Readonly<OpenTuiAppProps>): React.ReactNode {
   const renderer = useRenderer();
   const { width, height } = useTerminalDimensions();
 
-  const [app, setApp] = useState<AppState>(() => createInitialAppState(DEFAULT_CONFIG));
+  const [app, setApp] = useState<AppState>(() => {
+    const initial = createInitialAppState(DEFAULT_CONFIG);
+    return agentDraft === undefined ? initial : updatePromptInput(initial, agentDraft.draft);
+  });
   const [config, setConfig] = useState<Config | null>(null);
   const [configReady, setConfigReady] = useState(false);
   const [status, setStatus] = useState<Status>("idle");
@@ -332,6 +341,26 @@ export function OpenTuiApp({
   const copyResult = useCallback(async (): Promise<void> => {
     if (app.result) await copyText(app.result.rewritten);
   }, [app.result, copyText]);
+
+  useAgentDraftStart(
+    agentDraft,
+    { configReady, failed: status === "error" },
+    generate,
+    showToast,
+    t,
+  );
+
+  /** The result replaces the agent's draft, and the agent takes the terminal back. */
+  const sendResultToAgent = useCallback(async (): Promise<void> => {
+    if (!app.result || agentDraft === undefined) return;
+    try {
+      await agentDraft.use(app.result.rewritten);
+      onExit();
+    } catch (error) {
+      // Said over the result, as a failed copy is: it is still there to send.
+      showToast(services.describeError(error, app.provider, t).message, "error");
+    }
+  }, [agentDraft, app.result, app.provider, onExit, services, showToast, t]);
 
   const pasteFromClipboard = useCallback(async (): Promise<void> => {
     try {
@@ -552,6 +581,9 @@ export function OpenTuiApp({
           abortController.current?.abort();
           showToast(t("tui.toast.cancelled"), "neutral");
           break;
+        case "use":
+          void sendResultToAgent();
+          break;
         case "copy":
           void copyResult();
           break;
@@ -617,6 +649,7 @@ export function OpenTuiApp({
       closeOverlayAndRestore,
       openProfileActions,
       submitProfileForm,
+      sendResultToAgent,
       copyResult,
       generate,
       onExit,
@@ -657,8 +690,9 @@ export function OpenTuiApp({
       isProfilePicker: overlay.active === "profile",
       hasProfileForm: overlay.active === PROFILE_FORM_OVERLAY,
       editorFocused: focus.zone === "editor" && overlay.active === null,
+      agentDraft: agentDraft !== undefined,
     }),
-    [app.input.length, app.result, focus.zone, overlay.active, status],
+    [agentDraft, app.input.length, app.result, focus.zone, overlay.active, status],
   );
 
   const overlayOptionCount = useMemo(() => {
@@ -836,6 +870,7 @@ export function OpenTuiApp({
       ready={configReady && status !== "loading" && status !== "streaming"}
       preparing={configReady ? undefined : `${t("tui.loading")}…`}
       toast={toast}
+      agentDraft={agentDraft !== undefined}
       t={t}
       onPromptChange={(value) => {
         setApp((prev) => updatePromptInput(prev, value));

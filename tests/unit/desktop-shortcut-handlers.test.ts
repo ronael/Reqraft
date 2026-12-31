@@ -1,8 +1,10 @@
 import { EventEmitter } from "node:events";
 import { describe, expect, it, vi } from "vitest";
+import { AgentDrafts } from "@/apps/desktop/main/agent-drafts.js";
 import type { ClipboardSnapshot } from "@/apps/desktop/main/capture.js";
 import { CaptureService } from "@/apps/desktop/main/capture-service.js";
 import { copyWithinOwnWindows } from "@/apps/desktop/main/focus.js";
+import { createOuvertureTracker } from "@/apps/desktop/main/ouvertures.js";
 import { createShortcutHandlers } from "@/apps/desktop/main/shortcut-handlers.js";
 import type {
   CapsuleOpenedPayload,
@@ -31,14 +33,17 @@ function fakeWindow(name: Holder, desk: { keyboard: Holder }) {
       desk.keyboard = name;
     },
     hide: () => {
-      const hadKeyboard = visible && desk.keyboard === name;
+      if (!visible) return;
       visible = false;
-      if (!hadKeyboard) return;
-      desk.keyboard = "app";
-      events.emit("blur");
+      if (desk.keyboard === name) {
+        desk.keyboard = "app";
+        events.emit("blur");
+      }
+      events.emit("hide");
     },
-    once: (event: "blur", listener: () => void) => events.once(event, listener),
-    removeListener: (event: "blur", listener: () => void) => events.removeListener(event, listener),
+    once: (event: string, listener: () => void) => events.once(event, listener),
+    removeListener: (event: string, listener: () => void) => events.removeListener(event, listener),
+    listeners: () => events.eventNames().flatMap((name) => events.listeners(name)),
   };
 }
 
@@ -110,13 +115,15 @@ function desk(options: {
     show: capsuleWindow.show,
     notify: () => undefined,
   };
+  const tracker = createOuvertureTracker();
   const shortcuts = createShortcutHandlers({
     captureService,
     liveCapsule: () => capsule,
     ouvertures: {
-      annonce: (_target, opening) => {
+      annonce: (target, opening, onEnd) => {
         openings.push(opening);
         if (opening.mode === "capture") read.push(captureService.consumeStashed());
+        tracker.annonce(target, opening, onEnd);
       },
     },
     popover: { window: panelWindow, toggle: panelWindow.show },
@@ -136,8 +143,16 @@ function desk(options: {
     if (!applied) capsuleWindow.show();
     return applied;
   };
+  const returnToSource = vi.fn();
+  const drafts = new AgentDrafts({
+    open: shortcuts.openAgentDraft,
+    hide: capsuleWindow.hide,
+    returnToSource,
+  });
   return {
     state,
+    drafts,
+    returnToSource,
     captureService,
     capsuleWindow,
     panelWindow,
@@ -293,6 +308,127 @@ describe("a shortcut pressed while a result is being pasted", () => {
     expect(read[1]).toEqual({ text: "la suivante", sourceApp: "Notes" });
     expect(openings.map(({ mode }) => mode)).toEqual(["capture", "input", "capture"]);
     expect(openings[2]?.wasOnScreen).toBe(true);
+  });
+});
+
+describe("a draft handed over by an agent", () => {
+  const DRAFT = "le brouillon de l'agent";
+  const forever = () => new AbortController().signal;
+
+  it("opens the capsule on it, and hands the accepted text back", async () => {
+    const { drafts, read, opened, capsuleWindow, returnToSource } = desk({ selected: null });
+    const answer = drafts.review(DRAFT, forever());
+    await opened(1);
+
+    expect(read).toEqual([{ text: DRAFT, sourceApp: "Notes", agentDraft: true }]);
+    expect(drafts.active).toBe(true);
+    drafts.accept("réécrit");
+
+    await expect(answer).resolves.toEqual({ result: "kept", text: "réécrit" });
+    expect(drafts.active).toBe(false);
+    expect(capsuleWindow.isVisible()).toBe(false);
+    expect(returnToSource).toHaveBeenCalledOnce();
+    // Nothing left behind on a window that lives as long as the application.
+    expect(capsuleWindow.listeners()).toEqual([]);
+  });
+
+  it("stays as it was when the capsule closes, without bringing the terminal back", async () => {
+    // Closed by a click in another application, that is the one to stay in.
+    const { drafts, opened, capsuleWindow, returnToSource } = desk({ selected: null });
+    const answer = drafts.review(DRAFT, forever());
+    await opened(1);
+    capsuleWindow.hide();
+
+    await expect(answer).resolves.toEqual({ result: "cancelled" });
+    expect(returnToSource).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { shortcut: "the capture", press: "onCapture", opens: "capture" },
+    { shortcut: "the direct replacement", press: "onReplace", opens: "capture" },
+    { shortcut: "the empty capsule", press: "onInput", opens: "input" },
+  ] as const)(
+    "gives the capsule up to $shortcut, whose result is not for the agent",
+    async ({ press, opens }) => {
+      const { drafts, state, shortcuts, openings, opened, capsuleWindow } = desk({
+        selected: "la sélection",
+      });
+      const answer = drafts.review(DRAFT, forever());
+      await opened(1);
+
+      // Kept open, the capsule stays on screen while one works elsewhere.
+      state.keyboard = "app";
+      shortcuts[press]();
+      await opened(2);
+
+      await expect(answer).resolves.toEqual({ result: "cancelled" });
+      expect(openings[1]?.mode).toBe(opens);
+      expect(drafts.active).toBe(false);
+      expect(capsuleWindow.isVisible()).toBe(true);
+    },
+  );
+
+  it("waits for the paste before it, which the agent must not receive", async () => {
+    const { drafts, shortcuts, opened, accept, read } = desk({ selected: "la sélection" });
+    shortcuts.onCapture();
+    await opened(1);
+
+    const pasted = accept("le résultat");
+    const answer = drafts.review(DRAFT, forever());
+    expect(drafts.active).toBe(false);
+    await expect(pasted).resolves.toBe(true);
+    await opened(2);
+
+    expect(read[1]).toMatchObject({ text: DRAFT });
+    drafts.accept("réécrit");
+    await expect(answer).resolves.toEqual({ result: "kept", text: "réécrit" });
+  });
+
+  it("is left to the terminal when the capsule still shows a result it could not paste", async () => {
+    const { drafts, shortcuts, opened, accept, openings, capsuleWindow } = desk({
+      selected: "la sélection",
+      pasteFails: true,
+    });
+    shortcuts.onCapture();
+    await opened(1);
+
+    const pasted = accept("le résultat");
+    const answer = drafts.review(DRAFT, forever());
+
+    await expect(pasted).resolves.toBe(false);
+    await expect(answer).resolves.toEqual({ result: "busy" });
+    expect(openings).toHaveLength(1);
+    expect(capsuleWindow.isVisible()).toBe(true);
+  });
+
+  it("closes with rp edit, and never opens once it has left", async () => {
+    const { drafts, opened, openings, capsuleWindow } = desk({ selected: null });
+    const running = new AbortController();
+    const answer = drafts.review(DRAFT, running.signal);
+    await opened(1);
+    running.abort();
+    await expect(answer).resolves.toEqual({ result: "cancelled" });
+    expect(capsuleWindow.isVisible()).toBe(false);
+
+    const gone = new AbortController();
+    const late = drafts.review(DRAFT, gone.signal);
+    gone.abort();
+    await late;
+    expect(openings).toHaveLength(1);
+  });
+
+  it("is reviewed one at a time: a second agent keeps its own terminal", async () => {
+    const { drafts, opened, capsuleWindow } = desk({ selected: null });
+    const first = drafts.review(DRAFT, forever());
+    await expect(drafts.review("un autre", forever())).resolves.toEqual({ result: "busy" });
+    await opened(1);
+    capsuleWindow.hide();
+    await expect(first).resolves.toEqual({ result: "cancelled" });
+
+    const next = drafts.review("un autre", forever());
+    await opened(2);
+    capsuleWindow.hide();
+    await expect(next).resolves.toEqual({ result: "cancelled" });
   });
 });
 

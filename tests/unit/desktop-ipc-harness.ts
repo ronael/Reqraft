@@ -107,6 +107,7 @@ export interface Harness {
   relaunchApp: ReturnType<typeof vi.fn>;
   onShortcutsChanged: ReturnType<typeof vi.fn<(shortcuts: Config["desktopShortcuts"]) => void>>;
   onKeepOpenOnBlurChanged: ReturnType<typeof vi.fn<(keepOpen: boolean) => void>>;
+  onReviewAgentDraftsChanged: ReturnType<typeof vi.fn<(inApp: boolean) => void>>;
   sender: RunEventSender;
   sent: { channel: string; payload: unknown }[];
   state: { destroyed: boolean };
@@ -127,6 +128,7 @@ export function setup(options: {
   const relaunchApp = vi.fn<() => void>();
   const onShortcutsChanged = vi.fn<(shortcuts: Config["desktopShortcuts"]) => void>();
   const onKeepOpenOnBlurChanged = vi.fn<(keepOpen: boolean) => void>();
+  const onReviewAgentDraftsChanged = vi.fn<(inApp: boolean) => void>();
   const { sender, sent, state } = createFakeSender();
 
   const service = new RepromptService({
@@ -147,6 +149,7 @@ export function setup(options: {
     relaunchApp,
     onShortcutsChanged,
     onKeepOpenOnBlurChanged,
+    onReviewAgentDraftsChanged,
     hydrateCredentials: options.hydrateCredentials ?? (() => Promise.resolve()),
     isCredentialStored: (provider) => Promise.resolve(provider === options.storedKey),
     env,
@@ -159,6 +162,7 @@ export function setup(options: {
     relaunchApp,
     onShortcutsChanged,
     onKeepOpenOnBlurChanged,
+    onReviewAgentDraftsChanged,
     sender,
     sent,
     state,

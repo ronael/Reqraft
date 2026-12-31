@@ -63,7 +63,21 @@ afterAll(() => {
 
 // `waitFor` and `findBy…` give up after one second by default: a busy computer
 // can take longer to draw a window.
+//
+// They also hand back at once what React has just drawn, while it listens to
+// the keyboard and the window one task later. A slow computer pressed the key
+// in between, and nothing heard it: they wait for that task as well.
 if (typeof document !== "undefined") {
-  const { configure } = await import("@testing-library/dom");
-  configure({ asyncUtilTimeout: 10_000 });
+  const { configure, getConfig } = await import("@testing-library/react");
+  const before = getConfig();
+  // The real one, which the tests that hold the clock replace.
+  const nextTask = globalThis.setImmediate;
+  configure({
+    asyncUtilTimeout: 10_000,
+    asyncWrapper: async (callback) => {
+      const result: unknown = await before.asyncWrapper(callback);
+      await new Promise((done) => nextTask(done));
+      return result;
+    },
+  });
 }

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, screen } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LoginItemState, ReqraftBridge } from "@/apps/desktop/shared/ipc-contract.js";
 import { DESKTOP_EN as EN } from "@/i18n/desktop/en.js";
@@ -61,16 +61,20 @@ describe("open at login", () => {
   it("says nothing when the system did it", async () => {
     await chooseOpen({ setLoginItem: () => Promise.resolve(ON) });
 
-    expect(shown()).toBe(EN["settings.loginItemOn"]);
+    await waitFor(() => {
+      expect(shown()).toBe(EN["settings.loginItemOn"]);
+    });
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("asks for the approval macOS waits for, which is not a failure", async () => {
     await chooseOpen({ setLoginItem: () => Promise.resolve({ ...OFF, needsApproval: true }) });
 
+    expect(
+      await screen.findByRole("button", { name: EN["settings.loginItemOpenSystem"] }),
+    ).toBeDefined();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByRole("combobox", { name: EN["settings.loginItem"] })).toBeNull();
-    expect(screen.getByRole("button", { name: EN["settings.loginItemOpenSystem"] })).toBeDefined();
   });
 
   it("says so when the system's settings do not open", async () => {

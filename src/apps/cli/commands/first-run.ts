@@ -2,6 +2,7 @@ import path from "node:path";
 import process from "node:process";
 import { existsSync } from "node:fs";
 import type { Readable, Writable } from "node:stream";
+import { enableCandidates, readAgentsStatus } from "@/agents/setup.js";
 import { ConfigSchema, type Config } from "@/config/schema.js";
 import {
   buildApiKeyStatus,
@@ -15,7 +16,7 @@ import { configPath, loadUserConfig, saveConfig, DEFAULT_CONFIG } from "@/config
 import { getPresetModels } from "@/models/presets.js";
 import { createProvider } from "@/providers/registry.js";
 import { hydrateCredentials, supportsSecureCredentialStorage } from "@/auth/credentials.js";
-import { detectShell, getShellConfigPath } from "@/apps/cli/aliases/detector.js";
+import { detectShell, getShellConfigPath } from "@/shell/detector.js";
 import { commandName } from "@/i18n/command-name.js";
 import { formatUiError } from "@/shared/errors.js";
 import type { AnsiStyleOptions } from "@/apps/cli/ui/ansi.js";
@@ -50,6 +51,7 @@ import { createTranslator, type Translator } from "@/i18n/translate.js";
 import { modelDescription } from "@/i18n/catalog-labels.js";
 import type { UiLocalePreference } from "@/i18n/locale.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
+import { defaultAgentsDependencies, runAgents } from "./agents.js";
 import { readYesOrNo } from "./confirmation.js";
 import { InputClosedError, openQuestions } from "./questions.js";
 
@@ -60,6 +62,8 @@ interface InitProviderChoice {
 }
 
 interface RunFirstRunOptions {
+  /** The last step, `rp agents`; replaced in tests. */
+  agentsStep?: (t: Translator) => Promise<void>;
   reset?: boolean;
   input?: Readable;
   output?: Writable;
@@ -354,12 +358,13 @@ async function resolveBaseConfig(io: InitIo, reset: boolean): Promise<Config | n
 }
 
 /** Collects choices, shows the summary, and loops until the user saves or cancels. */
+/** Answers whether the configuration is saved, with someone still there to ask. */
 async function runConfigurationLoop(
   io: InitIo,
   baseConfig: Config,
   env: NodeJS.ProcessEnv,
   shell: string,
-): Promise<void> {
+): Promise<boolean> {
   for (;;) {
     const collected = await collectConfig(io, baseConfig, env, shell);
     const config = createInitConfig({ ...collected, existing: baseConfig });
@@ -381,7 +386,7 @@ async function runConfigurationLoop(
     }
     if (decision === 2) {
       writeCancellation(io);
-      return;
+      return false;
     }
 
     await saveConfig(config);
@@ -390,11 +395,15 @@ async function runConfigurationLoop(
     if (securityNote) {
       io.write(`\n${securityNote}\n`);
     }
-    await maybeRunConnectionTest(config, keyStatus, io, env).catch((error: unknown) => {
-      // The configuration is saved: an input that closes here only declines the test.
-      if (!(error instanceof InputClosedError)) throw error;
-    });
-    return;
+    try {
+      await maybeRunConnectionTest(config, keyStatus, io, env);
+      return true;
+    } catch (error) {
+      // The configuration is saved: an input that closes here only declines
+      // the test, and whatever was left to ask.
+      if (error instanceof InputClosedError) return false;
+      throw error;
+    }
   }
 }
 
@@ -409,12 +418,12 @@ export async function runFirstRunSetup(
   const io = createIo(options.input ?? process.stdin, options.output ?? process.stdout, env, t);
   const shell = options.shell ?? detectShell();
 
+  let goesOn = false;
   try {
     const baseConfig = await resolveBaseConfig(io, options.reset ?? false);
     if (baseConfig) {
-      await runConfigurationLoop(io, baseConfig, env, shell);
+      goesOn = await runConfigurationLoop(io, baseConfig, env, shell);
     }
-    return EXIT_CODES.SUCCESS;
   } catch (error) {
     if (!(error instanceof InputClosedError)) throw error;
     writeCancellation(io);
@@ -422,6 +431,20 @@ export async function runFirstRunSetup(
   } finally {
     io.close();
   }
+  // Last step, outside the setup's own terminal: `rp agents` asks with its own keys.
+  if (goesOn) await (options.agentsStep ?? offerAgents)(t);
+  return EXIT_CODES.SUCCESS;
+}
+
+/** The `rp agents` choice, when an installed agent can still be connected. */
+async function offerAgents(t: Translator): Promise<void> {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) return;
+  const deps = defaultAgentsDependencies();
+  // The setup is done and saved: a shell file it cannot read is not its failure.
+  const status = await readAgentsStatus(deps.ports, deps.environment).catch(() => undefined);
+  if (status === undefined || enableCandidates(status).length === 0) return;
+  process.stdout.write("\n");
+  await runAgents({}, t, deps);
 }
 
 /**

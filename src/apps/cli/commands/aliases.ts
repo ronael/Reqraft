@@ -1,6 +1,11 @@
 import process from "node:process";
-import { detectShell, getShellConfigPath, type ShellType } from "@/apps/cli/aliases/detector.js";
 import { listAliases, removeAlias, setAlias } from "@/apps/cli/aliases/manager.js";
+import {
+  detectShell,
+  getShellConfigPath,
+  type KnownShell,
+  type ShellType,
+} from "@/shell/detector.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
 import { formatUiError } from "@/shared/errors.js";
@@ -69,7 +74,7 @@ function reportAliasError(error: unknown, output: AliasOutput, t: Translator): v
 
 async function runSet(
   configPath: string,
-  shell: Exclude<ShellType, "unknown">,
+  shell: KnownShell,
   name: string,
   dryRun: boolean,
   output: AliasOutput,
@@ -112,7 +117,7 @@ async function runSet(
 
 async function runRemove(
   configPath: string,
-  shell: Exclude<ShellType, "unknown">,
+  shell: KnownShell,
   name: string,
   dryRun: boolean,
   output: AliasOutput,
@@ -149,7 +154,7 @@ async function runRemove(
 
 async function runList(
   configPath: string,
-  shell: Exclude<ShellType, "unknown">,
+  shell: KnownShell,
   output: AliasOutput,
   t: Translator,
 ): Promise<number> {

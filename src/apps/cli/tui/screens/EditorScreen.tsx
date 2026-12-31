@@ -59,6 +59,8 @@ export interface EditorScreenProps {
   /** What it is busy with, when that is not a result. */
   preparing?: string;
   toast: ToastState | null;
+  /** Opened by `rp edit` on an agent's draft: the result goes back to the agent. */
+  agentDraft?: boolean;
   t: Translator;
   onPromptChange(value: string): void;
   /** Moves the application focus to the editor after a mouse click. */
@@ -98,6 +100,7 @@ export function EditorScreen({
   ready,
   preparing,
   toast,
+  agentDraft = false,
   t,
   onPromptChange,
   onFocusEditor,
@@ -140,6 +143,7 @@ export function EditorScreen({
     hasResult: hasResult(result),
     isGenerating: isBusy(result),
     inputLength: prompt.length,
+    agentDraft,
   };
 
   if (layout.mode === "too-small") {
@@ -370,7 +374,15 @@ function Overlays({
   }
 
   if (isActive(overlay, "help")) {
-    return <HelpOverlay open terminalWidth={width} terminalHeight={height} t={t} />;
+    return (
+      <HelpOverlay
+        open
+        terminalWidth={width}
+        terminalHeight={height}
+        agentDraft={context.agentDraft === true}
+        t={t}
+      />
+    );
   }
 
   return null;

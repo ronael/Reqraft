@@ -314,6 +314,70 @@ export const fr = {
   "alias.dryRun": () => "\n[--dry-run] Aucune modification appliquée.",
   "alias.plannedContent": () => "Contenu prévu :",
   "alias.confirmApply": () => "Appliquer la modification ? (o/N) ",
+  "cli.agents.description": () => "Branche Reqraft sur Codex et Claude Code (Ctrl+G)",
+  "cli.agents.enable": () => "Activer les agents installés et pris en charge",
+  "cli.agents.disable": () => "Retirer les lignes de Reqraft du fichier du shell",
+  "cli.agents.print": () => "Afficher les lignes à copier soi-même",
+  "cli.agents.prompt": () => "Afficher la consigne à donner à ton agent",
+  "cli.agents.yes": () => "Ne pas demander de confirmation",
+  "cli.agents.shell": () => "Shell à utiliser (zsh, bash, fish, powershell)",
+  "cli.edit.description": () =>
+    "Réécrit un fichier sur place : l'éditeur que Codex et Claude Code ouvrent avec Ctrl+G",
+  "cli.edit.file": () => "Fichier à réécrire",
+  "cli.edit.yes": () => "Remplacer sans demander",
+  "agents.heading": ({ shell, file }) => `Agents IA · shell ${shell} (${file})`,
+  "agents.headingNoShell": () => "Agents IA",
+  "agents.shellUnknown": () =>
+    "Shell non reconnu : Reqraft sait écrire pour zsh, bash, fish et PowerShell. Précise-le avec --shell.",
+  "agents.notFound": () => "non trouvé",
+  "agents.on": () => "activé",
+  "agents.off": () => "non activé",
+  "agents.defined": ({ line }) => `déjà défini ligne ${String(line)}`,
+  "agents.connectedByOwn": ({ command, path, line }) =>
+    `« ${command} » passe déjà par Reqraft, d'après sa définition ligne ${String(line)} de ${path}.`,
+  "agents.reason.noEditor": () => "pas pris en charge : n'ouvre pas d'éditeur externe",
+  "agents.reason.sendsDirectly": () =>
+    "pas pris en charge : son éditeur envoie le prompt sans le rendre",
+  "agents.reason.noArguments": () => "pas pris en charge : n'accepte qu'un éditeur sans argument",
+  "agents.reason.unverified": () => "pas encore pris en charge : non vérifié",
+  "agents.alsoSupported": ({ agents }) => `Aussi pris en charge, une fois installés : ${agents}.`,
+  "agents.linesFor": ({ file }) => `Ces lignes vont dans ${file} :`,
+  "agents.choose": () => "Que faire ?",
+  "agents.choice.write": () => "Les ajouter pour moi",
+  "agents.choice.print": () => "Je les copie moi-même",
+  "agents.choice.prompt": () => "Copier une consigne pour mon agent",
+  "agents.choice.later": () => "Plus tard",
+  "agents.confirm": ({ file }) => `Ajouter ces lignes à ${file} ? (O/n) `,
+  "agents.enabledDone": ({ agents, file }) => `✓ ${agents} : activé dans ${file}.`,
+  "agents.howTo": ({ shortcut }) =>
+    `Ouvre un nouvel onglet de terminal, tape ton texte dans l'agent, puis ${shortcut}.`,
+  "agents.disabledDone": ({ file }) => `Lignes de Reqraft retirées de ${file}.`,
+  "agents.nothingToEnable": () =>
+    "Rien à activer : aucun agent pris en charge n'est installé, ou ils sont déjà activés.",
+  "agents.pasteHint": ({ file }) =>
+    `Colle ces lignes à la fin de ${file}, puis ouvre un nouvel onglet de terminal.`,
+  "agents.promptCopied": () =>
+    "Consigne copiée : colle-la dans Codex ou Claude Code, l'agent fera le reste.",
+  "agents.promptCopyFailed": () => "Copie impossible ; la voici :",
+  "agents.tip": () =>
+    `Nouveau : Ctrl+G dans Codex et Claude Code. Active-le avec « ${commandName()} agents ».`,
+  "agents.setupPrompt": ({ version }) =>
+    [
+      "Configure Reqraft pour Ctrl+G sur cette machine :",
+      `1. Vérifie \`${commandName()} --version\` ; s'il manque ou précède la ${version}, installe-le avec \`npm install -g @reqraft/cli\`.`,
+      `2. Lance \`${commandName()} agents --enable --yes\`, puis montre-moi sa sortie.`,
+      "Ne modifie rien d'autre.",
+    ].join("\n"),
+  "edit.rewriting": () => "Reqraft réécrit ton brouillon…",
+  "edit.inApp": () =>
+    "Relecture dans l'app Reqraft. Échap, ici ou dans la capsule, laisse ton brouillon tel quel.",
+  "edit.before": () => "avant",
+  "edit.after": () => "après",
+  "edit.keep": () => "garder",
+  "edit.retry": () => "relancer",
+  "edit.cancel": () => "annuler",
+  "edit.empty": () => "Le brouillon est vide : rien à réécrire.",
+  "edit.failedReturn": () => "Entrée pour revenir à ton brouillon, inchangé.",
   "alias.confirmRemove": () => "Confirmer la suppression ? (o/N) ",
   "alias.cancelled": () => "Modification annulée.",
   "alias.removalCancelled": () => "Suppression annulée.",
@@ -573,12 +637,19 @@ export const fr = {
   "error.alias.nameTaken": ({ name, path, line, text }) =>
     `« ${name} » est déjà défini ligne ${String(line)} de ${path} : ${text}\nChoisis un autre nom, ou retire cette définition.`,
   "error.alias.notFound": ({ name, path }) => `L'alias « ${name} » n'existe pas dans ${path}.`,
-  "error.alias.fileEncoding": ({ path, line }) =>
-    `${path} n'est pas enregistré en UTF-8 (voir ligne ${String(line)}), et le modifier l'abîmerait. Enregistre-le en UTF-8, puis recommence.`,
-  "error.alias.fileUnwritable": ({ path }) =>
-    `Impossible d'écrire dans ${path}. Rien n'a été modifié : vérifie que tu as le droit de modifier ce fichier, puis recommence.`,
-  "error.alias.blockDamaged": ({ path, line, begin, end }) =>
-    `Le bloc d'alias de Reqraft est abîmé dans ${path} : voir ligne ${String(line)}. Il doit commencer par « ${begin} », finir par « ${end} » et n'apparaître qu'une fois. Rien n'a été modifié : corrige le fichier, puis recommence.`,
+  "error.agents.shellUnknown": () =>
+    "Shell non reconnu : Reqraft sait écrire pour zsh, bash, fish et PowerShell.",
+  "error.agents.unknown": ({ agent }) => `Agent inconnu : ${agent}.`,
+  "error.agents.unsupported": ({ agent }) =>
+    `${agent} n'ouvre pas d'éditeur externe : Reqraft ne peut pas s'y brancher.`,
+  "error.agents.commandDefined": ({ command, variable, path, line }) =>
+    `« ${command} » est déjà défini ligne ${String(line)} de ${path}. Reqraft n'y touche pas : pour s'y brancher, cette définition doit régler ${variable} sur « ${commandName()} edit ».`,
+  "error.shell.fileEncoding": ({ path, line }) =>
+    `${path} n'est pas enregistré en UTF-8 (voir ligne ${String(line)}), et le modifier l'abîmerait. L'enregistrer en UTF-8, puis recommencer.`,
+  "error.shell.fileUnwritable": ({ path }) =>
+    `Impossible d'écrire dans ${path}. Rien n'a été modifié : vérifier les droits de ce fichier, puis recommencer.`,
+  "error.shell.blockDamaged": ({ path, line, begin, end }) =>
+    `Un bloc de Reqraft est abîmé dans ${path} : voir ligne ${String(line)}. Il doit commencer par « ${begin} », finir par « ${end} » et n'apparaître qu'une fois. Rien n'a été modifié : corriger le fichier, puis recommencer.`,
   "error.profile.unknown": ({ profile }) => `Profil inconnu : ${profile}.`,
   "error.profile.unusable": ({ path, reason }) =>
     `Le profil ${path} n’est pas utilisable. ${reason}`,
@@ -703,6 +774,9 @@ export const fr = {
   "tui.command.cancel": () => "Interrompre",
   "tui.command.exit": () => "Quitter",
   "tui.command.copy": () => "Copier",
+  "tui.command.use": () => "Utiliser",
+  "tui.agentDraft.hint": ({ use, exit }) =>
+    `Brouillon de ton agent. ${use} renvoie la réécriture, ${exit} le laisse tel quel.`,
   "tui.command.reset": () => "Réinitialiser",
   "tui.command.toggleDiff": () => "Afficher le diff",
   "tui.command.explain": () => "Expliquer",

@@ -1,6 +1,4 @@
-import type { ShellType } from "./detector.js";
-
-type KnownShell = Exclude<ShellType, "unknown">;
+import type { KnownShell } from "./detector.js";
 
 /** A line of a shell's file that already gives a name a meaning. */
 export interface NameDefinition {
@@ -8,6 +6,8 @@ export interface NameDefinition {
   index: number;
   /** False for a function, an abbreviation, or an alias that goes on over other lines. */
   isAlias: boolean;
+  /** What an alias of bash or zsh starts: `codex` for `alias codex="TERM=xterm codex --yolo"`. */
+  runs?: string;
 }
 
 /** Text between quotes, or a character after a backslash: neither ends a word. */
@@ -36,22 +36,35 @@ function firstArgument(args: string[]): string | undefined {
   return args.find((arg) => !arg.startsWith("-"));
 }
 
+interface AliasedName {
+  name: string | undefined;
+  runs?: string;
+}
+
 /** The names a line makes aliases of, in the way of each shell. */
-function aliasNames(words: string[], shell: KnownShell): (string | undefined)[] {
+function aliasesOf(words: string[], shell: KnownShell): AliasedName[] {
   switch (shell) {
     case "bash":
     case "zsh":
       // One command may define several: `alias a=b c=d`.
       return argumentsOf(words, /^alias$/)
         .filter((word) => word.includes("="))
-        .map((word) => word.split("=")[0]);
+        .map((word) => {
+          const place = word.indexOf("=");
+          const started = word.slice(place + 1).split(/\s+/);
+          return {
+            name: word.slice(0, place),
+            // The variables set for the command come before it.
+            runs: started.find((part) => part !== "" && !/^\w+=/.test(part)),
+          };
+        });
     case "fish":
       // `alias a b` as well as `alias a=b`.
-      return [firstArgument(argumentsOf(words, /^alias$/))?.split("=")[0]];
+      return [{ name: firstArgument(argumentsOf(words, /^alias$/))?.split("=")[0] }];
     case "powershell": {
       const args = argumentsOf(words, /^(?:set-alias|new-alias|sal|nal)$/i);
       const label = args.findIndex((arg) => /^-name$/i.test(arg));
-      return [label === -1 ? firstArgument(args) : args[label + 1]];
+      return [{ name: label === -1 ? firstArgument(args) : args[label + 1] }];
     }
   }
 }
@@ -68,9 +81,13 @@ export function findDefinitions(
 
   return lines.flatMap((line, index): NameDefinition[] => {
     const words = wordsOf(line);
-    if (aliasNames(words, shell).some(isName)) {
+    // Given twice in a line, a name keeps its last meaning.
+    const alias = aliasesOf(words, shell)
+      .filter(({ name: word }) => isName(word))
+      .at(-1);
+    if (alias !== undefined) {
       const goesOn = /["'\\]/.test(line.replace(WORD, ""));
-      return [{ index, isAlias: !goesOn }];
+      return [{ index, isAlias: !goesOn, runs: alias.runs }];
     }
     const [, afterKeyword, beforeParentheses] = FUNCTION.exec(line) ?? [];
     const isAbbreviation = shell === "fish" && isName(firstArgument(argumentsOf(words, /^abbr$/)));

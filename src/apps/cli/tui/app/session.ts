@@ -5,6 +5,7 @@ import {
 } from "@/apps/cli/commands/reprompt.js";
 import type { AppState } from "@/apps/cli/ui/app-state.js";
 import type { Config } from "@/config/schema.js";
+import { getProfile } from "@/profiles/registry.js";
 
 export interface Session {
   config: Config;
@@ -23,7 +24,8 @@ export function openSession(config: Config, options: RepromptCliOptions): Sessio
   return {
     config: applyRunOptions(config, options),
     start: {
-      profile: run.profileId,
+      // An alias, `web-designer` for example, is not a row of the picker.
+      profile: getProfile(run.profileId)?.id ?? run.profileId,
       level: run.level,
       levelPinned: options.level !== undefined,
       provider: run.providerId,

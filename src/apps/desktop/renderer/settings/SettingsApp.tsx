@@ -15,6 +15,7 @@ import {
   KeyRound,
   Plus,
   SlidersHorizontal,
+  SquareTerminal,
   Stethoscope,
   Type,
   UserRound,
@@ -38,6 +39,7 @@ import {
   type ShortcutStateInfo,
 } from "@/apps/desktop/shared/ipc-contract.js";
 
+import { AgentsTab } from "./AgentsTab.js";
 import { DiagnosticTab } from "./DiagnosticTab.js";
 import { ModelsTab } from "./ModelsTab.js";
 import { ProfilesTab } from "./ProfilesTab.js";
@@ -103,6 +105,11 @@ const TAB_META: Record<
     icon: Cpu,
     titleKey: "settings.nav.models",
     detailKey: "settings.models.detail",
+  },
+  agents: {
+    icon: SquareTerminal,
+    titleKey: "settings.nav.agents",
+    detailKey: "settings.agents.detail",
   },
   preferences: {
     icon: SlidersHorizontal,
@@ -512,6 +519,15 @@ export function SettingsApp(): React.JSX.Element {
                 onFailure={setFailure}
                 onSelectDefault={(id) => {
                   patchConfig({ defaultProfile: id });
+                }}
+              />
+            )}
+
+            {tab === "agents" && config !== null && (
+              <AgentsTab
+                reviewInApp={config.desktopReviewAgentDrafts ?? true}
+                onReviewInAppChange={(desktopReviewAgentDrafts) => {
+                  patchConfig({ desktopReviewAgentDrafts });
                 }}
               />
             )}

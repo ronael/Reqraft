@@ -6,6 +6,7 @@ import { PopoverApp } from "@/apps/desktop/renderer/popover/PopoverApp.js";
 import { TranslationProvider } from "@/apps/desktop/renderer/shared/i18n.js";
 import { DESKTOP_EN } from "@/i18n/desktop/en.js";
 import type {
+  AnnouncementId,
   AppWindowDraft,
   AppWindowPendingResponse,
   ProfileCatalogEntry,
@@ -45,7 +46,9 @@ export interface PopoverBridgeSpies {
   >;
   /** What was copied by hand out of a result. */
   resultCopied: Mock<(text: string) => Promise<void>>;
-  openSettings: Mock<() => Promise<void>>;
+  openSettings: Mock<(tab?: string) => Promise<void>>;
+  announcements: Mock<() => Promise<AnnouncementId[]>>;
+  dismissAnnouncement: Mock<(id: AnnouncementId) => Promise<void>>;
   openAppWindow: Mock<(draft?: AppWindowDraft) => Promise<WindowOpenAppResponse>>;
   appWindowPending: Mock<() => Promise<AppWindowPendingResponse>>;
   answerAppWindowOffer: Mock<(accept: boolean) => Promise<AppWindowPendingResponse>>;
@@ -85,6 +88,8 @@ export interface PopoverHarnessOptions {
   pending?: AppWindowPendingResponse;
   /** Ce que la fenêtre reçoit quand elle accepte ce que le panneau lui propose. */
   offer?: AppWindowPendingResponse;
+  /** Ce qui est nouveau. Rien sans cela : les nouveautés ont leur propre essai. */
+  news?: AnnouncementId[];
   /** Ce que `window:open-app` répond : la fenêtre a-t-elle pris le texte ? */
   openWindow?: WindowOpenAppResponse;
 }
@@ -158,6 +163,12 @@ export async function monterPopover(options: PopoverHarnessOptions = {}): Promis
   );
   const resultCopied: PopoverBridgeSpies["resultCopied"] = vi.fn(() => Promise.resolve());
   const openSettings: PopoverBridgeSpies["openSettings"] = vi.fn(() => Promise.resolve());
+  const announcements: PopoverBridgeSpies["announcements"] = vi.fn(() =>
+    Promise.resolve(options.news ?? []),
+  );
+  const dismissAnnouncement: PopoverBridgeSpies["dismissAnnouncement"] = vi.fn(() =>
+    Promise.resolve(),
+  );
   const openAppWindow: PopoverBridgeSpies["openAppWindow"] = vi.fn(() =>
     Promise.resolve(options.openWindow ?? { moved: true }),
   );
@@ -182,6 +193,8 @@ export async function monterPopover(options: PopoverHarnessOptions = {}): Promis
     profileCatalog: () =>
       Promise.resolve(catalogue(options.profiles ?? [], options.defaultProfile)),
     readLocale: () => Promise.resolve({ locale: "en" as const, messages: DESKTOP_EN }),
+    announcements,
+    dismissAnnouncement,
     onProfilesChanged: (listener: (payload: ProfileCatalogResponse) => void) =>
       subscription(listeners.profiles, listener),
     onRunDelta: (listener: (payload: RunDeltaPayload) => void) =>
@@ -217,6 +230,8 @@ export async function monterPopover(options: PopoverHarnessOptions = {}): Promis
       acceptResult,
       resultCopied,
       openSettings,
+      announcements,
+      dismissAnnouncement,
       openAppWindow,
       appWindowPending,
       answerAppWindowOffer,

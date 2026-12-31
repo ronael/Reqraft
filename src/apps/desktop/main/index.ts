@@ -64,11 +64,7 @@ import {
 } from "./permissions.js";
 import { RepromptService, type RunEventSender } from "./reprompt-service.js";
 import { IPC_CHANNELS } from "@/apps/desktop/shared/ipc-channels.js";
-import type {
-  CapsuleOpenedPayload,
-  ProviderStatus,
-  SystemPermissionPane,
-} from "@/apps/desktop/shared/ipc-contract.js";
+import type { ProviderStatus, SystemPermissionPane } from "@/apps/desktop/shared/ipc-contract.js";
 import {
   registerRendererProtocol,
   registerSchemePrivileges,
@@ -123,6 +119,9 @@ import {
   startupFailureBox,
 } from "./startup-failures.js";
 import { mainLocale, resolveMainLocale, setMainLocale, t } from "./i18n.js";
+import { createCapsuleReview } from "./agent-review.js";
+import { createSessionAgents } from "./agents.js";
+import { createOuvertureTracker, type OuvertureTracker } from "./ouvertures.js";
 import {
   DESKTOP_E2E_PROBE,
   DESKTOP_E2E_HOLD,
@@ -167,34 +166,6 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   bootstrap();
-}
-
-/**
- * Ce qui a déclenché la capsule, gardé et non seulement poussé.
- *
- * `webContents.send` se perd si le renderer n'écoute pas encore — une fenêtre
- * recréée charge son code au moment même où l'événement part. La capsule
- * restait alors sur son état de départ, sablier compris, sans jamais savoir
- * pourquoi elle s'était ouverte. Elle peut donc aussi le demander, et
- * l'identifiant croissant garantit qu'une double livraison ne relance rien.
- */
-function createOuvertureTracker(): {
-  annonce: (
-    target: { notify: (channel: string, payload: unknown) => void },
-    ouverture: Omit<CapsuleOpenedPayload, "id">,
-  ) => void;
-  pending: () => CapsuleOpenedPayload | null;
-} {
-  let pending: CapsuleOpenedPayload | null = null;
-  let compte = 0;
-  return {
-    annonce(target, ouverture) {
-      compte += 1;
-      pending = { id: compte, ...ouverture };
-      target.notify(IPC_CHANNELS.capsuleOpened, pending);
-    },
-    pending: () => pending,
-  };
 }
 
 /**
@@ -600,7 +571,7 @@ function createCapsuleResizer(
 /** Shows the capsule once its own page has drawn the latest opening, not an earlier one. */
 function createCapsuleUnveiler(
   capsule: () => CapsuleWindow,
-  ouvertures: ReturnType<typeof createOuvertureTracker>,
+  ouvertures: OuvertureTracker,
 ): (openingId: number, sender: RunEventSender) => void {
   return (openingId, sender) => {
     const target = capsule();
@@ -941,6 +912,7 @@ function createCaptureBridge(platform: NodeJS.Platform): DesktopNativeBridge {
  * must write the line breaks the system's applications expect.
  */
 function createCaptureRuntime(): {
+  bridge: DesktopNativeBridge;
   captureService: CaptureService;
   systemClipboard: CaptureClipboard;
   permissionsProbe: ReturnType<typeof createSystemPermissionsProbe>;
@@ -950,6 +922,7 @@ function createCaptureRuntime(): {
   );
   const systemClipboard = createCaptureClipboard(clipboard);
   return {
+    bridge,
     captureService: new CaptureService({ bridge, clipboard: systemClipboard }),
     systemClipboard,
     permissionsProbe: createSystemPermissionsProbe(
@@ -1087,7 +1060,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
   const { runtime: credentialRuntime, launchKeys, providerStatuses } = credentials;
 
   const relaunchApp = createRelauncher();
-  const { captureService, systemClipboard, permissionsProbe } = createCaptureRuntime();
+  const { bridge, captureService, systemClipboard, permissionsProbe } = createCaptureRuntime();
 
   const { withSurface, windowDefaults, isOwnPage } = createWindowEnvironment();
   const keepOpen = createKeepOpenPreference(config);
@@ -1155,6 +1128,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     trayBounds: () => tray.getBounds(),
     cursor: () => screen.getCursorScreenPoint(),
   });
+  const agentReview = createCapsuleReview(shortcutHandlers, () => capsule, bridge, captureService);
 
   // Begun below; read through IPC by the settings Shortcuts tab (§5.5: a taken
   // shortcut is visible, never silent).
@@ -1193,6 +1167,8 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
       BrowserWindow.getAllWindows(),
     ),
     clipboard: systemClipboard,
+    agents: createSessionAgents(process.env, systemClipboard, captureService),
+    agentDrafts: agentReview.drafts,
     launchKeys,
     platform: process.platform,
     secureCredentialStorageAvailable: credentialRuntime.secureStorageAvailable,
@@ -1226,6 +1202,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     // d'attendre le prochain lancement.
     onShortcutsChanged: shortcuts.choose,
     onKeepOpenOnBlurChanged: keepOpen.set,
+    onReviewAgentDraftsChanged: (inApp) => void agentReview.listen(inApp),
     relaunchApp,
     onUiLocaleChosen: (uiLocale) => {
       showChosenLocale(uiLocale, tray);
@@ -1239,6 +1216,9 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     },
     showSaveDialog: chooseExportPath,
   });
+
+  void agentReview.listen(config.desktopReviewAgentDrafts ?? true);
+  app.once("will-quit", () => void agentReview.listen(false));
 
   // The windows and their channels exist: what the menu-bar icon or a second
   // launch asked for in the meantime is served now.

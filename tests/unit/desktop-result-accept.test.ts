@@ -456,3 +456,60 @@ describe("result:accept en mode replace", () => {
     });
   });
 });
+
+/** Le brouillon d'un agent (`rp edit`) relu dans la capsule. */
+describe("result:accept pour le brouillon d'un agent", () => {
+  async function acceptDraft(mode: "copy" | "replace", active: boolean) {
+    const drafts = { active, accept: vi.fn() };
+    const replace = vi.fn(() => Promise.resolve({ applied: true }));
+    const rememberCopy = vi.fn();
+    const harness = setup({});
+    registerIpcHandlers({
+      ipcMain: harness.ipcMain,
+      clipboard: harness.clipboard,
+      service: new RepromptService({
+        executeReprompt: streamingExecute(),
+        loadConfig: () => Promise.resolve(MOCK_CONFIG),
+        env: {},
+        createRunId: () => "run-1",
+      }),
+      captureService: {
+        consumeStashed: () => ({ empty: true }),
+        replace,
+        rememberCopy,
+      } as never,
+      agentDrafts: drafts,
+    });
+    await harness.ipcMain.invoke(IPC_CHANNELS.repromptStart, { input: "demande" }, harness.sender);
+    await vi.waitFor(() => {
+      expect(sentChannels(harness, IPC_CHANNELS.runDone)).toHaveLength(1);
+    });
+    const response = await harness.ipcMain.invoke(
+      IPC_CHANNELS.resultAccept,
+      { runId: "run-1", mode },
+      harness.sender,
+    );
+    expect(response).toEqual({ applied: true });
+    return { drafts, replace, rememberCopy, clipboard: harness.clipboard };
+  }
+
+  it("Remplacer rend le texte à l'agent, sans rien coller", async () => {
+    const { drafts, replace, clipboard } = await acceptDraft("replace", true);
+    expect(drafts.accept).toHaveBeenCalledExactlyOnceWith("demande reformulée");
+    expect(replace).not.toHaveBeenCalled();
+    expect(clipboard.writeText).not.toHaveBeenCalled();
+  });
+
+  it("Copier copie, dans la capsule comme ailleurs, et l'agent attend toujours", async () => {
+    const { drafts, clipboard, rememberCopy } = await acceptDraft("copy", true);
+    expect(clipboard.writeText).toHaveBeenCalledWith("demande reformulée");
+    expect(rememberCopy).toHaveBeenCalledWith("demande reformulée");
+    expect(drafts.accept).not.toHaveBeenCalled();
+  });
+
+  it("sans brouillon à l'écran, remplace la sélection comme d'habitude", async () => {
+    const { drafts, replace } = await acceptDraft("replace", false);
+    expect(replace).toHaveBeenCalledWith("demande reformulée");
+    expect(drafts.accept).not.toHaveBeenCalled();
+  });
+});

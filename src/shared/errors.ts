@@ -118,6 +118,8 @@ const ERROR_MESSAGE_RESOLVERS: Partial<Record<ReqraftErrorCode, ErrorMessageReso
   "clipboard.write_failed": (_error, _provider, t) => t("error.clipboard.write"),
   "input.file_unreadable": (error, _provider, t) =>
     t("error.input.file", { path: String(error.params?.path ?? "") }),
+  "input.file_unwritable": (error, _provider, t) =>
+    t("profiles.export.unwritable", { path: String(error.params?.path ?? "") }),
   "input.not_text": (error, _provider, t) => {
     const path = error.params?.path;
     // No path: the text came through standard input.
@@ -169,15 +171,27 @@ const ERROR_MESSAGE_RESOLVERS: Partial<Record<ReqraftErrorCode, ErrorMessageReso
       name: String(error.params?.name ?? ""),
       path: String(error.params?.path ?? ""),
     }),
-  "alias.file_encoding": (error, _provider, t) =>
-    t("error.alias.fileEncoding", {
+  "agents.shell_unknown": (_error, _provider, t) => t("error.agents.shellUnknown"),
+  "agents.unknown": (error, _provider, t) =>
+    t("error.agents.unknown", { agent: String(error.params?.agent ?? "") }),
+  "agents.unsupported": (error, _provider, t) =>
+    t("error.agents.unsupported", { agent: String(error.params?.agent ?? "") }),
+  "agents.command_defined": (error, _provider, t) =>
+    t("error.agents.commandDefined", {
+      command: String(error.params?.command ?? ""),
+      variable: String(error.params?.variable ?? ""),
       path: String(error.params?.path ?? ""),
       line: Number(error.params?.line ?? 1),
     }),
-  "alias.file_unwritable": (error, _provider, t) =>
-    t("error.alias.fileUnwritable", { path: String(error.params?.path ?? "") }),
-  "alias.block_damaged": (error, _provider, t) =>
-    t("error.alias.blockDamaged", {
+  "shell.file_encoding": (error, _provider, t) =>
+    t("error.shell.fileEncoding", {
+      path: String(error.params?.path ?? ""),
+      line: Number(error.params?.line ?? 1),
+    }),
+  "shell.file_unwritable": (error, _provider, t) =>
+    t("error.shell.fileUnwritable", { path: String(error.params?.path ?? "") }),
+  "shell.block_damaged": (error, _provider, t) =>
+    t("error.shell.blockDamaged", {
       path: String(error.params?.path ?? ""),
       line: Number(error.params?.line ?? 1),
       begin: String(error.params?.begin ?? ""),

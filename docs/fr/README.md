@@ -58,6 +58,21 @@ rp "ma demande" --copy
 rp --profile frontend "améliore la card et fait qu'elle marche mobile"
 ```
 
+## Dans Codex et Claude Code
+
+Tapez votre demande dans Codex ou Claude Code, puis appuyez sur **Ctrl+G** :
+Reqraft s'ouvre dessus et la réécrit. Renvoyez le résultat avec **Ctrl+Y**, ou
+quittez avec **Ctrl+C** en gardant votre brouillon. Il faut la version 0.7.0 ou
+une plus récente. Activez-le une fois :
+
+```bash
+rp agents
+```
+
+Ça marche aussi depuis l'app desktop (Réglages › Agents IA), ou en collant une
+consigne dans votre agent. Agents pris en charge, shells et dépannage :
+[terminal-agents.md](terminal-agents.md).
+
 ## Profils
 
 - `auto` — le modèle choisit le profil le plus adapté, dans le même appel

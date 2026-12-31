@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { IPC_CHANNELS } from "@/apps/desktop/shared/ipc-channels.js";
 import { DEFAULT_CONFIG } from "@/config/loader.js";
+import type { Config } from "@/config/schema.js";
 import { getProviderDefinition, CREDENTIAL_PROVIDER_IDS } from "@/providers/catalog.js";
 import { joindreProcessusPrincipal } from "./desktop-main-process.js";
 
@@ -70,6 +71,44 @@ describe("login-item:*", () => {
     });
     expect(write).toHaveBeenCalledWith(true);
     await expect(canal(IPC_CHANNELS.loginItemSet, { enabled: "yes" })).rejects.toThrow();
+  });
+});
+
+describe("announcements:*", () => {
+  /** Une configuration qui s'écrit pour de vrai, présente ou non au départ. */
+  function avecConfiguration(presente: boolean) {
+    const disque = { present: presente, config: DEFAULT_CONFIG };
+    const canal = principal({
+      configFileExists: () => disque.present,
+      loadUserConfig: () => Promise.resolve(disque.config),
+      saveConfig: (suivante: Config) => {
+        disque.present = true;
+        disque.config = suivante;
+        return Promise.resolve();
+      },
+    });
+    return { canal, disque };
+  }
+
+  it("annonce une nouveauté jusqu'à ce qu'elle soit écartée", async () => {
+    const { canal, disque } = avecConfiguration(true);
+    expect(await canal(IPC_CHANNELS.announcementsRead, undefined)).toEqual(["agents"]);
+    await canal(IPC_CHANNELS.announcementsDismiss, { id: "agents" });
+    expect(await canal(IPC_CHANNELS.announcementsRead, undefined)).toEqual([]);
+    expect(disque.config.desktopAnnouncementsSeen).toEqual(["agents"]);
+  });
+
+  it("se tait avant la fin de la configuration, et n'en crée pas le fichier", async () => {
+    const { canal, disque } = avecConfiguration(false);
+    expect(await canal(IPC_CHANNELS.announcementsRead, undefined)).toEqual([]);
+    await canal(IPC_CHANNELS.announcementsDismiss, { id: "agents" });
+    expect(disque.present).toBe(false);
+  });
+
+  it("n'annonce plus les agents à qui vient de les voir dans la découverte", async () => {
+    const { canal } = avecConfiguration(true);
+    await canal(IPC_CHANNELS.onboardingTourComplete, undefined);
+    expect(await canal(IPC_CHANNELS.announcementsRead, undefined)).toEqual([]);
   });
 });
 

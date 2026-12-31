@@ -1,17 +1,15 @@
-import type {
-  CapsuleOpenedPayload,
-  CaptureSelectionResponse,
-} from "@/apps/desktop/shared/ipc-contract.js";
+import type { CaptureSelectionResponse } from "@/apps/desktop/shared/ipc-contract.js";
+import type { AgentDraftCapsule } from "./agent-drafts.js";
 import { releaseKeyboard, type KeyboardHolder } from "./focus.js";
+import type { OpenedCapsule, OuvertureTracker } from "./ouvertures.js";
 import type { ShortcutHandlers } from "./shortcuts.js";
 import type { CapsuleAnchor } from "./windows/placement.js";
 
 /** What the shortcuts need of the capsule's window. */
-export interface ShortcutCapsule {
-  readonly window: KeyboardHolder & { isVisible(): boolean };
+export interface ShortcutCapsule extends OpenedCapsule {
+  readonly window: OpenedCapsule["window"] & KeyboardHolder & { isVisible(): boolean };
   isFocused(): boolean;
   show(anchor: CapsuleAnchor, mode: "capture" | "input"): void;
-  notify(channel: string, payload: unknown): void;
 }
 
 export interface ShortcutHandlerDependencies {
@@ -21,17 +19,21 @@ export interface ShortcutHandlerDependencies {
     trigger(): Promise<CaptureSelectionResponse | null>;
     /** Once the replacement in progress is over: `false` when it failed. */
     settled(): Promise<boolean>;
+    holdAgentDraft(text: string): Promise<void>;
     clear(): void;
   };
   liveCapsule: () => ShortcutCapsule;
-  ouvertures: {
-    annonce(target: ShortcutCapsule, ouverture: Omit<CapsuleOpenedPayload, "id">): void;
-  };
+  ouvertures: Pick<OuvertureTracker, "annonce">;
   popover: { readonly window: KeyboardHolder; toggle(trayBounds: Electron.Rectangle): void };
   /** Une capsule qui s'ouvre chasse le bandeau du remplacement précédent. */
   replaceNotice: { dismiss(): void };
   trayBounds: () => Electron.Rectangle;
   cursor: () => Electron.Point;
+}
+
+/** What the shortcuts do, and the same for a draft handed over by an agent. */
+export interface CapsuleTriggers extends ShortcutHandlers {
+  openAgentDraft: AgentDraftCapsule["open"];
 }
 
 /**
@@ -43,7 +45,7 @@ export interface ShortcutHandlerDependencies {
  * même chemin que le clavier, sinon ils ne prouvent rien. Sans Electron, pour
  * que l'enchaînement d'un raccourci après l'autre se vérifie sans fenêtre.
  */
-export function createShortcutHandlers(deps: ShortcutHandlerDependencies): ShortcutHandlers {
+export function createShortcutHandlers(deps: ShortcutHandlerDependencies): CapsuleTriggers {
   /** What the shortcuts opened so far, each one once the one before it is done. */
   let queue: Promise<void> = Promise.resolve();
   /** A capture was asked for, and its capsule is not open yet. */
@@ -152,6 +154,22 @@ export function createShortcutHandlers(deps: ShortcutHandlerDependencies): Short
       void inTurn(() => {
         deps.popover.toggle(deps.trayBounds());
       });
+    },
+    // Ctrl+G in an agent is a shortcut too, pressed in its terminal: it waits
+    // for the same things, and takes the capsule from what it shows. Centred,
+    // because the mouse says nothing of where the draft is being typed.
+    openAgentDraft: async (draft, { signal, onEnd }) => {
+      let opened = false;
+      await inTurn(async () => {
+        if (signal.aborted) return;
+        await deps.captureService.holdAgentDraft(draft);
+        const target = deps.liveCapsule();
+        deps.replaceNotice.dismiss();
+        target.show({ kind: "centered" }, "capture");
+        deps.ouvertures.annonce(target, { mode: "capture" }, onEnd);
+        opened = true;
+      });
+      return opened;
     },
   };
 }

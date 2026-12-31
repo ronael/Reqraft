@@ -363,6 +363,20 @@ requested output language.
 environment-variable instructions for your shell. On macOS and Linux it first recommends
 `rp auth login <provider>`, which uses the system's secure storage.
 
+## In Codex and Claude Code
+
+Type your request in Codex or Claude Code and press **Ctrl+G**: Reqraft opens on
+it and rewrites it. Send the result back with **Ctrl+Y**, or leave with **Ctrl+C**
+and keep your draft. It takes version 0.7.0 or later. Turn it on once:
+
+```bash
+rp agents
+```
+
+It also works from the desktop app (Settings › AI agents), or by pasting
+instructions into your agent. Supported agents, shells and troubleshooting:
+[docs/terminal-agents.md](docs/terminal-agents.md).
+
 ## Shell aliases
 
 ```bash
