@@ -180,10 +180,10 @@ export const en = {
   "profiles.edit.usage": () => `Usage: ${commandName()} profiles edit <id>`,
   "profiles.edit.builtin": ({ id }) =>
     `“${id}” is a built-in profile and cannot be edited. Duplicate it with “${commandName()} profiles duplicate ${id} <new-id>”.`,
-  "profiles.edit.project": ({ id }: { id: string }) =>
-    `"${id}" belongs to this project (.requigami/profiles). Edit the file in the repository, or duplicate it to get a personal copy.`,
-  "profiles.remove.project": ({ id }: { id: string }) =>
-    `"${id}" belongs to this project (.requigami/profiles). Delete the file in the repository instead.`,
+  "profiles.edit.project": ({ id, folder }: { id: string; folder: string }) =>
+    `"${id}" belongs to this project (${folder}). Edit the file in the repository, or duplicate it to get a personal copy.`,
+  "profiles.remove.project": ({ id, folder }: { id: string; folder: string }) =>
+    `"${id}" belongs to this project (${folder}). Delete the file in the repository instead.`,
   "list.profiles.project": () => "Project profiles",
   "list.profiles.shadowed": () => "Shadowed by this project",
   "profiles.edit.unknown": ({ id }) => `No local profile “${id}”.`,

@@ -1,5 +1,5 @@
 import { readFile, readdir, unlink } from "node:fs/promises";
-import type { Dirent } from "node:fs";
+import { existsSync, type Dirent } from "node:fs";
 import path from "node:path";
 import { getProfilesDir } from "@/config/paths.js";
 import { refusedConfigKeys } from "@/config/schema.js";
@@ -28,8 +28,21 @@ const ERROR_PROFILE_UNKNOWN = "profile.unknown" as const;
  * remaining standard JSON for editors and tooling.
  */
 export const PROFILE_FILE_EXTENSION = ".requigami-profile.json";
+/**
+ * The same up to version 0.6.5, when Requigami was called Reqraft. A profile
+ * keeps the file it has, whichever of the two names it: nothing renames it.
+ */
+const FORMER_PROFILE_FILE_EXTENSION = ".reqraft-profile.json";
 
 const JSON_EXTENSION = ".json";
+
+/** The id that a profile file's name holds, or `null` for any other file. */
+function profileIdIn(fileName: string): string | null {
+  const ending = [PROFILE_FILE_EXTENSION, FORMER_PROFILE_FILE_EXTENSION].find((extension) =>
+    fileName.endsWith(extension),
+  );
+  return ending === undefined ? null : fileName.slice(0, -ending.length);
+}
 
 /** A stored file that cannot be used as a profile, and why. */
 export class ProfileFileError extends RequigamiError {
@@ -158,13 +171,16 @@ export function validateCustomProfileId(id: string): void {
 }
 
 /**
- * Derives the absolute file path for a profile id inside the profiles directory.
+ * Derives the absolute file path for a profile id inside the profiles directory:
+ * the file that holds it, or the one that would.
  * Path is derived ONLY after strict id validation to prevent any directory traversal.
  */
 export function getCustomProfilePath(id: string, profilesDir = getProfilesDir()): string {
   validateCustomProfileId(id);
   const resolvedDir = path.resolve(profilesDir);
-  const targetFile = path.resolve(resolvedDir, `${id}${PROFILE_FILE_EXTENSION}`);
+  const currentFile = path.resolve(resolvedDir, `${id}${PROFILE_FILE_EXTENSION}`);
+  const formerFile = path.resolve(resolvedDir, `${id}${FORMER_PROFILE_FILE_EXTENSION}`);
+  const targetFile = !existsSync(currentFile) && existsSync(formerFile) ? formerFile : currentFile;
 
   // Extra safety check against directory traversal
   if (path.dirname(targetFile) !== resolvedDir) {
@@ -203,9 +219,7 @@ async function collectMisnamed(
 ): Promise<LocalProfileEntry[]> {
   const found: LocalProfileEntry[] = [];
   for (const entry of visible) {
-    if (!entry.name.endsWith(JSON_EXTENSION) || entry.name.endsWith(PROFILE_FILE_EXTENSION)) {
-      continue;
-    }
+    if (!entry.name.endsWith(JSON_EXTENSION) || profileIdIn(entry.name) !== null) continue;
     const misnamed = await misnamedEntry(entry.name, profilesDir);
     if (misnamed !== null) found.push(misnamed);
   }
@@ -225,14 +239,22 @@ async function collectProfiles(
   visible: readonly Dirent[],
   profilesDir: string,
 ): Promise<LocalProfileEntry[]> {
+  const names = new Set(visible.map((entry) => entry.name));
   const files = visible
-    .filter((entry) => entry.name.endsWith(PROFILE_FILE_EXTENSION))
+    .flatMap(({ name }) => {
+      const id = profileIdIn(name);
+      return id === null ? [] : [{ id, name }];
+    })
+    // Under both names, the same profile is the one of the current name.
+    .filter(
+      ({ id, name }) =>
+        name.endsWith(PROFILE_FILE_EXTENSION) || !names.has(`${id}${PROFILE_FILE_EXTENSION}`),
+    )
     .sort((a, b) => a.name.localeCompare(b.name));
 
   const loaded: LocalProfileEntry[] = [];
-  for (const entry of files) {
-    const id = entry.name.slice(0, -PROFILE_FILE_EXTENSION.length);
-    const filePath = path.join(profilesDir, entry.name);
+  for (const { id, name } of files) {
+    const filePath = path.join(profilesDir, name);
 
     if (!isValidCustomProfileId(id)) {
       loaded.push({

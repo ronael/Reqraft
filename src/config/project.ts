@@ -23,6 +23,8 @@ import { parseJsonFile } from "@/utils/json-file.js";
  */
 
 export const PROJECT_DIRECTORY = ".requigami";
+/** Son nom jusqu'à la 0.6.5, quand Requigami s'appelait Reqraft : un dépôt qui l'a encore s'en sert. */
+const FORMER_PROJECT_DIRECTORY = ".reqraft";
 export const PROJECT_CONFIG_FILE = "config.json";
 export const PROJECT_PROFILES_DIRECTORY = "profiles";
 
@@ -88,8 +90,10 @@ export function findProjectContext(startDirectory: string = process.cwd()): Proj
   let current = path.resolve(startDirectory);
 
   for (;;) {
-    const directory = path.join(current, PROJECT_DIRECTORY);
-    if (existsSync(directory)) {
+    const directory = [PROJECT_DIRECTORY, FORMER_PROJECT_DIRECTORY]
+      .map((name) => path.join(current, name))
+      .find((candidate) => existsSync(candidate));
+    if (directory !== undefined) {
       return {
         root: current,
         directory,

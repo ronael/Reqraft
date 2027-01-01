@@ -19,9 +19,19 @@ import { EXIT_CODES } from "@/utils/exit-codes.js";
 const execFileAsync = promisify(execFile);
 const DEFAULT_TRANSLATOR = createTranslator("fr");
 
-/** Linux Secret Service CLI, and the attribute pair identifying a Requigami key. */
+/** Linux Secret Service CLI. */
 const SECRET_TOOL = "secret-tool";
-const SECRET_TOOL_KEYS = ["service", "requigami", "provider"] as const;
+
+/** What a key is filed under in secure storage, with its provider. */
+const KEY_OWNER = "requigami";
+/**
+ * The same up to version 0.6.5, when Requigami was called Reqraft.
+ *
+ * A key filed then is still found. Logging out removes both: left there, it
+ * would come back once the newer one is gone.
+ */
+const FORMER_KEY_OWNER = "reqraft";
+type KeyOwner = typeof KEY_OWNER | typeof FORMER_KEY_OWNER;
 
 /**
  * How long a keychain command may run before Requigami stops it.
@@ -297,8 +307,14 @@ async function validateCredential(provider: CredentialProvider, secret: string):
   }
 }
 
-function service(provider: CredentialProvider): string {
-  return `requigami:${provider}`;
+/** The name of a key in the macOS keychain. */
+function service(provider: CredentialProvider, owner: KeyOwner): string {
+  return `${owner}:${provider}`;
+}
+
+/** The attributes that find a key through `secret-tool`. */
+function attributes(provider: CredentialProvider, owner: KeyOwner): string[] {
+  return ["service", owner, "provider", provider];
 }
 
 /**
@@ -378,16 +394,27 @@ export type StoredKeyCheck = (provider: CredentialProvider) => Promise<boolean |
 export async function isCredentialStored(
   provider: CredentialProvider,
 ): Promise<boolean | undefined> {
+  const stored = await isKeyFiled(provider, KEY_OWNER);
+  return stored === false ? isKeyFiled(provider, FORMER_KEY_OWNER) : stored;
+}
+
+async function isKeyFiled(
+  provider: CredentialProvider,
+  owner: KeyOwner,
+): Promise<boolean | undefined> {
   try {
     if (process.platform === "darwin") {
-      await runKeychain(provider, "security", ["find-generic-password", "-s", service(provider)]);
+      await runKeychain(provider, "security", [
+        "find-generic-password",
+        "-s",
+        service(provider, owner),
+      ]);
       return true;
     }
     if (process.platform === "linux") {
       const found = await runKeychain(provider, SECRET_TOOL, [
         "search",
-        ...SECRET_TOOL_KEYS,
-        provider,
+        ...attributes(provider, owner),
       ]);
       return found !== "";
     }
@@ -398,25 +425,30 @@ export async function isCredentialStored(
 }
 
 async function getCredential(provider: CredentialProvider): Promise<string | undefined> {
-  try {
-    if (process.platform === "darwin")
-      return (
-        await runKeychain(provider, "security", [
-          "find-generic-password",
-          "-s",
-          service(provider),
-          "-w",
-        ])
-      ).trim();
-    if (process.platform === "linux")
-      return (
-        await runKeychain(provider, SECRET_TOOL, ["lookup", ...SECRET_TOOL_KEYS, provider])
-      ).trim();
-  } catch (error) {
-    // No entry and no tool both mean that nothing is stored. A keychain that
-    // did not answer does not, and is reported.
-    if (isKeychainTimeout(error)) throw error;
-    return undefined;
+  for (const owner of [KEY_OWNER, FORMER_KEY_OWNER] as const) {
+    try {
+      return await readKey(provider, owner);
+    } catch (error) {
+      // Only an empty place sends to the former one: a keychain that refused
+      // would ask the person to unlock it a second time.
+      if (isNothingStored(error)) continue;
+      // No tool means that nothing is stored. A keychain that did not answer
+      // does not, and is reported.
+      if (isKeychainTimeout(error)) throw error;
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
+async function readKey(provider: CredentialProvider, owner: KeyOwner): Promise<string | undefined> {
+  if (process.platform === "darwin") {
+    const args = ["find-generic-password", "-s", service(provider, owner), "-w"];
+    return (await runKeychain(provider, "security", args)).trim();
+  }
+  if (process.platform === "linux") {
+    const args = ["lookup", ...attributes(provider, owner)];
+    return (await runKeychain(provider, SECRET_TOOL, args)).trim();
   }
   return undefined;
 }
@@ -426,7 +458,8 @@ async function setCredential(provider: CredentialProvider, secret: string): Prom
     // Not in the arguments: any account can read those with `ps` while the
     // command runs. With `-i`, `security` reads its commands on its standard
     // input, one per line.
-    const line = `add-generic-password -U -s ${service(provider)} -a requigami -w ${quoted(secret)}`;
+    const name = service(provider, KEY_OWNER);
+    const line = `add-generic-password -U -s ${name} -a ${KEY_OWNER} -w ${quoted(secret)}`;
     if (Buffer.byteLength(line) > SECURITY_LINE_BYTES) {
       throw new Error("key too long for the macOS keychain command");
     }
@@ -434,7 +467,7 @@ async function setCredential(provider: CredentialProvider, secret: string): Prom
     return;
   }
   if (process.platform === "linux") {
-    const args = ["store", "--label=Requigami API key", ...SECRET_TOOL_KEYS, provider];
+    const args = ["store", "--label=Requigami API key", ...attributes(provider, KEY_OWNER)];
     await runKeychain(provider, SECRET_TOOL, args, secret);
     return;
   }
@@ -445,16 +478,25 @@ async function setCredential(provider: CredentialProvider, secret: string): Prom
 
 /** Removes a stored key, and says whether there was one. */
 async function deleteCredential(provider: CredentialProvider): Promise<boolean> {
+  const removed = await deleteKey(provider, KEY_OWNER);
+  return (await deleteKey(provider, FORMER_KEY_OWNER)) || removed;
+}
+
+async function deleteKey(provider: CredentialProvider, owner: KeyOwner): Promise<boolean> {
   try {
     if (process.platform === "darwin") {
-      await runKeychain(provider, "security", ["delete-generic-password", "-s", service(provider)]);
+      await runKeychain(provider, "security", [
+        "delete-generic-password",
+        "-s",
+        service(provider, owner),
+      ]);
       return true;
     }
     if (process.platform === "linux") {
       // With nothing to clear, `secret-tool` 0.20 crashes on an error that it
       // expects and does not have.
-      if ((await isCredentialStored(provider)) === false) return false;
-      await runKeychain(provider, SECRET_TOOL, ["clear", ...SECRET_TOOL_KEYS, provider]);
+      if ((await isKeyFiled(provider, owner)) === false) return false;
+      await runKeychain(provider, SECRET_TOOL, ["clear", ...attributes(provider, owner)]);
       return true;
     }
   } catch (error) {

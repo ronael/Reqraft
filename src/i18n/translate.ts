@@ -177,8 +177,8 @@ export interface MessageParameters {
   "profiles.edit.subtitle": { id: string };
   "profiles.edit.usage": undefined;
   "profiles.edit.builtin": { id: string };
-  "profiles.edit.project": { id: string };
-  "profiles.remove.project": { id: string };
+  "profiles.edit.project": { id: string; folder: string };
+  "profiles.remove.project": { id: string; folder: string };
   "list.profiles.project": undefined;
   "list.profiles.shadowed": undefined;
   "profiles.edit.unknown": { id: string };

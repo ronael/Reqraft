@@ -181,10 +181,10 @@ export const fr = {
   "profiles.edit.usage": () => `Usage : ${commandName()} profiles edit <id>`,
   "profiles.edit.builtin": ({ id }) =>
     `« ${id} » est un profil intégré : il n'est pas modifiable. Duplique-le avec « ${commandName()} profiles duplicate ${id} <nouvel-id> ».`,
-  "profiles.edit.project": ({ id }: { id: string }) =>
-    `« ${id} » appartient à ce projet (.requigami/profiles). Modifie le fichier dans le dépôt, ou duplique-le pour en obtenir une copie personnelle.`,
-  "profiles.remove.project": ({ id }: { id: string }) =>
-    `« ${id} » appartient à ce projet (.requigami/profiles). Supprime le fichier dans le dépôt.`,
+  "profiles.edit.project": ({ id, folder }: { id: string; folder: string }) =>
+    `« ${id} » appartient à ce projet (${folder}). Modifie le fichier dans le dépôt, ou duplique-le pour en obtenir une copie personnelle.`,
+  "profiles.remove.project": ({ id, folder }: { id: string; folder: string }) =>
+    `« ${id} » appartient à ce projet (${folder}). Supprime le fichier dans le dépôt.`,
   "list.profiles.project": () => "Profils du projet",
   "list.profiles.shadowed": () => "Masqués par ce projet",
   "profiles.edit.unknown": ({ id }) => `Aucun profil local « ${id} ».`,

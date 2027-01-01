@@ -85,6 +85,21 @@ describe("trouver le projet", () => {
     expect(context?.root).not.toBe(orphan);
   });
 
+  it("lit encore le dossier `.reqraft` d'un dépôt d'avant le changement de nom", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "requigami-project-"));
+    directories.push(root);
+    await mkdir(path.join(root, ".reqraft"));
+    await writeFile(path.join(root, ".reqraft", "config.json"), '{"defaultProfile":"code"}');
+
+    expect(findProjectContext(root)?.profilesDirectory).toBe(
+      path.join(root, ".reqraft", "profiles"),
+    );
+    expect((await loadProjectConfig(root))?.values).toEqual({ defaultProfile: "code" });
+
+    await mkdir(path.join(root, ".requigami"));
+    expect(findProjectContext(root)?.directory).toBe(path.join(root, ".requigami"));
+  });
+
   it("rend un projet sans fichier de configuration comme sans configuration", async () => {
     const root = await createProject();
 

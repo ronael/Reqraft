@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { findUiLocalePreference, normalizeSystemLocale, resolveUiLocale } from "@/i18n/locale.js";
+import {
+  findUiLocalePreference,
+  normalizeSystemLocale,
+  resolveUiLocale,
+  uiLocaleVariable,
+} from "@/i18n/locale.js";
 
 describe("UI locale resolution", () => {
   it.each([
@@ -54,6 +59,13 @@ describe("UI locale resolution", () => {
   it("takes a variable left empty for one that is not set", () => {
     expect(resolveUiLocale({ env: "", systemLocales: ["fr_FR.UTF-8"] })).toBe("fr");
     expect(() => resolveUiLocale({ cli: "" })).toThrow("uiLocale");
+  });
+
+  it("reads the variable, or the one it replaces", () => {
+    expect(uiLocaleVariable({ REQUIGAMI_UI_LOCALE: "fr", REQRAFT_UI_LOCALE: "en" })).toBe("fr");
+    expect(uiLocaleVariable({ REQRAFT_UI_LOCALE: "fr" })).toBe("fr");
+    expect(uiLocaleVariable({ REQUIGAMI_UI_LOCALE: "", REQRAFT_UI_LOCALE: "fr" })).toBe("fr");
+    expect(uiLocaleVariable({})).toBeUndefined();
   });
 
   it("finds both root option syntaxes without consuming argv", () => {

@@ -86,6 +86,7 @@ import { createTray, type TrayController } from "./tray.js";
 import { DesktopUpdateService } from "./update-service.js";
 import { isMicrosoftStorePackage } from "./microsoft-store.js";
 import { identifyWindowsApp } from "./windows-app-id.js";
+import { formerUserData, WINDOWS_CREDENTIALS_FILE } from "./former-user-data.js";
 import {
   createDesktopCredentialEnvironment,
   hydrateDesktopCredentials,
@@ -153,6 +154,9 @@ const DESKTOP_PRODUCT_NAME = "Requigami";
  *    left running with nothing on screen.
  */
 app.setName(DESKTOP_PRODUCT_NAME);
+// Before anything reads the data folder, Chromium included.
+const formerData = formerUserData(app.getPath("userData"));
+if (formerData !== undefined) app.setPath("userData", formerData);
 identifyWindowsApp(app);
 applyCrashReportPolicy(crashReporter);
 
@@ -762,7 +766,7 @@ function createDesktopAppWindow(
 }
 
 function windowsCredentialFile(): string {
-  return path.join(app.getPath("userData"), "credentials.v1.json");
+  return path.join(app.getPath("userData"), WINDOWS_CREDENTIALS_FILE);
 }
 
 function openWindowsCredentialStore(): WindowsCredentialStore {

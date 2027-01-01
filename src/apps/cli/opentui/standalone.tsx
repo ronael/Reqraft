@@ -4,7 +4,7 @@ import type { RepromptCliOptions } from "@/apps/cli/commands/reprompt.js";
 import { runOpenTuiAppV2 } from "@/apps/cli/tui/app/OpenTuiApp.js";
 import type { AgentDraftSession } from "@/apps/cli/tui/app/use-agent-draft.js";
 import { loadConfig } from "@/config/loader.js";
-import { resolveUiLocale, systemLocaleCandidates } from "@/i18n/locale.js";
+import { resolveUiLocale, systemLocaleCandidates, uiLocaleVariable } from "@/i18n/locale.js";
 import { createTranslator } from "@/i18n/translate.js";
 import { loadProfileCatalog } from "@/profiles/catalog.js";
 import { reportProfileCatalogProblems } from "@/apps/cli/commands/profiles.js";
@@ -17,7 +17,7 @@ try {
 }
 const locale = resolveUiLocale({
   config: configuredLocale,
-  env: process.env.REQUIGAMI_UI_LOCALE,
+  env: uiLocaleVariable(),
   systemLocales: systemLocaleCandidates(),
 });
 

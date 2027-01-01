@@ -317,6 +317,54 @@ describe("local profile store - reading, listing, and persistence", () => {
   });
 });
 
+describe("a profile saved when Requigami was called Reqraft", () => {
+  const FORMER_FILE = "support-client.reqraft-profile.json";
+  let tempDir: string;
+
+  beforeEach(async () => {
+    tempDir = await mkdtemp(path.join(os.tmpdir(), "rp-test-profiles-"));
+    await writeFile(path.join(tempDir, FORMER_FILE), JSON.stringify(SAMPLE_PROFILE), "utf8");
+  });
+
+  afterEach(async () => {
+    await rm(tempDir, { recursive: true, force: true }).catch(() => undefined);
+  });
+
+  it("is listed and read", async () => {
+    expect(await listLocalProfiles(tempDir)).toEqual([SAMPLE_PROFILE]);
+    expect(await readLocalProfile("support-client", tempDir)).toEqual(SAMPLE_PROFILE);
+  });
+
+  it("keeps its identifier and its file when it changes", async () => {
+    await expect(
+      createLocalProfile(SAMPLE_PROFILE, { profilesDir: tempDir }),
+    ).rejects.toMatchObject({ errorCode: "profile.id_taken" });
+
+    await updateLocalProfile({ ...SAMPLE_PROFILE, name: "Support" }, { profilesDir: tempDir });
+
+    expect(await readdir(tempDir)).toEqual([FORMER_FILE]);
+    expect((await readLocalProfile("support-client", tempDir)).name).toBe("Support");
+  });
+
+  it("can be deleted", async () => {
+    await deleteLocalProfile("support-client", tempDir);
+
+    expect(await readdir(tempDir)).toEqual([]);
+  });
+
+  it("leaves its place to a file of the same identifier under the new name", async () => {
+    const newer = { ...SAMPLE_PROFILE, name: "Support, newer" };
+    await writeFile(
+      path.join(tempDir, "support-client.requigami-profile.json"),
+      JSON.stringify(newer),
+      "utf8",
+    );
+
+    expect(await listLocalProfiles(tempDir)).toEqual([newer]);
+    expect(await readLocalProfile("support-client", tempDir)).toEqual(newer);
+  });
+});
+
 describe("local profile store - deletion", () => {
   let tempDir: string;
 

@@ -34,9 +34,11 @@ afterEach(async () => {
   await loadProfileCatalog({ profilesDir: undefined, projectProfilesDir: null });
 });
 
-async function profileDirectory(profiles: Record<string, unknown>): Promise<string> {
-  const directory = await mkdtemp(path.join(tmpdir(), "requigami-profils-"));
-  directories.push(directory);
+async function profileDirectory(profiles: Record<string, unknown>, folder = ""): Promise<string> {
+  const root = await mkdtemp(path.join(tmpdir(), "requigami-profils-"));
+  directories.push(root);
+  const directory = path.join(root, folder);
+  await mkdir(directory, { recursive: true });
   for (const [id, body] of Object.entries(profiles)) {
     await writeFile(
       path.join(directory, `${id}${PROFILE_FILE_EXTENSION}`),
@@ -150,12 +152,15 @@ describe("un profil de projet ne se modifie pas depuis l'application", () => {
   });
 });
 
-describe("les surfaces refusent d'écrire dans le dépôt", () => {
+describe.each([
+  ["le dossier d'aujourd'hui", path.join(".requigami", "profiles")],
+  ["celui de la 0.6.5", path.join(".reqraft", "profiles")],
+])("les surfaces refusent d'écrire dans le dépôt : %s", (_name, folder) => {
   it("le CLI refuse de modifier un profil de projet, et dit où aller", async () => {
     const userDir = await profileDirectory({});
     await loadProfileCatalog({
       profilesDir: userDir,
-      projectProfilesDir: await profileDirectory({ equipe: profile("equipe", "Équipe") }),
+      projectProfilesDir: await profileDirectory({ equipe: profile("equipe", "Équipe") }, folder),
     });
 
     const errors: string[] = [];
@@ -169,14 +174,14 @@ describe("les surfaces refusent d'écrire dans le dépôt", () => {
     expect(exitCode).toBe(EXIT_CODES.INVALID_INPUT);
     // Le message doit envoyer au dépôt, pas parler de profil intégré : les deux
     // refus se corrigent à des endroits différents.
-    expect(errors.join("\n")).toContain(".requigami/profiles");
+    expect(errors.join("\n")).toContain(`(${folder})`);
   });
 
   it("le CLI refuse de supprimer un profil de projet", async () => {
     const userDir = await profileDirectory({});
     await loadProfileCatalog({
       profilesDir: userDir,
-      projectProfilesDir: await profileDirectory({ equipe: profile("equipe", "Équipe") }),
+      projectProfilesDir: await profileDirectory({ equipe: profile("equipe", "Équipe") }, folder),
     });
 
     const errors: string[] = [];
@@ -187,7 +192,7 @@ describe("les surfaces refusent d'écrire dans le dépôt", () => {
     });
 
     expect(exitCode).toBe(EXIT_CODES.INVALID_INPUT);
-    expect(errors.join("\n")).toContain(".requigami/profiles");
+    expect(errors.join("\n")).toContain(`(${folder})`);
   });
 });
 
