@@ -450,6 +450,8 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
 
     const { after: config } = await change((current) => {
       const existing = configExists() ? current : undefined;
+      const endpoint = request.compatibleProvider;
+      const kept = endpoint && settingsNotShown(current, endpoint);
       // Built by the shared domain, so the file the desktop writes is the file
       // `rp init` would have written — one configuration, two front ends.
       const chosen = createInitConfig({
@@ -461,9 +463,11 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
         copyAfterGeneration: existing?.copyAfterGeneration ?? DEFAULT_CONFIG.copyAfterGeneration,
         stream: existing?.stream ?? DEFAULT_CONFIG.stream,
         timeoutMs: existing?.timeoutMs ?? DEFAULT_CONFIG.timeoutMs,
-        compatibleProvider: request.compatibleProvider && {
-          ...settingsNotShown(current, request.compatibleProvider),
-          ...request.compatibleProvider,
+        // The name asked for is the one of the server found, never typed.
+        compatibleProvider: endpoint && {
+          ...kept,
+          ...endpoint,
+          name: kept?.name ?? endpoint.name,
         },
         existing,
       });
