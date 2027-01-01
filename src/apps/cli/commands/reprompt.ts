@@ -253,6 +253,7 @@ export function createCliRepromptInput(
   const profileId = options.profile ?? config.defaultProfile;
   return {
     input,
+    origin: "terminal",
     profileId,
     // `--level` wins; otherwise the chosen profile's own level applies, and the
     // configured default is the last word.

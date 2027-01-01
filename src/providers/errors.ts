@@ -1,9 +1,12 @@
 import { REPROMPT_POLICY } from "@/core/reprompt-policy.js";
 import { ReqraftError, type ReqraftErrorCode } from "@/core/errors.js";
+import type { TokenUsage } from "@/core/types.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 
 export class ProviderError extends ReqraftError {
   readonly httpStatus?: number;
+  /** What the request used all the same: an answer without a text is billed too. */
+  readonly usage?: TokenUsage;
 
   constructor(
     message: string,
@@ -15,6 +18,7 @@ export class ProviderError extends ReqraftError {
       errorCode?: ReqraftErrorCode;
       model?: string;
       reason?: string;
+      usage?: TokenUsage;
     } = {},
   ) {
     const { httpStatus, model, reason } = options;
@@ -30,6 +34,7 @@ export class ProviderError extends ReqraftError {
     this.name = "ProviderError";
     this.message = message;
     this.httpStatus = httpStatus;
+    this.usage = options.usage;
   }
 }
 
@@ -78,10 +83,15 @@ export function networkError(provider: string, cause: unknown): ProviderError {
  * It was reached and it replied, so this is no transport failure: the person
  * is told the result came back empty rather than to check their network.
  */
-export function emptyAnswerError(provider: string, message: string): ProviderError {
+export function emptyAnswerError(
+  provider: string,
+  message: string,
+  usage?: TokenUsage,
+): ProviderError {
   return new ProviderError(message, EXIT_CODES.PARSING_ERROR, undefined, {
     provider,
     errorCode: "result.empty",
+    usage,
   });
 }
 

@@ -15,8 +15,10 @@ then personal ones by file name. Every surface groups by origin on top of that:
 - TUI — sections carried on each option, same order;
 - CLI — the same headings in `rp profiles list`.
 
-Nothing anywhere records that a profile was *used*. The only per-user signal is
-`defaultProfile` in the configuration, which is a choice, not a habit.
+No list knows which profiles are *used*. The usage log behind Settings › Costs
+(`src/usage/`) has the profile of every request since 0.7.0, and no picker reads
+it. The only signal they have is `defaultProfile` in the configuration, which is
+a choice, not a habit.
 
 ## What the fixed order costs
 
@@ -49,18 +51,14 @@ Three constraints fall out of that:
 
 ## What it would take
 
-State that does not exist yet:
+The data exists: the usage log has the profile and the time of each request, in
+the user config directory, next to `profiles/`, and never in a project. It is
+written once the answer is there, by `rp` and by the desktop's main process. What
+is missing:
 
-- a small usage log — profile id, timestamp, count — outside `config.json`,
-  because it is data, not a setting, and it must not travel to a project or be
-  diffed in a repository;
 - a decay, otherwise a profile used heavily once outranks the one used daily;
-- a write on every run, which is the part to be careful about: the CLI must not
-  gain a disk write on the hot path, and the desktop must not write from the
-  renderer.
-
-The natural home is the user config directory, next to `profiles/`, in a file
-the application owns and never merges from a project.
+- a way to do without: the log can be turned off or erased, and the order must
+  then be the fixed one.
 
 ## Recommendation
 
@@ -75,12 +73,12 @@ moving-target cost:
    now does by announcing “type to filter”.
 
 Revisit recency only when someone reports the problem it solves, with a real
-catalogue of several dozen profiles. Until then, the state, the decay and the
-write on the hot path buy an ordering nobody has asked for.
+catalogue of several dozen profiles. Until then, the decay and one more reader
+of the log buy an ordering nobody has asked for.
 
 ## If it is built anyway
 
-Make it observable and reversible: a setting to turn it off, the log in a
-readable file, and the ordering computed by a pure function so the ranking is
-testable without a disk. The picker contract — bounded list, search, grouping —
-does not change; only the order inside a group does.
+Make it reversible, with a setting to turn it off, and computed by a pure
+function, so that the ranking is testable without a disk. The picker contract —
+bounded list, search, grouping — does not change; only the order inside a group
+does.

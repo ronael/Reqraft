@@ -82,20 +82,20 @@ async function attemptedShortcuts(): Promise<string[]> {
 }
 
 /**
- * La page des Réglages dans une fenêtre de 900 × 640.
+ * La page des Réglages dans une fenêtre de 900 × 680.
  *
  * macOS lui donne toute la fenêtre. Ailleurs, la barre de titre et les bords en
  * prennent une part, et c'est dans ce qui reste que les réglages doivent tenir.
  */
 function expectSettingsPage(page: { width: number; height: number }): void {
   if (process.platform === "darwin") {
-    expect(page).toEqual({ width: 900, height: 640 });
+    expect(page).toEqual({ width: 900, height: 680 });
     return;
   }
   expect(page.width).toBeGreaterThan(860);
   expect(page.width).toBeLessThanOrEqual(900);
-  expect(page.height).toBeGreaterThan(560);
-  expect(page.height).toBeLessThanOrEqual(640);
+  expect(page.height).toBeGreaterThan(600);
+  expect(page.height).toBeLessThanOrEqual(680);
 }
 
 async function runDesktopProbe(
@@ -332,7 +332,7 @@ describeElectron("desktop Electron smoke", () => {
 
 describeElectron("settings diagnostic — vraie fenêtre", () => {
   it(
-    "garde les corrections et la relance visibles à 900 × 640",
+    "garde les corrections et la relance visibles à 900 × 680",
     async () => {
       const payload = await runDesktopProbe(
         {
@@ -360,7 +360,7 @@ describeElectron("settings diagnostic — vraie fenêtre", () => {
 
 describeElectron("settings preferences — vraie fenêtre", () => {
   it(
-    "garde les réglages de génération alignés à 900 × 640",
+    "garde les réglages de génération alignés à 900 × 680",
     async () => {
       const payload = await runDesktopProbe(
         {

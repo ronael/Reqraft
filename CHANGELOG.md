@@ -13,6 +13,8 @@
 - Copying the selection and putting the result back were gone through again: a
   small notice says when the text is replaced, and nothing is pasted anywhere
   else.
+- Settings › Costs shows what your requests cost, month by month, without
+  keeping their text.
 - Many more secrets are recognised before a text leaves your computer.
 - Messages say what is wrong and what to do about it, in the language of the
   interface.
@@ -96,6 +98,23 @@
   characters made the rewrite fail once the answer had arrived.
 - An answer cut by the output limit shows the text received so far, with the
   same warning. It used to show raw JSON.
+
+### Costs
+
+- Settings › Costs, a new tab, shows a month at a time: an estimate of what you
+  spent, day by day and model by model, and every request with its time, profile,
+  model, level, tokens, duration and cost, whether it left from the app or from
+  `rp`.
+- Your text and the result are never written down, and nothing is sent
+  anywhere: each request adds one line to a file on your computer. "Do not keep",
+  or `rp config set usageLog false`, stops it, and "Erase all" removes what is
+  there. It starts with this version: earlier requests left no trace.
+- The costs are estimates in US dollars, before tax, from the public prices of
+  Anthropic, OpenAI, DeepSeek and Mistral. They are part of the app: a price that
+  changes needs a new version. A server on your computer or your home network
+  counts as free. Any other server, and a request stopped half way, show an
+  unknown cost, left out of the totals.
+- `rp --stats` shows the estimated cost of a request, and `rp --json` has it.
 
 ### Desktop application
 

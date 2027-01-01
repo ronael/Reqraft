@@ -116,7 +116,7 @@ rp "ma demande" --provider anthropic --model claude-haiku-4-5
 
 ## Confidentialité
 
-Aucun prompt stocké par défaut, pas de télémétrie, détection locale des secrets. Voir [docs/privacy.md](../privacy.md).
+Aucun prompt stocké par défaut, pas de télémétrie, détection locale des secrets. Le suivi des coûts, sur votre ordinateur, ne garde ni votre texte ni le résultat. Voir [docs/privacy.md](../privacy.md).
 
 ## Soutenir le projet
 

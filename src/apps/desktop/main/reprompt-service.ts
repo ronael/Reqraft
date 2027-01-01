@@ -240,6 +240,7 @@ export class RepromptService {
       const profileId = request.profileId ?? config.defaultProfile;
       const { result } = await this.dependencies.executeReprompt({
         input,
+        origin: "app",
         profileId,
         // Same precedence as the CLI (`profiles/level.ts`): what the capsule
         // asked for wins, then the chosen profile's own level, then the

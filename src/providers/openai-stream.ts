@@ -1,10 +1,15 @@
-import type { ProviderResponse } from "@/core/types.js";
+import type { ProviderResponse, TokenUsage } from "@/core/types.js";
 import { emptyAnswerError, raiseAnswerError, requestFailedError } from "./errors.js";
 import { answerText, parseProviderJson } from "./http.js";
 import { parseDataLine, streamLines } from "./sse.js";
 
 /** Sentinel closing an OpenAI-compatible stream. */
 const DONE = "[DONE]";
+
+/** What the `usage` of an answer says of the provider's cache. */
+interface CacheUsage {
+  prompt_tokens_details?: { cached_tokens?: number; cache_write_tokens?: number } | null;
+}
 
 interface ChatCompletionChunk {
   model?: string;
@@ -14,7 +19,7 @@ interface ChatCompletionChunk {
     message?: { content?: unknown };
     finish_reason?: string | null;
   }[];
-  usage?: {
+  usage?: CacheUsage & {
     prompt_tokens?: number;
     completion_tokens?: number;
     completion_tokens_details?: { reasoning_tokens?: number };
@@ -41,6 +46,20 @@ export function assertNotFailed(providerName: string, answer: ReportedFailure): 
   }
 }
 
+/**
+ * The input tokens with a price of their own: OpenAI, DeepSeek and Mistral
+ * report them in the same place, inside the total.
+ */
+export function readCacheTokens(
+  usage: CacheUsage | undefined,
+): Pick<TokenUsage, "cachedInputTokens" | "cacheWriteTokens"> {
+  const details = usage?.prompt_tokens_details;
+  return {
+    cachedInputTokens: details?.cached_tokens,
+    cacheWriteTokens: details?.cache_write_tokens,
+  };
+}
+
 export interface ChatCompletionAccumulator {
   /** Visible text carried by this line, if any. */
   consume(line: string): string | undefined;
@@ -57,9 +76,7 @@ export function createChatCompletionAccumulator(providerName: string): ChatCompl
   let text = "";
   let model: string | undefined;
   let finishReason: string | undefined;
-  let inputTokens: number | undefined;
-  let outputTokens: number | undefined;
-  let reasoningTokens: number | undefined;
+  let usage: TokenUsage = {};
   let closed = false;
 
   return {
@@ -78,9 +95,15 @@ export function createChatCompletionAccumulator(providerName: string): ChatCompl
       assertNotFailed(providerName, chunk);
       model ??= chunk.model;
       if (chunk.usage) {
-        inputTokens = chunk.usage.prompt_tokens;
-        outputTokens = chunk.usage.completion_tokens;
-        reasoningTokens = chunk.usage.completion_tokens_details?.reasoning_tokens;
+        const outputTokens = chunk.usage.completion_tokens;
+        const reasoningTokens = chunk.usage.completion_tokens_details?.reasoning_tokens;
+        usage = {
+          inputTokens: chunk.usage.prompt_tokens,
+          ...readCacheTokens(chunk.usage),
+          outputTokens,
+          reasoningTokens,
+          visibleOutputTokens: visibleTokens(outputTokens, reasoningTokens),
+        };
       }
 
       const choice = chunk.choices?.[0];
@@ -104,16 +127,12 @@ export function createChatCompletionAccumulator(providerName: string): ChatCompl
         throw emptyAnswerError(
           providerName,
           `${providerName} streaming response contained no text`,
+          usage,
         );
       }
       return {
         text,
-        usage: {
-          inputTokens,
-          outputTokens,
-          reasoningTokens,
-          visibleOutputTokens: visibleTokens(outputTokens, reasoningTokens),
-        },
+        usage,
         model: model ?? requestedModel,
         finishReason,
         ...(interrupted ? { interrupted } : {}),

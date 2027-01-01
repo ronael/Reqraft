@@ -116,6 +116,10 @@ export const IPC_CHANNELS = {
   // modèle sorti depuis. La requête ne nomme qu'un fournisseur ; les
   // credentials restent hydratés et utilisés dans le processus principal.
   modelsList: "models:list",
+  // Settings › Costs: what the requests of a month used and cost, and a way to
+  // erase it all. No text goes through here: the log never had any.
+  usageRead: "usage:read",
+  usageClear: "usage:clear",
   // Réglages › Agents IA : quels agents du terminal confient leur brouillon à
   // `rp edit`, et la ligne du fichier de démarrage qui les y conduit. Le
   // renderer ne nomme qu'un agent ou un texte par son identifiant : le fichier,
@@ -210,6 +214,8 @@ export const REQUEST_CHANNELS = [
   IPC_CHANNELS.providerDelete,
   IPC_CHANNELS.providerTest,
   IPC_CHANNELS.modelsList,
+  IPC_CHANNELS.usageRead,
+  IPC_CHANNELS.usageClear,
   IPC_CHANNELS.agentsState,
   IPC_CHANNELS.agentsSet,
   IPC_CHANNELS.agentsCopy,

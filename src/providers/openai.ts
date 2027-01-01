@@ -5,7 +5,7 @@ import type {
   ProviderResponse,
   ModelInfo,
 } from "@/core/types.js";
-import { assertNotFailed, consumeChatCompletionStream } from "./openai-stream.js";
+import { assertNotFailed, consumeChatCompletionStream, readCacheTokens } from "./openai-stream.js";
 import { emptyAnswerError, raiseProviderError } from "./errors.js";
 import { answerText, parseModelList, parseProviderJson, providerFetch, readBody } from "./http.js";
 import { resolveModelCapabilities } from "@/models/capabilities.js";
@@ -23,6 +23,7 @@ interface OpenAIChoice {
 interface OpenAIUsage {
   prompt_tokens?: number;
   completion_tokens?: number;
+  prompt_tokens_details?: { cached_tokens?: number; cache_write_tokens?: number };
   completion_tokens_details?: {
     reasoning_tokens?: number;
   };
@@ -110,6 +111,7 @@ export class OpenAIProvider implements ProviderAdapter {
       text: answerText(choice.message?.content),
       usage: {
         inputTokens: data.usage?.prompt_tokens,
+        ...readCacheTokens(data.usage),
         outputTokens: data.usage?.completion_tokens,
         reasoningTokens: data.usage?.completion_tokens_details?.reasoning_tokens,
         visibleOutputTokens: calculateVisibleOutputTokens(

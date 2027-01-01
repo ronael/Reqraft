@@ -236,8 +236,6 @@ export async function rewrite(options: EngineOptions): Promise<RepromptResult> {
           outputTokens: response.usage.outputTokens,
           reasoningTokens: response.usage.reasoningTokens,
           visibleOutputTokens: response.usage.visibleOutputTokens,
-          estimatedCost: undefined,
-          currency: undefined,
         }
       : undefined,
     latencyMs,

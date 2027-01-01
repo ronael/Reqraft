@@ -138,6 +138,7 @@ async function start(
       try {
         await rewriteWithKeys({
           input: "un texte",
+          origin: "app",
           profileId: "auto",
           level: "standard",
           providerId: "openai",

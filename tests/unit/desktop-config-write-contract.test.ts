@@ -28,6 +28,8 @@ const WRITABLE_FIELDS = [
   "defaultLevel",
   // ProfilesTab
   "defaultProfile",
+  // CostsTab
+  "usageLog",
   // PreferencesTab
   "fidelityMode",
   "outputLanguage",
@@ -76,6 +78,7 @@ describe("contrat config:write", () => {
       defaultModel: "gpt-4o-mini",
       defaultLevel: "complete",
       defaultProfile: "writing",
+      usageLog: false,
       fidelityMode: "strict",
       outputLanguage: "fr",
       timeoutMs: 45_000,

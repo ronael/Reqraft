@@ -69,18 +69,19 @@ export class AnthropicProvider implements ProviderAdapter {
     if (data.error) {
       raiseAnswerError(this.name, data.error);
     }
+    const usage = {
+      inputTokens: data.usage?.input_tokens,
+      outputTokens: data.usage?.output_tokens,
+      visibleOutputTokens: data.usage?.output_tokens,
+    };
     const answer = answerText(data.content);
     if (!answer) {
-      throw emptyAnswerError(this.name, "Anthropic returned no text");
+      throw emptyAnswerError(this.name, "Anthropic returned no text", usage);
     }
 
     return {
       text: answer,
-      usage: {
-        inputTokens: data.usage?.input_tokens,
-        outputTokens: data.usage?.output_tokens,
-        visibleOutputTokens: data.usage?.output_tokens,
-      },
+      usage,
       model: data.model,
       finishReason: data.stop_reason,
     };
@@ -210,12 +211,17 @@ export function createStreamAccumulator(): StreamAccumulator {
       if (!text && interrupted) {
         throw requestFailedError(PROVIDER_NAME);
       }
+      const usage = { inputTokens, outputTokens, visibleOutputTokens: outputTokens };
       if (!text) {
-        throw emptyAnswerError(PROVIDER_NAME, "Anthropic streaming response contained no text");
+        throw emptyAnswerError(
+          PROVIDER_NAME,
+          "Anthropic streaming response contained no text",
+          usage,
+        );
       }
       return {
         text,
-        usage: { inputTokens, outputTokens, visibleOutputTokens: outputTokens },
+        usage,
         model: model ?? requestedModel,
         finishReason,
         ...(interrupted ? { interrupted } : {}),

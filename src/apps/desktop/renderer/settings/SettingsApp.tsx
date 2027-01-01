@@ -14,6 +14,7 @@ import {
   Globe2,
   KeyRound,
   Plus,
+  ReceiptText,
   SlidersHorizontal,
   SquareTerminal,
   Stethoscope,
@@ -41,6 +42,7 @@ import {
 } from "@/apps/desktop/shared/ipc-contract.js";
 
 import { AgentsTab } from "./AgentsTab.js";
+import { CostsTab } from "./CostsTab.js";
 import { DiagnosticTab } from "./DiagnosticTab.js";
 import { ModelsTab } from "./ModelsTab.js";
 import { ProfilesTab } from "./ProfilesTab.js";
@@ -106,6 +108,11 @@ const TAB_META: Record<
     icon: Cpu,
     titleKey: "settings.nav.models",
     detailKey: "settings.models.detail",
+  },
+  costs: {
+    icon: ReceiptText,
+    titleKey: "settings.nav.costs",
+    detailKey: "settings.costs.detail",
   },
   agents: {
     icon: SquareTerminal,
@@ -510,6 +517,17 @@ export function SettingsApp(): React.JSX.Element {
 
             {tab === "models" && config !== null && (
               <ModelsTab config={config} providers={providers} onPatchConfig={patchConfig} />
+            )}
+
+            {tab === "costs" && config !== null && (
+              <CostsTab
+                providers={providers}
+                isKept={config.usageLog}
+                onKeepChange={(usageLog) => {
+                  patchConfig({ usageLog });
+                }}
+                onFailure={setFailure}
+              />
             )}
 
             {tab === "profiles" && config !== null && (

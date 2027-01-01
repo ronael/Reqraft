@@ -10,7 +10,9 @@ deprecated on npm when a fix changes security, privacy or provider behavior.
 
 ## Data Handling
 
-- Prompts are not stored by Reqraft.
+- Prompts are not stored by Reqraft. It keeps a local log of its requests (date,
+  model, tokens, estimated cost), never their text nor the result, which can be
+  turned off and erased: see [docs/privacy.md](docs/privacy.md).
 - Telemetry is disabled by default.
 - API keys are read from environment variables or the system credential manager.
 - API keys are never written to `config.json` or normal logs.
