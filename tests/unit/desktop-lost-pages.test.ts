@@ -39,6 +39,9 @@ const { FakeWindow, fakeApp, created } = vi.hoisted(() => {
     isVisible(): boolean {
       return this.visible;
     }
+    isFocused(): boolean {
+      return this.visible;
+    }
     show(): void {
       this.visible = true;
     }

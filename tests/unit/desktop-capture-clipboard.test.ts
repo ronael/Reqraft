@@ -14,6 +14,8 @@ function fakeElectronClipboard(initial: {
   html?: string;
   rtf?: string;
   image?: FakeImage;
+  /** What a page copied under a name of its own, by the format that holds it. */
+  custom?: Record<string, Buffer>;
 }) {
   const state = { ...initial };
   const calls: string[] = [];
@@ -27,6 +29,7 @@ function fakeElectronClipboard(initial: {
     readHTML: () => state.html ?? "",
     readRTF: () => state.rtf ?? "",
     readImage: () => state.image ?? { isEmpty: () => true },
+    readBuffer: (format: string) => state.custom?.[format] ?? Buffer.alloc(0),
     write: (data: { text?: string; html?: string; rtf?: string; image?: FakeImage }) => {
       calls.push("write");
       Object.assign(state, { text: undefined, html: undefined, rtf: undefined, image: undefined });
@@ -110,5 +113,22 @@ describe("presse-papiers de capture sur Electron", () => {
 
     expect(saved.text).toBe("un\ndeux");
     expect(state.text).toBe("un\r\ndeux");
+  });
+
+  it.each([
+    { platform: "darwin", format: "org.chromium.web-custom-data" },
+    { platform: "win32", format: "Chromium Web Custom MIME Data Format" },
+  ] as const)("reconnaît sur $platform la ligne que VS Code copie sans sélection", (place) => {
+    const { platform, format } = place;
+    // Ce que VS Code écrit à côté du texte, tel que Chromium le range.
+    const copied = (fromEmptySelection: boolean) => {
+      const metadata = { version: 1, isFromEmptySelection: fromEmptySelection, mode: "typescript" };
+      const custom = Buffer.from(`vscode-editor-data${JSON.stringify(metadata)}`, "utf16le");
+      const { clipboard } = fakeElectronClipboard({ text: "ligne", custom: { [format]: custom } });
+      return createCaptureClipboard(clipboard, platform).copiedWithoutSelection();
+    };
+
+    expect(copied(true)).toBe(true);
+    expect(copied(false)).toBe(false);
   });
 });

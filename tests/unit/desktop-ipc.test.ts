@@ -167,16 +167,16 @@ describe("locale:read", () => {
 describe("capsule:hide", () => {
   it("hides the window: closed by its page, it would be destroyed", async () => {
     const harness = setup({});
-    const hideCapsule = vi.fn();
+    const closeCapsule = vi.fn();
     registerIpcHandlers({
       ipcMain: harness.ipcMain,
       clipboard: harness.clipboard,
-      hideCapsule,
+      closeCapsule,
     });
 
     await harness.ipcMain.invoke(IPC_CHANNELS.capsuleHide, undefined, harness.sender);
 
-    expect(hideCapsule).toHaveBeenCalledTimes(1);
+    expect(closeCapsule).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -614,9 +614,9 @@ describe("canaux capture et permissions (lot 2)", () => {
     expect(response).toEqual({ empty: true, sourceApp: null });
   });
 
-  it("capture:selection relaie le stash du service quand il existe", async () => {
+  it("capture:selection attend la sélection que lit le service", async () => {
     const captureService = {
-      consumeStashed: () => ({ text: "sélection", sourceApp: "TextEdit" }),
+      selection: () => Promise.resolve({ text: "sélection", sourceApp: "TextEdit" }),
       replace: () => Promise.resolve({ applied: true }),
     };
     const harness = setup({});

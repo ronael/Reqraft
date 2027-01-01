@@ -162,7 +162,7 @@ describe("result:accept", () => {
           env: {},
           createRunId: () => "run-1",
         }),
-        captureService: { consumeStashed: () => ({ empty: true }), replace } as never,
+        captureService: { selection: () => Promise.resolve({ empty: true }), replace } as never,
       });
       await finishRun(harness);
 
@@ -172,7 +172,7 @@ describe("result:accept", () => {
         harness.sender,
       );
 
-      expect(replace).toHaveBeenCalledWith(EDITE);
+      expect(replace).toHaveBeenCalledWith(EDITE, expect.any(Promise));
     });
 
     it("sans texte, applique le résultat que le processus principal a produit", async () => {
@@ -292,7 +292,7 @@ describe("result:accept en mode replace", () => {
         createRunId: () => "run-1",
       }),
       captureService: {
-        consumeStashed: () => ({ empty: true }),
+        selection: () => Promise.resolve({ empty: true }),
         replace,
       } as never,
     });
@@ -307,7 +307,7 @@ describe("result:accept en mode replace", () => {
       harness.sender,
     );
     expect(response).toEqual({ applied: true });
-    expect(replace).toHaveBeenCalledWith("demande reformulée");
+    expect(replace).toHaveBeenCalledWith("demande reformulée", expect.any(Promise));
   });
 
   it("rend le focus clavier avant de coller", async () => {
@@ -331,7 +331,7 @@ describe("result:accept en mode replace", () => {
         env: {},
         createRunId: () => "run-1",
       }),
-      captureService: { consumeStashed: () => ({ empty: true }), replace } as never,
+      captureService: { selection: () => Promise.resolve({ empty: true }), replace } as never,
       hideCapsule: () => {
         order.push("hide");
       },
@@ -381,7 +381,7 @@ describe("result:accept en mode replace", () => {
         createRunId: () => "run-1",
       }),
       captureService: {
-        consumeStashed: () => ({ empty: true }),
+        selection: () => Promise.resolve({ empty: true }),
         replace: () => Promise.resolve({ applied: false, reason: "source app unknown" }),
       } as never,
       hideCapsule: () => {
@@ -436,7 +436,7 @@ describe("result:accept en mode replace", () => {
         createRunId: () => "run-1",
       }),
       captureService: {
-        consumeStashed: () => ({ empty: true }),
+        selection: () => Promise.resolve({ empty: true }),
         replace,
       } as never,
     });
@@ -474,7 +474,7 @@ describe("result:accept pour le brouillon d'un agent", () => {
         createRunId: () => "run-1",
       }),
       captureService: {
-        consumeStashed: () => ({ empty: true }),
+        selection: () => Promise.resolve({ empty: true }),
         replace,
         rememberCopy,
       } as never,
@@ -509,7 +509,7 @@ describe("result:accept pour le brouillon d'un agent", () => {
 
   it("sans brouillon à l'écran, remplace la sélection comme d'habitude", async () => {
     const { drafts, replace } = await acceptDraft("replace", false);
-    expect(replace).toHaveBeenCalledWith("demande reformulée");
+    expect(replace).toHaveBeenCalledWith("demande reformulée", expect.any(Promise));
     expect(drafts.accept).not.toHaveBeenCalled();
   });
 });

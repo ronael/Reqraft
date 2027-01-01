@@ -55,6 +55,7 @@ export const DESKTOP_FR = {
   "capsule.partialResult": "Génération interrompue\u00a0: ce texte est incomplet.",
   "capsule.levelTitle": "Niveau de reformulation (cliquer pour changer)",
   "capsule.levelCycleTitle": "⇥ niveau suivant · ⇧⇥ niveau précédent",
+  "capsule.chooseLevel": "Choisir un niveau",
   "capsule.changeProfile": "Changer de profil",
   "capsule.analysing": "analyse…",
   "capsule.copied": "Résultat copié.",
@@ -357,6 +358,7 @@ export const DESKTOP_FR = {
   "settings.captureShortcut": "Reformuler la sélection",
   "settings.inputShortcut": "Ouvrir sans sélection",
   "settings.replaceShortcut": "Reformuler et remplacer directement",
+  "settings.chooseShortcut": "Choisir un profil, puis reformuler",
   "settings.popoverShortcut": "Ouvrir le popover",
   "settings.identifier": "Identifiant",
   "settings.providerFormCreate": "Ajouter un provider compatible OpenAI.",
@@ -593,7 +595,9 @@ export const DESKTOP_FR = {
   "main.macosNoActiveApp": "macOS ne nomme aucune application devant",
   "main.captureUnsupported": "Reqraft ne sait pas encore lire une sélection sous Linux",
   "main.clipboardBusy": "presse-papiers occupé par un autre programme",
+  "main.keysHeld": "une touche du raccourci est restée enfoncée",
   "main.replaceNotEditable": "ce texte n'est pas modifiable",
+  "main.selectionChanged": "la sélection a changé entre-temps",
   "main.replaceSourceInactive": "application source non réactivée",
   "main.replaceSourceUnknown": "application source inconnue",
   "main.replaceFailed": "remplacement impossible : {detail}",
@@ -669,6 +673,7 @@ export const DESKTOP_FR = {
   "settings.captureShortcutDetail": "Capsule ancrée au curseur",
   "settings.inputShortcutDetail": "Capsule centrée, saisie libre",
   "settings.replaceShortcutDetail": "Remplace la sélection dès que le résultat est prêt, sans ⏎",
+  "settings.chooseShortcutDetail": "Demande le profil et le niveau avant d'envoyer la sélection",
   "settings.popoverShortcutDetail":
     "Le panneau de l'icône Reqraft dans la {trayArea}, sans cliquer dessus",
   "settings.shortcutsTaken":

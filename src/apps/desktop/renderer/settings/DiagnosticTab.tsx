@@ -384,6 +384,7 @@ export function diagnosticCheckLabel(id: string, t: Translate): string {
     "shortcuts:input": "settings.inputShortcut",
     "shortcuts:popover": "settings.popoverShortcut",
     "shortcuts:replace": "settings.replaceShortcut",
+    "shortcuts:choose": "settings.chooseShortcut",
     "shortcuts:rejected": "settings.diagnosticRejectedShortcuts",
     "shortcuts:conflicts": "settings.diagnosticShortcutConflicts",
     "shortcuts:suspended": "settings.diagnosticShortcutState",

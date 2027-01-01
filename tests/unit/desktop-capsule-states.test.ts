@@ -17,7 +17,8 @@ import { CAPSULE_STATES } from "@/apps/desktop/shared/capsule-machine.js";
 const RENDERER = "src/apps/desktop/renderer/capsule/App.tsx";
 
 /**
- * Le corps seul, entre la balise `capsule-body` et sa fermeture.
+ * Le corps seul, jusqu'à la fermeture de `capsule-body`. La liste des profils,
+ * qui prend sa place quand elle est ouverte, compte avec lui.
  *
  * Chercher dans tout le fichier ne prouve rien : la condition de la barre
  * d'activité mentionne `capture` sans rien afficher dans le corps, et cela
@@ -25,7 +26,7 @@ const RENDERER = "src/apps/desktop/renderer/capsule/App.tsx";
  */
 async function corpsDeLaCapsule(): Promise<string> {
   const source = await readFile(RENDERER, "utf8");
-  const debut = source.indexOf("capsule-body");
+  const debut = source.indexOf("{picking ||");
   return source.slice(debut, source.indexOf("</section>", debut));
 }
 

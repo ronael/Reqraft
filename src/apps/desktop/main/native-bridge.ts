@@ -1,5 +1,11 @@
 import { t } from "./i18n.js";
 
+/** No key was typed. `message` says why, in words the capsule can show as they are. */
+export class NothingTypedError extends Error {}
+
+/** Nothing was typed because the person did something meanwhile: see `sendKeystroke`. */
+export class DisturbedError extends NothingTypedError {}
+
 /**
  * Native bridge used by the desktop capture flow.
  *
@@ -24,9 +30,22 @@ export interface DesktopNativeBridge {
    * are still down. Typed then, ⌘C arrives as ⌘⌃C, which most apps ignore, and
    * Ctrl+C as Ctrl+Alt+C, which types a character on many keyboard layouts.
    * Both systems wait here. Windows also waits in `frontmostApp`, which the
-   * capture always runs first.
+   * capture always runs first. Held for too long, nothing is typed:
+   * `NothingTypedError`.
+   *
+   * `since`, in milliseconds since the epoch, is when the application in front
+   * and its selection were last checked. Both may have changed if the person did
+   * something after that, and have to be checked again: nothing is typed
+   * (`DisturbedError`). macOS looks for a click or a key, Windows for another
+   * window in front.
    */
-  sendKeystroke: (letter: "c" | "v") => Promise<void>;
+  sendKeystroke: (letter: "c" | "v", since?: number) => Promise<void>;
+  /**
+   * Whether ⌘C may be typed only to look at what is selected. Not on Windows:
+   * with nothing selected, Ctrl+C interrupts the program of a terminal, and
+   * Reqraft does not know every terminal.
+   */
+  readonly copiesToCheck: boolean;
   /**
    * Asks what every capture asks first, for the diagnostic, and fails the same
    * way. Nothing is remembered: a capture may be open meanwhile.
@@ -45,6 +64,7 @@ export function createUnsupportedBridge(): DesktopNativeBridge {
     activateApp: unsupported,
     readSelection: unsupported,
     sendKeystroke: unsupported,
+    copiesToCheck: false,
     probe: unsupported,
   };
 }

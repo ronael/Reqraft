@@ -1,5 +1,5 @@
 import { t } from "./i18n.js";
-import type { DesktopNativeBridge } from "./native-bridge.js";
+import { DisturbedError, NothingTypedError, type DesktopNativeBridge } from "./native-bridge.js";
 import type { AskWindows, WindowsSource } from "./windows-helper.js";
 
 /**
@@ -94,10 +94,14 @@ export function createWindowsBridge(ask: AskWindows): DesktopNativeBridge {
     },
     sendKeystroke: async (letter) => {
       target ??= readSource();
-      const { windowClass } = await target;
+      const { window, windowClass } = await target;
       const keys = TERMINAL_WINDOW_CLASSES.has(windowClass) ? TERMINAL_KEYS : APPLICATION_KEYS;
-      await ask("press", keys[letter]);
+      const answer = await ask("press", { ...keys[letter], window });
+      if (answer === "held") throw new NothingTypedError(t("main.keysHeld"));
+      if (answer === "elsewhere") throw new DisturbedError(t("main.selectionChanged"));
     },
+    // A terminal missing from the list above would stop its command.
+    copiesToCheck: false,
     probe: async () => {
       await activeWindow();
     },

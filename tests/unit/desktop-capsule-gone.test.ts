@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createOuvertureTracker } from "@/apps/desktop/main/ouvertures.js";
 
 /**
@@ -34,6 +34,9 @@ const { MacWindow, created } = await vi.hoisted(async () => {
       return this.visible;
     }
     show(): void {
+      this.visible = true;
+    }
+    showInactive(): void {
       this.visible = true;
     }
     /** Says nothing: macOS does, later, and only of a window it was showing. */
@@ -136,5 +139,59 @@ describe("the end of what the capsule shows", () => {
 
     expect(onEnd).toHaveBeenCalledOnce();
     expect(next).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * The selection belongs to the application that has the keyboard: taken before
+ * it is read, nothing is left to read.
+ */
+describe("the keyboard, once the capsule is on screen", () => {
+  const { platform } = process;
+  afterEach(() => {
+    Object.defineProperty(process, "platform", { value: platform });
+  });
+
+  function shownWithoutKeyboard(system: NodeJS.Platform) {
+    Object.defineProperty(process, "platform", { value: system });
+    const capsule = createCapsuleWindow({ preloadPath: "", rendererUrl: "" });
+    const window = created.at(-1);
+    if (window === undefined) throw new Error("no window created");
+    capsule.show({ kind: "centered" }, "capture", { withoutKeyboard: true });
+    return { capsule, window };
+  }
+
+  it.each(["darwin", "win32"] as const)("is taken on demand on %s", (system) => {
+    const { capsule, window } = shownWithoutKeyboard(system);
+    expect(window.visible).toBe(true);
+    expect(window.focus).not.toHaveBeenCalled();
+
+    capsule.focus();
+
+    expect(window.focus).toHaveBeenCalledOnce();
+  });
+
+  it("is taken at once on Linux, where a shown window may be the only one to get it", () => {
+    const { window } = shownWithoutKeyboard("linux");
+
+    expect(window.focus).toHaveBeenCalledOnce();
+  });
+
+  it("is not taken by a capsule closed in the meantime", () => {
+    const { capsule, window } = shownWithoutKeyboard("darwin");
+    capsule.hide();
+
+    capsule.focus();
+
+    expect(window.focus).not.toHaveBeenCalled();
+  });
+
+  it("is given back by whoever closes the window, when it is asked to", () => {
+    const onClose = vi.fn();
+    createCapsuleWindow({ preloadPath: "", rendererUrl: "", onClose });
+
+    created.at(-1)?.emit("close", { preventDefault: vi.fn() });
+
+    expect(onClose).toHaveBeenCalledOnce();
   });
 });
