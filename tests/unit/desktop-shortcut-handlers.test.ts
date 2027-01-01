@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AgentDrafts } from "@/apps/desktop/main/agent-drafts.js";
 import type { ClipboardSnapshot } from "@/apps/desktop/main/capture.js";
 import { CaptureService } from "@/apps/desktop/main/capture-service.js";
-import { copyWithinOwnWindows, createCapsuleHider } from "@/apps/desktop/main/focus.js";
+import { createCapsuleHider, guardOwnWindows } from "@/apps/desktop/main/focus.js";
+import { NothingTypedError } from "@/apps/desktop/main/native-bridge.js";
 import { createOuvertureTracker } from "@/apps/desktop/main/ouvertures.js";
 import { pasteIntoSource } from "@/apps/desktop/main/paste.js";
 import {
@@ -60,7 +61,8 @@ function fakeWindow(name: Holder, desk: Desk) {
       visible = false;
       if (desk.keyboard === name) {
         desk.keyboard = desk.windows.find(({ takesKeyboard }) => takesKeyboard())?.name ?? "app";
-        events.emit("blur");
+        // Electron says so a few milliseconds later, never within the call.
+        setTimeout(() => events.emit("blur"), 2);
       }
       events.emit("hide");
     },
@@ -76,6 +78,8 @@ function desk(options: {
   readingMs?: number;
   /** The application the text came from refuses to come back in front. */
   pasteFails?: boolean;
+  /** macOS does not let Reqraft ask which application is in front. */
+  sourceUnknown?: boolean;
   /** What is selected once the result is pasted over the selection. */
   selectedNext?: string;
 }) {
@@ -88,7 +92,10 @@ function desk(options: {
 
   const captureService = new CaptureService({
     bridge: {
-      frontmostApp: () => Promise.resolve("Notes"),
+      frontmostApp: () =>
+        options.sourceUnknown === true
+          ? Promise.reject(new Error("Not authorized to send Apple events. (-1743)"))
+          : Promise.resolve("Notes"),
       activateApp: async () => {
         await new Promise((resolve) => setTimeout(resolve, 10));
         return options.pasteFails !== true;
@@ -442,6 +449,48 @@ describe("a shortcut pressed while a capture runs", () => {
   });
 });
 
+describe("a result that no application can take", () => {
+  it("brings the capsule back to stay, with the reason in it", async () => {
+    // Brought back before it had let the keyboard go, it was hidden again: the
+    // result and the reason disappeared without a word.
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { shortcuts, state, capsuleWindow, opened, accept, pasted } = desk({
+      selected: "la sélection",
+      sourceUnknown: true,
+    });
+    shortcuts.onCapture();
+    await opened(1);
+
+    await expect(accept("le résultat")).resolves.toBe(false);
+    await aMoment();
+
+    expect(pasted).toEqual([]);
+    expect(capsuleWindow.isVisible()).toBe(true);
+    expect(state.keyboard).toBe("capsule");
+    logged.mockRestore();
+  });
+});
+
+describe("a click on the menu-bar icon", () => {
+  it("opens the panel once the result is pasted, which would have gone into it", async () => {
+    const { shortcuts, state, panelWindow, opened, accept, pasted } = desk({
+      selected: "la sélection",
+    });
+    shortcuts.onCapture();
+    await opened(1);
+
+    const applied = accept("le résultat");
+    shortcuts.onTrayClick({ x: 0, y: 0, width: 0, height: 0 });
+    await expect(applied).resolves.toBe(true);
+
+    expect(pasted).toEqual([{ over: "la sélection", text: "le résultat" }]);
+    await vi.waitFor(() => {
+      expect(panelWindow.isVisible()).toBe(true);
+    });
+    expect(state.keyboard).toBe("panel");
+  });
+});
+
 describe("a shortcut pressed while a result is being pasted", () => {
   it("leaves on screen the result that could not be pasted", async () => {
     const { shortcuts, capsuleWindow, panelWindow, openings, opened, accept } = desk({
@@ -507,7 +556,9 @@ describe("a draft handed over by an agent", () => {
     expect(capsuleWindow.isVisible()).toBe(false);
     expect(returnToSource).toHaveBeenCalledOnce();
     // Nothing left behind on a window that lives as long as the application.
-    expect(capsuleWindow.listeners()).toEqual([]);
+    await vi.waitFor(() => {
+      expect(capsuleWindow.listeners()).toEqual([]);
+    });
   });
 
   it("stays as it was when the capsule closes, without bringing the terminal back", async () => {
@@ -658,12 +709,13 @@ describe("the copied text offered when nothing is selected", () => {
   });
 });
 
-describe("⌘C in a window of Reqraft", () => {
-  it("copies its selection without typing the shortcut, which is also a command there", async () => {
+describe("⌘C and ⌘V, with the keyboard in a window of Reqraft", () => {
+  function guarded() {
     const typed: string[] = [];
     const copy = vi.fn();
-    let focused: { webContents: { copy(): void } } | null = { webContents: { copy } };
-    const bridge = copyWithinOwnWindows(
+    const window = { webContents: { copy }, isAlwaysOnTop: () => false };
+    const desk: { focused: typeof window | null } = { focused: window };
+    const bridge = guardOwnWindows(
       {
         frontmostApp: () => Promise.resolve("Reqraft"),
         activateApp: () => Promise.resolve(true),
@@ -675,17 +727,33 @@ describe("⌘C in a window of Reqraft", () => {
         copiesToCheck: true,
         probe: () => Promise.resolve(),
       },
-      () => focused,
+      () => desk.focused,
     );
+    return { bridge, copy, desk, typed, window };
+  }
+
+  it("copies its selection without typing the shortcut, which is also a command there", async () => {
+    const { bridge, copy, desk, typed } = guarded();
 
     await bridge.sendKeystroke("c");
     expect(copy).toHaveBeenCalledOnce();
     expect(typed).toEqual([]);
 
-    await bridge.sendKeystroke("v");
-    focused = null;
+    desk.focused = null;
     await bridge.sendKeystroke("c");
     expect(copy).toHaveBeenCalledOnce();
-    expect(typed).toEqual(["v", "c"]);
+    expect(typed).toEqual(["c"]);
+  });
+
+  it("pastes into an ordinary window, never into the panel nor the capsule", async () => {
+    const { bridge, desk, typed, window } = guarded();
+
+    // Where the text was selected, in the settings for instance.
+    await bridge.sendKeystroke("v");
+    expect(typed).toEqual(["v"]);
+
+    desk.focused = { ...window, isAlwaysOnTop: () => true };
+    await expect(bridge.sendKeystroke("v")).rejects.toBeInstanceOf(NothingTypedError);
+    expect(typed).toEqual(["v"]);
   });
 });

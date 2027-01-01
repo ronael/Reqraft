@@ -122,20 +122,26 @@ Tester dans **trois applications différentes** (ex. Safari, Notes, VS Code).
 - [ ] Texte qui ne se modifie pas (page ouverte dans Safari, message reçu dans
       Mail) : `⏎` n'annonce pas de remplacement. La capsule revient, le dit, et le
       résultat est copié. Dans Chrome et les applications Electron, qui ne
-      donnent pas leur sélection, le bandeau peut encore se tromper.
+      donnent pas leur sélection, Reqraft ne peut pas le savoir : le bandeau dit
+      « Collé », pas « Remplacé ».
 - [ ] Avec le popover ouvert, puis les Réglages, puis les deux : `⏎` et le
       remplacement direct collent dans l'application, une seule fois. À faire dans
       Notes et dans une application qui ne donne pas sa sélection (Claude, Discord,
       VS Code).
 - [ ] Dans une messagerie, ouvrir une autre conversation pendant la génération,
       puis `⏎` : rien n'y est collé, la capsule dit pourquoi, le résultat est copié.
+- [ ] `⌘⇥` vers une autre application juste après `⏎` : le résultat va dans la
+      première, ou il est copié. Jamais dans l'autre.
+- [ ] Clic sur l'icône de la barre des menus juste après `⏎` : le texte va dans
+      l'application, le popover s'ouvre ensuite.
 - [ ] Coller à la main deux secondes après le remplacement : c'est ce que l'on
       avait copié, pas le résultat.
 - [ ] Remplacement direct (`⌘⌃⇧R`), puis un clic dans une autre fenêtre avant la
       fin de la génération : rien ne se colle, la capsule dit pourquoi, et `⏎`
       remplace la sélection du moment.
 - [ ] Dans le Terminal, le bandeau dit « Collé dans Terminal » sans proposer
-      d'annuler.
+      d'annuler. Si une commande a écrit entre-temps et effacé la sélection, le
+      résultat est copié.
 
 ## 5. Fallback copie (mode plancher)
 

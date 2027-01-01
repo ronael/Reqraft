@@ -633,6 +633,11 @@ button:disabled {
   font-size: 12px;
 }
 
+/* Rien à dire pendant la lecture de la sélection : sa marge faisait une bande vide. */
+.capsule-verdict:empty {
+  display: none;
+}
+
 .capsule-verdict-result {
   display: grid;
   align-items: initial;

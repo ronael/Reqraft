@@ -20,7 +20,8 @@ import type { Level } from "./levels.js";
  */
 function CapsuleKey(
   props: Readonly<{
-    touche: string;
+    /** `null` while that key would not reach the capsule. */
+    touche: string | null;
     children: React.ReactNode;
     className?: string;
     /** Pour une commande qui reste enclenchée — ⌘D. Absent = pas une bascule. */
@@ -37,7 +38,7 @@ function CapsuleKey(
       title={props.title}
       onClick={props.onClick}
     >
-      <kbd>{props.touche}</kbd> {props.children}
+      {props.touche !== null && <kbd>{props.touche}</kbd>} {props.children}
     </button>
   );
 }
@@ -59,6 +60,25 @@ function CopyKey(
       onClick={props.onCopy}
     >
       {t("capsule.copy")}
+    </CapsuleKey>
+  );
+}
+
+/**
+ * Until the selection is read, the keyboard is in the application it is read
+ * from: esc would go there.
+ */
+function CloseKey(
+  props: Readonly<Pick<CapsuleFooterProps, "state" | "onClose">>,
+): React.JSX.Element {
+  const t = useT();
+  return (
+    <CapsuleKey
+      touche={props.state === "capture" ? null : "esc"}
+      className="key-close"
+      onClick={props.onClose}
+    >
+      {t("capsule.close")}
     </CapsuleKey>
   );
 }
@@ -337,9 +357,7 @@ function CommandsFooter(props: Readonly<CapsuleFooterProps>): React.JSX.Element 
                 <span className="capsule-hint">{t("capsule.switchApps")}</span>
               </>
             )}
-            <CapsuleKey touche="esc" className="key-close" onClick={props.onClose}>
-              {t("capsule.close")}
-            </CapsuleKey>
+            <CloseKey {...props} />
           </div>
         </footer>
       )}

@@ -72,6 +72,9 @@ export function createOsascriptRunner(exec: typeof execFile = execFile): Osascri
  * cannot hold the shortcut. The text travels as JSON, which keeps its exact
  * whitespace through the runner's trim.
  *
+ * `-25212` is how an element says that it has no selection to give just now,
+ * which is not the same as an application that gives none, or does not answer.
+ *
  * The framework name goes through a variable in both scripts: written as a
  * literal, `ObjC.import("…")` reads like a dynamic import to the guard that
  * checks the main bundle only loads packages the app ships.
@@ -87,9 +90,8 @@ function run() {
     return JSON.stringify({ text: null });
   }
   const selected = Ref();
-  if ($.AXUIElementCopyAttributeValue(focused[0], $("AXSelectedText"), selected) !== 0) {
-    return JSON.stringify({ text: null });
-  }
+  const error = $.AXUIElementCopyAttributeValue(focused[0], $("AXSelectedText"), selected);
+  if (error !== 0) return JSON.stringify({ text: error === -25212 ? "" : null });
   const text = ObjC.castRefToObject(selected[0]).js;
   return JSON.stringify({ text: typeof text === "string" ? text : null });
 }
@@ -97,6 +99,11 @@ function run() {
 
 /** How long the keys of a shortcut may stay down before Reqraft gives up. */
 const RELEASE_LIMIT_MS = 2000;
+/**
+ * That wait, and what `osascript` takes to start and type. Stopped earlier, it
+ * could have typed already, and the paste was told as failed.
+ */
+const KEYSTROKE_LIMIT_MS = RELEASE_LIMIT_MS + 3000;
 
 /** What the script below prints when it typed nothing. */
 const HELD = "held";
@@ -223,7 +230,10 @@ export function createMacosBridge(
   }
 
   async function sendKeystroke(letter: "c" | "v", since?: number): Promise<void> {
-    const answer = await run(keystrokeScript(letter, since), { language: "JavaScript" });
+    const answer = await run(keystrokeScript(letter, since), {
+      language: "JavaScript",
+      timeoutMs: KEYSTROKE_LIMIT_MS,
+    });
     if (answer === HELD) throw new NothingTypedError(t("main.keysHeld"));
     if (answer === DISTURBED) throw new DisturbedError(t("main.selectionChanged"));
   }

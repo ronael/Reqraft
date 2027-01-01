@@ -124,6 +124,8 @@ seconde, l'attente se sent : le signaler.
       presse-papiers n'ont changé.
 - [ ] Les Réglages ouverts, puis les Réglages et le panneau : le résultat remplace
       la sélection de l'application, une seule fois.
+- [ ] `Alt+Tab` vers une autre fenêtre juste après `Entrée` : le résultat va dans
+      la première, ou il est copié. Jamais dans l'autre.
 - [ ] Remplacement direct, puis un clic dans une autre fenêtre avant la fin de la
       génération : rien ne se colle, la capsule dit pourquoi, et `Entrée` remplace
       la sélection du moment.

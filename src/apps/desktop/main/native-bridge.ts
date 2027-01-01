@@ -34,9 +34,10 @@ export interface DesktopNativeBridge {
    * `NothingTypedError`.
    *
    * `since`, in milliseconds since the epoch, is when the application in front
-   * and its selection were last checked. On macOS nothing is typed either when
-   * the person clicked or pressed a key after that: both may have changed, and
-   * have to be checked again (`DisturbedError`).
+   * and its selection were last checked. Both may have changed if the person did
+   * something after that, and have to be checked again: nothing is typed
+   * (`DisturbedError`). macOS looks for a click or a key, Windows for another
+   * window in front.
    */
   sendKeystroke: (letter: "c" | "v", since?: number) => Promise<void>;
   /**

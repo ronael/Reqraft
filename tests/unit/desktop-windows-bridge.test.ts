@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { t } from "@/apps/desktop/main/i18n.js";
-import { NothingTypedError } from "@/apps/desktop/main/native-bridge.js";
+import { DisturbedError, NothingTypedError } from "@/apps/desktop/main/native-bridge.js";
 import { createWindowsBridge } from "@/apps/desktop/main/windows-bridge.js";
 import type { AskWindows, WindowsSource } from "@/apps/desktop/main/windows-helper.js";
 
@@ -22,6 +22,7 @@ function bridgeOver(...inFront: (WindowsSource | Error | null)[]) {
   const ask = async (command: string, parameters: object): Promise<unknown> => {
     asked.push([command, parameters]);
     if (command === "selection") return await Promise.resolve("le texte choisi");
+    if (command === "press") return "pressed";
     if (command !== "source") return true;
     const source = inFront.shift();
     if (source instanceof Error) throw source;
@@ -83,6 +84,8 @@ describe("Windows desktop bridge", () => {
 });
 
 describe("les touches envoyées sous Windows", () => {
+  const { window } = NOTEPAD;
+
   it("copie et colle avec Ctrl+C et Ctrl+V dans une application", async () => {
     const { asked, bridge } = bridgeOver(NOTEPAD);
 
@@ -91,8 +94,8 @@ describe("les touches envoyées sous Windows", () => {
     await bridge.sendKeystroke("v");
 
     expect(asked.slice(1)).toEqual([
-      ["press", CTRL_C],
-      ["press", CTRL_V],
+      ["press", { ...CTRL_C, window }],
+      ["press", { ...CTRL_V, window }],
     ]);
   });
 
@@ -111,21 +114,37 @@ describe("les touches envoyées sous Windows", () => {
       await bridge.sendKeystroke("v");
 
       expect(asked.slice(1)).toEqual([
-        ["press", CTRL_INSERT],
-        ["press", SHIFT_INSERT],
+        ["press", { ...CTRL_INSERT, window }],
+        ["press", { ...SHIFT_INSERT, window }],
       ]);
     },
   );
 
-  it("dit qu'une touche du raccourci est restée enfoncée, au lieu de croire avoir collé", async () => {
+  it.each([
+    {
+      answer: "held",
+      what: "qu'une touche est restée enfoncée",
+      again: false,
+      key: "main.keysHeld",
+    },
+    // Alt+Tab, juste après ⏎ : le résultat partait dans cette autre fenêtre.
+    {
+      answer: "elsewhere",
+      what: "qu'une autre fenêtre est passée devant",
+      again: true,
+      key: "main.selectionChanged",
+    },
+  ] as const)("dit $what, au lieu de croire avoir collé", async ({ answer, again, key }) => {
     const ask = (command: string): Promise<unknown> =>
-      Promise.resolve(command === "source" ? NOTEPAD : false);
+      Promise.resolve(command === "source" ? NOTEPAD : answer);
     const bridge = createWindowsBridge(ask as AskWindows);
 
     const failure = await bridge.sendKeystroke("v").catch((error: unknown) => error);
 
     expect(failure).toBeInstanceOf(NothingTypedError);
-    expect((failure as Error).message).toBe(t("main.keysHeld"));
+    // Vérifié de nouveau, puis collé, seulement quand cela peut changer.
+    expect(failure instanceof DisturbedError).toBe(again);
+    expect((failure as Error).message).toBe(t(key));
   });
 
   it.each([
@@ -151,6 +170,6 @@ describe("les touches envoyées sous Windows", () => {
     await bridge.activateApp("WindowsTerminal");
     await bridge.sendKeystroke("v");
 
-    expect(asked.at(-1)).toEqual(["press", SHIFT_INSERT]);
+    expect(asked.at(-1)).toEqual(["press", { ...SHIFT_INSERT, window }]);
   });
 });

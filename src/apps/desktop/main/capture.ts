@@ -105,6 +105,13 @@ export interface CaptureDependencies {
    * the application may still be reading it. Absent, it is given back at once.
    */
   later?: (giveBack: GiveBack) => void;
+  /** Resolves once the application of the paste before no longer reads the clipboard. */
+  clipboardFree?: () => Promise<void>;
+  /**
+   * Told how to give the user's clipboard back as soon as a copy borrows it,
+   * then `null` once it was given back: Reqraft may quit in between.
+   */
+  owes?: (giveBack: GiveBack | null) => void;
   wait?: (ms: number) => Promise<void>;
   copyTimeoutMs?: number;
   pollIntervalMs?: number;
@@ -118,8 +125,8 @@ export interface CaptureDependencies {
  * machine unless the user then asks for a rewrite.
  */
 export type CaptureOutcome =
-  /** `exposed`: read through the accessibility API, which can be asked again. */
-  | { text: string; exposed?: true }
+  /** `exposed`: see `ReplacedSelection`. */
+  | { text: string; exposed?: string }
   | {
       empty: true;
       reason: string;
@@ -132,7 +139,12 @@ export type CaptureOutcome =
 export interface ReplacedSelection {
   /** Empty when nothing was selected: the result goes where the cursor is. */
   readonly text: string;
-  readonly exposed: boolean;
+  /**
+   * What the accessibility API gave for it, which can be asked again, or `null`
+   * when the application does not expose its selection. It is not `text` when
+   * an emoji is drawn as an image: only a copy gives its character.
+   */
+  readonly exposed: string | null;
 }
 
 export interface ReplaceOutcome {
@@ -151,14 +163,15 @@ export interface ReplaceOutcome {
 export async function captureSelection(deps: CaptureDependencies): Promise<CaptureOutcome> {
   const direct = await readDirectly(deps.readSelection);
   if (direct !== null && !direct.includes(IMAGE_PLACEHOLDER)) {
-    return { text: direct, exposed: true };
+    return { text: direct, exposed: direct };
   }
   const copied = await captureByCopy(deps);
-  if ("text" in copied || direct === null) return copied;
+  if (direct === null) return copied;
+  if ("text" in copied) return { ...copied, exposed: direct };
   // The copy could not do better: the text without its images is still the
   // selection.
   const text = withoutImages(direct);
-  return text.trim() === "" ? copied : { text, exposed: true };
+  return text.trim() === "" ? copied : { text, exposed: direct };
 }
 
 /**
@@ -167,11 +180,16 @@ export async function captureSelection(deps: CaptureDependencies): Promise<Captu
  * copy decides. A failure only means the copy has to be tried.
  */
 async function readDirectly(read: CaptureDependencies["readSelection"]): Promise<string | null> {
+  const text = await readExposed(read);
+  return text === null || text.trim() === "" ? null : text;
+}
+
+/** What the accessibility API says is selected, `null` when it gives no answer. */
+async function readExposed(read: CaptureDependencies["readSelection"]): Promise<string | null> {
   if (read === undefined) return null;
   try {
     const text = await read();
-    if (text === null || text.trim() === "") return null;
-    return fromSystemLineBreaks(text);
+    return text === null ? null : fromSystemLineBreaks(text);
   } catch {
     return null;
   }
@@ -183,6 +201,7 @@ function withoutImages(text: string): string {
 
 async function captureByCopy(deps: CaptureDependencies): Promise<CaptureOutcome> {
   const { clipboard } = deps;
+  await deps.clipboardFree?.();
 
   // A clipboard without text (an image, files) would not survive the round
   // trip: do not touch it, open the capsule centred in free-input mode
@@ -222,6 +241,8 @@ async function copySelection(
 ): Promise<{ text: string | null; typedAt: number }> {
   const { clipboard } = deps;
   const wait = deps.wait ?? defaultWait;
+  const restore: GiveBack = () => giveBack(clipboard, saved, wait);
+  deps.owes?.(restore);
   try {
     if (!(await plantSentinel(clipboard, saved, wait))) {
       throw new NothingTypedError(t("main.clipboardBusy"));
@@ -237,7 +258,8 @@ async function copySelection(
     return { text, typedAt };
   } finally {
     // Systematic restoration, including when the copy failed.
-    await giveBack(clipboard, saved, wait);
+    await restore();
+    deps.owes?.(null);
   }
 }
 
@@ -314,12 +336,15 @@ export async function replaceSelection(
   await wait(deps.pasteSettleMs ?? PASTE_SETTLE_MS);
 
   // A terminal adds the text at its prompt and keeps its selection.
-  if (selection.exposed && selection.text !== text && !isTerminal(sourceApp)) {
-    const unchanged = await remainsSelected(selection.text, deps, wait);
-    await giveBackClipboard();
-    return unchanged
-      ? { applied: false, reason: t("main.replaceNotEditable") }
-      : { applied: true, confirmed: true };
+  if (selection.exposed !== null && selection.text !== text && !isTerminal(sourceApp)) {
+    const now = await selectedAfterPaste(selection.exposed, deps, wait);
+    // Without an answer, the application may not have pasted yet.
+    if (now !== null) {
+      await giveBackClipboard();
+      return now === selection.exposed
+        ? { applied: false, reason: t("main.replaceNotEditable") }
+        : { applied: true, confirmed: true };
+    }
   }
   if (deps.later === undefined) await giveBackClipboard();
   else deps.later(giveBackClipboard);
@@ -407,40 +432,38 @@ async function lastSeen(
   saved: ClipboardSnapshot,
   activatedAt: number,
 ): Promise<number | null> {
-  const isSame = (now: string): boolean => withoutSpacing(now) === withoutSpacing(before.text);
-  if (before.exposed || !deps.copiesToCheck) {
+  if (before.exposed !== null || !deps.copiesToCheck) {
     const now = await readDirectly(deps.readSelection);
-    if (now !== null && isSame(now)) return activatedAt;
-    if (!deps.copiesToCheck) return now === null && !before.exposed ? activatedAt : null;
+    if (now !== null && isSame(now, before.exposed ?? before.text)) return activatedAt;
+    if (!deps.copiesToCheck) return now === null && before.exposed === null ? activatedAt : null;
   }
   const { text, typedAt } = await copySelection(deps, saved, activatedAt);
-  return isSame(text ?? "") ? typedAt : null;
+  return isSame(text ?? "", before.text) ? typedAt : null;
 }
 
-/** The two ways to read a text do not always agree on its spaces and images. */
-function withoutSpacing(text: string): string {
-  return withoutImages(text).replace(/\s+/g, "");
+/** Two reads of one text do not always agree on its spaces and images. */
+function isSame(one: string, other: string): boolean {
+  const withoutSpacing = (text: string): string => withoutImages(text).replace(/\s+/g, "");
+  return withoutSpacing(one) === withoutSpacing(other);
 }
 
 /**
- * Is the captured text still selected once the paste had its time?
+ * What is selected once the paste had its time, `null` when the application
+ * does not answer.
  *
- * A web page, a PDF or a received message ignores ⌘V without a word: the
- * result was lost, and the replacement announced as done. Read twice, because
- * a long text can take a while to appear.
+ * A web page, a PDF or a received message ignores ⌘V without a word, and keeps
+ * `exposed` selected: the result was lost, and the replacement announced as
+ * done. Read twice then, because a long text can take a while to appear.
  */
-async function remainsSelected(
-  captured: string,
+async function selectedAfterPaste(
+  exposed: string,
   deps: CaptureDependencies,
   wait: (ms: number) => Promise<void>,
-): Promise<boolean> {
-  const isThere = async (): Promise<boolean> => {
-    const now = await readDirectly(deps.readSelection);
-    return now !== null && withoutImages(now) === captured;
-  };
-  if (!(await isThere())) return false;
+): Promise<string | null> {
+  const now = await readExposed(deps.readSelection);
+  if (now !== exposed) return now;
   await wait(SLOW_PASTE_MS);
-  return await isThere();
+  return await readExposed(deps.readSelection);
 }
 
 async function waitForCopy(

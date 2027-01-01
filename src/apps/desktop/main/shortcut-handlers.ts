@@ -41,8 +41,10 @@ export interface ShortcutHandlerDependencies {
 /** What sets the captures apart: the page acts on it, once the text is read. */
 type CaptureKind = Pick<CapsuleOpenedPayload, "autoApply" | "asksFirst">;
 
-/** What the shortcuts do, and the same for a draft handed over by an agent. */
+/** What the shortcuts do, and what opens the same windows without one. */
 export interface CapsuleTriggers extends ShortcutHandlers {
+  /** A click on the menu-bar icon: with two screens, it has one on each. */
+  onTrayClick: (trayBounds: Electron.Rectangle) => void;
   openAgentDraft: AgentDraftCapsule["open"];
 }
 
@@ -141,6 +143,16 @@ export function createShortcutHandlers(deps: ShortcutHandlerDependencies): Capsu
     });
   };
 
+  // La vraie fenêtre popover, la même pour le raccourci et pour le clic sur
+  // l'icône : deux chemins vers deux fenêtres se seraient répondu en double, et
+  // le panneau n'a qu'un état visible à tenir. Bascule et non ouverture, pour
+  // que le même geste referme ce qu'il vient d'ouvrir.
+  const togglePopover = (trayBounds: Electron.Rectangle): void => {
+    void inTurn(() => {
+      deps.popover.toggle(trayBounds);
+    });
+  };
+
   return {
     onCapture: () => {
       capture({});
@@ -160,15 +172,10 @@ export function createShortcutHandlers(deps: ShortcutHandlerDependencies): Capsu
         deps.ouvertures.annonce(target, { mode: "input" });
       });
     },
-    // La vraie fenêtre popover, la même que celle du clic sur l'icône : deux
-    // chemins vers deux fenêtres se seraient répondu en double, et le panneau
-    // n'a qu'un état visible à tenir. Bascule et non ouverture, pour que le
-    // même raccourci referme ce qu'il vient d'ouvrir.
     onPopover: () => {
-      void inTurn(() => {
-        deps.popover.toggle(deps.trayBounds());
-      });
+      togglePopover(deps.trayBounds());
     },
+    onTrayClick: togglePopover,
     // Ctrl+G in an agent is a shortcut too, pressed in its terminal: it waits
     // for the same things, and takes the capsule from what it shows. Centred,
     // because the mouse says nothing of where the draft is being typed.

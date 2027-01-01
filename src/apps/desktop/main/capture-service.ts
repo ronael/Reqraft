@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import {
   captureSelection,
   describeNativeFailure,
@@ -42,12 +43,17 @@ const CLIPBOARD_LOAN_MS = 1600;
 export class CaptureService {
   private readonly focus: FocusTracker;
   private stashed: CaptureSelectionResponse | null = null;
-  /** The stashed text was read through the accessibility API. */
-  private exposed = false;
+  /** What the accessibility API gave for the stashed text: see `ReplacedSelection`. */
+  private exposed: string | null = null;
   private reading: Promise<CaptureSelectionResponse | null> | null = null;
   private pasting: Promise<ReplaceOutcome> | null = null;
-  /** Gives the user's clipboard back, while a result just pasted is on it. */
+  /** Gives the user's clipboard back, while something of Reqraft's is on it. */
   private owed: GiveBack | null = null;
+  private readonly owes = (giveBack: GiveBack | null): void => {
+    this.owed = giveBack;
+  };
+  /** Over once the application of the last paste had its time to read that result. */
+  private loan: Promise<void> = Promise.resolve();
   /** The last result a window of Reqraft copied. */
   private copiedResult: string | null = null;
 
@@ -83,14 +89,16 @@ export class CaptureService {
 
   private async capture(): Promise<CaptureSelectionResponse> {
     const { bridge, clipboard } = this.dependencies;
-    await this.giveBackClipboard();
     const sourceApp = await this.focus.remember(bridge);
-    const outcome = await captureSelection({ ...bridge, clipboard });
+    // A busy application would paste what the capture puts on the clipboard.
+    const clipboardFree = (): Promise<void> => this.loan;
+    const { owes } = this;
+    const outcome = await captureSelection({ ...bridge, clipboard, clipboardFree, owes });
 
     // A source app that could not be identified no longer drops the text:
     // the capsule still rewrites it, and the result is copied instead of
     // pasted back.
-    this.exposed = "text" in outcome && outcome.exposed === true;
+    this.exposed = "text" in outcome ? (outcome.exposed ?? null) : null;
     this.stashed =
       "text" in outcome
         ? { text: outcome.text, sourceApp }
@@ -145,6 +153,7 @@ export class CaptureService {
   async holdAgentDraft(text: string): Promise<void> {
     const sourceApp = await this.focus.remember(this.dependencies.bridge);
     this.stashed = { text, sourceApp, agentDraft: true };
+    this.exposed = null;
   }
 
   /**
@@ -192,10 +201,7 @@ export class CaptureService {
     return (await this.pasting)?.applied !== false;
   }
 
-  /**
-   * Gives back at once the clipboard a paste still borrows: before it is
-   * borrowed again, and when Reqraft quits.
-   */
+  /** Gives the clipboard back at once: Reqraft quits. */
   async giveBackClipboard(): Promise<void> {
     const { owed } = this;
     this.owed = null;
@@ -203,27 +209,27 @@ export class CaptureService {
   }
 
   private async paste(text: string, released?: Promise<void>): Promise<ReplaceOutcome> {
-    const sourceApp = this.focus.current;
-    if (sourceApp === null) {
-      const blocked = this.focus.blocked;
-      return {
-        applied: false,
-        reason: t("main.replaceSourceUnknown"),
-        ...(blocked === null ? {} : { permission: blocked }),
-      };
-    }
-    const { bridge, clipboard, clipboardLoanMs = CLIPBOARD_LOAN_MS } = this.dependencies;
+    const { current: sourceApp, blocked } = this.focus;
+    const { bridge, clipboard } = this.dependencies;
     const selection = { text: this.capturedText() ?? "", exposed: this.exposed };
+    const { owes } = this;
     const later = (giveBack: GiveBack): void => {
-      this.owed = giveBack;
-      setTimeout(() => {
-        if (this.owed === giveBack) void this.giveBackClipboard();
-      }, clipboardLoanMs).unref();
+      this.lend(giveBack);
     };
     try {
+      // Even when nothing will be pasted: brought back before it has let the
+      // keyboard go, the capsule was hidden again, with the reason in it.
       await released;
-      await this.giveBackClipboard();
-      return await replaceSelection(text, sourceApp, { ...bridge, clipboard, later }, selection);
+      if (sourceApp === null) {
+        return {
+          applied: false,
+          reason: t("main.replaceSourceUnknown"),
+          ...(blocked === null ? {} : { permission: blocked }),
+        };
+      }
+      await this.loan;
+      const deps = { ...bridge, clipboard, later, owes };
+      return await replaceSelection(text, sourceApp, deps, selection);
     } catch (error) {
       return {
         applied: false,
@@ -233,13 +239,27 @@ export class CaptureService {
     }
   }
 
+  /** Leaves the result on the clipboard for a while: see `CLIPBOARD_LOAN_MS`. */
+  private lend(giveBack: GiveBack): void {
+    const { clipboardLoanMs = CLIPBOARD_LOAN_MS } = this.dependencies;
+    this.owed = giveBack;
+    this.loan = delay(clipboardLoanMs, undefined, { ref: false })
+      .then(async () => {
+        if (this.owed === giveBack) await this.giveBackClipboard();
+      })
+      .catch((error: unknown) => {
+        // The captures to come wait for this.
+        console.error("Reqraft: could not give the clipboard back:", error);
+      });
+  }
+
   private capturedText(): string | undefined {
     return this.stashed !== null && "text" in this.stashed ? this.stashed.text : undefined;
   }
 
   clear(): void {
     this.stashed = null;
-    this.exposed = false;
+    this.exposed = null;
     this.focus.clear();
   }
 }

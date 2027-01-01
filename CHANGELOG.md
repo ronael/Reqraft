@@ -11,8 +11,8 @@
 - A new profile, `expert`, turns a few words into the prompt a specialist would
   give.
 - Copying the selection and putting the result back were gone through again: the
-  capsule shows as soon as you press the shortcut, a small notice says when the
-  text is replaced, and nothing is pasted anywhere else.
+  capsule shows as soon as you press the shortcut, the selection is checked again
+  before it is replaced, and a small notice says when it is done.
 - A new shortcut, ⌘⌃⌥R (Ctrl+Alt+C on Windows and Linux), asks for the profile and
   the level before it sends the selection.
 - Many more secrets are recognised before a text leaves your computer.
@@ -232,9 +232,15 @@
   bar is open. The panel took the keyboard as the capsule closed, so the text did
   not change, although the notice said that it was replaced. Closing the capsule
   gives the keyboard back to the application too.
-- On macOS, Reqraft reads the selection again just before it pastes. If you went
-  to another conversation or selected something else meanwhile, nothing is
-  pasted: the capsule says why, and the result is copied.
+- Reqraft reads the selection again just before it pastes. If you went to another
+  conversation or selected something else meanwhile, nothing is pasted: the
+  capsule says why, and the result is copied. The same goes for a terminal where a
+  command wrote meanwhile and cleared the selection. Two cases cannot be checked:
+  on Windows, an application that does not say what is selected; and, when the
+  shortcut found nothing selected, the text written in the capsule, which goes
+  where the cursor is.
+- ⌘Tab or Alt+Tab pressed just after ⏎ no longer sends the result to the other
+  application. Reqraft comes back to the first one to paste, or copies the result.
 - On macOS, an application that takes its time to paste gets the result. What you
   had copied came back too soon, and was pasted in its place. In an application
   that does not say what is selected, the clipboard is now yours again two seconds
@@ -243,6 +249,7 @@
 - A shortcut kept down for a second or two no longer copies nothing, nor loses the
   paste: Reqraft waits for its keys to be up. Past two seconds, it does nothing
   and says so.
+- Quitting Reqraft while it reads a selection gives back what you had copied.
 - In VS Code and Cursor, the shortcut pressed with nothing selected no longer
   takes the whole line for a selection.
 - A capsule opened again while the previous replacement was finishing, or while

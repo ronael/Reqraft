@@ -23,9 +23,9 @@ import {
 
 const SENTINEL = CAPTURE_SENTINEL_FOR_TESTS;
 /** Ce que la capture avait lu, par une copie. */
-const CAPTURED = { text: "texte d'origine", exposed: false };
+const CAPTURED = { text: "texte d'origine", exposed: null };
 /** Une capsule ouverte sans sélection : le résultat va au curseur. */
-const NOTHING = { text: "", exposed: false };
+const NOTHING = { text: "", exposed: null };
 
 describe("captureSelection (DESKTOP.md §5.1)", () => {
   it("capture la sélection et restaure le presse-papiers", async () => {
@@ -146,7 +146,8 @@ describe("lecture directe de la sélection, la copie en secours", () => {
 
     // Les espaces et le retour final font partie de la sélection : le
     // remplacement doit les rendre, donc la capture ne les retire pas.
-    expect(outcome).toEqual({ text: "  texte lu tel quel\n", exposed: true });
+    const text = "  texte lu tel quel\n";
+    expect(outcome).toEqual({ text, exposed: text });
     expect(deps.sentKeystrokes).toEqual([]);
     expect(clipboard.writes).toEqual([]);
   });
@@ -181,7 +182,7 @@ describe("lecture directe de la sélection, la copie en secours", () => {
 
     const outcome = await captureSelection(deps);
 
-    expect(outcome).toEqual({ text: "sélection copiée" });
+    expect(outcome).toMatchObject({ text: "sélection copiée" });
     expect(deps.sentKeystrokes).toEqual(["c"]);
   });
 
@@ -404,7 +405,7 @@ describe("replaceSelection (DESKTOP.md §5.2)", () => {
   describe("quand l'application laisse lire la sélection après le collage", () => {
     async function replaceReading(
       reads: (string | null)[],
-      { captured = "texte d'origine", result = "résultat" } = {},
+      { captured = "texte d'origine", result = "résultat", lent = vi.fn() } = {},
     ): Promise<{ outcome: unknown; reads: number; clipboard: string }> {
       const clipboard = new FakeClipboard();
       clipboard.writeText("presse-papiers utilisateur");
@@ -417,7 +418,8 @@ describe("replaceSelection (DESKTOP.md §5.2)", () => {
         done += 1;
         return Promise.resolve(reads[done - 1] ?? null);
       };
-      const selection = { text: captured, exposed: true };
+      deps.later = lent;
+      const selection = { text: captured, exposed: captured };
       const outcome = await replaceSelection(result, "Safari", deps, selection);
       return { outcome, reads: done, clipboard: clipboard.currentText };
     }
@@ -440,13 +442,28 @@ describe("replaceSelection (DESKTOP.md §5.2)", () => {
 
     it.each([
       ["le curseur suit le texte collé", ""],
-      ["l'application ne donne pas sa sélection", null],
       ["autre chose est sélectionné", "résultat"],
     ])("confirme quand %s", async (_label, read) => {
-      const { outcome, reads } = await replaceReading([read]);
+      const { outcome, reads, clipboard } = await replaceReading([read]);
 
       expect(outcome).toEqual({ applied: true, confirmed: true });
       expect(reads).toBe(1);
+      expect(clipboard).toBe("presse-papiers utilisateur");
+    });
+
+    it.each([
+      { when: "à la première question", reads: [null] },
+      { when: "à la seconde", reads: ["texte d'origine", null] },
+    ])("ne confirme rien quand l'application ne répond pas $when", async ({ reads }) => {
+      // Occupée, elle n'a pas encore collé : annoncé comme fait, le
+      // remplacement lui reprenait le résultat avant qu'elle ne le lise.
+      const lent = vi.fn();
+
+      const { outcome, clipboard } = await replaceReading(reads, { lent });
+
+      expect(outcome).toEqual({ applied: true });
+      expect(lent).toHaveBeenCalledOnce();
+      expect(clipboard).toBe("résultat");
     });
 
     it("confirme sans relire un résultat identique au texte d'origine", async () => {
@@ -868,7 +885,8 @@ describe("Reqraft rend le clavier à l'application", () => {
         if (desk.keyboard !== name || !blurs) return;
         const heir = panels.find((other) => other.state.visible && other.state.focusable);
         desk.keyboard = heir?.name ?? "app";
-        events.emit("blur");
+        // Electron le dit quelques millisecondes après, jamais dans l'appel.
+        setTimeout(() => events.emit("blur"), 2);
       });
       const window = {
         isDestroyed: () => false,
@@ -929,6 +947,19 @@ describe("Reqraft rend le clavier à l'application", () => {
 
     expect(desk.keyboard).toBe("app");
     expect(shown(panels)).toEqual([]);
+  });
+
+  it("ne cache pas de nouveau une fenêtre rouverte pendant ce temps", async () => {
+    const { desk, panels } = screen({ open: ["capsule"] });
+
+    const releasing = releaseKeyboard(panels);
+    // La capsule revient avec la raison d'un échec : elle disparaissait avec.
+    const [capsule] = panels;
+    if (capsule !== undefined) capsule.state.visible = true;
+    desk.keyboard = "capsule";
+    await releasing;
+
+    expect(shown(panels)).toEqual(["capsule"]);
   });
 
   it("n'attend pas au-delà de la limite une fenêtre qui ne dit rien", async () => {

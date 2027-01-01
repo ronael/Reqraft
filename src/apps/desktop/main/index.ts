@@ -40,7 +40,7 @@ import type { LaunchKeys } from "@/auth/launch-keys.js";
 import type { CaptureClipboard } from "./capture.js";
 import { createCaptureClipboard } from "./capture-clipboard.js";
 import { CaptureService } from "./capture-service.js";
-import { copyWithinOwnWindows } from "./focus.js";
+import { guardOwnWindows } from "./focus.js";
 import { configChanges, finishChangesBeforeQuit } from "./config-changes.js";
 import { applyCrashReportPolicy } from "./crash-report.js";
 import { preferPostQuantumKeyExchange } from "./post-quantum-tls.js";
@@ -613,7 +613,7 @@ function reportRejectedShortcuts(resolution: ShortcutResolution): void {
 
 /** What the menu-bar icon and a second launch reach, once start-up has built it. */
 interface DesktopSurfaces {
-  readonly popover: PopoverWindow;
+  readonly togglePopover: (anchorBounds: Electron.Rectangle) => void;
   readonly openAppWindow: () => void;
   readonly openSettings: () => void;
   /** The capture shortcut actually registered, as its menu label, or null. */
@@ -631,7 +631,7 @@ interface DesktopSurfaces {
 function createMainTray(startup: StartupGate<DesktopSurfaces>): TrayController {
   return createTray({
     onTogglePopover: (bounds) => {
-      startup.current()?.popover.toggle(bounds);
+      startup.current()?.togglePopover(bounds);
     },
     onOpenAppWindow: () => {
       startup.whenReady((surfaces) => {
@@ -917,7 +917,7 @@ function createCaptureRuntime(): {
   systemClipboard: CaptureClipboard;
   permissionsProbe: ReturnType<typeof createSystemPermissionsProbe>;
 } {
-  const bridge = copyWithinOwnWindows(createCaptureBridge(process.platform), () =>
+  const bridge = guardOwnWindows(createCaptureBridge(process.platform), () =>
     BrowserWindow.getFocusedWindow(),
   );
   const systemClipboard = createCaptureClipboard(clipboard);
@@ -1201,7 +1201,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
   // The windows and their channels exist: what the menu-bar icon or a second
   // launch asked for in the meantime is served now.
   startup.open({
-    popover,
+    togglePopover: shortcutHandlers.onTrayClick,
     openAppWindow: () => {
       appWindow.open();
     },

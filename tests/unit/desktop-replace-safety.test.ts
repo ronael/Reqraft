@@ -36,9 +36,9 @@ describe("la sélection est relue juste avant de coller", () => {
     { now: "un autre message", label: "autre chose est sélectionné" },
     { now: null, label: "plus rien ne l'est" },
   ])("ne colle rien quand $label", async ({ now }) => {
-    for (const exposed of [false, true]) {
+    for (const exposed of [null, ORIGINAL]) {
       const { clipboard, source, deps } = scene(now);
-      if (exposed) deps.readSelection = () => Promise.resolve(source.selected);
+      if (exposed !== null) deps.readSelection = () => Promise.resolve(source.selected);
 
       await expect(
         replaceSelection(RESULT, "Claude", deps, { text: ORIGINAL, exposed }),
@@ -50,7 +50,7 @@ describe("la sélection est relue juste avant de coller", () => {
   });
 
   it("colle au curseur quand rien n'était sélectionné, jamais sur un texte choisi depuis", async () => {
-    const nothing = { text: "", exposed: false };
+    const nothing = { text: "", exposed: null };
     const atCursor = scene(null);
     await replaceSelection(RESULT, "Claude", atCursor.deps, nothing);
     expect(atCursor.source.pasted).toEqual([{ over: null, text: RESULT }]);
@@ -63,7 +63,6 @@ describe("la sélection est relue juste avant de coller", () => {
   });
 
   it.each([
-    { read: "à demain \uFFFC !", label: "un emoji lu comme une image" },
     { read: "à demain  !\n", label: "des espaces en plus" },
     { read: "", label: "une sélection que l'accessibilité ne donne plus" },
   ])("reconnaît la même sélection malgré $label", async ({ read }) => {
@@ -73,31 +72,51 @@ describe("la sélection est relue juste avant de coller", () => {
       reads += 1;
       return Promise.resolve(reads === 1 ? read : "");
     };
+    const captured = { text: "à demain !", exposed: "à demain !" };
 
-    await replaceSelection(RESULT, "Safari", deps, { text: "à demain !", exposed: true });
+    await replaceSelection(RESULT, "Safari", deps, captured);
 
     expect(source.pasted).toHaveLength(1);
   });
+
+  it.each([true, false])(
+    "reconnaît un message dont l'emoji est une image (relu aussi par une copie : %s)",
+    async (copiesToCheck) => {
+      // L'accessibilité ne donne pas l'emoji, la copie si : comparées l'une à
+      // l'autre, elles faisaient toujours refuser le remplacement sur Windows.
+      const { clipboard, source } = scene("à demain 🍵 !");
+      const bridge = { ...createBridge(clipboard, source), copiesToCheck };
+      bridge.readSelection = () =>
+        Promise.resolve(source.selected === null ? "" : "à demain \uFFFC !");
+      const service = new CaptureService({ bridge, clipboard });
+      await expect(service.trigger()).resolves.toMatchObject({ text: "à demain 🍵 !" });
+
+      await expect(service.replace(RESULT)).resolves.toEqual({ applied: true, confirmed: true });
+
+      expect(source.typed).toEqual(["c", "v"]);
+      expect(source.pasted).toEqual([{ over: "à demain 🍵 !", text: RESULT }]);
+    },
+  );
 
   it("sur Windows, ne tape jamais Ctrl+C pour vérifier : il arrête un programme", async () => {
     const silent = scene("autre chose");
     silent.deps.copiesToCheck = false;
     // Rien ne permet de savoir : le collage part, comme avant.
-    await replaceSelection(RESULT, "Claude", silent.deps, { text: ORIGINAL, exposed: false });
+    await replaceSelection(RESULT, "Claude", silent.deps, { text: ORIGINAL, exposed: null });
     expect(silent.source.typed).toEqual(["v"]);
 
     const exposing = scene("autre chose");
     exposing.deps.copiesToCheck = false;
     exposing.deps.readSelection = () => Promise.resolve(exposing.source.selected);
     await expect(
-      replaceSelection(RESULT, "Word", exposing.deps, { text: ORIGINAL, exposed: true }),
+      replaceSelection(RESULT, "Word", exposing.deps, { text: ORIGINAL, exposed: ORIGINAL }),
     ).rejects.toThrow(t("main.selectionChanged"));
     expect(exposing.source.typed).toEqual([]);
   });
 });
 
 describe("un clic ou une touche entre la vérification et ⌘V", () => {
-  const captured = { text: ORIGINAL, exposed: false };
+  const captured = { text: ORIGINAL, exposed: null };
 
   it("vérifie de nouveau, puis colle au bon endroit", async () => {
     const { source, deps } = scene(ORIGINAL);
@@ -179,16 +198,50 @@ describe("le presse-papiers prêté à une application qui ne dit rien", () => {
     });
   });
 
-  it("est rendu avant qu'une capture ne l'emprunte à son tour", async () => {
-    const { clipboard, source, service } = await pasted(60_000);
-    source.selected = "la suivante";
+  it.each([
+    { reads: () => null, label: "qui n'expose pas sa sélection" },
+    { reads: (source: SourceApp) => source.selected, label: "qui l'exposait, et ne répond plus" },
+  ])("reste à une application lente $label, même si un raccourci suit", async ({ reads }) => {
+    // Le deuxième raccourci reprenait le presse-papiers tout de suite : elle
+    // collait ce que Reqraft y écrit pour copier la sélection suivante.
+    const { clipboard, source } = scene(ORIGINAL);
+    source.pastesAfterMs = 500;
+    source.selectedNext = "la suivante";
+    const bridge = createBridge(clipboard, source);
+    const isBusy = (): boolean => source.typed.includes("v") && source.pasted.length === 0;
+    bridge.readSelection = () => Promise.resolve(isBusy() ? null : reads(source));
+    const service = new CaptureService({ bridge, clipboard, clipboardLoanMs: 300 });
+    await service.trigger();
+
+    await expect(service.replace(RESULT)).resolves.toEqual({ applied: true });
+    expect(source.pasted).toEqual([]);
 
     await expect(service.trigger()).resolves.toMatchObject({ text: "la suivante" });
+    expect(source.pasted).toEqual([{ over: ORIGINAL, text: RESULT }]);
+    await vi.waitFor(() => {
+      expect(clipboard.currentText).toBe(THEIRS);
+    });
+  });
+
+  it("est rendu sans attendre quand Reqraft le demande, avant de quitter", async () => {
+    const { clipboard, service } = await pasted(60_000);
+
+    await service.giveBackClipboard();
+
     expect(clipboard.currentText).toBe(THEIRS);
   });
 
-  it("est rendu quand Reqraft quitte", async () => {
-    const { clipboard, service } = await pasted(60_000);
+  it("l'est aussi pendant la lecture d'une sélection", async () => {
+    const { clipboard, source } = scene(ORIGINAL);
+    const bridge = createBridge(clipboard, source);
+    const typed = vi.fn(() => new Promise<void>(() => undefined));
+    bridge.sendKeystroke = typed;
+    const service = new CaptureService({ bridge, clipboard });
+    void service.trigger();
+    await vi.waitFor(() => {
+      expect(typed).toHaveBeenCalledOnce();
+    });
+    expect(clipboard.currentText).not.toBe(THEIRS);
 
     await service.giveBackClipboard();
 

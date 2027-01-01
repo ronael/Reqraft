@@ -36,6 +36,9 @@ public static class ReqraftHelper
             { "activate", Activate },
         };
 
+    /// <summary>Shift, Ctrl, Alt and both Windows keys.</summary>
+    private static readonly int[] ShortcutKeys = { 0x10, 0x11, 0x12, 0x5B, 0x5C };
+
     private static int reqraft;
 
     public static void Serve(int reqraftProcess)
@@ -108,16 +111,15 @@ public static class ReqraftHelper
 
     /// <summary>
     /// The shortcut's keys may still be down, and Alt too when Enter accepts a
-    /// result during the comparison. Shift, Ctrl, Alt and both Windows keys have
-    /// to be up: Ctrl+C and Ctrl+V would otherwise arrive as Ctrl+Alt+C and
-    /// Ctrl+Alt+V, which type a character on many layouts. False when one of
-    /// them is still down after two seconds.
+    /// result during the comparison. All of them have to be up: Ctrl+C and
+    /// Ctrl+V would otherwise arrive as Ctrl+Alt+C and Ctrl+Alt+V, which type a
+    /// character on many layouts. False when one of them is still down after two
+    /// seconds.
     /// </summary>
     private static bool WaitForShortcutKeys()
     {
-        var keys = new[] { 0x10, 0x11, 0x12, 0x5B, 0x5C };
         var waited = Stopwatch.StartNew();
-        while (Array.Exists(keys, IsDown))
+        while (Array.Exists(ShortcutKeys, IsDown))
         {
             if (waited.ElapsedMilliseconds >= 2000) return false;
             Thread.Sleep(10);
@@ -160,12 +162,19 @@ public static class ReqraftHelper
     }
 
     /// <summary>
-    /// In one go: a key typed at the same moment cannot slip in between. False
-    /// when nothing was pressed, because a key of the shortcut is still down.
+    /// In one go: a key typed at the same moment cannot slip in between.
+    /// Nothing is pressed when a key of the shortcut is still down, nor when
+    /// another window is in front: Alt+Tab brings it there just after Alt is
+    /// released, which is what the wait ends with.
     /// </summary>
     private static object Press(Request request)
     {
-        if (!WaitForShortcutKeys()) return false;
+        if (Array.Exists(ShortcutKeys, IsDown))
+        {
+            if (!WaitForShortcutKeys()) return "held";
+            Thread.Sleep(100);
+        }
+        if (Native.GetForegroundWindow() != request.Window) return "elsewhere";
         var held = (ushort)request.Number("held");
         var pressed = (ushort)request.Number("pressed");
         var keys = new[]
@@ -177,7 +186,7 @@ public static class ReqraftHelper
         };
         // Windows explains the refusal in the user's language.
         if (Send(keys) != keys.Length) throw new Win32Exception();
-        return true;
+        return "pressed";
     }
 
     private static Native.INPUT Key(ushort code, uint flags)

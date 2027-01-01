@@ -55,8 +55,10 @@ Référence normative : `docs/internal/DESKTOP.md`. Journal : `docs/internal/WOR
 - **Capsule affichée dès l'appui** — elle se montre sans prendre le clavier, lit
   la sélection dans l'application qui l'a encore, puis le prend. Au moment de
   coller, le clavier revient à l'application même si le popover est resté ouvert,
-  et sous macOS la sélection est relue : si elle a changé, rien n'est collé et le
-  résultat est copié.
+  et la sélection est relue : si elle a changé, rien n'est collé et le résultat est
+  copié. Deux cas ne se vérifient pas : sous Windows, une application qui ne donne
+  pas sa sélection ; et partout, un texte écrit dans la capsule sans rien de
+  sélectionné, qui va au curseur de l'application.
 
 - **Fenêtres gardées ouvertes** — la capsule et le popover ne disparaissent
   plus quand ils perdent le focus : cliquer ailleurs pour relire ou copier

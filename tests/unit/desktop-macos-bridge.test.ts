@@ -64,6 +64,8 @@ interface Keyboard {
   heldFor?: number;
   /** L'âge du dernier clic ou de la dernière touche. */
   actedAgo?: number;
+  /** Ce que c'était, du nom que lui donne CoreGraphics. */
+  event?: number;
   /** L'âge de la vérification de la sélection. */
   checkedAgo?: number;
 }
@@ -71,7 +73,7 @@ interface Keyboard {
 /** Le vrai script de la frappe, devant un clavier imité. */
 function playKeystroke(
   letter: "c" | "v",
-  { heldFor = 0, actedAgo = Infinity, checkedAgo }: Keyboard = {},
+  { heldFor = 0, actedAgo = Infinity, event = 12, checkedAgo }: Keyboard = {},
 ): { typed: unknown[]; answer: string; waited: number } {
   const typed: unknown[] = [];
   const start = 1_798_800_000_000;
@@ -84,8 +86,8 @@ function playKeystroke(
     $: {
       // Shift, Control, Option et Commande : les bits 17 à 20.
       CGEventSourceFlagsState: vi.fn(() => (now - start < heldFor ? 0x140000 : 0x100)),
-      CGEventSourceSecondsSinceLastEventType: vi.fn((_source: number, event: number) =>
-        event === 12 ? (now - start + actedAgo) / 1000 : Infinity,
+      CGEventSourceSecondsSinceLastEventType: vi.fn((_source: number, asked: number) =>
+        asked === event ? (now - start + actedAgo) / 1000 : Infinity,
       ),
     },
     Date: { now: () => now },
@@ -99,7 +101,40 @@ function playKeystroke(
   return { typed, answer: typeof answer === "string" ? answer : "", waited: now - start };
 }
 
+/** Le vrai script de la lecture, devant une application qui répond par ces codes d'erreur. */
+function playSelection({ focused = 0, selected = 0, text = "" }): string | null {
+  const copyAttribute = vi.fn((_element: unknown, name: string, into: unknown[]) => {
+    const [error, value] = name === "AXSelectedText" ? [selected, text] : [focused, "le champ"];
+    if (error === 0) into[0] = value;
+    return error;
+  });
+  // eslint-disable-next-line sonarjs/code-eval -- le script de l'app, sans rien de la machine
+  const answer: unknown = runInNewContext(`${READ_SELECTION_SCRIPT}\nrun();`, {
+    ObjC: { import: vi.fn(), castRefToObject: (value: unknown) => ({ js: value }) },
+    // Appelée comme dans le script, elle rend une case vide, où la réponse s'écrit.
+    Ref: Array,
+    $: Object.assign((name: string) => name, {
+      AXUIElementCreateSystemWide: vi.fn(),
+      AXUIElementSetMessagingTimeout: vi.fn(),
+      AXUIElementCopyAttributeValue: copyAttribute,
+    }),
+  });
+  return parseSelection(typeof answer === "string" ? answer : "");
+}
+
 describe("pont macOS", () => {
+  it.each([
+    { answers: { text: "  deux mots " }, read: "  deux mots ", label: "la sélection" },
+    { answers: { selected: -25_212 }, read: "", label: "rien n'est sélectionné" },
+    { answers: { selected: -25_205 }, read: null, label: "l'application n'expose rien" },
+    { answers: { selected: -25_204 }, read: null, label: "elle est occupée" },
+    { answers: { focused: -25_204 }, read: null, label: "elle l'est dès la première question" },
+    { answers: { focused: -25_212 }, read: null, label: "aucun champ n'a le clavier" },
+  ])("distingue ce que l'accessibilité répond : $label", ({ answers, read }) => {
+    // Sans réponse, rien ne dit que le texte collé a remplacé la sélection.
+    expect(playSelection(answers)).toBe(read);
+  });
+
   it("lit la sélection en JavaScript for Automation, par l'API d'accessibilité", async () => {
     const run = vi.fn<OsascriptRunner>(() =>
       Promise.resolve(JSON.stringify({ text: "  ligne 1\nligne 2 " })),
@@ -139,7 +174,11 @@ describe("pont macOS", () => {
     async (letter) => {
       const run = vi.fn<OsascriptRunner>(() => Promise.resolve(""));
       await createMacosBridge(run).sendKeystroke(letter);
-      expect(run).toHaveBeenCalledWith(keystrokeScript(letter), { language: "JavaScript" });
+      // Arrêté pendant l'attente, le script aurait pu frapper sans qu'on le sache.
+      expect(run).toHaveBeenCalledWith(keystrokeScript(letter), {
+        language: "JavaScript",
+        timeoutMs: 5000,
+      });
 
       const { typed, waited } = playKeystroke(letter, { heldFor: 1100 });
 
@@ -162,11 +201,17 @@ describe("pont macOS", () => {
     expect((failure as Error).message).toBe(t("main.keysHeld"));
   });
 
-  it("ne tape rien après un clic ou une touche venus depuis la vérification", async () => {
+  it.each([
+    { event: 1, what: "un clic" },
+    { event: 3, what: "un clic droit" },
+    { event: 10, what: "une touche" },
     // ⌘Tab change d'application quand on relâche Commande.
-    expect(playKeystroke("v", { checkedAgo: 200, actedAgo: 300 }).typed).toHaveLength(1);
+    { event: 12, what: "⌘ relâchée" },
+  ])("ne tape rien après $what depuis la vérification", async ({ event }) => {
+    const before = { event, checkedAgo: 200, actedAgo: 300 };
+    expect(playKeystroke("v", before).typed).toHaveLength(1);
 
-    const { typed, answer } = playKeystroke("v", { checkedAgo: 200, actedAgo: 50 });
+    const { typed, answer } = playKeystroke("v", { event, checkedAgo: 200, actedAgo: 50 });
     expect(typed).toEqual([]);
 
     const bridge = createMacosBridge(() => Promise.resolve(answer));

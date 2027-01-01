@@ -84,6 +84,10 @@ export class SourceApp {
   readonly typed: string[] = [];
   /** Ce que chaque ⌘V a remplacé, et par quoi. */
   readonly pasted: { over: string | null; text: string }[] = [];
+  /** Occupée, elle ne lit le presse-papiers que bien après ⌘V. */
+  pastesAfterMs = 0;
+  /** Ce que la personne choisit aussitôt le collage fait. */
+  selectedNext: string | null = null;
 
   constructor(
     private readonly clipboard: FakeClipboard,
@@ -94,11 +98,17 @@ export class SourceApp {
     this.typed.push(letter);
     if (letter === "c") {
       if (this.selected !== null) this.clipboard.appCopy(this.selected);
+    } else if (this.pastesAfterMs === 0) {
+      this.paste();
     } else {
-      this.pasted.push({ over: this.selected, text: this.clipboard.currentText });
-      this.selected = null;
+      setTimeout(this.paste, this.pastesAfterMs);
     }
     return Promise.resolve();
+  };
+
+  private readonly paste = (): void => {
+    this.pasted.push({ over: this.selected, text: this.clipboard.currentText });
+    this.selected = this.selectedNext;
   };
 }
 

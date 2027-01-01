@@ -56,6 +56,22 @@ afterEach(() => {
 });
 
 describe("a capsule closed while the selection is still being read", () => {
+  it("offers its button without “esc”, which goes to the application until then", async () => {
+    const harness = monterCapsule({ pending: null });
+    const selection = deferred<CaptureSelectionResponse>();
+    harness.bridge.captureSelection.mockImplementationOnce(() => selection.promise);
+    open(harness, { id: 1, mode: "capture" });
+    const hint = (): string | undefined =>
+      commande(EN["capsule.close"]).querySelector("kbd")?.textContent;
+    expect(hint()).toBeUndefined();
+
+    selection.resolve({ text: "salut on ce voi demin", sourceApp: "Notes" });
+
+    await waitFor(() => {
+      expect(hint()).toBe("esc");
+    });
+  });
+
   it("starts no rewrite once the text arrives", async () => {
     const harness = monterCapsule({ pending: null });
     const selection = deferred<CaptureSelectionResponse>();
