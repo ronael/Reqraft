@@ -18,6 +18,7 @@ import {
   type CredentialSaveResponse,
   type OnboardingCompleteResponse,
 } from "@/apps/desktop/shared/ipc-contract.js";
+import { JOINED_NAMES } from "./key-variable-names.js";
 
 /**
  * The onboarding contract, exercised the way the renderer drives it.
@@ -427,6 +428,45 @@ describe("onboarding:complete", () => {
 
     expect(saved[0]?.providers?.local).toMatchObject({ baseUrl: "http://localhost:11434/v1" });
     expect(response.state.required).toBe(false);
+  });
+
+  it.each(JOINED_NAMES)("records an endpoint whose key is in %s", async (apiKeyEnv) => {
+    const baseUrl = "https://gateway.example.test/v1";
+    await ipcMain.invoke(IPC_CHANNELS.onboardingComplete, {
+      ...request,
+      provider: "openai-compatible",
+      model: "vendor/model-x",
+      compatibleProvider: { id: "gateway", baseUrl, apiKeyEnv },
+    });
+
+    expect(saved[0]?.providers?.gateway).toMatchObject({ baseUrl, apiKeyEnv });
+  });
+
+  // The window asks for neither, and a header may carry a token.
+  const notShown = {
+    name: "Team gateway",
+    apiKeyEnv: JOINED_NAMES[0],
+    customHeaders: { "X-Team": "prompts" },
+  };
+
+  it.each([
+    ["keeps what it does not show of an endpoint set up again", "https:", "gateway", notShown],
+    ["gives it to no other server under the same identifier", "https:", "other", {}],
+    ["does not send it unencrypted to a server saved with https", "http:", "gateway", {}],
+  ])("%s", async (_what, protocol, server, kept) => {
+    const type = "openai-compatible" as const;
+    const gateway = { type, baseUrl: "https://gateway.example.test/v1", ...notShown };
+    harness({ configFileExists: true, config: { ...DEFAULT_CONFIG, providers: { gateway } } });
+
+    const baseUrl = `${protocol}//${server}.example.test/v1/`;
+    await ipcMain.invoke(IPC_CHANNELS.onboardingComplete, {
+      ...request,
+      provider: type,
+      model: "vendor/model-x",
+      compatibleProvider: { id: "gateway", baseUrl },
+    });
+
+    expect(saved[0]?.providers?.gateway).toEqual({ type, baseUrl, ...kept });
   });
 
   it("preserves settings the wizard never asks about", async () => {

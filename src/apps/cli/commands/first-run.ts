@@ -57,7 +57,14 @@ import {
   listProviderDefinitions,
   OPENAI_COMPATIBLE_PROVIDER_ID,
 } from "@/providers/catalog.js";
-import { isEndpointAddress, isEndpointId, isKeyVariableName } from "@/providers/endpoint-rules.js";
+import {
+  HIDDEN_VALUE,
+  isEndpointAddress,
+  isEndpointId,
+  isKeyVariableName,
+  keptKeyVariable,
+  shownKeyVariable,
+} from "@/providers/endpoint-rules.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
 import { modelDescription } from "@/i18n/catalog-labels.js";
 import type { UiLocalePreference } from "@/i18n/locale.js";
@@ -251,7 +258,7 @@ export function buildSummary(
       0,
       formatInitMetric(
         t("init.keyVariable"),
-        compatible.apiKeyEnv ?? t("init.none"),
+        shownKeyVariable(compatible.apiKeyEnv) ?? t("init.none"),
         "text",
         visual,
       ),
@@ -277,7 +284,8 @@ export function buildPostInitSecurityNote(
   visual: AnsiStyleOptions = {},
   t: Translator = DEFAULT_TRANSLATOR,
 ): string {
-  if (!keyStatus.envName || keyStatus.detected) {
+  // No command can be written for a name that is not shown.
+  if (!keyStatus.envName || keyStatus.envName === HIDDEN_VALUE || keyStatus.detected) {
     return "";
   }
   const credentialProvider = credentialProviderFromEnvName(keyStatus.envName);
@@ -739,12 +747,12 @@ async function askCompatibleProvider(
     accepts: isEndpointAddress,
     refusal: io.t("init.baseUrlInvalid"),
   });
-  const savedVariable = existing?.apiKeyEnv ?? "";
+  // An earlier version saved a key typed here: proposing it would show it.
+  const savedVariable = shownKeyVariable(existing?.apiKeyEnv) ?? "";
   const apiKeyEnv = await askValidText(io, {
     question: io.t("init.apiKeyEnv"),
-    // An earlier version saved a key typed here: proposing it would show it.
-    proposed: isKeyVariableName(savedVariable) ? savedVariable : "",
-    accepts: (answer) => answer === "" || isKeyVariableName(answer),
+    proposed: savedVariable,
+    accepts: (answer) => answer === savedVariable || isKeyVariableName(answer),
     refusal: io.t("init.apiKeyEnvInvalid"),
   });
   const customHeaders = await askCustomHeaders(io, existing?.customHeaders);
@@ -753,7 +761,7 @@ async function askCompatibleProvider(
       id,
       name: name ? name : undefined,
       baseUrl,
-      apiKeyEnv: apiKeyEnv ? apiKeyEnv : undefined,
+      apiKeyEnv: apiKeyEnv === savedVariable ? keptKeyVariable(existing?.apiKeyEnv) : apiKeyEnv,
       customHeaders,
     },
     detected,

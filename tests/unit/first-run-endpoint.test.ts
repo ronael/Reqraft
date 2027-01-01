@@ -15,6 +15,7 @@ import {
   writeExistingConfig,
   useTemporaryHome,
 } from "./first-run-harness.js";
+import { JOINED_NAMES, REFUSED_NAMES } from "./key-variable-names.js";
 
 vi.mock("node:child_process", () => ({
   // The keychain is never read: every lookup finds nothing.
@@ -165,6 +166,8 @@ const FINISH_GATEWAY: readonly Answer[] = [
   NO,
 ];
 
+const KEY_VARIABLE_QUESTION = "Nom de la variable d'environnement qui contient la clé (optionnel)";
+
 /** Shaped like a key, and worth nothing. */
 const PASTED_KEY = `sk-proj-${"a1B2".repeat(12)}`;
 
@@ -181,6 +184,32 @@ describe("rp init, what an endpoint's settings may hold", () => {
     expect((await readSavedConfig()).providers).toMatchObject({
       gateway: { apiKeyEnv: "GATEWAY_API_KEY" },
     });
+  });
+
+  it.each(JOINED_NAMES)("saves %s, then proposes it and keeps it with Enter", async (name) => {
+    const first = await runSetup([...HOSTED_GATEWAY, name, ...FINISH_GATEWAY]);
+    expect(first.transcript).not.toContain("x Donne le nom de la variable");
+    expect((await readSavedConfig()).providers).toMatchObject({ gateway: { apiKeyEnv: name } });
+
+    const second = await runSetup(MODIFY_ENDPOINT);
+    expect(second.prompts).toContain(`${KEY_VARIABLE_QUESTION} (${name}) : `);
+    expect((await readSavedConfig()).providers).toMatchObject({ gateway: { apiKeyEnv: name } });
+  });
+
+  it.each(REFUSED_NAMES)("keeps %s with Enter, without showing it", async (_what, name) => {
+    const baseUrl = "https://gateway.example.test/v1";
+    await writeExistingConfig(savedEndpoint("gateway", { baseUrl, apiKeyEnv: name }));
+
+    const session = await runSetup(MODIFY_ENDPOINT);
+
+    expect((await readSavedConfig()).providers).toMatchObject({
+      gateway: { baseUrl, apiKeyEnv: name },
+    });
+    expect(session.prompts).toContain(`${KEY_VARIABLE_QUESTION} (***) : `);
+    expect(session.transcript).toMatch(/Variable clé\s+\*\*\*/u);
+    expect(session.transcript).not.toContain(name);
+    // Nothing to export: the command would name what is not shown.
+    expect(session.transcript).not.toContain("export ");
   });
 
   it("asks for the address again when it has no http:// or https://", async () => {
@@ -238,15 +267,18 @@ describe("rp init, what an endpoint's settings may hold", () => {
     expect(Object.keys((await readSavedConfig()).providers ?? {})).toEqual(["Ollama"]);
   });
 
-  it("neither shows nor keeps a key saved earlier in place of the variable's name", async () => {
+  it.each([
+    ["an OpenAI key", PASTED_KEY],
+    ["a key made of the same characters as a name", `gsk_${"a1B2".repeat(13)}`],
+  ])("neither shows nor keeps %s, saved earlier in place of the name", async (_what, key) => {
     await writeExistingConfig(
-      savedEndpoint("local", { baseUrl: "http://localhost:11434/v1", apiKeyEnv: PASTED_KEY }),
+      savedEndpoint("local", { baseUrl: "http://localhost:11434/v1", apiKeyEnv: key }),
     );
 
     const session = await runSetup(MODIFY_ENDPOINT);
 
-    expect(session.transcript).not.toContain(PASTED_KEY);
-    expect(await readFile(configPath(), "utf8")).not.toContain(PASTED_KEY);
+    expect(session.transcript).not.toContain(key);
+    expect(await readFile(configPath(), "utf8")).not.toContain(key);
   });
 
   it("shows the saved configuration without what may hold a key", async () => {
