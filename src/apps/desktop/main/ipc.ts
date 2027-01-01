@@ -18,7 +18,11 @@ import {
   saveConfig,
   DEFAULT_CONFIG,
 } from "@/config/loader.js";
-import { createInitConfig, evaluateSetupState } from "@/config/setup.js";
+import {
+  createInitConfig,
+  evaluateSetupState,
+  type CompatibleProviderInput,
+} from "@/config/setup.js";
 import { getFallbackModelForProvider } from "@/models/presets.js";
 import { profileDescription, profileProblemText } from "@/i18n/catalog-labels.js";
 import { DESKTOP_MESSAGES } from "@/i18n/desktop/index.js";
@@ -35,7 +39,13 @@ import {
   type CredentialProvider,
   type InitProvider,
 } from "@/providers/catalog.js";
-import { isEndpointId, isKeyVariableName } from "@/providers/endpoint-rules.js";
+import {
+  HIDDEN_VALUE,
+  isEndpointId,
+  isKeyVariableName,
+  keptKeyVariable,
+  shownKeyVariable,
+} from "@/providers/endpoint-rules.js";
 import { createProvider } from "@/providers/registry.js";
 import type { ProviderAdapter, ProviderHealth } from "@/core/types.js";
 import { REPROMPT_POLICY } from "@/core/reprompt-policy.js";
@@ -443,7 +453,10 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
         copyAfterGeneration: existing?.copyAfterGeneration ?? DEFAULT_CONFIG.copyAfterGeneration,
         stream: existing?.stream ?? DEFAULT_CONFIG.stream,
         timeoutMs: existing?.timeoutMs ?? DEFAULT_CONFIG.timeoutMs,
-        compatibleProvider: request.compatibleProvider,
+        compatibleProvider: request.compatibleProvider && {
+          ...settingsNotShown(current, request.compatibleProvider),
+          ...request.compatibleProvider,
+        },
         existing,
       });
       return setup.complete(chosen);
@@ -753,12 +766,12 @@ export function sanitizeConfigForRenderer(config: Config): SafeConfig {
       id,
       // Rebuilt field by field: `customHeaders` may carry an Authorization
       // token and never crosses the IPC. Nor does a key that an earlier
-      // `rp init` saved in place of the variable's name.
+      // `rp init` saved in place of the variable's name, or what might be one.
       {
         type: provider.type,
         name: provider.name,
         baseUrl: provider.baseUrl,
-        apiKeyEnv: shownVariableName(provider.apiKeyEnv),
+        apiKeyEnv: shownKeyVariable(provider.apiKeyEnv),
       },
     ]),
   );
@@ -825,6 +838,11 @@ function registerProviderManagementHandlers(dependencies: ProviderHandlerDepende
       if (existing === undefined && !isEndpointId(request.id)) {
         throw new Error(t("settings.identifierFormat"));
       }
+      // The window never had the name behind `***`: it is still the saved one.
+      const apiKeyEnv =
+        request.apiKeyEnv === HIDDEN_VALUE
+          ? keptKeyVariable(existing?.apiKeyEnv)
+          : request.apiKeyEnv;
       return {
         ...config,
         providers: {
@@ -833,7 +851,7 @@ function registerProviderManagementHandlers(dependencies: ProviderHandlerDepende
             type: OPENAI_COMPATIBLE_PROVIDER_ID,
             ...(request.name === undefined ? {} : { name: request.name }),
             baseUrl: request.baseUrl,
-            ...(request.apiKeyEnv === undefined ? {} : { apiKeyEnv: request.apiKeyEnv }),
+            ...(apiKeyEnv === undefined ? {} : { apiKeyEnv }),
             // Carried over rather than taken from the request: headers may hold
             // an Authorization token, so they never cross to the renderer, and a
             // round trip through the settings must not quietly drop them.
@@ -886,17 +904,28 @@ function registerProviderManagementHandlers(dependencies: ProviderHandlerDepende
   });
 }
 
+/**
+ * What the setup window does not show of an endpoint: one set up again keeps it.
+ *
+ * On the same server only, reached the same way. A header may carry a token,
+ * which must not go to another one, nor over http when it went over https.
+ */
+function settingsNotShown(
+  config: Config,
+  { id, baseUrl }: CompatibleProviderInput,
+): Omit<CompatibleProviderInput, "id" | "baseUrl"> {
+  const saved = findEndpoint(config, id);
+  if (!saved || URL.parse(saved.baseUrl)?.origin !== URL.parse(baseUrl)?.origin) return {};
+  const { name, apiKeyEnv, customHeaders } = saved;
+  return { name, apiKeyEnv: keptKeyVariable(apiKeyEnv), customHeaders };
+}
+
 /** The endpoint saved under this identifier, never what every object carries. */
 function findEndpoint(
   config: Config,
   id: string,
 ): NonNullable<Config["providers"]>[string] | undefined {
   return config.providers && Object.hasOwn(config.providers, id) ? config.providers[id] : undefined;
-}
-
-/** The variable's name, or nothing when a key was saved in its place. */
-function shownVariableName(name: string | undefined): string | undefined {
-  return name !== undefined && isKeyVariableName(name) ? name : undefined;
 }
 
 type ProviderTestContext = Pick<
@@ -1023,11 +1052,11 @@ async function resolveProviderAdapter(
       throw new Error(t("main.errorProviderUnknown", { id: request.id }));
     }
     if (endpoint.apiKeyEnv && !hydrated[endpoint.apiKeyEnv]) {
-      const missing = shownVariableName(endpoint.apiKeyEnv);
+      const missing = [endpoint.apiKeyEnv].filter(isKeyVariableName);
       return {
         verdict: {
           outcome: "missing_configuration",
-          ...(missing === undefined ? {} : { missing: [missing] }),
+          ...(missing.length > 0 ? { missing } : {}),
         },
       };
     }

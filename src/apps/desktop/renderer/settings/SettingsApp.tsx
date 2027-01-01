@@ -22,6 +22,7 @@ import {
   Waypoints,
 } from "lucide-react";
 import {
+  HIDDEN_VALUE,
   isEndpointAddress,
   isEndpointId,
   isKeyVariableName,
@@ -676,7 +677,11 @@ export function findEndpointProblem(
   }
   if (!isEndpointAddress(form.baseUrl.trim())) return t("settings.baseUrlScheme");
   const keyVariable = form.apiKeyEnv.trim();
-  if (keyVariable && !isKeyVariableName(keyVariable)) return t("settings.keyVariableFormat");
+  // A saved name that is not shown stays as long as its field is left alone.
+  const untouched = form.mode === "update" && keyVariable === HIDDEN_VALUE;
+  if (keyVariable && !untouched && !isKeyVariableName(keyVariable)) {
+    return t("settings.keyVariableFormat");
+  }
   return undefined;
 }
 
