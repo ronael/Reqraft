@@ -22,7 +22,7 @@ extraMetadata:
 
 # Sorties desktop confinées hors de `dist/`, que le package npm publie via
 # `files: ["dist"]`. Par défaut electron-builder écrit dans `dist/`, ce qui
-# faisait embarquer le .app entier dans requigami : `output` ci-dessous est
+# faisait embarquer le .app entier dans le paquet npm : `output` ci-dessous est
 # ce qui rend la fuite structurellement impossible.
 directories:
   output: release/desktop/package
@@ -94,9 +94,10 @@ nsis:
   artifactName: ${productName}-${version}-win-${arch}-experimental.${ext}
 
 appx:
-  # Identité réservée dans Partner Center (Requigami › Identité du produit). Ces
-  # valeurs sont publiques, chaque paquet du Store les porte, et le Store
-  # refuse un paquet dont l'identité diffère d'un seul caractère.
+  # Identité réservée dans Partner Center (Identité du produit), sous l'ancien
+  # nom du produit, Reqraft : elle ne change pas avec lui. Ces valeurs sont
+  # publiques, chaque paquet du Store les porte, et le Store refuse un paquet
+  # dont l'identité diffère d'un seul caractère.
   identityName: RonaelD.Reqraft
   publisher: CN=447B3A52-E39D-4ABD-93DA-71335929B75C
   publisherDisplayName: Ronael D
@@ -119,9 +120,8 @@ appx:
   addAutoLaunchExtension: true
 
 linux:
-  # Sans cela, electron-builder derive le nom de l'executable du champ `name`
-  # de package.json — "requigami" devient "@requigamicli", que le format
-  # AppImage refuse comme nom de fichier.
+  # Sans cela, electron-builder dérive le nom de l'exécutable du champ `name`
+  # de package.json.
   executableName: requigami
   target:
     - target: AppImage

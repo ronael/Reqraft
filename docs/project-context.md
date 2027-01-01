@@ -21,6 +21,10 @@ my-project/
 
 Both are optional: a project can ship profiles without a config, or the reverse.
 
+Up to version 0.6.5, when Requigami was called Reqraft, this folder was
+`.reqraft/` and the files ended in `.reqraft-profile.json`. Both names are still
+read. `.requigami/` wins when a directory holds the two folders.
+
 ## Precedence
 
 Command-line options, then the project configuration, then yours, then the

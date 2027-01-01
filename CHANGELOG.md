@@ -4,6 +4,9 @@
 
 ### In short
 
+- **Reqraft is now called Requigami.** `rp` and `reprompt` do not change, and your
+  keys, profiles and settings are still read. Remove Reqraft before you install
+  this version: see “New name”.
 - Requigami works inside Codex, Claude Code and other terminal agents: type your
   request, press Ctrl+G, and it comes back rewritten.
 - The desktop app has an ordinary window, besides the panel and the capsule, and
@@ -20,8 +23,20 @@
 - Many more secrets are recognised before a text leaves your computer.
 - Messages say what is wrong and what to do about it, in the language of the
   interface.
-- **On macOS, give Requigami Accessibility again after this update**: remove it
-  from the list in System Settings with “−”, then add it back with “+”.
+
+### New name
+
+- The package is `requigami`. Run `npm uninstall -g @reqraft/cli` first, then
+  `npm install -g requigami`: both provide `rp`, and npm refuses to install the
+  second one.
+- The desktop app is a new one for your system. Quit and remove Reqraft before
+  you install Requigami: both would answer the same shortcuts. On macOS, allow
+  Requigami in System Settings › Privacy & Security › Accessibility, and remove
+  Reqraft from that list.
+- What Reqraft left is still read: your API keys, the `.reqraft/` folder of a
+  project, the `.reqraft-profile.json` files and `REQRAFT_UI_LOCALE`. What you
+  add takes the new name: `.requigami/`, `.requigami-profile.json` and
+  `REQUIGAMI_UI_LOCALE`. `rp auth logout` removes a key saved under either name.
 
 ### Profiles
 
@@ -217,10 +232,10 @@
   to retrace by hand. A refused paste keeps the capsule open on the copied
   result, so ⏎ tries again once the permission is granted. The French notice
   names « Événements système », as French macOS lists it.
-- On macOS, give Requigami Accessibility again after this update. System Settings
-  still shows it as allowed, but macOS no longer recognises it, and ticking the
-  box again does nothing: remove Requigami from the list with “−”, then add it back
-  with “+”. The capsule, Settings and Diagnostics now say so.
+- After an update, System Settings can show Requigami as allowed under
+  Accessibility while macOS no longer recognises it. Ticking the box again does
+  nothing: remove it from the list with “−”, then add it back with “+”. The
+  capsule, Settings and Diagnostics now say so.
 - Diagnostics asks the system the very question a capture starts with. It asked
   another one, and could announce that replacing worked while every capture
   failed. On Linux, where Requigami cannot replace a text yet, it no longer says

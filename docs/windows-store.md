@@ -26,6 +26,11 @@ package carries them, and the Store refuses a package whose identity differs.
 The reservation lapses if no submission is made within three months, that is
 before the end of February 2027.
 
+The product was reserved as Reqraft, its name up to version 0.6.5, and its
+identity keeps that word. The package now displays `Requigami`: reserve that name
+too, for the same product, in Partner Center before the first submission. The
+Store refuses a package whose display name is not one of the product's own.
+
 ## How the package is built
 
 `electron-builder.yml` declares an `appx` target next to `nsis`. The Desktop

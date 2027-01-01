@@ -22,6 +22,9 @@ import { commandName } from "@/i18n/command-name.js";
  */
 const platform = process.platform === "win32" ? "win32" : "darwin";
 
+/** Avant la 0.7.0, `rp` venait de Reqraft : npm refuse les deux paquets à la fois. */
+const REPLACE = "npm uninstall -g @reqraft/cli; npm install -g requigami";
+
 /** Un chemin du dossier personnel, tel que l'application le montre. */
 const shown = (...parts: string[]): string => ["~", ...parts].join(path.sep);
 
@@ -110,7 +113,7 @@ describe("les agents vus de l'application", () => {
 
   // La 0.6.5 prend « edit » pour un texte à réécrire et rend le brouillon tel quel.
   it.each([
-    { version: "0.6.5", updateCommand: "npm install -g requigami" },
+    { version: "0.6.5", updateCommand: REPLACE },
     { version: "0.7.0", updateCommand: null },
     { version: "1.0.0", updateCommand: null },
     { version: null, updateCommand: null },
@@ -188,6 +191,12 @@ describe("les agents vus de l'application", () => {
     await expect(agents.copy({ what: "line", id: "inconnu" })).rejects.toMatchObject({
       errorCode: "agents.unknown",
     });
+  });
+
+  it("copie, pour un rp de Reqraft, la commande qui le retire d'abord", async () => {
+    const { agents, copied } = await setup(["rp", "codex"], {}, "0.6.5");
+    await agents.copy({ what: "install" });
+    expect(copied).toEqual([REPLACE]);
   });
 
   it("dit qu'une copie n'a pas abouti", async () => {

@@ -69,11 +69,14 @@ rend votre brouillon.
 
 Il faut l'outil en ligne de commande, `rp`, en version 0.7.0 ou plus récente :
 une version plus ancienne rend votre brouillon tel quel. Si vous n'avez que l'app
-desktop, ou un `rp` plus ancien, lancez d'abord ceci :
+desktop, lancez d'abord ceci :
 
 ```sh
 npm install -g requigami
 ```
+
+Un `rp` plus ancien vient de Reqraft, l'ancien nom de Requigami. Retirez-le
+avant, avec `npm uninstall -g @reqraft/cli` : npm refuse d'installer les deux.
 
 Choisissez ensuite la façon qui vous va.
 

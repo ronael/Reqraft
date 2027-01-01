@@ -17,6 +17,21 @@ L'interface interactive, ouverte par `rp` seul, a aussi besoin de
 [Bun](https://bun.sh). Toutes les autres commandes, `rp "ma demande"` comprise,
 ne demandent que Node.js 20 ou plus récent.
 
+### Vous aviez Reqraft
+
+Requigami s'appelait Reqraft jusqu'à la version 0.6.5. Retirez d'abord l'ancien
+paquet : les deux fournissent `rp`, et npm refuse d'installer le second.
+
+```bash
+npm uninstall -g @reqraft/cli  # avec pnpm : pnpm remove -g @reqraft/cli
+npm install -g requigami
+```
+
+Vos clés, vos profils et vos réglages restent lus. Pour l'app desktop aussi,
+quittez et retirez Reqraft avant d'installer Requigami : les deux répondraient
+aux mêmes raccourcis. macOS prend Requigami pour une nouvelle app et redemande
+l'autorisation Accessibilité.
+
 ## Utilisation rapide
 
 ```bash

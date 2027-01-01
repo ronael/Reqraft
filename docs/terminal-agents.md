@@ -66,12 +66,15 @@ draft back.
 ## Turning it on
 
 You need the command-line tool, `rp`, in version 0.7.0 or later: an older one
-gives your draft back unchanged. If you only have the desktop app, or an older
-`rp`, run this first:
+gives your draft back unchanged. If you only have the desktop app, run this
+first:
 
 ```sh
 npm install -g requigami
 ```
+
+An older `rp` comes from Reqraft, Requigami's former name. Remove it before, with
+`npm uninstall -g @reqraft/cli`: npm refuses to install both.
 
 Then pick whichever way suits you.
 

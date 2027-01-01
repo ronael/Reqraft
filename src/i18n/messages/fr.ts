@@ -365,7 +365,7 @@ export const fr = {
   "agents.setupPrompt": ({ version }) =>
     [
       "Configure Requigami pour Ctrl+G sur cette machine :",
-      `1. Vérifie \`${commandName()} --version\` ; s'il manque ou précède la ${version}, installe-le avec \`npm install -g requigami\`.`,
+      `1. Vérifie \`${commandName()} --version\`. S'il manque, installe-le avec \`npm install -g requigami\`. S'il précède la ${version}, c'est Reqraft, l'ancien nom : lance d'abord \`npm uninstall -g @reqraft/cli\`.`,
       `2. Lance \`${commandName()} agents --enable --yes\`, puis montre-moi sa sortie.`,
       "Ne modifie rien d'autre.",
     ].join("\n"),

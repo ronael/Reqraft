@@ -30,11 +30,12 @@ const CODEX: DesktopAgentStatus = {
 };
 
 const INSTALL = "npm install -g requigami";
+const REPLACE = "npm uninstall -g @reqraft/cli; npm install -g requigami";
 
 /** The `rp` command: one that knows Ctrl+G, one that came before it, or none. */
 const CLI = {
   ready: { installed: true, version: "0.7.0", path: "~/bin/rp", updateCommand: null },
-  outdated: { installed: true, version: "0.6.5", path: "~/bin/rp", updateCommand: INSTALL },
+  outdated: { installed: true, version: "0.6.5", path: "~/bin/rp", updateCommand: REPLACE },
   missing: { installed: false, installCommand: INSTALL },
 } satisfies Record<string, DesktopAgentsState["cli"]>;
 
@@ -81,16 +82,19 @@ describe("Settings › AI agents", () => {
     {
       rp: "a missing rp",
       cli: CLI.missing,
+      command: INSTALL,
       said: EN["settings.agents.cliMissing"],
       needed: EN["settings.agents.needsCli"],
     },
     {
       rp: "an rp older than Ctrl+G",
       cli: CLI.outdated,
+      command: REPLACE,
       said: EN["settings.agents.cliOutdated"],
       needed: EN["settings.agents.needsNewerCli"],
     },
-  ])("writes nothing for $rp, and gives the command to run", async ({ cli, said, needed }) => {
+  ])("writes nothing for $rp, and gives the command to run", async (example) => {
+    const { cli, command, said, needed } = example;
     const copyAgentText = vi.fn(() => Promise.resolve());
     const user = open({ agentsState: () => Promise.resolve(agentsState({}, cli)), copyAgentText });
 
@@ -98,7 +102,7 @@ describe("Settings › AI agents", () => {
     expect(screen.queryByText(EN["settings.agents.installedBadge"])).toBeNull();
     expect(button(EN["settings.agents.enable"]).disabled).toBe(true);
     expect(button(EN["settings.agents.enable"]).title).toBe(needed);
-    expect(screen.getByText(INSTALL)).toBeDefined();
+    expect(screen.getByText(command)).toBeDefined();
     await user.click(button(EN["settings.agents.copyCommand"]));
     expect(copyAgentText).toHaveBeenCalledWith({ what: "install" });
   });

@@ -74,6 +74,20 @@ setup. The final `rp` command opens the interactive interface, which needs Bun.
 
 To start the wizard again from its defaults, use `rp init --reset`.
 
+### Coming from Reqraft
+
+Requigami was called Reqraft up to version 0.6.5. Remove the former package
+first: both provide `rp`, and npm refuses to install the second one.
+
+```bash
+npm uninstall -g @reqraft/cli  # with pnpm: pnpm remove -g @reqraft/cli
+npm install -g requigami
+```
+
+Your keys, profiles and settings are still read. For the desktop app too, quit
+and remove Reqraft before you install Requigami: both would answer the same
+shortcuts. macOS takes Requigami for a new app, and asks for Accessibility again.
+
 ## Quick usage
 
 ### Direct command

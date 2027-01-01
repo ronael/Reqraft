@@ -47,7 +47,12 @@ import type { IpcMainLike } from "./ipc.js";
 
 const run = promisify(execFile);
 
-export const CLI_INSTALL_COMMAND = "npm install -g requigami";
+const INSTALL_COMMAND = "npm install -g requigami";
+/**
+ * For an `rp` from before `rp edit`: it is Reqraft's, Requigami's former name,
+ * and npm refuses to install a second package that provides the same command.
+ */
+const REPLACE_COMMAND = `npm uninstall -g @reqraft/cli; ${INSTALL_COMMAND}`;
 
 /** What a terminal knows, and an application opened from the Finder does not. */
 export interface TerminalVariables {
@@ -104,12 +109,12 @@ export function createDesktopAgents(deps: DesktopAgentsDependencies): DesktopAge
     return {
       cli:
         rp === null
-          ? { installed: false, installCommand: CLI_INSTALL_COMMAND }
+          ? { installed: false, installCommand: INSTALL_COMMAND }
           : {
               installed: true,
               path: displayPath(rp, deps.home),
               version,
-              updateCommand: lacksEdit(version) ? CLI_INSTALL_COMMAND : null,
+              updateCommand: lacksEdit(version) ? REPLACE_COMMAND : null,
             },
       shell:
         status.shell === null
@@ -200,7 +205,9 @@ function whyNot(
 }
 
 function textToCopy(request: AgentCopyRequest, state: DesktopAgentsState): string | null {
-  if (request.what === "install") return CLI_INSTALL_COMMAND;
+  if (request.what === "install") {
+    return (state.cli.installed ? state.cli.updateCommand : null) ?? INSTALL_COMMAND;
+  }
   if (request.what === "prompt") return state.agentPrompt;
   return state.agents.find((agent) => agent.id === request.id)?.line ?? null;
 }
