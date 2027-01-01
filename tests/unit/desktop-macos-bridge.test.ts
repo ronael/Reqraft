@@ -1,4 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
+import { runInNewContext } from "node:vm";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,6 +16,7 @@ import {
   type OsascriptRunner,
 } from "@/apps/desktop/main/macos.js";
 import { t } from "@/apps/desktop/main/i18n.js";
+import { DisturbedError, NothingTypedError } from "@/apps/desktop/main/native-bridge.js";
 import { permissionOf } from "@/apps/desktop/main/native-permission.js";
 import { isTerminal } from "@/apps/desktop/main/terminals.js";
 
@@ -56,6 +58,47 @@ function fakeSystemEvents(processes: readonly { id: number; name: string }[]): {
   };
 }
 
+/** En millisecondes. */
+interface Keyboard {
+  /** Combien de temps les touches du raccourci restent enfoncées. */
+  heldFor?: number;
+  /** L'âge du dernier clic ou de la dernière touche. */
+  actedAgo?: number;
+  /** L'âge de la vérification de la sélection. */
+  checkedAgo?: number;
+}
+
+/** Le vrai script de la frappe, devant un clavier imité. */
+function playKeystroke(
+  letter: "c" | "v",
+  { heldFor = 0, actedAgo = Infinity, checkedAgo }: Keyboard = {},
+): { typed: unknown[]; answer: string; waited: number } {
+  const typed: unknown[] = [];
+  const start = 1_798_800_000_000;
+  let now = start;
+  const since = checkedAgo === undefined ? undefined : start - checkedAgo;
+  const script = `${keystrokeScript(letter, since)}\nrun();`;
+  // eslint-disable-next-line sonarjs/code-eval -- le script de l'app, sans rien de la machine
+  const answer: unknown = runInNewContext(script, {
+    ObjC: { import: vi.fn() },
+    $: {
+      // Shift, Control, Option et Commande : les bits 17 à 20.
+      CGEventSourceFlagsState: vi.fn(() => (now - start < heldFor ? 0x140000 : 0x100)),
+      CGEventSourceSecondsSinceLastEventType: vi.fn((_source: number, event: number) =>
+        event === 12 ? (now - start + actedAgo) / 1000 : Infinity,
+      ),
+    },
+    Date: { now: () => now },
+    delay: (seconds: number) => {
+      now += seconds * 1000;
+    },
+    Application: vi.fn((name: string) => ({
+      keystroke: (...keys: unknown[]) => typed.push([name, ...keys]),
+    })),
+  });
+  return { typed, answer: typeof answer === "string" ? answer : "", waited: now - start };
+}
+
 describe("pont macOS", () => {
   it("lit la sélection en JavaScript for Automation, par l'API d'accessibilité", async () => {
     const run = vi.fn<OsascriptRunner>(() =>
@@ -95,18 +138,40 @@ describe("pont macOS", () => {
     "attend le relâchement des touches avant de taper ⌘%s",
     async (letter) => {
       const run = vi.fn<OsascriptRunner>(() => Promise.resolve(""));
-      const bridge = createMacosBridge(run);
-
-      await bridge.sendKeystroke(letter);
-
+      await createMacosBridge(run).sendKeystroke(letter);
       expect(run).toHaveBeenCalledWith(keystrokeScript(letter), { language: "JavaScript" });
-      const script = keystrokeScript(letter);
-      expect(script).toContain("CGEventSourceFlagsState(1) & held");
-      // Shift, Control, Option et Commande : les bits 17 à 20.
-      expect(script).toContain("0x1e0000");
-      expect(script).toContain(`keystroke("${letter}", { using: "command down" })`);
+
+      const { typed, waited } = playKeystroke(letter, { heldFor: 1100 });
+
+      expect(waited).toBeGreaterThanOrEqual(1100);
+      expect(typed).toEqual([["System Events", letter, { using: "command down" }]]);
     },
   );
+
+  it("ne tape rien quand elles restent enfoncées, et le dit", async () => {
+    // ⌘V partait au bout de 600 ms avec Contrôle enfoncé : ⌘⌃V, que
+    // l'application ignore, et le remplacement était annoncé comme fait.
+    const { typed, answer, waited } = playKeystroke("v", { heldFor: 60_000 });
+    expect(typed).toEqual([]);
+    expect(waited).toBeLessThan(2100);
+
+    const bridge = createMacosBridge(() => Promise.resolve(answer));
+    const failure = await bridge.sendKeystroke("v").catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(NothingTypedError);
+    expect(failure).not.toBeInstanceOf(DisturbedError);
+    expect((failure as Error).message).toBe(t("main.keysHeld"));
+  });
+
+  it("ne tape rien après un clic ou une touche venus depuis la vérification", async () => {
+    // ⌘Tab change d'application quand on relâche Commande.
+    expect(playKeystroke("v", { checkedAgo: 200, actedAgo: 300 }).typed).toHaveLength(1);
+
+    const { typed, answer } = playKeystroke("v", { checkedAgo: 200, actedAgo: 50 });
+    expect(typed).toEqual([]);
+
+    const bridge = createMacosBridge(() => Promise.resolve(answer));
+    await expect(bridge.sendKeystroke("v", 1)).rejects.toBeInstanceOf(DisturbedError);
+  });
 
   it("ramène au premier plan le processus lu, pas un homonyme", async () => {
     // Deux apps Electron en développement s'appellent toutes deux « Electron » :
@@ -150,6 +215,18 @@ describe("pont macOS", () => {
     expect(systemEvents.scripts).toEqual([]);
   });
 
+  it("laisse devant l'application qui y est encore", async () => {
+    // La capsule prend le clavier sans passer devant : la ramener réveillait
+    // ses autres fenêtres pour rien.
+    const systemEvents = fakeSystemEvents([{ id: 12, name: "Notes" }]);
+    const bridge = createMacosBridge(systemEvents.run);
+    await bridge.frontmostApp();
+
+    await expect(bridge.activateApp("Notes")).resolves.toBe(true);
+
+    expect(systemEvents.scripts).toEqual([FRONTMOST_PROCESS_SCRIPT, FRONTMOST_PROCESS_SCRIPT]);
+  });
+
   it.each([
     { front: "la source est déjà devant", id: 12, applied: true },
     { front: "une autre application est devant", id: 90, applied: false },
@@ -170,13 +247,17 @@ describe("pont macOS", () => {
   });
 
   it("nomme la permission qui empêche de la ramener", async () => {
-    const systemEvents = fakeSystemEvents([{ id: 12, name: "Notes" }]);
+    const systemEvents = fakeSystemEvents([
+      { id: 12, name: "Notes" },
+      { id: 90, name: "Mail" },
+    ]);
     const bridge = createMacosBridge((script) =>
       script.includes("set frontmost of")
         ? Promise.reject(new Error("Not authorized to send Apple events. (-1743)"))
         : systemEvents.run(script),
     );
     await bridge.frontmostApp();
+    systemEvents.bringToFront(90);
 
     await expect(bridge.activateApp("Notes")).rejects.toThrow("-1743");
   });
@@ -266,7 +347,7 @@ describe.runIf(process.platform === "darwin")("scripts macOS réels", () => {
   it.each([
     ["la lecture de la sélection", READ_SELECTION_SCRIPT],
     ["⌘C", keystrokeScript("c")],
-    ["⌘V", keystrokeScript("v")],
+    ["⌘V", keystrokeScript("v", 1_798_800_000_000)],
   ])("le script de %s compile tel qu'il part à osascript", (_label, script) => {
     // Une faute de syntaxe ne se verrait qu'au premier raccourci d'un
     // utilisateur : osacompile la voit avant.
@@ -286,6 +367,19 @@ describe.runIf(process.platform === "darwin")("scripts macOS réels", () => {
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
+  });
+
+  it("CoreGraphics répond à la frappe sans aucune permission", () => {
+    // Le vrai script, sauf sa dernière ligne : la frappe demande l'Accessibilité.
+    const script = keystrokeScript("v", Date.now()).replace(
+      /Application\("System Events"\).*/,
+      'return "typed";',
+    );
+
+    const answer = execFileSync("/usr/bin/osascript", ["-l", "JavaScript", "-e", script]);
+
+    // Quelqu'un peut se servir du Mac pendant les essais.
+    expect(["typed", "held", "disturbed"]).toContain(answer.toString().trim());
   });
 
   it.each([

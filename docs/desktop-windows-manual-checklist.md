@@ -61,15 +61,16 @@ pnpm test:desktop:e2e
 `pnpm test:windows` construit l'application telle qu'on l'installe, puis s'en
 sert comme une personne :
 
-- les quatre raccourcis, y compris gardés enfoncés ;
+- les cinq raccourcis, y compris gardés enfoncés ;
 - une sélection réécrite et remise à sa place, avec accents, emoji et retours à
   la ligne, dans un champ standard, dans un champ lent, dans Edge, le Bloc-notes
   (puis annulée) et VS Code ;
 - un message de page web dont l'emoji est une image, comme dans WhatsApp ou
   Slack ;
-- le bon endroit quand l'application a deux fenêtres, quand la fenêtre a été
-  réduite, et quand `Alt` est encore enfoncée ; un résultat copié quand la
-  fenêtre a été fermée ou que le texte est en lecture seule ;
+- le bon endroit quand le panneau est resté ouvert, quand l'application a deux
+  fenêtres, quand la fenêtre a été réduite, et quand `Alt` est encore enfoncée ;
+  un résultat copié quand la fenêtre a été fermée ou que le texte est en lecture
+  seule ;
 - le presse-papiers rendu tel quel (texte, texte mis en forme, image), et proposé
   quand rien n'est sélectionné ;
 - une commande qui continue de tourner dans la console classique et dans Windows
@@ -119,6 +120,10 @@ seconde, l'attente se sent : le signaler.
       déjà reçu reste.
 - [ ] Word, Outlook, Teams ou Slack, s'ils sont installés : une sélection est
       réécrite et remise à sa place, et `Ctrl+Z` rend le texte de départ.
+- [ ] `Ctrl+Alt+C` sur une sélection, puis `Échap` : ni le texte ni le
+      presse-papiers n'ont changé.
+- [ ] Les Réglages ouverts, puis les Réglages et le panneau : le résultat remplace
+      la sélection de l'application, une seule fois.
 - [ ] Remplacement direct, puis un clic dans une autre fenêtre avant la fin de la
       génération : rien ne se colle, la capsule dit pourquoi, et `Entrée` remplace
       la sélection du moment.

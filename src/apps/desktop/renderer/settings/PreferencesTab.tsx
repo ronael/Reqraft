@@ -5,6 +5,7 @@ import {
   Globe,
   Hash,
   Languages,
+  ListChecks,
   LogIn,
   PanelTop,
   Pin,
@@ -47,6 +48,7 @@ export interface PreferencesTabProps {
   inputShortcut: string | null;
   popoverShortcut: string | null;
   replaceShortcut: string | null;
+  chooseShortcut: string | null;
   rejectedShortcuts: string[];
   conflictingShortcuts: string[];
   shortcutsSuspended: boolean;
@@ -100,6 +102,17 @@ export function PreferencesTab(props: Readonly<PreferencesTabProps>): React.JSX.
               chosen={props.chosen.replace ?? ""}
               onChoose={(accelerator) => {
                 props.onChoose("replace", accelerator);
+              }}
+            />
+            <ShortcutRow
+              icon={ListChecks}
+              title={t("settings.chooseShortcut")}
+              detail={t("settings.chooseShortcutDetail")}
+              active={props.chooseShortcut}
+              presets={presets.choose}
+              chosen={props.chosen.choose ?? ""}
+              onChoose={(accelerator) => {
+                props.onChoose("choose", accelerator);
               }}
             />
             <ShortcutRow

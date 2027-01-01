@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { t } from "./i18n.js";
-import type { DesktopNativeBridge } from "./native-bridge.js";
+import { DisturbedError, NothingTypedError, type DesktopNativeBridge } from "./native-bridge.js";
 import { permissionOf } from "./native-permission.js";
 
 /**
@@ -95,24 +95,44 @@ function run() {
 }
 `;
 
+/** How long the keys of a shortcut may stay down before Reqraft gives up. */
+const RELEASE_LIMIT_MS = 2000;
+
+/** What the script below prints when it typed nothing. */
+const HELD = "held";
+const DISTURBED = "disturbed";
+
 /**
  * Types ⌘<letter> once Shift, Control, Option and Command are released.
  *
  * Those are bits 17 to 20 (`0x1e0000`) of the HID system state that
  * `CGEventSourceFlagsState(1)` reports. CoreGraphics adds about 10 ms to the
  * osascript start; AppKit's `NSEvent.modifierFlags` from AppleScript cost
- * 250 ms on every copy and paste. The wait is bounded at 40 × 15 ms: a user who
- * keeps a key down still gets the keystroke, only later.
+ * 250 ms on every copy and paste. Typed with one of them down, the shortcut is
+ * another one, which the application ignores: the capture found nothing, or
+ * the replacement was announced and never made. So nothing is typed past the
+ * limit, and the capsule says why.
+ *
+ * With `since`, nothing is typed either after a click (events 1 and 3), a key
+ * (10) or one of those four (12) since then. ⌘Tab changes the application in
+ * front as Command is released, which is when the wait above ends.
  */
-export function keystrokeScript(letter: "c" | "v"): string {
+export function keystrokeScript(letter: "c" | "v", since?: number): string {
+  const unlessDisturbed =
+    since === undefined
+      ? ""
+      : String.raw`
+  const elapsed = (Date.now() - ${String(since)}) / 1000;
+  const happened = (event) => $.CGEventSourceSecondsSinceLastEventType(1, event) < elapsed;
+  if ([1, 3, 10, 12].some(happened)) return "${DISTURBED}";`;
   return String.raw`
 const framework = "CoreGraphics";
 ObjC.import(framework);
 function run() {
-  const held = 0x1e0000;
-  for (let i = 0; i < 40 && ($.CGEventSourceFlagsState(1) & held) !== 0; i++) {
-    delay(0.015);
-  }
+  const held = () => ($.CGEventSourceFlagsState(1) & 0x1e0000) !== 0;
+  const limit = Date.now() + ${String(RELEASE_LIMIT_MS)};
+  while (held() && Date.now() < limit) delay(0.015);
+  if (held()) return "${HELD}";${unlessDisturbed}
   Application("System Events").keystroke("${letter}", { using: "command down" });
 }
 `;
@@ -172,11 +192,12 @@ export function createMacosBridge(
 
     const isInFront = async (): Promise<boolean> => (await frontmostProcess()).id === processId;
     try {
+      // The capsule never takes the front: the application usually kept it.
+      if (await isInFront()) return true;
       await run(bringToFrontScript(processId));
     } catch (error) {
-      // What is in front decides, not this answer: the capsule never takes the
-      // front, so the application is usually there already. A missing
-      // permission would stop the paste as well, and has to be named.
+      // What is in front decides, not this answer. A missing permission would
+      // stop the paste as well, and has to be named.
       if (permissionOf(error) !== null) throw error;
       return await isInFront();
     }
@@ -201,15 +222,17 @@ export function createMacosBridge(
     }
   }
 
-  async function sendKeystroke(letter: "c" | "v"): Promise<void> {
-    await run(keystrokeScript(letter), { language: "JavaScript" });
+  async function sendKeystroke(letter: "c" | "v", since?: number): Promise<void> {
+    const answer = await run(keystrokeScript(letter, since), { language: "JavaScript" });
+    if (answer === HELD) throw new NothingTypedError(t("main.keysHeld"));
+    if (answer === DISTURBED) throw new DisturbedError(t("main.selectionChanged"));
   }
 
   async function probe(): Promise<void> {
     await frontmostProcess();
   }
 
-  return { frontmostApp, activateApp, readSelection, sendKeystroke, probe };
+  return { frontmostApp, activateApp, readSelection, sendKeystroke, copiesToCheck: true, probe };
 }
 
 /** `{ "text": "…" }` from the read script; anything else counts as unreadable. */

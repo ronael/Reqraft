@@ -612,9 +612,9 @@ describe("canaux capture et permissions (lot 2)", () => {
     expect(response).toEqual({ empty: true, sourceApp: null });
   });
 
-  it("capture:selection relaie le stash du service quand il existe", async () => {
+  it("capture:selection attend la sélection que lit le service", async () => {
     const captureService = {
-      consumeStashed: () => ({ text: "sélection", sourceApp: "TextEdit" }),
+      selection: () => Promise.resolve({ text: "sélection", sourceApp: "TextEdit" }),
       replace: () => Promise.resolve({ applied: true }),
     };
     const harness = setup({});

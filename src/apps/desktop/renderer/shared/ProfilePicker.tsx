@@ -18,18 +18,34 @@ import { filterProfiles, groupProfiles } from "./profiles.js";
  * is what keeps every row reachable at that size.
  */
 
+/** The list as a form: a button outside it can take the highlighted profile. */
+export const PROFILE_SHEET_FORM = "profile-sheet";
+
 export interface ProfileSheetProps {
   entries: ProfileCatalogEntry[];
   selectedId: string;
+  /**
+   * The list asks a question before a run, instead of covering a screen: there
+   * is nothing to go back to, and Enter alone takes the profile in use.
+   */
+  isQuestion?: boolean;
   onSelect(id: string): void;
   onClose(): void;
   onManage(): void;
 }
 
+/** The panel shows five rows or so: past them, the arrows walked out of sight. */
+function bringIntoView(list: HTMLElement | null, index: number): void {
+  const option = list?.querySelectorAll(".profile-option").item(index);
+  if (typeof option?.scrollIntoView === "function") option.scrollIntoView({ block: "nearest" });
+}
+
 export function ProfileSheet(props: Readonly<ProfileSheetProps>): React.JSX.Element {
   const t = useT();
+  const { isQuestion = false } = props;
   const [query, setQuery] = useState("");
-  const [highlighted, setHighlighted] = useState(0);
+  /** The row the arrows or the mouse went to, until the search changes the list. */
+  const [pointed, setPointed] = useState<number | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -37,22 +53,30 @@ export function ProfileSheet(props: Readonly<ProfileSheetProps>): React.JSX.Elem
   const groups = useMemo(() => groupProfiles(matches), [matches]);
   // Flattened in display order, so the arrows walk the list as it is read.
   const walkable = useMemo(() => groups.flatMap((group) => group.entries), [groups]);
+  const inUse = walkable.findIndex((entry) => entry.id === props.selectedId);
+  const highlighted = pointed ?? (isQuestion && query === "" ? Math.max(inUse, 0) : 0);
 
   useEffect(() => {
     searchRef.current?.focus();
   }, []);
 
+  // The profile in use can be one that does not show when the list opens.
   useEffect(() => {
-    setHighlighted(0);
-  }, [query]);
+    if (isQuestion && pointed === null) bringIntoView(listRef.current, highlighted);
+  }, [highlighted, isQuestion, pointed]);
 
   const walk = (step: 1 | -1): void => {
     if (walkable.length === 0) return;
     const next = (highlighted + step + walkable.length) % walkable.length;
-    setHighlighted(next);
-    // The panel shows five rows or so: past them, the arrows walked out of sight.
-    const option = listRef.current?.querySelectorAll(".profile-option").item(next);
-    if (typeof option?.scrollIntoView === "function") option.scrollIntoView({ block: "nearest" });
+    setPointed(next);
+    bringIntoView(listRef.current, next);
+  };
+
+  const takeHighlighted = (): void => {
+    // No list could be read: the profile in use still is one.
+    const unlisted = props.entries.length === 0 ? props.selectedId : undefined;
+    const id = walkable[highlighted]?.id ?? unlisted;
+    if (id !== undefined) props.onSelect(id);
   };
 
   /**
@@ -85,15 +109,19 @@ export function ProfileSheet(props: Readonly<ProfileSheetProps>): React.JSX.Elem
       }}
     >
       <div className="profile-sheet-head">
-        <button
-          type="button"
-          className="profile-sheet-back"
-          aria-label={t("picker.backToInput")}
-          onClick={props.onClose}
-        >
-          <ChevronLeft size={13} aria-hidden />
-          {t("picker.title")}
-        </button>
+        {isQuestion ? (
+          <span className="profile-sheet-question">{t("picker.dialogLabel")}</span>
+        ) : (
+          <button
+            type="button"
+            className="profile-sheet-back"
+            aria-label={t("picker.backToInput")}
+            onClick={props.onClose}
+          >
+            <ChevronLeft size={13} aria-hidden />
+            {t("picker.title")}
+          </button>
+        )}
         <span className="profile-sheet-count">
           {t(props.entries.length > 1 ? "picker.available" : "picker.availableOne", {
             count: String(props.entries.length),
@@ -101,7 +129,14 @@ export function ProfileSheet(props: Readonly<ProfileSheetProps>): React.JSX.Elem
         </span>
       </div>
 
-      <div className="profile-sheet-search">
+      <form
+        id={PROFILE_SHEET_FORM}
+        className="profile-sheet-search"
+        onSubmit={(event) => {
+          event.preventDefault();
+          takeHighlighted();
+        }}
+      >
         <Search size={12} aria-hidden />
         <input
           ref={searchRef}
@@ -110,16 +145,16 @@ export function ProfileSheet(props: Readonly<ProfileSheetProps>): React.JSX.Elem
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
+            setPointed(null);
           }}
           // Here only: anywhere else, Enter belongs to the button that has the focus.
           onKeyDown={(event) => {
             if (event.key !== "Enter") return;
             claim(event);
-            const target = walkable[highlighted];
-            if (target) props.onSelect(target.id);
+            takeHighlighted();
           }}
         />
-      </div>
+      </form>
 
       <div className="profile-sheet-list" ref={listRef}>
         {walkable.length === 0 && <p className="profile-sheet-empty">{t("picker.noMatch")}</p>}
@@ -141,10 +176,10 @@ export function ProfileSheet(props: Readonly<ProfileSheetProps>): React.JSX.Elem
                   aria-current={active}
                   title={entry.description}
                   onMouseEnter={() => {
-                    setHighlighted(index);
+                    setPointed(index);
                   }}
                   onFocus={() => {
-                    setHighlighted(index);
+                    setPointed(index);
                   }}
                   onClick={() => {
                     props.onSelect(entry.id);

@@ -446,6 +446,7 @@ export function SettingsApp(): React.JSX.Element {
                 inputShortcut={activeShortcut("input")}
                 popoverShortcut={activeShortcut("popover")}
                 replaceShortcut={activeShortcut("replace")}
+                chooseShortcut={activeShortcut("choose")}
                 rejectedShortcuts={rejectedShortcuts}
                 conflictingShortcuts={conflictingShortcuts}
                 shortcutsSuspended={shortcuts?.suspended ?? false}

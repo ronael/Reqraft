@@ -97,8 +97,9 @@ import {
 } from "./windows-credential-store.js";
 import { version } from "@/version.js";
 import { createRunTrayState } from "./tray-icon.js";
-import { CAPSULE_WIDTH, createCapsuleWindow, type CapsuleWindow } from "./windows/capsule.js";
-import { createPopoverWindow, type PopoverWindow } from "./windows/popover.js";
+import { CAPSULE_WIDTH, type CapsuleWindow } from "./windows/capsule.js";
+import { createPanels } from "./windows/panels.js";
+import type { PopoverWindow } from "./windows/popover.js";
 import { createReplaceNoticeWindow } from "./windows/replace-notice.js";
 import { ReplaceNotice } from "./replace-notice.js";
 import {
@@ -108,7 +109,6 @@ import {
 } from "./windows/app-window.js";
 import { appWindowIpc } from "./ipc-app-window.js";
 import { createHiddenWindows } from "./windows/hidden-windows.js";
-import { closeWindowsWithoutPage } from "./windows/lost-pages.js";
 import { createSettingsOpener } from "./windows/settings.js";
 import { revealExistingWindow } from "./windows/reveal.js";
 import { answerRelaunches, createStartupGate, type StartupGate } from "./startup-gate.js";
@@ -865,13 +865,12 @@ function createReplaceNotice(
  */
 function createPasteHooks(
   capsule: () => CapsuleWindow,
+  hideCapsule: () => Promise<void>,
   captureService: CaptureService,
   notice: ReplaceNotice,
 ): Pick<DesktopIpcDependencies, "hideCapsule" | "showCapsule" | "replaceNotice"> {
   return {
-    hideCapsule: () => {
-      capsule().hide();
-    },
+    hideCapsule,
     showCapsule: () => {
       capsule().reveal();
     },
@@ -879,8 +878,8 @@ function createPasteHooks(
       pending: () => {
         notice.pending(capsule().placement(), captureService.sourceApp);
       },
-      done: () => {
-        notice.done();
+      done: (confirmed) => {
+        notice.done(confirmed);
       },
       dismiss: () => {
         notice.dismiss();
@@ -1062,6 +1061,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
 
   const relaunchApp = createRelauncher();
   const { bridge, captureService, systemClipboard, permissionsProbe } = createCaptureRuntime();
+  app.once("will-quit", () => void captureService.giveBackClipboard());
 
   const { withSurface, windowDefaults, isOwnPage } = createWindowEnvironment();
   const keepOpen = createKeepOpenPreference(config);
@@ -1073,37 +1073,8 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
       hiddenWindows.keepAway();
     },
   };
-  const capsuleOptions = {
-    ...panelOptions,
-    rendererUrl: rqRendererUrl(),
-    devServerUrl: withSurface(),
-  };
-  let capsule = createCapsuleWindow(capsuleOptions);
-
-  /*
-   * Recrée la capsule si elle a été détruite.
-   *
-   * Elle est censée se cacher et non mourir, mais le garde-fou repose sur un
-   * verrou `quitting` à sens unique : une fois `before-quit` déclenché, il ne
-   * redescend jamais — et sur macOS l'application survit sans fenêtre. À
-   * partir de là chaque fermeture détruisait la fenêtre pour de bon, et tous
-   * les déclenchements suivants levaient « Object has been destroyed ».
-   *
-   * Plutôt que de parier sur le verrou, on répare : un raccourci doit ouvrir
-   * une capsule, pas échouer en silence.
-   */
-  const liveCapsule = (): typeof capsule => {
-    if (capsule.window.isDestroyed()) {
-      capsule = createCapsuleWindow(capsuleOptions);
-    }
-    return capsule;
-  };
-  const popover = createPopoverWindow({
-    ...panelOptions,
-    rendererUrl: rqRendererUrl("popover"),
-    devServerUrl: withSurface("popover"),
-  });
-  closeWindowsWithoutPage(popover.window);
+  const panels = createPanels(panelOptions, withSurface);
+  const { currentCapsule, liveCapsule, popover, hideCapsule } = panels;
   const replaceNotice = createReplaceNotice(windowDefaults, withSurface);
 
   const settings = createSettingsOpener(windowDefaults.preloadPath, (params) => ({
@@ -1130,7 +1101,12 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     trayBounds: () => tray.getBounds(),
     cursor: () => screen.getCursorScreenPoint(),
   });
-  const agentReview = createCapsuleReview(shortcutHandlers, () => capsule, bridge, captureService);
+  const agentReview = createCapsuleReview(
+    shortcutHandlers,
+    () => void hideCapsule(),
+    bridge,
+    captureService,
+  );
 
   // Begun below; read through IPC by the settings Shortcuts tab (§5.5: a taken
   // shortcut is visible, never silent).
@@ -1197,9 +1173,9 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     loginItem: createLoginItemController(),
     openInputCapsule: shortcutHandlers.onInput,
     capsulePending: () => ouvertures.pending(),
-    resizeCapsule: createCapsuleResizer(() => capsule),
-    capsulePainted: createCapsuleUnveiler(() => capsule, ouvertures),
-    ...createPasteHooks(() => capsule, captureService, replaceNotice.controller),
+    resizeCapsule: createCapsuleResizer(currentCapsule),
+    capsulePainted: createCapsuleUnveiler(currentCapsule, ouvertures),
+    ...createPasteHooks(currentCapsule, hideCapsule, captureService, replaceNotice.controller),
     // Applique immédiatement un raccourci changé dans les réglages, au lieu
     // d'attendre le prochain lancement.
     onShortcutsChanged: shortcuts.choose,
@@ -1235,7 +1211,8 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     captureShortcutLabel: () => captureShortcutLabel(shortcuts.current()),
     revealForSecondLaunch: () => {
       if (hiddenWindows.bringBack()) return;
-      revealExistingWindow([...openWindows(), popover.window, capsule.window], openSettings);
+      const panelWindows = [popover.window, currentCapsule().window];
+      revealExistingWindow([...openWindows(), ...panelWindows], openSettings);
     },
   });
 
@@ -1264,7 +1241,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
 
   if (process.env[DESKTOP_E2E_PROBE] === "1") {
     await reportDesktopE2eReadiness({
-      capsule: capsule.window,
+      capsule: currentCapsule().window,
       popover: popover.window,
       settings: settings.current(),
       onboarding: onboarding.current(),
@@ -1273,7 +1250,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
       scenarioTargets: {
         repromptService,
         shortcutHandlers,
-        ...windowScenarioTargets({ currentCapsule: () => capsule, liveCapsule, popover }),
+        ...windowScenarioTargets(panels),
         ...appWindowScenarioTargets(appWindow),
         capsulePending: () => ouvertures.pending(),
         settingsWindow: () => requireSettingsWindow(settings.current()),

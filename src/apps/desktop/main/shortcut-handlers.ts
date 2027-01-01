@@ -1,15 +1,22 @@
-import type { CaptureSelectionResponse } from "@/apps/desktop/shared/ipc-contract.js";
+import type {
+  CapsuleOpenedPayload,
+  CaptureSelectionResponse,
+} from "@/apps/desktop/shared/ipc-contract.js";
 import type { AgentDraftCapsule } from "./agent-drafts.js";
-import { releaseKeyboard, type KeyboardHolder } from "./focus.js";
+import { releaseKeyboard, type KeyboardPanel } from "./focus.js";
 import type { OpenedCapsule, OuvertureTracker } from "./ouvertures.js";
 import type { ShortcutHandlers } from "./shortcuts.js";
 import type { CapsuleAnchor } from "./windows/placement.js";
 
 /** What the shortcuts need of the capsule's window. */
-export interface ShortcutCapsule extends OpenedCapsule {
-  readonly window: KeyboardHolder & { isVisible(): boolean };
+export interface ShortcutCapsule extends OpenedCapsule, KeyboardPanel {
   isFocused(): boolean;
-  show(anchor: CapsuleAnchor, mode: "capture" | "input"): void;
+  show(
+    anchor: CapsuleAnchor,
+    mode: "capture" | "input",
+    options?: { withoutKeyboard?: boolean },
+  ): void;
+  focus(): void;
 }
 
 export interface ShortcutHandlerDependencies {
@@ -24,12 +31,15 @@ export interface ShortcutHandlerDependencies {
   };
   liveCapsule: () => ShortcutCapsule;
   ouvertures: Pick<OuvertureTracker, "annonce">;
-  popover: { readonly window: KeyboardHolder; toggle(trayBounds: Electron.Rectangle): void };
+  popover: KeyboardPanel & { toggle(trayBounds: Electron.Rectangle): void };
   /** Une capsule qui s'ouvre chasse le bandeau du remplacement précédent. */
   replaceNotice: { dismiss(): void };
   trayBounds: () => Electron.Rectangle;
   cursor: () => Electron.Point;
 }
+
+/** What sets the captures apart: the page acts on it, once the text is read. */
+type CaptureKind = Pick<CapsuleOpenedPayload, "autoApply" | "asksFirst">;
 
 /** What the shortcuts do, and the same for a draft handed over by an agent. */
 export interface CapsuleTriggers extends ShortcutHandlers {
@@ -48,7 +58,7 @@ export interface CapsuleTriggers extends ShortcutHandlers {
 export function createShortcutHandlers(deps: ShortcutHandlerDependencies): CapsuleTriggers {
   /** What the shortcuts opened so far, each one once the one before it is done. */
   let queue: Promise<void> = Promise.resolve();
-  /** A capture was asked for, and its capsule is not open yet. */
+  /** A capture was asked for, and its capsule does not have the keyboard yet. */
   let capturing = false;
 
   /**
@@ -71,12 +81,14 @@ export function createShortcutHandlers(deps: ShortcutHandlerDependencies): Capsu
     return queue;
   };
 
-  // Record the source app and capture BEFORE the capsule takes the focus
-  // (§5.2), then show anchored at the cursor (§3) and tell the renderer to
-  // start a fresh session — the window persists between triggers, it is
-  // hidden, never destroyed. The direct-replace shortcut takes the same path:
-  // only the end of the session differs, and the renderer owns that decision.
-  const captureThenOpen = async (autoApply: boolean, cursor: Electron.Point): Promise<void> => {
+  // Show anchored at the cursor (§3) at once, or nothing says that the press
+  // was heard for the 0.3 to 1 s the capture takes. The keyboard stays in the
+  // source app until its selection is read (§5.2), then goes to the capsule,
+  // whose page waits for that text. It starts a fresh session each time — the
+  // window persists between triggers, it is hidden, never destroyed. The
+  // direct-replace shortcut and the one that asks for a profile take the same
+  // path: only the page does something else with the text.
+  const openThenCapture = async (kind: CaptureKind, cursor: Electron.Point): Promise<void> => {
     const capsule = deps.liveCapsule();
     // The capsule already works on the selection a second press would read
     // again. Without one — opened to write in, or after a capture that found
@@ -84,47 +96,46 @@ export function createShortcutHandlers(deps: ShortcutHandlerDependencies): Capsu
     // for: the shortcut did nothing then, with no word of why.
     if (capsule.isFocused() && deps.captureService.holdsSelection) return;
 
-    // Read before the capture hides a capsule that holds the keyboard.
+    // Read before a capsule that holds the keyboard is hidden to give it back.
     const wasOnScreen = capsule.window.isVisible();
-    // The capsule opens whatever the capture did. `trigger()` already
-    // degrades a failed capture to an empty one, and the catch below is the
-    // belt to that braces: a rejection here would leave the user pressing a
-    // shortcut that does nothing but print to a console they never see.
-    const show = (): void => {
-      // `liveCapsule()` comme la branche saisie : la capture aussi doit
-      // survivre à une fenêtre détruite, et c'est le chemin le plus utilisé.
-      const target = deps.liveCapsule();
-      deps.replaceNotice.dismiss();
-      target.show({ kind: "cursor", point: cursor }, "capture");
-      deps.ouvertures.annonce(target, {
-        mode: "capture",
-        ...(autoApply ? { autoApply } : {}),
-        ...(wasOnScreen ? { wasOnScreen } : {}),
-      });
-    };
+    // Le panneau et la capsule peuvent tenir le clavier sans passer devant
+    // l'application où est la sélection : la capture le leur reprend d'abord,
+    // sinon c'est eux qu'elle lirait (voir `releaseKeyboard`).
+    await releaseKeyboard([capsule, deps.popover]);
+    // `liveCapsule()` comme la branche saisie : la capture aussi doit
+    // survivre à une fenêtre détruite, et c'est le chemin le plus utilisé.
+    const target = deps.liveCapsule();
+    deps.replaceNotice.dismiss();
+    // Or a capture that breaks would leave the previous selection to be read
+    // as this one.
+    deps.captureService.clear();
+    const captured = deps.captureService.trigger();
+    target.show({ kind: "cursor", point: cursor }, "capture", { withoutKeyboard: true });
+    deps.ouvertures.annonce(target, {
+      mode: "capture",
+      ...kind,
+      ...(wasOnScreen ? { wasOnScreen } : {}),
+    });
+    // The capsule gets the keyboard whatever the capture did. `trigger()`
+    // already degrades a failed capture to an empty one, and the catch below
+    // is the belt to that braces: a capsule no key reaches would not even
+    // close.
     try {
-      // Le panneau et la capsule peuvent tenir le clavier sans passer devant
-      // l'application où est la sélection : la capture le leur reprend d'abord,
-      // sinon c'est eux qu'elle lirait (voir `releaseKeyboard`).
-      await releaseKeyboard(deps.popover.window);
-      await releaseKeyboard(capsule.window);
-      if ((await deps.captureService.trigger()) !== null) show();
+      await captured;
     } catch (error) {
       console.error("Reqraft: capture failed:", error);
-      // Or the capsule would read the previous selection as this one.
-      deps.captureService.clear();
-      show();
     }
+    target.focus();
   };
 
-  const capture = (autoApply: boolean): void => {
+  const capture = (kind: CaptureKind): void => {
     // Pressed twice, the shortcut would start two rewrites of the same text.
     if (capturing) return;
     capturing = true;
     // Where the person was when asking, not once the paste before it is over.
     const cursor = deps.cursor();
     void inTurn(async () => {
-      await captureThenOpen(autoApply, cursor);
+      await openThenCapture(kind, cursor);
     }).finally(() => {
       capturing = false;
     });
@@ -132,10 +143,13 @@ export function createShortcutHandlers(deps: ShortcutHandlerDependencies): Capsu
 
   return {
     onCapture: () => {
-      capture(false);
+      capture({});
     },
     onReplace: () => {
-      capture(true);
+      capture({ autoApply: true });
+    },
+    onChoose: () => {
+      capture({ asksFirst: true });
     },
     onInput: () => {
       void inTurn(() => {

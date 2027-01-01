@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { t } from "@/apps/desktop/main/i18n.js";
+import { NothingTypedError } from "@/apps/desktop/main/native-bridge.js";
 import { createWindowsBridge } from "@/apps/desktop/main/windows-bridge.js";
 import type { AskWindows, WindowsSource } from "@/apps/desktop/main/windows-helper.js";
 
@@ -21,7 +22,7 @@ function bridgeOver(...inFront: (WindowsSource | Error | null)[]) {
   const ask = async (command: string, parameters: object): Promise<unknown> => {
     asked.push([command, parameters]);
     if (command === "selection") return await Promise.resolve("le texte choisi");
-    if (command !== "source") return command === "activate";
+    if (command !== "source") return true;
     const source = inFront.shift();
     if (source instanceof Error) throw source;
     return source;
@@ -115,6 +116,17 @@ describe("les touches envoyées sous Windows", () => {
       ]);
     },
   );
+
+  it("dit qu'une touche du raccourci est restée enfoncée, au lieu de croire avoir collé", async () => {
+    const ask = (command: string): Promise<unknown> =>
+      Promise.resolve(command === "source" ? NOTEPAD : false);
+    const bridge = createWindowsBridge(ask as AskWindows);
+
+    const failure = await bridge.sendKeystroke("v").catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(NothingTypedError);
+    expect((failure as Error).message).toBe(t("main.keysHeld"));
+  });
 
   it.each([
     ["que Windows n'a pas donnée", new Error("délai dépassé"), "délai dépassé"],

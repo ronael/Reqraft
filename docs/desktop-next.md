@@ -15,6 +15,7 @@ Référence normative : `docs/internal/DESKTOP.md`. Journal : `docs/internal/WOR
 | Global | `⌘⌃N` (repli `⌘⌃K`) | capsule en saisie libre, centrée |
 | Global | `⌘⌃O` (repli `⌘⌃T`) | ouvrir ou fermer le popover |
 | Global | `⌘⌃⇧R` (repli `⌘⌃⇧J`) | capture, reformule et remplace sans `⏎` |
+| Global | `⌘⌃⌥R` (repli `⌘⌃⌥J`) | capture, demande le profil et le niveau, puis reformule |
 | Capsule | `⏎` | remplacer (copie en mode plancher) |
 | Capsule | `⌥` maintenu | comparaison avant/après, le temps de l'appui |
 | Capsule | `⌘D` | comparaison avant/après épinglée (bascule) |
@@ -24,9 +25,11 @@ Référence normative : `docs/internal/DESKTOP.md`. Journal : `docs/internal/WOR
 | Capsule | `⇧⇥` | niveau précédent |
 | Capsule | `⌘.` | interrompre |
 | Capsule | `esc` | fermer |
+| Choix du profil | `↑` `↓`, `⇥` `⇧⇥` | changer de profil, de niveau |
+| Choix du profil | `⏎` | reformuler |
 | Saisie libre | `⌘⏎` | valider |
 | Popover | `⌘⏎` | reformuler |
-| Réglages | menus déroulants | changer les quatre raccourcis globaux, à chaud |
+| Réglages | menus déroulants | changer les cinq raccourcis globaux, à chaud |
 | Menu tray | case à cocher | suspendre/reprendre les raccourcis globaux |
 
 ### Manquants
@@ -42,6 +45,18 @@ Référence normative : `docs/internal/DESKTOP.md`. Journal : `docs/internal/WOR
   fenêtre suffit). Sinon la capsule reste sur le résultat, dit pourquoi, et `⏎`
   remplace comme d'habitude.
   La règle vit dans `renderer/capsule/auto-apply.ts`, un module pur.
+
+- **Profil demandé d'abord (`⌘⌃⌥R`)** — la capture habituelle, puis la liste des
+  profils, ouverte sur celui par défaut, et les trois niveaux. Rien ne part avant
+  `⏎`, et `esc` ferme tout : ni le texte ni le presse-papiers n'ont changé. Le
+  choix ne vaut que pour cette capsule. Sous Windows et Linux, où `Alt` est déjà
+  dans chaque combinaison, c'est `Ctrl+Alt+C` (repli `Ctrl+Alt+H`).
+
+- **Capsule affichée dès l'appui** — elle se montre sans prendre le clavier, lit
+  la sélection dans l'application qui l'a encore, puis le prend. Au moment de
+  coller, le clavier revient à l'application même si le popover est resté ouvert,
+  et sous macOS la sélection est relue : si elle a changé, rien n'est collé et le
+  résultat est copié.
 
 - **Fenêtres gardées ouvertes** — la capsule et le popover ne disparaissent
   plus quand ils perdent le focus : cliquer ailleurs pour relire ou copier
@@ -67,7 +82,7 @@ Référence normative : `docs/internal/DESKTOP.md`. Journal : `docs/internal/WOR
   pour ne pas envoyer l'utilisateur vers le mauvais correctif.
 
 - **Suspension temporaire** — la case « Suspendre les raccourcis globaux » du
-  menu tray coupe les trois commandes sans oublier leurs enregistrements. Une
+  menu tray coupe toutes les commandes sans oublier leurs enregistrements. Une
   infobulle et le Diagnostic rendent cet état visible. Changer une combinaison
   pendant la suspension reprend brièvement le registre Electron, remplace les
   raccourcis puis restaure la suspension, afin que la reprise ne laisse aucune
@@ -144,7 +159,7 @@ Référence normative : `docs/internal/DESKTOP.md`. Journal : `docs/internal/WOR
 
 ### Diagnostic
 
-- L'état des permissions et des trois raccourcis est inclus ; il reste à
+- L'état des permissions et des raccourcis est inclus ; il reste à
   améliorer l'action corrective depuis chaque échec.
 - ~~Bouton « Copier le rapport » (pour les issues GitHub)~~ — livré. Les
   garanties, dans l'ordre où elles tiennent :

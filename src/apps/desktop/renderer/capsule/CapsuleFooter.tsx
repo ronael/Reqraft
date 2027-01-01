@@ -1,9 +1,11 @@
 import { useT } from "../shared/i18n.js";
+import { PROFILE_SHEET_FORM } from "../shared/ProfilePicker.js";
 import { CAPSULE_SHORTCUTS, formatCapsuleShortcut } from "../shared/shortcut-labels.js";
-import type {
-  DesktopPlatform,
-  RepromptResult,
-  SettingsTabId,
+import {
+  REPROMPT_LEVEL_IDS,
+  type DesktopPlatform,
+  type RepromptResult,
+  type SettingsTabId,
 } from "@/apps/desktop/shared/ipc-contract.js";
 import type { CapsuleState } from "@/apps/desktop/shared/capsule-machine.js";
 import type { DesktopMessageKey } from "@/i18n/desktop/index.js";
@@ -93,6 +95,7 @@ export interface CapsuleFooterProps {
   level: Level;
   onPick(): void;
   onRedactSecrets(): void;
+  onChooseLevel(level: Level): void;
   onCycleLevel(): void;
   onSubmit(): void;
   onAccept(): void;
@@ -107,8 +110,54 @@ export interface CapsuleFooterProps {
   onClose(): void;
 }
 
+/**
+ * The footer under the list that asks for a profile.
+ *
+ * The three levels show together: here the level is the other half of the
+ * question, where the other footers only recall the one in use.
+ */
+function ChoiceFooter(
+  props: Readonly<Pick<CapsuleFooterProps, "level" | "onChooseLevel">>,
+): React.JSX.Element {
+  const t = useT();
+  return (
+    <div className="capsule-hints">
+      <div
+        className="level-choice"
+        role="group"
+        aria-label={t("capsule.chooseLevel")}
+        title={t("capsule.levelCycleTitle")}
+      >
+        <kbd>⇥</kbd>
+        <span className="level-choice-label">{t("capsule.level")}</span>
+        {REPROMPT_LEVEL_IDS.map((level) => (
+          <button
+            key={level}
+            type="button"
+            className="level-option"
+            aria-pressed={level === props.level}
+            onClick={() => {
+              props.onChooseLevel(level);
+            }}
+          >
+            {level}
+          </button>
+        ))}
+      </div>
+      <button type="submit" form={PROFILE_SHEET_FORM} className="capsule-key capsule-hint-key">
+        <kbd>⏎</kbd> {t("capsule.reformulate")}
+      </button>
+    </div>
+  );
+}
+
 /** Le pied : ce qu'on peut faire maintenant, au clavier comme à la souris. */
 export function CapsuleFooter(props: Readonly<CapsuleFooterProps>): React.JSX.Element {
+  if (props.state === "choosing") return <ChoiceFooter {...props} />;
+  return <CommandsFooter {...props} />;
+}
+
+function CommandsFooter(props: Readonly<CapsuleFooterProps>): React.JSX.Element {
   const t = useT();
   const levelLabel = t("capsule.level");
   return (

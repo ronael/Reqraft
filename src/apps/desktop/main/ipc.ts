@@ -353,11 +353,12 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
     service.cancel(runId);
   });
 
-  ipcMain.handle(IPC_CHANNELS.captureSelection, (_event, payload) => {
+  ipcMain.handle(IPC_CHANNELS.captureSelection, async (_event, payload) => {
     EmptyRequestSchema.parse(payload);
-    // The stash was filled by the global-shortcut trigger, before the capsule
-    // took the focus. Without it there is nothing to capture: free input.
-    return dependencies.captureService?.consumeStashed() ?? { empty: true, sourceApp: null };
+    // The global shortcut reads the selection while the capsule is already on
+    // screen, without the keyboard. Without it there is nothing to capture:
+    // free input.
+    return (await dependencies.captureService?.selection()) ?? { empty: true, sourceApp: null };
   });
 
   registerResultHandlers({ ...dependencies, service });

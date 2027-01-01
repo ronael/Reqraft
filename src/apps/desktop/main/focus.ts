@@ -70,10 +70,10 @@ export function copyWithinOwnWindows(
 ): DesktopNativeBridge {
   return {
     ...bridge,
-    async sendKeystroke(letter) {
+    async sendKeystroke(letter, since) {
       const own = letter === "c" ? focusedWindow() : null;
       if (own === null) {
-        await bridge.sendKeystroke(letter);
+        await bridge.sendKeystroke(letter, since);
         return;
       }
       own.webContents.copy();
@@ -81,35 +81,84 @@ export function copyWithinOwnWindows(
   };
 }
 
-/** What a capture needs of a window that may hold the keyboard. */
-export interface KeyboardHolder {
-  isDestroyed(): boolean;
-  isFocused(): boolean;
+/** The capsule or the panel: both take the keyboard without coming to the front. */
+export interface KeyboardPanel {
+  readonly window: {
+    isDestroyed(): boolean;
+    isVisible(): boolean;
+    isFocused(): boolean;
+    setFocusable(focusable: boolean): void;
+    once(event: "blur", listener: () => void): unknown;
+    removeListener(event: "blur", listener: () => void): unknown;
+  };
   hide(): void;
-  once(event: "blur", listener: () => void): unknown;
-  removeListener(event: "blur", listener: () => void): unknown;
 }
 
 /**
- * Gives the keyboard back to the application in front before a capture reads it.
+ * Gives the keyboard back to the application in front, before Reqraft reads
+ * its selection or types into it.
  *
- * The panel takes the keyboard without bringing Reqraft to the front: the
- * application the user selected text in stays in front, its selection still
- * shown. A capture started then reached the panel instead. Its copy shortcut
- * made the panel copy its last result, and the capsule rewrote that result as
- * the selection of the application in front. Hiding the panel first gives the
- * keyboard back; the wait ends when it has let go, or after `timeoutMs`.
+ * The capsule and the panel take the keyboard without bringing Reqraft to the
+ * front: the application the user selected text in stays in front, its
+ * selection still shown, and macOS still names it as the one in use. Keys go
+ * to the window of Reqraft meanwhile. A capture read its last result as the
+ * selection, and a replacement was typed into it, then announced as done.
+ *
+ * Hiding the one that has the keyboard is not enough on macOS: the other one,
+ * left open, gets it instead of the application. It refuses the keyboard for
+ * that time, and stays on screen. Elsewhere, where that was not checked, it is
+ * hidden too if it got it.
  */
-export async function releaseKeyboard(holder: KeyboardHolder, timeoutMs = 300): Promise<void> {
-  if (holder.isDestroyed() || !holder.isFocused()) return;
+export async function releaseKeyboard(
+  panels: readonly KeyboardPanel[],
+  { platform = process.platform, timeoutMs = 300 } = {},
+): Promise<void> {
+  // Once for each at most: a window that does not let go must not hold the shortcut.
+  for (let left = panels.length; left > 0; left -= 1) {
+    const open = panels.filter(({ window }) => !window.isDestroyed());
+    const holder = open.find(({ window }) => window.isFocused());
+    if (holder === undefined) return;
+    const others = open
+      .filter((panel) => panel !== holder && panel.window.isVisible())
+      .map(({ window }) => window);
+    const refusing = platform === "darwin" ? others : [];
+    for (const window of refusing) window.setFocusable(false);
+    await letGo(holder, timeoutMs);
+    for (const window of refusing) if (!window.isDestroyed()) window.setFocusable(true);
+  }
+}
+
+/**
+ * Puts the capsule away. The keyboard it had goes back to the application in
+ * front, and not to the panel left open.
+ *
+ * On Windows, bringing the source window back is what gives it the keyboard.
+ */
+export function createCapsuleHider(
+  capsule: () => KeyboardPanel,
+  popover: KeyboardPanel,
+): () => Promise<void> {
+  return async () => {
+    const target = capsule();
+    const hasKeyboard = !target.window.isDestroyed() && target.window.isFocused();
+    if (process.platform === "darwin" && hasKeyboard) {
+      await releaseKeyboard([target, popover]);
+    } else {
+      target.hide();
+    }
+  };
+}
+
+/** Hides a panel, until it has let the keyboard go or `timeoutMs` have passed. */
+async function letGo(holder: KeyboardPanel, timeoutMs: number): Promise<void> {
   await new Promise<void>((resolve) => {
     const finish = (): void => {
       clearTimeout(timer);
-      holder.removeListener("blur", finish);
+      holder.window.removeListener("blur", finish);
       resolve();
     };
     const timer = setTimeout(finish, timeoutMs);
-    holder.once("blur", finish);
+    holder.window.once("blur", finish);
     holder.hide();
   });
 }

@@ -1,5 +1,5 @@
 import { t } from "./i18n.js";
-import type { DesktopNativeBridge } from "./native-bridge.js";
+import { NothingTypedError, type DesktopNativeBridge } from "./native-bridge.js";
 import type { AskWindows, WindowsSource } from "./windows-helper.js";
 
 /**
@@ -96,8 +96,10 @@ export function createWindowsBridge(ask: AskWindows): DesktopNativeBridge {
       target ??= readSource();
       const { windowClass } = await target;
       const keys = TERMINAL_WINDOW_CLASSES.has(windowClass) ? TERMINAL_KEYS : APPLICATION_KEYS;
-      await ask("press", keys[letter]);
+      if (!(await ask("press", keys[letter]))) throw new NothingTypedError(t("main.keysHeld"));
     },
+    // A terminal missing from the list above would stop its command.
+    copiesToCheck: false,
     probe: async () => {
       await activeWindow();
     },

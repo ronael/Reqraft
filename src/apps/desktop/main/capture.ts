@@ -1,9 +1,10 @@
 import type { SystemPermissionPane } from "@/apps/desktop/shared/ipc-contract.js";
 import { retryWhileHeld, writeClipboard } from "./clipboard-write.js";
-import type { DesktopNativeBridge } from "./native-bridge.js";
 import { t } from "./i18n.js";
 import { fromSystemLineBreaks } from "./line-breaks.js";
+import { DisturbedError, NothingTypedError, type DesktopNativeBridge } from "./native-bridge.js";
 import { permissionField, permissionOf } from "./native-permission.js";
+import { isTerminal } from "./terminals.js";
 
 /**
  * Selection capture and reinjection — the product's critical path
@@ -65,6 +66,9 @@ const PASTE_SETTLE_MS = 400;
 /** What a long text may take to be inserted, on top of `PASTE_SETTLE_MS`. */
 const SLOW_PASTE_MS = 300;
 
+/** Each one is stopped by a click or a key of the person, just before ⌘V. */
+const PASTE_ATTEMPTS = 3;
+
 /** What the clipboard held before Reqraft wrote to it. */
 export interface ClipboardSnapshot {
   /** The plain-text part, `""` when there is none. */
@@ -73,12 +77,20 @@ export interface ClipboardSnapshot {
   restore: () => void;
 }
 
+/** Gives back the clipboard a paste borrowed, unless someone copied since. */
+export type GiveBack = () => Promise<void>;
+
 /** Text goes in and out with `\n`, whatever the system puts on its clipboard. */
 export interface CaptureClipboard {
   readText: () => string;
   writeText: (text: string) => void;
   availableFormats: () => string[];
   snapshot: () => ClipboardSnapshot;
+  /**
+   * The copy on the clipboard was made with nothing selected, as far as the
+   * application says: VS Code and Cursor then copy the whole line.
+   */
+  copiedWithoutSelection: () => boolean;
 }
 
 export interface CaptureDependencies {
@@ -87,6 +99,12 @@ export interface CaptureDependencies {
   readSelection?: DesktopNativeBridge["readSelection"];
   sendKeystroke: DesktopNativeBridge["sendKeystroke"];
   activateApp: DesktopNativeBridge["activateApp"];
+  copiesToCheck: DesktopNativeBridge["copiesToCheck"];
+  /**
+   * Takes what gives the user's clipboard back after a paste nothing confirms:
+   * the application may still be reading it. Absent, it is given back at once.
+   */
+  later?: (giveBack: GiveBack) => void;
   wait?: (ms: number) => Promise<void>;
   copyTimeoutMs?: number;
   pollIntervalMs?: number;
@@ -100,7 +118,8 @@ export interface CaptureDependencies {
  * machine unless the user then asks for a rewrite.
  */
 export type CaptureOutcome =
-  | { text: string }
+  /** `exposed`: read through the accessibility API, which can be asked again. */
+  | { text: string; exposed?: true }
   | {
       empty: true;
       reason: string;
@@ -109,8 +128,17 @@ export type CaptureOutcome =
       permission?: SystemPermissionPane;
     };
 
+/** What a result takes the place of, as the capture saw it. */
+export interface ReplacedSelection {
+  /** Empty when nothing was selected: the result goes where the cursor is. */
+  readonly text: string;
+  readonly exposed: boolean;
+}
+
 export interface ReplaceOutcome {
   applied: boolean;
+  /** The selection was seen gone after the paste. Without it, ⌘V was only typed. */
+  confirmed?: true;
   reason?: string;
   /** The macOS permission that stopped the replacement, when one did. */
   permission?: SystemPermissionPane;
@@ -123,14 +151,14 @@ export interface ReplaceOutcome {
 export async function captureSelection(deps: CaptureDependencies): Promise<CaptureOutcome> {
   const direct = await readDirectly(deps.readSelection);
   if (direct !== null && !direct.includes(IMAGE_PLACEHOLDER)) {
-    return { text: direct };
+    return { text: direct, exposed: true };
   }
   const copied = await captureByCopy(deps);
   if ("text" in copied || direct === null) return copied;
   // The copy could not do better: the text without its images is still the
   // selection.
   const text = withoutImages(direct);
-  return text.trim() === "" ? copied : { text };
+  return text.trim() === "" ? copied : { text, exposed: true };
 }
 
 /**
@@ -155,9 +183,6 @@ function withoutImages(text: string): string {
 
 async function captureByCopy(deps: CaptureDependencies): Promise<CaptureOutcome> {
   const { clipboard } = deps;
-  const wait = deps.wait ?? defaultWait;
-  const copyTimeoutMs = deps.copyTimeoutMs ?? COPY_TIMEOUT_MS;
-  const pollIntervalMs = deps.pollIntervalMs ?? POLL_INTERVAL_MS;
 
   // A clipboard without text (an image, files) would not survive the round
   // trip: do not touch it, open the capsule centred in free-input mode
@@ -168,16 +193,10 @@ async function captureByCopy(deps: CaptureDependencies): Promise<CaptureOutcome>
 
   const saved = clipboard.snapshot();
   try {
-    if (!(await plantSentinel(clipboard, saved, wait))) {
-      return { empty: true, reason: t("main.clipboardBusy"), ...suggestion(saved.text) };
-    }
-    await deps.sendKeystroke("c");
-
-    const captured = await waitForClipboardChange(clipboard, wait, copyTimeoutMs, pollIntervalMs);
-    if (captured === null) {
-      return { empty: true, reason: t("main.captureNoSelection"), ...suggestion(saved.text) };
-    }
-    return { text: captured };
+    const { text } = await copySelection(deps, saved);
+    return text === null
+      ? { empty: true, reason: t("main.captureNoSelection"), ...suggestion(saved.text) }
+      : { text };
   } catch (error) {
     // A capture that cannot run is, from the capsule's point of view, the same
     // as no selection: it opens in free-input mode. Letting this reject instead
@@ -189,8 +208,35 @@ async function captureByCopy(deps: CaptureDependencies): Promise<CaptureOutcome>
       ...permissionField(error),
       ...suggestion(saved.text),
     };
+  }
+}
+
+/**
+ * What ⌘C copies, `null` when nothing is selected, and when it was typed.
+ * `saved` is put back.
+ */
+async function copySelection(
+  deps: CaptureDependencies,
+  saved: ClipboardSnapshot,
+  since?: number,
+): Promise<{ text: string | null; typedAt: number }> {
+  const { clipboard } = deps;
+  const wait = deps.wait ?? defaultWait;
+  try {
+    if (!(await plantSentinel(clipboard, saved, wait))) {
+      throw new NothingTypedError(t("main.clipboardBusy"));
+    }
+    await deps.sendKeystroke("c", since);
+    const typedAt = Date.now();
+    const text = await waitForCopy(
+      clipboard,
+      wait,
+      deps.copyTimeoutMs ?? COPY_TIMEOUT_MS,
+      deps.pollIntervalMs ?? POLL_INTERVAL_MS,
+    );
+    return { text, typedAt };
   } finally {
-    // Systematic restoration, including when the capture failed.
+    // Systematic restoration, including when the copy failed.
     await giveBack(clipboard, saved, wait);
   }
 }
@@ -237,6 +283,7 @@ export function describeNativeFailure(
   error: unknown,
   otherwise: (detail: string) => string,
 ): string {
+  if (error instanceof NothingTypedError) return error.message;
   switch (permissionOf(error)) {
     case "accessibility":
       return t("main.captureAccessibilityDenied");
@@ -248,53 +295,131 @@ export function describeNativeFailure(
 }
 
 /**
- * Reinjects the text into the source application. Order matters: write,
- * reactivate, CONFIRM the switch, and only then paste (§5.2). When the source
- * app is unreachable the text stays in the clipboard so the user can paste it
- * themselves.
+ * Reinjects the text into the source application, in place of `selection`.
  *
- * `captured` is the selection as it was read: still there after the paste, it
- * says that nothing was replaced.
+ * Rejects when nothing was pasted, and leaves the user's clipboard as it was:
+ * the capsule is what copies the result then.
  */
 export async function replaceSelection(
   result: string,
   sourceApp: string,
   deps: CaptureDependencies,
-  captured?: string,
+  selection: ReplacedSelection,
 ): Promise<ReplaceOutcome> {
-  const { clipboard } = deps;
   // As the clipboard gives it back: the check before the restore compares both.
   const text = fromSystemLineBreaks(result);
   const wait = deps.wait ?? defaultWait;
-  const pasteSettleMs = deps.pasteSettleMs ?? PASTE_SETTLE_MS;
-  const activateSettleMs = deps.activateSettleMs ?? ACTIVATE_SETTLE_MS;
+
+  const giveBackClipboard = await pasteOver(selection, text, sourceApp, deps);
+  await wait(deps.pasteSettleMs ?? PASTE_SETTLE_MS);
+
+  // A terminal adds the text at its prompt and keeps its selection.
+  if (selection.exposed && selection.text !== text && !isTerminal(sourceApp)) {
+    const unchanged = await remainsSelected(selection.text, deps, wait);
+    await giveBackClipboard();
+    return unchanged
+      ? { applied: false, reason: t("main.replaceNotEditable") }
+      : { applied: true, confirmed: true };
+  }
+  if (deps.later === undefined) await giveBackClipboard();
+  else deps.later(giveBackClipboard);
+  return { applied: true };
+}
+
+/**
+ * Checks where the result goes, then pastes it. What the person does in between
+ * may change it, as ⌘Tab does: it is then checked again.
+ */
+async function pasteOver(
+  selection: ReplacedSelection,
+  text: string,
+  sourceApp: string,
+  deps: CaptureDependencies,
+): Promise<GiveBack> {
+  for (let left = PASTE_ATTEMPTS; ; left -= 1) {
+    try {
+      return await checkThenPaste(selection, text, sourceApp, deps);
+    } catch (error) {
+      if (left === 1 || !(error instanceof DisturbedError)) throw error;
+    }
+  }
+}
+
+/**
+ * Order matters: reactivate, CONFIRM the switch, check that `selection` is
+ * still what is selected there, and only then write and paste (§5.2).
+ */
+async function checkThenPaste(
+  selection: ReplacedSelection,
+  text: string,
+  sourceApp: string,
+  deps: CaptureDependencies,
+): Promise<GiveBack> {
+  const { clipboard } = deps;
+  const wait = deps.wait ?? defaultWait;
+
+  if (!(await deps.activateApp(sourceApp))) {
+    throw new NothingTypedError(t("main.replaceSourceInactive"));
+  }
+  const activatedAt = Date.now();
+  // Laisser la fenêtre devenir vraiment active avant de frapper.
+  await wait(deps.activateSettleMs ?? ACTIVATE_SETTLE_MS);
+
   const saved = clipboard.snapshot();
+  const seenAt = await lastSeen(selection, deps, saved, activatedAt);
+  if (seenAt === null) throw new NothingTypedError(t("main.selectionChanged"));
 
   if (!(await writeClipboard(clipboard, text, wait))) {
-    return { applied: false, reason: t("main.clipboardBusy") };
+    throw new NothingTypedError(t("main.clipboardBusy"));
   }
-
-  const restored = await deps.activateApp(sourceApp);
-  if (!restored) {
-    return { applied: false, reason: t("main.replaceSourceInactive") };
+  const formats = clipboard.availableFormats().join();
+  // Ne rendre le presse-papiers que s'il porte encore notre texte, et rien
+  // d'autre : entre-temps l'utilisateur a pu copier autre chose, ou ce même
+  // texte dans l'application, et le lui écraser serait pire que de laisser le
+  // résultat en place.
+  const giveBackClipboard: GiveBack = async () => {
+    if (clipboard.readText() !== text) return;
+    if (clipboard.availableFormats().join() === formats) await giveBack(clipboard, saved, wait);
+  };
+  try {
+    await deps.sendKeystroke("v", seenAt);
+  } catch (error) {
+    await giveBackClipboard();
+    throw error;
   }
+  return giveBackClipboard;
+}
 
-  // Laisser la fenêtre devenir vraiment active avant de frapper.
-  await wait(activateSettleMs);
-  await deps.sendKeystroke("v");
-  await wait(pasteSettleMs);
-
-  // Ne rendre le presse-papiers que s'il porte encore notre texte : entre-temps
-  // l'utilisateur a pu copier autre chose, et le lui écraser serait pire que de
-  // laisser le résultat en place.
-  if (clipboard.readText() === text) {
-    await giveBack(clipboard, saved, wait);
+/**
+ * When what the capture saw was last seen selected, or `null` when something
+ * else is.
+ *
+ * The rewrite takes seconds. Someone may have opened another conversation
+ * meanwhile, another window of the same application, or selected something
+ * else: the result replaced that instead. Read the way the capture did it,
+ * then by a copy when the answer differs. Where a copy could do harm
+ * (`copiesToCheck`), an application that never exposed its selection cannot be
+ * checked, and gets the paste.
+ */
+async function lastSeen(
+  before: ReplacedSelection,
+  deps: CaptureDependencies,
+  saved: ClipboardSnapshot,
+  activatedAt: number,
+): Promise<number | null> {
+  const isSame = (now: string): boolean => withoutSpacing(now) === withoutSpacing(before.text);
+  if (before.exposed || !deps.copiesToCheck) {
+    const now = await readDirectly(deps.readSelection);
+    if (now !== null && isSame(now)) return activatedAt;
+    if (!deps.copiesToCheck) return now === null && !before.exposed ? activatedAt : null;
   }
+  const { text, typedAt } = await copySelection(deps, saved, activatedAt);
+  return isSame(text ?? "") ? typedAt : null;
+}
 
-  if (captured !== undefined && captured !== text && (await stillSelected(captured, deps, wait))) {
-    return { applied: false, reason: t("main.replaceNotEditable") };
-  }
-  return { applied: true };
+/** The two ways to read a text do not always agree on its spaces and images. */
+function withoutSpacing(text: string): string {
+  return withoutImages(text).replace(/\s+/g, "");
 }
 
 /**
@@ -302,10 +427,9 @@ export async function replaceSelection(
  *
  * A web page, a PDF or a received message ignores ⌘V without a word: the
  * result was lost, and the replacement announced as done. Read twice, because
- * a long text can take a while to appear. An application that does not expose
- * its selection leaves the question open, and the paste counts as done.
+ * a long text can take a while to appear.
  */
-async function stillSelected(
+async function remainsSelected(
   captured: string,
   deps: CaptureDependencies,
   wait: (ms: number) => Promise<void>,
@@ -319,7 +443,7 @@ async function stillSelected(
   return await isThere();
 }
 
-async function waitForClipboardChange(
+async function waitForCopy(
   clipboard: CaptureClipboard,
   wait: (ms: number) => Promise<void>,
   timeoutMs: number,
@@ -329,7 +453,9 @@ async function waitForClipboardChange(
   while (Date.now() < deadline) {
     const current = clipboard.readText();
     if (current !== SENTINEL && current !== "") {
-      return current;
+      // The formats of one copy are written one after the other.
+      await wait(pollIntervalMs);
+      return clipboard.copiedWithoutSelection() ? null : current;
     }
     await wait(pollIntervalMs);
   }

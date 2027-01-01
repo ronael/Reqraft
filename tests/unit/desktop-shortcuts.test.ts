@@ -33,6 +33,7 @@ const handlers = {
   onInput: () => undefined,
   onPopover: () => undefined,
   onReplace: () => undefined,
+  onChoose: () => undefined,
 };
 
 /**
@@ -72,6 +73,7 @@ describe("registerShortcuts (DESKTOP.md §5.5)", () => {
       "Command+Control+N",
       "Command+Control+O",
       "Command+Control+Shift+R",
+      "Command+Control+Alt+R",
     );
 
     const resolution = registerShortcuts(register, handlers, undefined, undefined, "darwin");
@@ -81,6 +83,7 @@ describe("registerShortcuts (DESKTOP.md §5.5)", () => {
       { accelerator: "Command+Control+N", label: "⌘⌃N", intent: "input" },
       { accelerator: "Command+Control+O", label: "⌘⌃O", intent: "popover" },
       { accelerator: "Command+Control+Shift+R", label: "⌘⌃⇧R", intent: "replace" },
+      { accelerator: "Command+Control+Alt+R", label: "⌘⌃⌥R", intent: "choose" },
     ]);
     expect(resolution.rejected).toEqual([]);
     expect(resolution.conflicts).toEqual([]);
@@ -94,6 +97,7 @@ describe("registerShortcuts (DESKTOP.md §5.5)", () => {
       "Command+Control+K",
       "Command+Control+T",
       "Command+Control+Shift+J",
+      "Command+Control+Alt+J",
     );
 
     const resolution = registerShortcuts(register, handlers, undefined, undefined, "darwin");
@@ -103,12 +107,14 @@ describe("registerShortcuts (DESKTOP.md §5.5)", () => {
       "Command+Control+N",
       "Command+Control+O",
       "Command+Control+Shift+R",
+      "Command+Control+Alt+R",
     ]);
     expect(resolution.registered.map((entry) => entry.accelerator)).toEqual([
       "Command+Control+J",
       "Command+Control+K",
       "Command+Control+T",
       "Command+Control+Shift+J",
+      "Command+Control+Alt+J",
     ]);
   });
 
@@ -118,6 +124,7 @@ describe("registerShortcuts (DESKTOP.md §5.5)", () => {
       "CommandOrControl+Alt+N",
       "CommandOrControl+Alt+O",
       "CommandOrControl+Alt+Shift+R",
+      "CommandOrControl+Alt+C",
     );
 
     const resolution = registerShortcuts(register, handlers, undefined, undefined, platform);
@@ -131,6 +138,7 @@ describe("registerShortcuts (DESKTOP.md §5.5)", () => {
         label: "Ctrl+Alt+Shift+R",
         intent: "replace",
       },
+      { accelerator: "CommandOrControl+Alt+C", label: "Ctrl+Alt+C", intent: "choose" },
     ]);
   });
 
@@ -175,6 +183,7 @@ describe("registerShortcuts (DESKTOP.md §5.5)", () => {
       { accelerator: "Command+Control+N", label: "⌘⌃N", intent: "input" },
       { accelerator: "Command+Control+O", label: "⌘⌃O", intent: "popover" },
       { accelerator: "Command+Control+Shift+R", label: "⌘⌃⇧R", intent: "replace" },
+      { accelerator: "Command+Control+Alt+R", label: "⌘⌃⌥R", intent: "choose" },
     ]);
     expect(journal).toHaveBeenCalledOnce();
   });
@@ -214,7 +223,7 @@ describe("replaceShortcuts", () => {
     expect(events.slice(0, 3)).toEqual(["resume", "unregister", "register:Command+Control+R"]);
     expect(events.at(-1)).toBe("suspend");
     expect(suspended).toBe(true);
-    expect(resolution.registered).toHaveLength(4);
+    expect(resolution.registered).toHaveLength(5);
   });
 
   it("un choix illisible venu des réglages retombe sur le repli au lieu de lever", () => {
@@ -241,7 +250,7 @@ describe("replaceShortcuts", () => {
     expect(resolution.registered.find((entry) => entry.intent === "input")?.accelerator).toBe(
       "CommandOrControl+Alt+N",
     );
-    expect(resolution.registered).toHaveLength(4);
+    expect(resolution.registered).toHaveLength(5);
     expect(suspended).toBe(true);
   });
 });
@@ -303,10 +312,7 @@ describe("raccourcis contestés et choix de l'utilisateur", () => {
     // Set rather than sorted list: what matters is that all intents are
     // covered, not the order the candidate list happened to produce.
     const intents = new Set(resolution.registered.map((entry) => entry.intent));
-    expect(intents.has("capture")).toBe(true);
-    expect(intents.has("input")).toBe(true);
-    expect(intents.has("popover")).toBe(true);
-    expect(intents.has("replace")).toBe(true);
+    expect(intents).toEqual(new Set(Object.keys(SHORTCUT_PRESETS)));
   });
 
   it.each(["darwin", "win32", "linux"] as const)(
@@ -404,11 +410,7 @@ describe("raccourcis contestés et choix de l'utilisateur", () => {
   });
 
   it("les choix proposés dans les réglages sont tous utilisables", () => {
-    for (const accelerator of [
-      ...SHORTCUT_PRESETS.capture,
-      ...SHORTCUT_PRESETS.input,
-      ...SHORTCUT_PRESETS.popover,
-    ]) {
+    for (const accelerator of Object.values(SHORTCUT_PRESETS).flat()) {
       expect(isUsableAccelerator(accelerator)).toBe(true);
     }
   });
@@ -475,14 +477,15 @@ describe("claviers AltGr sous Windows", () => {
       input: "CommandOrControl+Alt+K",
       popover: "CommandOrControl+Alt+T",
       replace: "CommandOrControl+Alt+Shift+R",
+      choose: "CommandOrControl+Alt+H",
     });
   });
 
   it("ne touche pas aux claviers sans AltGr", () => {
     setAltGrLetters({ plain: new Set(), shift: new Set() });
-    const premiers = shortcutCandidates("win32").slice(0, 4);
+    const premiers = shortcutCandidates("win32").slice(0, 5);
     expect(premiers.map((c) => c.accelerator)).toEqual(
-      PORTABLE_SHORTCUT_CANDIDATES.slice(0, 4).map((c) => c.accelerator),
+      PORTABLE_SHORTCUT_CANDIDATES.slice(0, 5).map((c) => c.accelerator),
     );
   });
 

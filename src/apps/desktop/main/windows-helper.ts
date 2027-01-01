@@ -34,8 +34,11 @@ interface Commands {
   source: { parameters: object; result: WindowsSource | null };
   /** Null when the application does not expose its selection within `limit`. */
   selection: { parameters: { limit: number }; result: string | null };
-  /** Virtual key codes: one key pressed while another is held. */
-  press: { parameters: { held: number; pressed: number }; result: null };
+  /**
+   * Virtual key codes: one key pressed while another is held. False when
+   * nothing was pressed, because a key of the shortcut stayed down.
+   */
+  press: { parameters: { held: number; pressed: number }; result: boolean };
   /** Whether the window is in front again within `limit`. */
   activate: { parameters: { window: number; process: number; limit: number }; result: boolean };
 }

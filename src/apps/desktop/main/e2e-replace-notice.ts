@@ -141,7 +141,7 @@ export async function runReplaceNoticeScenario(
   await settle();
   measures.push(await measure(targets, "pending"));
 
-  targets.controller.done();
+  targets.controller.done(true);
   await settle();
   measures.push(await measure(targets, "done"));
 

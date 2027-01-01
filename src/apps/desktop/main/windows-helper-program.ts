@@ -109,14 +109,20 @@ public static class ReqraftHelper
     /// <summary>
     /// The shortcut's keys may still be down, and Alt too when Enter accepts a
     /// result during the comparison. Shift, Ctrl, Alt and both Windows keys have
-    /// to be up, or 600 ms gone: Ctrl+C and Ctrl+V would otherwise arrive as
-    /// Ctrl+Alt+C and Ctrl+Alt+V, which type a character on many layouts.
+    /// to be up: Ctrl+C and Ctrl+V would otherwise arrive as Ctrl+Alt+C and
+    /// Ctrl+Alt+V, which type a character on many layouts. False when one of
+    /// them is still down after two seconds.
     /// </summary>
-    private static void WaitForShortcutKeys()
+    private static bool WaitForShortcutKeys()
     {
         var keys = new[] { 0x10, 0x11, 0x12, 0x5B, 0x5C };
         var waited = Stopwatch.StartNew();
-        while (Array.Exists(keys, IsDown) && waited.ElapsedMilliseconds < 600) Thread.Sleep(10);
+        while (Array.Exists(keys, IsDown))
+        {
+            if (waited.ElapsedMilliseconds >= 2000) return false;
+            Thread.Sleep(10);
+        }
+        return true;
     }
 
     private static bool IsDown(int key)
@@ -153,10 +159,13 @@ public static class ReqraftHelper
         return text.ToString();
     }
 
-    /// <summary>In one go: a key typed at the same moment cannot slip in between.</summary>
+    /// <summary>
+    /// In one go: a key typed at the same moment cannot slip in between. False
+    /// when nothing was pressed, because a key of the shortcut is still down.
+    /// </summary>
     private static object Press(Request request)
     {
-        WaitForShortcutKeys();
+        if (!WaitForShortcutKeys()) return false;
         var held = (ushort)request.Number("held");
         var pressed = (ushort)request.Number("pressed");
         var keys = new[]
@@ -168,7 +177,7 @@ public static class ReqraftHelper
         };
         // Windows explains the refusal in the user's language.
         if (Send(keys) != keys.Length) throw new Win32Exception();
-        return null;
+        return true;
     }
 
     private static Native.INPUT Key(ushort code, uint flags)

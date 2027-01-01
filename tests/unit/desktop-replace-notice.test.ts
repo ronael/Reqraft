@@ -77,7 +77,7 @@ describe("ReplaceNotice : le déroulé", () => {
     const notice = new ReplaceNotice(surface);
 
     notice.pending(CAPSULE, "Notes");
-    notice.done();
+    notice.done(true);
     expect(events).toEqual(["show", "pending", "done:Notes"]);
 
     vi.advanceTimersByTime(REPLACE_NOTICE_READING_MS);
@@ -97,12 +97,12 @@ describe("ReplaceNotice : le déroulé", () => {
 
     for (const app of ["Notes", "WindowsTerminal"]) {
       notice.pending(CAPSULE, app);
-      notice.done();
+      notice.done(app === "Notes");
     }
 
     expect(sent.filter(({ phase }) => phase === "done")).toEqual([
-      { phase: "done", app: "Notes", terminal: false },
-      { phase: "done", app: "WindowsTerminal", terminal: true },
+      { phase: "done", app: "Notes", confirmed: true, terminal: false },
+      { phase: "done", app: "WindowsTerminal", confirmed: false, terminal: true },
     ]);
   });
 
@@ -112,7 +112,7 @@ describe("ReplaceNotice : le déroulé", () => {
     notice.pending(CAPSULE, "Notes");
     notice.dismiss();
     // Une confirmation qui arriverait après coup n'annonce rien.
-    notice.done();
+    notice.done(true);
     vi.runAllTimers();
 
     expect(events).toEqual(["show", "pending", "leaving", "hide"]);
@@ -124,7 +124,7 @@ describe("ReplaceNotice : le déroulé", () => {
     notice.dismiss();
 
     notice.pending(CAPSULE, "Mail");
-    notice.done();
+    notice.done(true);
     vi.advanceTimersByTime(REPLACE_NOTICE_FADE_MS + 100);
 
     expect(events).toEqual(["show", "pending", "leaving", "show", "pending", "done:Mail"]);
@@ -134,7 +134,7 @@ describe("ReplaceNotice : le déroulé", () => {
     const notice = new ReplaceNotice(surface);
 
     notice.pending(null, "Notes");
-    notice.done();
+    notice.done(true);
     vi.runAllTimers();
 
     expect(events).toEqual([]);
