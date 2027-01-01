@@ -1,4 +1,3 @@
-import { RequestCancelledError, RequestTimeoutError } from "@/core/errors.js";
 import type { ProviderAdapter, TokenUsage } from "@/core/types.js";
 import { estimateCost } from "@/models/pricing.js";
 import { ProviderError } from "@/providers/errors.js";
@@ -8,9 +7,13 @@ import type { UsageOutcome } from "./record.js";
 interface SentRequest {
   at: Date;
   durationMs: number;
-  usage?: TokenUsage;
-  /** The answer had begun, and its end never came. */
-  isCut?: boolean;
+  /** What its provider counted: absent when no answer came, or not to its end. */
+  usage: TokenUsage | undefined;
+  /**
+   * It was stopped, or its answer was lost: the provider may charge what it had
+   * written, and never says how much.
+   */
+  isCut: boolean;
 }
 
 export interface RequestMeter {
@@ -18,7 +21,7 @@ export interface RequestMeter {
   provider: ProviderAdapter;
   /** The request it sent, if it came to that. */
   sent(): SentRequest | undefined;
-  /** What that request cost, when it can be known. */
+  /** What that request cost: undefined when nobody can tell. */
   costUsd(): number | undefined;
 }
 
@@ -41,21 +44,24 @@ export function meterRequest(
       validateConfiguration: () => provider.validateConfiguration(),
       generate: async (options) => {
         const at = new Date();
-        let hasBegun = false;
+        const start = performance.now();
+        // `as boolean`: it changes in `onDelta`, which the compiler does not follow.
+        let hasBegun = false as boolean;
         const onDelta = (chunk: string): void => {
           hasBegun = true;
           options.onDelta?.(chunk);
         };
-        const finish = (end: Pick<SentRequest, "usage" | "isCut">): void => {
-          sent = { at, durationMs: Date.now() - at.getTime(), ...end };
+        const finish = (usage: TokenUsage | undefined, isCut: boolean): void => {
+          sent = { at, durationMs: Math.round(performance.now() - start), usage, isCut };
         };
         try {
           const response = await provider.generate({ ...options, onDelta });
-          finish({ usage: response.usage });
+          finish(response.usage ?? {}, false);
           return response;
         } catch (error) {
-          const usage = error instanceof ProviderError ? error.usage : undefined;
-          finish({ usage, isCut: hasBegun });
+          const failure = error instanceof ProviderError ? error : undefined;
+          const isStopped = options.signal?.aborted === true;
+          finish(failure?.usage, isStopped || hasBegun || failure?.isAnswerLost === true);
           throw error;
         }
       },
@@ -65,19 +71,17 @@ export function meterRequest(
       if (sent === undefined) return undefined;
       // Whoever owns the machine pays no one for the request.
       if (provider.local === true) return 0;
-      const { at, usage } = sent;
-      return (
-        usage && estimateCost({ provider: request.providerId, model: request.model, usage, at })
-      );
+      const { at, usage, isCut } = sent;
+      if (usage !== undefined) {
+        return estimateCost({ provider: request.providerId, model: request.model, usage, at });
+      }
+      // A provider does not charge for a request it refused, or never had.
+      return isCut ? undefined : 0;
     },
   };
 }
 
 /** How a request ended that gave no result. */
-export function outcomeOf(error: unknown, sent: SentRequest | undefined): UsageOutcome {
-  const isInterrupted =
-    error instanceof RequestCancelledError ||
-    error instanceof RequestTimeoutError ||
-    sent?.isCut === true;
-  return isInterrupted ? "interrupted" : "failed";
+export function outcomeOf(sent: SentRequest | undefined): UsageOutcome {
+  return sent?.isCut ? "interrupted" : "failed";
 }

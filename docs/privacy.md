@@ -20,7 +20,7 @@ Il y a un fichier par mois, `usage/AAAA-MM.jsonl`, dans le dossier de `config.js
 - « Ne pas garder », dans Réglages › Coûts, arrête la trace, dans le terminal aussi ; `rp config set usageLog false` fait la même chose. La configuration d'un projet ne peut pas changer ce choix ;
 - « Tout effacer », au même endroit, supprime les fichiers de tous les mois.
 
-Le coût est une estimation : Reqraft multiplie les tokens annoncés par le provider par ses prix publics, relevés à la date que l'onglet affiche. Il ne demande rien à votre compte.
+Le coût est une estimation : Reqraft multiplie les tokens annoncés par le provider par ses prix publics, relevés à la date que l'onglet affiche. Il ne demande rien à votre compte. L'essai de connexion de `rp init`, une requête de quelques tokens, n'entre pas dans la trace.
 
 ## Détection des secrets
 

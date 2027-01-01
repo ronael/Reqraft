@@ -58,9 +58,7 @@ function DayRequests(
       <summary className="costs-day-head">
         <ChevronRight size={14} aria-hidden />
         <span className="settings-row-title costs-day-name">{format.day(day.date)}</span>
-        <span className="costs-day-count">
-          {format.count("settings.costs.requests", day.requests)}
-        </span>
+        <span className="costs-day-count">{format.requests(day)}</span>
         <CostAmount dollars={day.costUsd} write={format.sum} />
       </summary>
       {isOpen && (
@@ -121,16 +119,9 @@ function RequestRow(props: Readonly<{ request: Request; profile: string }>): Rea
         </span>
         <span className="settings-row-detail">{details.join(" · ")}</span>
       </span>
-      <RequestCost request={request} />
+      <CostAmount dollars={request.costUsd} write={format.request} />
     </li>
   );
-}
-
-/** A refused request costs nothing: a dash, where the others can say « unknown ». */
-function RequestCost({ request }: Readonly<{ request: Request }>): React.JSX.Element {
-  const format = useCostFormat();
-  const isRefused = request.outcome === "failed" && request.costUsd === undefined;
-  return <CostAmount dollars={request.costUsd} write={isRefused ? () => "—" : format.request} />;
 }
 
 function Badge({ children }: Readonly<{ children: string }>): React.JSX.Element {

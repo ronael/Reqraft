@@ -38,12 +38,14 @@ describe("the summary of a month", () => {
       request({ ...UNKNOWN, outcome: "interrupted" }),
       request({ provider: "openai-compatible", model: "my-gateway", costUsd: undefined }),
       // Refused by the provider, which charges nothing for it.
-      request({ ...UNKNOWN, outcome: "failed" }),
+      request({ ...UNKNOWN, outcome: "failed", costUsd: 0 }),
+      // Answered, without a text and by a model whose price is not known.
+      request({ model: "claude-haiku-9", outcome: "failed", costUsd: undefined }),
       // Answered by the person's own machine.
       request({ provider: "openai-compatible", model: "qwen3:8b", costUsd: 0 }),
     ]);
 
-    expect(total).toMatchObject({ requests: 5, costUsd: 0.25, unpriced: 2 });
+    expect(total).toMatchObject({ requests: 6, costUsd: 0.25, unpriced: 3 });
   });
 
   it("tells a cost nobody knows from nothing to pay", () => {
@@ -51,7 +53,6 @@ describe("the summary of a month", () => {
       summarizeUsage([record]).total.costUsd;
 
     expect(costOf(request({ ...UNKNOWN, outcome: "interrupted" }))).toBeUndefined();
-    expect(costOf(request({ ...UNKNOWN, outcome: "failed" }))).toBe(0);
     expect(costOf(request({ costUsd: 0 }))).toBe(0);
   });
 

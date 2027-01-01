@@ -1,5 +1,6 @@
 import { appendFile, mkdir, readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
+import { loadUserConfig } from "@/config/loader.js";
 import { getUsageDir } from "@/config/paths.js";
 import { estimateCost } from "@/models/pricing.js";
 import { monthOf, USAGE_MONTH, UsageRecordSchema, type UsageRecord } from "./record.js";
@@ -17,13 +18,19 @@ function fileOf(month: string): string {
 }
 
 /**
- * Adds a request. It never fails: the answer is there, and a full disk must not
- * take it away for a line of accounts.
+ * Adds a request, unless the person turned the log off. Their setting is read
+ * again each time: the terminal interface can have been open since before.
+ *
+ * It never fails: the answer is there, and a full disk must not take it away
+ * for a line of accounts.
  */
 export async function recordUsage(record: UsageRecord): Promise<void> {
   try {
+    const { usageLog } = await loadUserConfig();
+    if (!usageLog) return;
     await mkdir(getUsageDir(), { recursive: true, mode: 0o700 });
-    await appendFile(fileOf(monthOf(record.at)), `${JSON.stringify(record)}\n`, { mode: 0o600 });
+    // The line break first: after a line cut short, this one still has its own.
+    await appendFile(fileOf(monthOf(record.at)), `\n${JSON.stringify(record)}`, { mode: 0o600 });
   } catch {
     // Nothing to tell the person: what they asked for is done.
   }

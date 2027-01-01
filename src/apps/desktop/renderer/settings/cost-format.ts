@@ -1,5 +1,8 @@
 import { useMemo } from "react";
+import type { DesktopUsage } from "@/apps/desktop/shared/ipc-contract.js";
 import { useLocale, useT, type Translate, type UiLocale } from "../shared/i18n.js";
+
+type Totals = Pick<DesktopUsage["summary"]["total"], "requests" | "costUsd" | "unpriced">;
 
 /** How the Costs tab writes its amounts, its counts and its dates. */
 export interface CostFormat {
@@ -10,6 +13,8 @@ export interface CostFormat {
   number: (value: number) => string;
   /** « 1 request », « 12 requests »: the plural is the same key with `Plural`. */
   count: (key: string, count: number) => string;
+  /** « 12 requests », and how many of them the amount beside it leaves out. */
+  requests: (totals: Totals) => string;
   seconds: (milliseconds: number) => string;
   /** `2027-01` → January 2027 */
   month: (month: string) => string;
@@ -51,18 +56,25 @@ export function costFormat(locale: UiLocale, t: Translate): CostFormat {
     return locale === "fr" ? written.replace(/(?<!\d)1 (?=\p{L})/u, "1er ") : written;
   };
 
+  const count = (key: string, value: number): string =>
+    t(plural.select(value) === "one" ? key : `${key}Plural`, { count: number(value) });
+
   return {
     sum: (amount) => cost(amount, 2, amount !== undefined && amount < CENT ? 4 : 2),
     request: (amount) => cost(amount, 4, 4),
     number: (value) => number(value),
-    count: (key, count) =>
-      t(plural.select(count) === "one" ? key : `${key}Plural`, { count: number(count) }),
+    count,
+    requests: ({ requests, costUsd, unpriced }) => {
+      const sent = count("settings.costs.requests", requests);
+      const isPartial = costUsd !== undefined && unpriced > 0;
+      return isPartial ? `${sent}, ${count("settings.costs.unpriced", unpriced)}` : sent;
+    },
     seconds: (milliseconds) => `${number(milliseconds / 1000, { maximumFractionDigits: 1 })} s`,
     month: (month) => day(`${month}-01`, { month: "long", year: "numeric" }),
     day: (date) => day(date, { weekday: "long", day: "numeric", month: "long" }),
     shortDay: (date) => day(date, { day: "numeric", month: "short" }),
     date: (date) => day(date, { dateStyle: "long" }),
-    time: (timestamp) => day(timestamp, { hour: "numeric", minute: "2-digit" }),
+    time: (timestamp) => day(timestamp, { timeStyle: "short" }),
   };
 }
 

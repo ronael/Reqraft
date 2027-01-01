@@ -2,7 +2,8 @@ import { appendFile, mkdir, readdir, rm, stat, writeFile } from "node:fs/promise
 import path from "node:path";
 import process from "node:process";
 import { afterEach, describe, expect, it } from "vitest";
-import { getUsageDir } from "@/config/paths.js";
+import { DEFAULT_CONFIG, saveConfig } from "@/config/loader.js";
+import { getConfigPath, getUsageDir } from "@/config/paths.js";
 import { clearUsage, listUsageMonths, readUsage, recordUsage } from "@/usage/log.js";
 import { localTimestamp, type UsageRecord } from "@/usage/record.js";
 
@@ -22,6 +23,7 @@ const RECORD: UsageRecord = {
 
 afterEach(async () => {
   await rm(getUsageDir(), { recursive: true, force: true });
+  await rm(getConfigPath(), { force: true });
 });
 
 describe("the usage log", () => {
@@ -53,9 +55,21 @@ describe("the usage log", () => {
   it("leaves out a broken line, and only that one", async () => {
     await recordUsage(RECORD);
     const file = path.join(getUsageDir(), "2027-01.jsonl");
-    await appendFile(file, '{"at":"2027-01-14T10:\n{"at":"hier"}\n\n');
+    // Edited by hand, then cut by a power failure: the last one has no line break.
+    await appendFile(file, '\n{"at":"hier"}\n\n{"at":"2027-01-14T10:');
     await recordUsage(RECORD);
 
+    expect(await readUsage("2027-01")).toEqual([RECORD, RECORD]);
+  });
+
+  it("stops as soon as the person turns it off, whatever the run was started with", async () => {
+    await recordUsage(RECORD);
+    await saveConfig({ ...DEFAULT_CONFIG, usageLog: false });
+    await recordUsage(RECORD);
+    expect(await readUsage("2027-01")).toEqual([RECORD]);
+
+    await saveConfig({ ...DEFAULT_CONFIG, usageLog: true });
+    await recordUsage(RECORD);
     expect(await readUsage("2027-01")).toEqual([RECORD, RECORD]);
   });
 

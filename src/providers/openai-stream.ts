@@ -1,14 +1,17 @@
 import type { ProviderResponse, TokenUsage } from "@/core/types.js";
 import { emptyAnswerError, raiseAnswerError, requestFailedError } from "./errors.js";
-import { answerText, parseProviderJson } from "./http.js";
+import { answerText, parseProviderJson, tokenCount } from "./http.js";
 import { parseDataLine, streamLines } from "./sse.js";
 
 /** Sentinel closing an OpenAI-compatible stream. */
 const DONE = "[DONE]";
 
-/** What the `usage` of an answer says of the provider's cache. */
-interface CacheUsage {
-  prompt_tokens_details?: { cached_tokens?: number; cache_write_tokens?: number } | null;
+/** What an answer says it used. Any of it can be missing, or `null`. */
+export interface ReportedUsage {
+  prompt_tokens?: unknown;
+  completion_tokens?: unknown;
+  prompt_tokens_details?: { cached_tokens?: unknown; cache_write_tokens?: unknown } | null;
+  completion_tokens_details?: { reasoning_tokens?: unknown } | null;
 }
 
 interface ChatCompletionChunk {
@@ -19,11 +22,7 @@ interface ChatCompletionChunk {
     message?: { content?: unknown };
     finish_reason?: string | null;
   }[];
-  usage?: CacheUsage & {
-    prompt_tokens?: number;
-    completion_tokens?: number;
-    completion_tokens_details?: { reasoning_tokens?: number };
-  };
+  usage?: ReportedUsage | null;
 }
 
 /** Where an answer, or a chunk of one, says that it failed. */
@@ -47,16 +46,19 @@ export function assertNotFailed(providerName: string, answer: ReportedFailure): 
 }
 
 /**
- * The input tokens with a price of their own: OpenAI, DeepSeek and Mistral
- * report them in the same place, inside the total.
+ * The tokens of an answer, streamed or not. OpenAI, DeepSeek and Mistral report
+ * those with a price of their own in the same place, inside the total.
  */
-export function readCacheTokens(
-  usage: CacheUsage | undefined,
-): Pick<TokenUsage, "cachedInputTokens" | "cacheWriteTokens"> {
-  const details = usage?.prompt_tokens_details;
+export function readUsage(usage: ReportedUsage | null | undefined): TokenUsage {
+  const outputTokens = tokenCount(usage?.completion_tokens);
+  const reasoningTokens = tokenCount(usage?.completion_tokens_details?.reasoning_tokens);
   return {
-    cachedInputTokens: details?.cached_tokens,
-    cacheWriteTokens: details?.cache_write_tokens,
+    inputTokens: tokenCount(usage?.prompt_tokens),
+    cachedInputTokens: tokenCount(usage?.prompt_tokens_details?.cached_tokens),
+    cacheWriteTokens: tokenCount(usage?.prompt_tokens_details?.cache_write_tokens),
+    outputTokens,
+    reasoningTokens,
+    visibleOutputTokens: visibleTokens(outputTokens, reasoningTokens),
   };
 }
 
@@ -94,17 +96,7 @@ export function createChatCompletionAccumulator(providerName: string): ChatCompl
       const chunk = parseProviderJson(providerName, payload) as ChatCompletionChunk;
       assertNotFailed(providerName, chunk);
       model ??= chunk.model;
-      if (chunk.usage) {
-        const outputTokens = chunk.usage.completion_tokens;
-        const reasoningTokens = chunk.usage.completion_tokens_details?.reasoning_tokens;
-        usage = {
-          inputTokens: chunk.usage.prompt_tokens,
-          ...readCacheTokens(chunk.usage),
-          outputTokens,
-          reasoningTokens,
-          visibleOutputTokens: visibleTokens(outputTokens, reasoningTokens),
-        };
-      }
+      if (chunk.usage) usage = readUsage(chunk.usage);
 
       const choice = chunk.choices?.[0];
       if (choice?.finish_reason) {
@@ -121,7 +113,8 @@ export function createChatCompletionAccumulator(providerName: string): ChatCompl
     finish(requestedModel) {
       const interrupted = !closed && finishReason === undefined;
       if (!text && interrupted) {
-        throw requestFailedError(providerName);
+        // A page that is not the provider's names no model: nothing was lost.
+        throw requestFailedError(providerName, undefined, model !== undefined);
       }
       if (!text) {
         throw emptyAnswerError(

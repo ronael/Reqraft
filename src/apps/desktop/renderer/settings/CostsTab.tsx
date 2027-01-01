@@ -36,13 +36,14 @@ export function CostsTab(props: Readonly<CostsTabProps>): React.JSX.Element {
   const { onFailure } = props;
   const t = useT();
   const { value: usage, showRead } = useNewestValue<DesktopUsage | null>(null);
-  const [month, setMonth] = useState<string>();
+  // An object, new each time: a month that could not be read is read when asked again.
+  const [asked, setAsked] = useState<{ month?: string }>({});
   const [error, setError] = useState<string | null>(null);
 
   const read = useCallback(
-    async (asked: string | undefined) => {
+    async (month: string | undefined) => {
       try {
-        if (await showRead(window.reqraft.readUsage(asked))) setError(null);
+        if (await showRead(window.reqraft.readUsage(month))) setError(null);
       } catch (cause) {
         setError(ipcFailureMessage(cause));
       }
@@ -52,14 +53,14 @@ export function CostsTab(props: Readonly<CostsTabProps>): React.JSX.Element {
 
   useEffect(() => {
     const readMonth = (): void => {
-      void read(month);
+      void read(asked.month);
     };
     readMonth();
     window.addEventListener("focus", readMonth);
     return () => {
       window.removeEventListener("focus", readMonth);
     };
-  }, [month, read]);
+  }, [asked, read]);
 
   const erase = useCallback(async () => {
     onFailure(null);
@@ -68,37 +69,60 @@ export function CostsTab(props: Readonly<CostsTabProps>): React.JSX.Element {
     } catch (cause) {
       onFailure(ipcFailureMessage(cause));
     }
-    setMonth(undefined);
-    await read(undefined);
-  }, [onFailure, read]);
+    setAsked({});
+  }, [onFailure]);
 
-  const unread = error !== null && (
-    <InlineMessage tone="error" role="alert" className="settings-config-notice">
-      {error}
-    </InlineMessage>
-  );
-  if (usage === null) {
-    return unread || <p className="provider-empty">{t("settings.costs.loading")}</p>;
+  if (usage === null && error === null) {
+    return <p className="provider-empty">{t("settings.costs.loading")}</p>;
   }
 
-  const { days, models } = usage.summary;
   return (
     <>
-      {unread}
+      {error !== null && (
+        <InlineMessage tone="error" role="alert" className="settings-config-notice">
+          {error}
+        </InlineMessage>
+      )}
       {!props.isKept && (
         <InlineMessage tone="info" className="settings-config-notice">
           {t("settings.costs.off")}
         </InlineMessage>
       )}
-      <MonthSection usage={usage} isKept={props.isKept} onOpen={setMonth} />
-      {models.length > 0 && <ModelsSection models={models} providers={props.providers} />}
-      {days.length > 0 && <CostsRequests key={usage.month} days={days} />}
+      {usage !== null && (
+        <Month
+          usage={usage}
+          isKept={props.isKept}
+          providers={props.providers}
+          onOpen={(month) => {
+            setAsked({ month });
+          }}
+        />
+      )}
       <KeptSection
         isKept={props.isKept}
-        canErase={usage.months.length > 1 || days.length > 0}
+        // What cannot be read can still be erased.
+        canErase={usage === null || usage.months.length > 1 || usage.summary.days.length > 0}
         onKeepChange={props.onKeepChange}
         onErase={erase}
       />
+    </>
+  );
+}
+
+interface MonthProps {
+  usage: DesktopUsage;
+  isKept: boolean;
+  providers: readonly ProviderStatus[];
+  onOpen(month: string): void;
+}
+
+function Month({ usage, isKept, providers, onOpen }: Readonly<MonthProps>): React.JSX.Element {
+  const { days, models } = usage.summary;
+  return (
+    <>
+      <MonthSection usage={usage} isKept={isKept} onOpen={onOpen} />
+      {models.length > 0 && <ModelsSection models={models} providers={providers} />}
+      {days.length > 0 && <CostsRequests key={usage.month} days={days} />}
     </>
   );
 }
@@ -131,12 +155,7 @@ function MonthSection({ usage, isKept, onOpen }: Readonly<MonthSectionProps>): R
           <>
             <div className="costs-total">
               <strong>{format.sum(total.costUsd)}</strong>
-              <span>
-                {format.count("settings.costs.requests", total.requests)}
-                {total.costUsd !== undefined &&
-                  total.unpriced > 0 &&
-                  `, ${format.count("settings.costs.unpriced", total.unpriced)}`}
-              </span>
+              <span>{format.requests(total)}</span>
             </div>
             {/* A single day would be a single bar, as high as the total above it. */}
             {days.length > 1 && <CostsChart month={usage.month} days={days} />}
@@ -225,7 +244,7 @@ function ModelRow(
   const name = provider?.label ?? model.provider;
   const details = [
     name,
-    format.count("settings.costs.requests", model.requests),
+    format.requests(model),
     // None at all: every request stopped before its provider counted them.
     model.inputTokens + model.outputTokens > 0 &&
       t("settings.costs.tokens", {

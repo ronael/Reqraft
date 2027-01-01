@@ -31,7 +31,7 @@ export function CostsChart({ month, days }: Readonly<CostsChartProps>): React.JS
   const sizeOf = (day: Day): number => (isPriced ? (day.costUsd ?? 0) : day.requests);
   const highest = days.reduce((top, day) => (sizeOf(day) > sizeOf(top) ? day : top));
   const named = days.find((day) => day.date === pointed) ?? highest;
-  const requests = format.count("settings.costs.requests", named.requests);
+  const requests = format.requests(named);
 
   const length = daysIn(month);
   const calendar = dates(month, length);

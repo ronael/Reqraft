@@ -159,6 +159,11 @@ Une clé créée pour l'occasion, avec une limite de dépense, puis révoquée.
       retirer : Reqraft propose de réparer, sans rejouer la découverte.
 - [ ] Une clé fausse, un modèle qui n'existe pas, un réseau coupé et une génération
       interrompue donnent chacun un message clair, et la génération suivante marche.
+- [ ] Réglages › Coûts montre ces générations, celles de `reprompt` comprises. Le
+      coût du jour est proche de celui de la console du fournisseur, qui peut avoir
+      quelques heures de retard. Le fichier du mois, dans `%APPDATA%\rp\usage`, ne
+      contient ni le texte ni la clé. « Ne pas garder » arrête la trace, « Tout
+      effacer » la vide.
 - [ ] Ajouter, modifier et supprimer un fournisseur compatible OpenAI.
 - [ ] Profil, niveau, modèle, langue de sortie et délai choisis sont gardés après
       une relance.

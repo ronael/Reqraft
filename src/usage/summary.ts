@@ -6,8 +6,7 @@ export interface UsageTotals {
   costUsd: number | undefined;
   /**
    * Those that may have cost something nobody can tell: a model without a known
-   * price, or an answer that was interrupted. A request that failed is not one
-   * of them, providers do not charge for it.
+   * price, or an answer that was interrupted.
    */
   unpriced: number;
   inputTokens: number;
@@ -71,18 +70,14 @@ function addUp(records: readonly UsageRecord[]): UsageTotals {
   const sum = (amount: (record: UsageRecord) => number | undefined): number =>
     records.reduce((total, record) => total + (amount(record) ?? 0), 0);
 
-  const unpriced = records.filter(isUnpriced).length;
-  const isKnown = unpriced === 0 || records.some((record) => record.costUsd !== undefined);
+  const unpriced = records.filter((record) => record.costUsd === undefined).length;
+  const hasKnownCost = unpriced === 0 || unpriced < records.length;
 
   return {
     requests: records.length,
-    costUsd: isKnown ? sum((record) => record.costUsd) : undefined,
+    costUsd: hasKnownCost ? sum((record) => record.costUsd) : undefined,
     unpriced,
     inputTokens: sum((record) => record.inputTokens),
     outputTokens: sum((record) => record.outputTokens),
   };
-}
-
-function isUnpriced({ costUsd, outcome }: UsageRecord): boolean {
-  return costUsd === undefined && outcome !== "failed";
 }

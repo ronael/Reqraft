@@ -36,6 +36,8 @@ Provider adapters must not decide:
 
 ```ts
 interface ProviderAdapter {
+  /** Runs on hardware the person controls: nobody bills its requests. */
+  local?: boolean;
   generate(request: ProviderRequest): Promise<ProviderResponse>;
 }
 
@@ -43,6 +45,8 @@ interface ProviderResponse {
   text: string;
   usage?: {
     inputTokens?: number;
+    cachedInputTokens?: number;
+    cacheWriteTokens?: number;
     visibleOutputTokens?: number;
     reasoningTokens?: number;
     outputTokens?: number;
@@ -53,6 +57,26 @@ interface ProviderResponse {
   interrupted?: boolean;
 }
 ```
+
+## What A Request Used
+
+Settings › Costs and `rp --stats` compute a cost from `usage`, in one place:
+`src/models/pricing.ts`. An adapter only passes on what its provider counted:
+
+- `inputTokens` is everything that was sent, `cachedInputTokens` and
+  `cacheWriteTokens` included. OpenAI, DeepSeek and Mistral count that way, and
+  `readUsage` reads what they answer;
+- a count the provider does not give, or gives as `null`, stays absent, never
+  zero: an unknown cost must not read as free. `tokenCount` sees to it;
+- an answer without a text is billed too, so `emptyAnswerError` takes the usage
+  along;
+- so may be an answer lost once the provider had the request: the error then has
+  `isAnswerLost`, which `networkError` sets. Any other failure without a usage
+  counts as free;
+- `local` is set when the server runs on the person's computer or network
+  (`isLocalEndpoint`).
+
+A model offered in `src/models/presets.ts` needs its price in `pricing.ts`.
 
 ## Damaged Answers
 

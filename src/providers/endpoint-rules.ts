@@ -12,6 +12,11 @@ export function isEndpointId(value: string): boolean {
   return /^[a-z\d-]+$/.test(value);
 }
 
+/** An address in parts, or nothing. Node 20 has no `URL.parse`, which does the same. */
+export function parseAddress(value: string): URL | undefined {
+  return URL.canParse(value) ? new URL(value) : undefined;
+}
+
 /**
  * An address a request can be sent to.
  *
@@ -19,7 +24,7 @@ export function isEndpointId(value: string): boolean {
  * fail on the first request.
  */
 export function isEndpointAddress(value: string): boolean {
-  const protocol = URL.parse(value)?.protocol;
+  const protocol = parseAddress(value)?.protocol;
   return protocol === "http:" || protocol === "https:";
 }
 

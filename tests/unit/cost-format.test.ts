@@ -44,6 +44,7 @@ describe("the dates of the Costs tab", () => {
 
   it("keeps the hour and the day of the place a request was sent from", () => {
     expect(fr.time("2027-01-14T23:59:08-10:00")).toBe("23:59");
+    expect(fr.time("2027-01-14T08:00:00-10:00")).toBe("08:00");
     expect(plain(en.time("2027-01-14T00:05:00+13:00"))).toBe("12:05 AM");
   });
 });

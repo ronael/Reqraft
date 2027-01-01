@@ -233,10 +233,11 @@ describe("settingsNavIndicatorOffset", () => {
     expect(settingsNavIndicatorOffset("profiles")).toBe(0);
     expect(settingsNavIndicatorOffset("providers")).toBe(38);
     expect(settingsNavIndicatorOffset("models")).toBe(76);
-    expect(settingsNavIndicatorOffset("agents")).toBe(114);
-    expect(settingsNavIndicatorOffset("preferences")).toBe(152);
-    expect(settingsNavIndicatorOffset("updates")).toBe(190);
-    expect(settingsNavIndicatorOffset("diagnostic")).toBe(228);
+    expect(settingsNavIndicatorOffset("costs")).toBe(114);
+    expect(settingsNavIndicatorOffset("agents")).toBe(152);
+    expect(settingsNavIndicatorOffset("preferences")).toBe(190);
+    expect(settingsNavIndicatorOffset("updates")).toBe(228);
+    expect(settingsNavIndicatorOffset("diagnostic")).toBe(266);
   });
 });
 

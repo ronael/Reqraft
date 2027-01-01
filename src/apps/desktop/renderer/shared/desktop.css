@@ -5483,7 +5483,7 @@ kbd {
 .costs-day-head {
   display: grid;
   min-height: 44px;
-  grid-template-columns: 14px minmax(0, 1fr) auto minmax(84px, auto);
+  grid-template-columns: 14px max-content minmax(0, 1fr) minmax(84px, auto);
   align-items: center;
   gap: 10px;
   padding: 0 14px;
@@ -5516,6 +5516,7 @@ kbd {
 
 .costs-day-count {
   font-size: 11px;
+  text-align: right;
 }
 
 .costs-requests {

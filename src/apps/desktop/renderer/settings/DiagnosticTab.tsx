@@ -32,7 +32,7 @@ import {
  *
  * Le couple « Copier le rapport / Relancer » est monté dans l'en-tête de
  * section et non dans un pied : treize lignes plus un bloc d'action par échec
- * dépassent la fenêtre de 640 px, et une relance sous la ligne de flottaison
+ * dépassent la fenêtre, et une relance sous la ligne de flottaison
  * n'est pas une relance évidente.
  */
 

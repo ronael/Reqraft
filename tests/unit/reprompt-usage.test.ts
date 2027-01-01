@@ -1,8 +1,10 @@
+import { existsSync } from "node:fs";
 import { readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { executeReprompt, type ExecuteRepromptInput } from "@/application/reprompt.js";
-import { getUsageDir } from "@/config/paths.js";
+import { DEFAULT_CONFIG, saveConfig } from "@/config/loader.js";
+import { getConfigPath, getUsageDir } from "@/config/paths.js";
 import { ConfigSchema } from "@/config/schema.js";
 import { readUsage } from "@/usage/log.js";
 import type { UsageRecord } from "@/usage/record.js";
@@ -23,6 +25,7 @@ beforeEach(() => {
 afterEach(async () => {
   vi.unstubAllGlobals();
   await rm(getUsageDir(), { recursive: true, force: true });
+  await rm(getConfigPath(), { force: true });
 });
 
 function request(overrides: Partial<ExecuteRepromptInput> = {}): ExecuteRepromptInput {
@@ -51,6 +54,44 @@ function execute(
 
 function anthropicAnswer(text = JSON.stringify({ rewritten: REWRITTEN })): Response {
   return new Response(JSON.stringify({ content: [{ type: "text", text }], usage: USAGE }));
+}
+
+/** What Node's fetch throws when it has no answer, and why. */
+function unreachable(code: string): TypeError {
+  return new TypeError("fetch failed", { cause: Object.assign(new Error(code), { code }) });
+}
+
+function streamOf(...events: object[]): ReadableStream<Uint8Array> {
+  return streamThen((controller) => {
+    controller.close();
+  }, events);
+}
+
+/** An answer whose connection closes after these events. */
+function lostAfter(...events: object[]): ReadableStream<Uint8Array> {
+  return streamThen((controller) => {
+    controller.error(new TypeError("terminated"));
+  }, events);
+}
+
+function streamThen(
+  end: (controller: ReadableStreamDefaultController<Uint8Array>) => void,
+  events: readonly object[],
+): ReadableStream<Uint8Array> {
+  const waiting = [...events];
+  return new ReadableStream<Uint8Array>({
+    pull(controller) {
+      const event = waiting.shift();
+      if (event === undefined) end(controller);
+      else controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));
+    },
+  });
+}
+
+/** The provider may charge it, and never says how much. */
+function expectInterrupted(record: UsageRecord | undefined): void {
+  expect(record?.outcome).toBe("interrupted");
+  expect(record?.costUsd).toBeUndefined();
 }
 
 describe("what a rewrite leaves in the usage log", () => {
@@ -93,6 +134,18 @@ describe("what a rewrite leaves in the usage log", () => {
     expect(outcomes).toEqual(["done", "failed"]);
   });
 
+  it("measures the wait, even when the clock is set back meanwhile", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    fetchMock.mockImplementation(() => {
+      vi.setSystemTime(Date.now() - 3_600_000);
+      return Promise.resolve(anthropicAnswer());
+    });
+    await execute();
+    vi.useRealTimers();
+
+    expect(recordUsage.mock.calls[0]?.[0].durationMs).toBeGreaterThanOrEqual(0);
+  });
+
   it("has a cost for an answer that came back empty", async () => {
     fetchMock.mockResolvedValue(anthropicAnswer(""));
     await expect(execute()).rejects.toThrow();
@@ -100,13 +153,44 @@ describe("what a rewrite leaves in the usage log", () => {
     expect(recordUsage.mock.calls[0]?.[0]).toMatchObject({ outcome: "failed", costUsd: 0.0032 });
   });
 
-  it("has no cost when the provider refused the request", async () => {
-    fetchMock.mockResolvedValue(new Response("{}", { status: 401 }));
-    await expect(execute()).rejects.toThrow();
+  it("has an unknown cost for an empty answer whose price is not known", async () => {
+    fetchMock.mockResolvedValue(anthropicAnswer(""));
+    await expect(execute({ defaultModel: "claude-haiku-9" })).rejects.toThrow();
 
     const record = recordUsage.mock.calls[0]?.[0];
-    expect(record?.outcome).toBe("failed");
+    expect(record).toMatchObject({ outcome: "failed", inputTokens: 1_700, outputTokens: 300 });
     expect(record?.costUsd).toBeUndefined();
+  });
+
+  it.each([
+    ["the provider refused", () => Promise.resolve(new Response("{}", { status: 401 }))],
+    ["never reached it", () => Promise.reject(unreachable("ECONNREFUSED"))],
+  ])("costs nothing when %s the request", async (_why, answer) => {
+    fetchMock.mockImplementation(answer);
+    await expect(execute()).rejects.toThrow();
+
+    expect(recordUsage.mock.calls[0]?.[0]).toMatchObject({ outcome: "failed", costUsd: 0 });
+  });
+
+  it.each([
+    ["OpenAI", { providerId: "openai", defaultModel: "gpt-5.1" }],
+    ["Anthropic", {}],
+  ])("keeps the counts %s gives beside one it leaves null", async (_name, overrides) => {
+    const usage = {
+      prompt_tokens: 1_700,
+      completion_tokens: 300,
+      prompt_tokens_details: { cached_tokens: null },
+      completion_tokens_details: null,
+      input_tokens: 1_700,
+      output_tokens: null,
+    };
+    const choices = [{ message: { content: REWRITTEN }, finish_reason: "stop" }];
+    const content = [{ type: "text", text: REWRITTEN }];
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ choices, content, usage })));
+    await executeReprompt(request(overrides), { hydrateCredentials: () => Promise.resolve() });
+
+    const [file = ""] = await readdir(getUsageDir());
+    expect(await readUsage(file.slice(0, 7))).toMatchObject([{ inputTokens: 1_700 }]);
   });
 
   it("says that the request was interrupted, by the person or by the time limit", async () => {
@@ -122,36 +206,47 @@ describe("what a rewrite leaves in the usage log", () => {
     );
     const person = new AbortController();
     const cancelled = execute({ signal: person.signal });
+    await vi.waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledOnce();
+    });
     person.abort();
     await expect(cancelled).rejects.toThrow();
     await expect(execute({ timeoutMs: 20 })).rejects.toThrow();
 
-    const records = recordUsage.mock.calls.map(([record]) => record);
-    expect(records.map(({ outcome, costUsd }) => [outcome, costUsd])).toEqual([
-      ["interrupted", undefined],
-      ["interrupted", undefined],
-    ]);
+    expect(recordUsage).toHaveBeenCalledTimes(2);
+    for (const [record] of recordUsage.mock.calls) expectInterrupted(record);
   });
 
-  it("says so too of an answer whose connection was lost on its way", async () => {
-    const event = { type: "content_block_delta", delta: { type: "text_delta", text: "Écris" } };
-    let hasBegun = false;
-    const body = new ReadableStream<Uint8Array>({
-      pull(controller) {
-        if (hasBegun) controller.error(new TypeError("terminated"));
-        else controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));
-        hasBegun = true;
-      },
-    });
-    fetchMock.mockResolvedValue(new Response(body));
-    const onDelta = vi.fn();
-    await expect(execute({ stream: true, onDelta })).rejects.toThrow();
+  it("is nothing when the person stopped it before it left", async () => {
+    await expect(execute({ signal: AbortSignal.abort() })).rejects.toThrow();
 
-    expect(onDelta).toHaveBeenCalledWith("Écris");
-    const record = recordUsage.mock.calls[0]?.[0];
-    expect(record?.outcome).toBe("interrupted");
-    expect(record?.costUsd).toBeUndefined();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(recordUsage).not.toHaveBeenCalled();
   });
+
+  const START = { type: "message_start", message: { model: "claude-haiku-4-5" } };
+  const TEXT_DELTA = { type: "content_block_delta", delta: { type: "text_delta", text: "Écris" } };
+  it.each([
+    ["in the middle of its text", () => lostAfter(START, TEXT_DELTA)],
+    ["before its first word", () => lostAfter(START)],
+    ["before its first byte", () => lostAfter()],
+    ["at its end, cut short without a word", () => streamOf(START)],
+  ])("says so too of an answer lost %s", async (_when, answer) => {
+    fetchMock.mockResolvedValue(new Response(answer()));
+    await expect(execute({ stream: true })).rejects.toThrow();
+
+    expectInterrupted(recordUsage.mock.calls[0]?.[0]);
+  });
+
+  it.each(["UND_ERR_SOCKET", "UND_ERR_HEADERS_TIMEOUT"])(
+    "says so too when the provider had the request and never answered (%s)",
+    async (code) => {
+      fetchMock.mockRejectedValue(unreachable(code));
+      await expect(execute()).rejects.toThrow();
+
+      expectInterrupted(recordUsage.mock.calls[0]?.[0]);
+    },
+  );
 
   it("costs nothing on the person's own machine, even without a count of tokens", async () => {
     const config = ConfigSchema.parse({
@@ -170,10 +265,13 @@ describe("what a rewrite leaves in the usage log", () => {
   });
 
   it("is nothing once the person turned the log off, and the run still says its cost", async () => {
+    await saveConfig({ ...DEFAULT_CONFIG, usageLog: false });
     fetchMock.mockResolvedValue(anthropicAnswer());
-    const { result } = await execute({ config: ConfigSchema.parse({ usageLog: false }) });
+    const { result } = await executeReprompt(request(), {
+      hydrateCredentials: () => Promise.resolve(),
+    });
 
-    expect(recordUsage).not.toHaveBeenCalled();
+    expect(existsSync(getUsageDir())).toBe(false);
     expect(result.usage).toMatchObject({ estimatedCost: 0.0032 });
   });
 

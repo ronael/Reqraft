@@ -6,8 +6,7 @@ export type UsageOrigin = (typeof USAGE_ORIGINS)[number];
 
 /**
  * How it ended. `interrupted` covers the person's own stop, the time limit and
- * an answer whose connection was lost: each time the provider may charge what it
- * had written, and never says how much.
+ * an answer whose connection was lost.
  */
 export const USAGE_OUTCOMES = ["done", "failed", "interrupted"] as const;
 export type UsageOutcome = (typeof USAGE_OUTCOMES)[number];
@@ -37,7 +36,10 @@ export const UsageRecordSchema = z.object({
   cachedInputTokens: CountSchema.optional(),
   cacheWriteTokens: CountSchema.optional(),
   outputTokens: CountSchema.optional(),
-  /** Estimated with the prices of that day; absent when it cannot be known. */
+  /**
+   * Estimated with the prices of that day: zero when the provider refused the
+   * request, absent when nobody can tell.
+   */
   costUsd: CountSchema.optional(),
 });
 

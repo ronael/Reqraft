@@ -1,7 +1,7 @@
 import type { Config } from "@/config/schema.js";
 import { hydrateCredentials, isCredentialStored, type StoredKeyCheck } from "@/auth/credentials.js";
 import { rewrite, type EngineOptions } from "@/core/engine.js";
-import { ReqraftError } from "@/core/errors.js";
+import { ReqraftError, RequestCancelledError } from "@/core/errors.js";
 import { prepareRewriteOptions } from "@/core/rewrite-options.js";
 import type { FidelityMode, ProviderAdapter, RepromptLevel, RepromptResult } from "@/core/types.js";
 import { resolveProfile } from "@/profiles/registry.js";
@@ -131,6 +131,8 @@ export async function executeReprompt(
     config: input.config,
   });
   await requireConfiguration(providerId, provider, dependencies.isCredentialStored);
+  // Stopped while the keys were read: nothing was sent, and nothing will be.
+  if (input.signal?.aborted) throw new RequestCancelledError();
 
   const meter = meterRequest(provider, { providerId, model });
   let outcome: UsageOutcome = "done";
@@ -155,7 +157,7 @@ export async function executeReprompt(
     );
     return { result: withCost(result, meter.costUsd()), detectedProfile: detected };
   } catch (error) {
-    outcome = outcomeOf(error, meter.sent());
+    outcome = outcomeOf(meter.sent());
     throw error;
   } finally {
     const record = usageRecord({ input, providerId, model, meter, outcome });
@@ -180,14 +182,13 @@ interface FinishedRequest {
 }
 
 /**
- * What the log keeps of a request: nothing when none was sent, when the person
- * turned the log off, or for the test provider, which nobody pays.
+ * What the log keeps of a request: nothing when none was sent, or for the test
+ * provider, which nobody pays.
  */
 function usageRecord(finished: FinishedRequest): UsageRecord | undefined {
   const { input, providerId, model, meter, outcome } = finished;
   const sent = meter.sent();
-  if (sent === undefined || input.config?.usageLog === false) return undefined;
-  if (getProviderDefinition(providerId).isTest) return undefined;
+  if (sent === undefined || getProviderDefinition(providerId).isTest) return undefined;
 
   return {
     at: localTimestamp(sent.at),

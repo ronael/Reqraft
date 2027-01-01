@@ -20,6 +20,7 @@ import type {
 } from "@/apps/desktop/shared/ipc-contract.js";
 import { mainLocale, t as desktopT } from "./i18n.js";
 import { describeDesktopRunError } from "./provider-advice.js";
+import { finishBeforeQuit } from "./quit.js";
 
 /** Minimal slice of `WebContents`, injected so the service stays testable. */
 export interface RunEventSender {
@@ -114,7 +115,8 @@ export class RepromptService {
     const { profile } = resolveProfile(profileId);
 
     this.schedule(() => {
-      void this.execute(runId, request, sender, controller, config);
+      // Stopped as the application leaves, it still has its line to write in the usage log.
+      finishBeforeQuit(this.execute(runId, request, sender, controller, config));
     });
     return {
       runId,
@@ -178,6 +180,11 @@ export class RepromptService {
   stop(sender: RunEventSender): void {
     const runId = this.latestRuns.get(sender);
     if (runId !== undefined) this.cancel(runId);
+  }
+
+  /** The application leaves: no window is left to receive anything. */
+  stopAll(): void {
+    for (const controller of this.controllers.values()) controller.abort();
   }
 
   /**

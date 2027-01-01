@@ -126,13 +126,13 @@ describe("Settings › Costs", () => {
   });
 
   it("tells a refused request from one that was stopped and may be charged", async () => {
-    const without = { inputTokens: undefined, outputTokens: undefined, costUsd: undefined };
+    const without = { ...REQUEST, inputTokens: undefined, outputTokens: undefined };
     open({
       readUsage: () =>
         Promise.resolve(
           usageOf([
-            { ...REQUEST, ...without, outcome: "failed" },
-            { ...REQUEST, ...without, outcome: "interrupted" },
+            { ...without, outcome: "failed", costUsd: 0 },
+            { ...without, outcome: "interrupted", costUsd: undefined },
           ]),
         ),
     });
@@ -142,11 +142,22 @@ describe("Settings › Costs", () => {
     expect(interrupted?.getByText(EN["settings.costs.interrupted"])).toBeDefined();
     expect(interrupted?.getByText(EN["settings.costs.unknown"])).toBeDefined();
     expect(failed?.getByText(EN["settings.costs.failed"])).toBeDefined();
-    expect(failed?.getByText("—")).toBeDefined();
+    expect(failed?.getByText("$0")).toBeDefined();
 
     // Nobody counted their tokens: it does not say « 0 tokens ».
     const models = await section(EN["settings.costs.byModel"]);
-    expect(models.getByText(/· 2 requests$/)).toBeDefined();
+    expect(models.getByText(/· 2 requests, 1 of them of unknown cost, left out$/)).toBeDefined();
+  });
+
+  it("says of a day and of a model too that their amount leaves requests out", async () => {
+    const unpriced = { ...REQUEST, outcome: "interrupted", costUsd: undefined } as const;
+    open({ readUsage: () => Promise.resolve(usageOf([REQUEST, REQUEST, unpriced])) });
+    const counted = "3 requests, 1 of them of unknown cost, left out";
+
+    const requests = await section(EN["settings.costs.requestsSection"]);
+    expect(requests.getByText(counted)).toBeDefined();
+    const models = await section(EN["settings.costs.byModel"]);
+    expect(models.getByText(new RegExp(`· ${counted} ·`))).toBeDefined();
   });
 
   it("goes from month to month, and reads again the one on screen", async () => {
@@ -164,6 +175,39 @@ describe("Settings › Costs", () => {
 
     await comeBack();
     expect(readUsage.mock.lastCall).toEqual(["2026-12"]);
+  });
+
+  it("reads a month again when it is asked again after a failure", async () => {
+    const readUsage = vi.fn((asked?: string) =>
+      Promise.resolve(usageOf(BUSY_MONTH, asked ?? "2027-01")),
+    );
+    const user = open({ readUsage });
+    await screen.findByRole("heading", { name: "January 2027" });
+
+    readUsage.mockRejectedValueOnce(new Error("EACCES: permission denied"));
+    await user.click(button(EN["settings.costs.previousMonth"]));
+    await screen.findByRole("alert");
+    expect(screen.getByRole("heading", { name: "January 2027" })).toBeDefined();
+
+    await user.click(button(EN["settings.costs.previousMonth"]));
+    await screen.findByRole("heading", { name: "December 2026" });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("can be turned off and erased even when nothing can be read", async () => {
+    const clearUsage = vi.fn(() => Promise.resolve());
+    const readUsage = vi.fn(() => Promise.resolve(usageOf([])));
+    readUsage.mockRejectedValueOnce(new Error("EACCES: permission denied"));
+    const user = open({ readUsage, clearUsage });
+
+    await screen.findByRole("alert");
+    expect(screen.getByRole("combobox", { name: EN["settings.costs.log"] })).toBeDefined();
+    await user.click(button(EN["settings.costs.erase"]));
+    await user.click(button(EN["settings.deleteForever"]));
+
+    expect(clearUsage).toHaveBeenCalledOnce();
+    expect(await screen.findByText("No request in January 2027.")).toBeDefined();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("has nothing to erase before the first request", async () => {
