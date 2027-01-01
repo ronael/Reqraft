@@ -113,6 +113,10 @@ function desk(options: {
     window: capsuleWindow,
     isFocused: capsuleWindow.isFocused,
     show: capsuleWindow.show,
+    whenGone: (listener: () => void) => {
+      capsuleWindow.once("hide", listener);
+      return () => capsuleWindow.removeListener("hide", listener);
+    },
     notify: () => undefined,
   };
   const tracker = createOuvertureTracker();

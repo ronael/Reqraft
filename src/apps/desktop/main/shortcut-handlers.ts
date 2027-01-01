@@ -7,7 +7,7 @@ import type { CapsuleAnchor } from "./windows/placement.js";
 
 /** What the shortcuts need of the capsule's window. */
 export interface ShortcutCapsule extends OpenedCapsule {
-  readonly window: OpenedCapsule["window"] & KeyboardHolder & { isVisible(): boolean };
+  readonly window: KeyboardHolder & { isVisible(): boolean };
   isFocused(): boolean;
   show(anchor: CapsuleAnchor, mode: "capture" | "input"): void;
 }

@@ -1,14 +1,10 @@
 import { IPC_CHANNELS } from "@/apps/desktop/shared/ipc-channels.js";
 import type { CapsuleOpenedPayload } from "@/apps/desktop/shared/ipc-contract.js";
 
-type WindowGone = "hide" | "closed";
-
 /** What an opening needs of the capsule it is announced to. */
 export interface OpenedCapsule {
-  readonly window: {
-    once(event: WindowGone, listener: () => void): unknown;
-    removeListener(event: WindowGone, listener: () => void): unknown;
-  };
+  /** Calls `listener` once it is hidden or destroyed; what it returns stops waiting. */
+  whenGone(listener: () => void): () => void;
   notify(channel: string, payload: unknown): void;
 }
 
@@ -45,23 +41,14 @@ export function createOuvertureTracker(): OuvertureTracker {
       compte += 1;
       pending = { id: compte, ...ouverture };
       target.notify(IPC_CHANNELS.capsuleOpened, pending);
-      if (onEnd !== undefined) end = whenGone(target.window, onEnd);
+      if (onEnd === undefined) return;
+      const stop = target.whenGone(() => end?.());
+      end = () => {
+        end = null;
+        stop();
+        onEnd();
+      };
     },
     pending: () => pending,
   };
-}
-
-/** Calls back once the window is gone, or when what it returns is called first. */
-function whenGone(window: OpenedCapsule["window"], onEnd: () => void): () => void {
-  let done = false;
-  const finish = (): void => {
-    if (done) return;
-    done = true;
-    window.removeListener("hide", finish);
-    window.removeListener("closed", finish);
-    onEnd();
-  };
-  window.once("hide", finish);
-  window.once("closed", finish);
-  return finish;
 }

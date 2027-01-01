@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import { BrowserWindow, app, screen } from "electron";
 import {
   EDGE_MARGIN,
@@ -95,6 +96,15 @@ export interface CapsuleWindow {
   placement(): CapsulePlacement | null;
   hide(): void;
   /**
+   * Calls `listener` once the capsule is hidden or destroyed; what it returns
+   * stops waiting.
+   *
+   * The capsule says it itself. On macOS, Electron's "hide" means "no longer
+   * seen": it comes when the screen turns off over an open capsule, and never
+   * for a capsule closed before macOS showed it.
+   */
+  whenGone(listener: () => void): () => void;
+  /**
    * Vrai quand la capsule, visible, a le clavier. Si elle travaille déjà sur une
    * sélection, le raccourci de capture est alors ignoré ; sinon il lui reprend
    * d'abord le clavier (voir `shortcut-handlers.ts`).
@@ -133,6 +143,20 @@ export function createCapsuleWindow(options: CapsuleWindowOptions): CapsuleWindo
     },
   });
 
+  const life = new EventEmitter();
+  const gone = (): void => {
+    life.emit("gone");
+  };
+  const putAway = (): void => {
+    window.hide();
+    gone();
+  };
+  // Hidden with the whole application, by ⌘H for instance.
+  window.on("hide", () => {
+    if (!window.isVisible()) gone();
+  });
+  window.on("closed", gone);
+
   // Visible on every macOS space, like a HUD panel.
   window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
 
@@ -143,7 +167,7 @@ export function createCapsuleWindow(options: CapsuleWindowOptions): CapsuleWindo
   // `hideCapsule` in `ipc.ts`).
   window.on("blur", () => {
     if (!window.webContents.isDevToolsOpened() && options.keepOpenOnBlur?.() !== true) {
-      window.hide();
+      putAway();
     }
   });
 
@@ -157,7 +181,7 @@ export function createCapsuleWindow(options: CapsuleWindowOptions): CapsuleWindo
   window.on("close", (event) => {
     if (!quitting) {
       event.preventDefault();
-      window.hide();
+      putAway();
     }
   });
 
@@ -250,8 +274,14 @@ export function createCapsuleWindow(options: CapsuleWindowOptions): CapsuleWindo
     },
     hide() {
       if (!window.isDestroyed()) {
-        window.hide();
+        putAway();
       }
+    },
+    whenGone(listener) {
+      life.once("gone", listener);
+      return () => {
+        life.removeListener("gone", listener);
+      };
     },
     isFocused() {
       return !window.isDestroyed() && window.isVisible() && window.isFocused();
