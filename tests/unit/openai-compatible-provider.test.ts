@@ -96,7 +96,7 @@ describe("OpenAI-compatible completions", () => {
 
     expect(result).toEqual({
       text: "Fix the login bug.",
-      usage: { inputTokens: 42, outputTokens: 6 },
+      usage: { inputTokens: 42, outputTokens: 6, visibleOutputTokens: 6 },
       model: "llama3.2:latest",
       finishReason: "stop",
     });

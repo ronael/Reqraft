@@ -71,6 +71,8 @@ describe("contrat IPC desktop (DESKTOP.md §8.1)", () => {
       providerDelete: "providers:delete",
       providerTest: "providers:test",
       modelsList: "models:list",
+      usageRead: "usage:read",
+      usageClear: "usage:clear",
       agentsState: "agents:state",
       agentsSet: "agents:set",
       agentsCopy: "agents:copy",
@@ -93,7 +95,7 @@ describe("contrat IPC desktop (DESKTOP.md §8.1)", () => {
       replaceNotice: "replace:notice",
       localeChanged: "locale:changed",
     });
-    expect(REQUEST_CHANNELS).toHaveLength(56);
+    expect(REQUEST_CHANNELS).toHaveLength(58);
     expect(PUSH_CHANNELS).toHaveLength(9);
   });
 

@@ -143,14 +143,22 @@ export interface ProviderRequest {
   onDelta?: (chunk: string) => void;
 }
 
+/** What a request used, as its provider counted it. */
+export interface TokenUsage {
+  /** Everything that was sent, the two counts below included. */
+  inputTokens?: number;
+  /** The part the provider still had from an earlier request, charged less. */
+  cachedInputTokens?: number;
+  /** The part it kept for the next ones, which some models charge more. */
+  cacheWriteTokens?: number;
+  outputTokens?: number;
+  reasoningTokens?: number;
+  visibleOutputTokens?: number;
+}
+
 export interface ProviderResponse {
   text: string;
-  usage?: {
-    inputTokens?: number;
-    outputTokens?: number;
-    reasoningTokens?: number;
-    visibleOutputTokens?: number;
-  };
+  usage?: TokenUsage;
   model?: string;
   finishReason?: string;
   /**
@@ -170,6 +178,8 @@ export interface ProviderHealth {
 export interface ProviderAdapter {
   id: string;
   name: string;
+  /** Runs on hardware the person controls: nobody bills its requests. */
+  local?: boolean;
   listModels?(signal?: AbortSignal): Promise<ModelInfo[]>;
   generate(request: ProviderRequest): Promise<ProviderResponse>;
   validateConfiguration(): Promise<ProviderHealth>;

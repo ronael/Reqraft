@@ -121,6 +121,7 @@ import { configChanges, type ChangeConfig } from "./config-changes.js";
 import { applySavedPreferences } from "./saved-preferences.js";
 import type { AgentDrafts } from "./agent-drafts.js";
 import { registerAgentsHandlers, type DesktopAgents } from "./agents.js";
+import { registerUsageHandlers } from "./ipc-usage.js";
 import { accountHome } from "@/shell/detector.js";
 import { version } from "@/version.js";
 
@@ -394,6 +395,7 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
 
   const configExists = dependencies.configFileExists ?? (() => existsSync(configPath()));
   registerAgentsHandlers(ipcMain, dependencies.agents, { configExists, load: loadUser, change });
+  registerUsageHandlers(ipcMain);
   const storeCredential = dependencies.storeCredential ?? defaultStoreCredential;
   const removeCredential = dependencies.removeCredential ?? defaultRemoveCredential;
   const onboardingState = (): Promise<OnboardingStateResponse> =>

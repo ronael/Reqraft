@@ -9,6 +9,19 @@ Reqraft est conçu pour rester local et respectueux de la vie privée.
 - Les clés API sont lues depuis les variables d'environnement ou le stockage sécurisé du système, et ne sont jamais écrites dans `config.json` ni dans les logs.
 - Le presse-papiers est lu et écrit uniquement lorsque vous le demandez explicitement.
 
+## Trace des requêtes
+
+L'onglet « Coûts » des Réglages dit ce que vos requêtes ont coûté. Pour cela, Reqraft ajoute une ligne à un fichier de votre ordinateur après chaque requête envoyée à un provider, par l'application comme par `rp`. La ligne contient la date et l'heure, l'origine (application ou terminal), le provider, le modèle, le profil, le niveau, la durée, le nombre de tokens, le coût estimé et l'issue : réussie, échouée ou interrompue.
+
+Elle ne contient jamais votre texte, le résultat, un message d'erreur, une clé ni l'adresse d'un serveur. Elle n'est envoyée nulle part.
+
+Il y a un fichier par mois, `usage/AAAA-MM.jsonl`, dans le dossier de `config.json`, lisible par vous seul. Les fichiers restent jusqu'à ce que vous les effaciez :
+
+- « Ne pas garder », dans Réglages › Coûts, arrête la trace, dans le terminal aussi ; `rp config set usageLog false` fait la même chose. La configuration d'un projet ne peut pas changer ce choix ;
+- « Tout effacer », au même endroit, supprime les fichiers de tous les mois.
+
+Le coût est une estimation : Reqraft multiplie les tokens annoncés par le provider par ses prix publics, relevés à la date que l'onglet affiche. Il ne demande rien à votre compte. L'essai de connexion de `rp init`, une requête de quelques tokens, n'entre pas dans la trace.
+
 ## Détection des secrets
 
 Avant chaque envoi à un provider, Reqraft analyse localement le texte pour détecter :

@@ -14,17 +14,21 @@ import {
   raiseProviderError,
   requestFailedError,
 } from "./errors.js";
-import { answerText, parseModelList, parseProviderJson, providerFetch, readBody } from "./http.js";
+import {
+  answerText,
+  parseModelList,
+  parseProviderJson,
+  providerFetch,
+  readBody,
+  tokenCount,
+} from "./http.js";
 
 const PROVIDER_NAME = "Anthropic";
 
 interface AnthropicResponse {
   content?: unknown;
   error?: unknown;
-  usage?: {
-    input_tokens?: number;
-    output_tokens?: number;
-  };
+  usage?: { input_tokens?: unknown; output_tokens?: unknown } | null;
   model?: string;
   stop_reason?: string;
 }
@@ -69,18 +73,20 @@ export class AnthropicProvider implements ProviderAdapter {
     if (data.error) {
       raiseAnswerError(this.name, data.error);
     }
+    const outputTokens = tokenCount(data.usage?.output_tokens);
+    const usage = {
+      inputTokens: tokenCount(data.usage?.input_tokens),
+      outputTokens,
+      visibleOutputTokens: outputTokens,
+    };
     const answer = answerText(data.content);
     if (!answer) {
-      throw emptyAnswerError(this.name, "Anthropic returned no text");
+      throw emptyAnswerError(this.name, "Anthropic returned no text", usage);
     }
 
     return {
       text: answer,
-      usage: {
-        inputTokens: data.usage?.input_tokens,
-        outputTokens: data.usage?.output_tokens,
-        visibleOutputTokens: data.usage?.output_tokens,
-      },
+      usage,
       model: data.model,
       finishReason: data.stop_reason,
     };
@@ -191,11 +197,11 @@ export function createStreamAccumulator(): StreamAccumulator {
         closed = true;
       }
       if (event.type === "message_start") {
-        inputTokens = event.message?.usage?.input_tokens;
+        inputTokens = tokenCount(event.message?.usage?.input_tokens);
         model = event.message?.model;
       }
       if (event.type === "message_delta") {
-        outputTokens = event.usage?.output_tokens;
+        outputTokens = tokenCount(event.usage?.output_tokens);
         finishReason = event.delta?.stop_reason;
       }
       if (event.type === "content_block_delta" && event.delta?.type === "text_delta") {
@@ -208,14 +214,20 @@ export function createStreamAccumulator(): StreamAccumulator {
     finish(requestedModel) {
       const interrupted = !closed && !finishReason;
       if (!text && interrupted) {
-        throw requestFailedError(PROVIDER_NAME);
+        // A page that is not the provider's names no model: nothing was lost.
+        throw requestFailedError(PROVIDER_NAME, undefined, model !== undefined);
       }
+      const usage = { inputTokens, outputTokens, visibleOutputTokens: outputTokens };
       if (!text) {
-        throw emptyAnswerError(PROVIDER_NAME, "Anthropic streaming response contained no text");
+        throw emptyAnswerError(
+          PROVIDER_NAME,
+          "Anthropic streaming response contained no text",
+          usage,
+        );
       }
       return {
         text,
-        usage: { inputTokens, outputTokens, visibleOutputTokens: outputTokens },
+        usage,
         model: model ?? requestedModel,
         finishReason,
         ...(interrupted ? { interrupted } : {}),
@@ -234,8 +246,8 @@ function parseStreamingResponse(stream: string, requestedModel: string): Provide
 
 interface AnthropicStreamEvent {
   type: string;
-  message?: { model?: string; usage?: { input_tokens?: number } };
+  message?: { model?: string; usage?: { input_tokens?: unknown } | null };
   delta?: { type?: string; text?: string; stop_reason?: string };
-  usage?: { output_tokens?: number };
+  usage?: { output_tokens?: unknown } | null;
   error?: unknown;
 }

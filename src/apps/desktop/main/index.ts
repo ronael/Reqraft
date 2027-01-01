@@ -41,7 +41,7 @@ import type { CaptureClipboard } from "./capture.js";
 import { createCaptureClipboard } from "./capture-clipboard.js";
 import { CaptureService } from "./capture-service.js";
 import { createFrontReturn, guardOwnWindows, type FrontReturn } from "./focus.js";
-import { configChanges, finishChangesBeforeQuit } from "./config-changes.js";
+import { configChanges } from "./config-changes.js";
 import { applyCrashReportPolicy } from "./crash-report.js";
 import { preferPostQuantumKeyExchange } from "./post-quantum-tls.js";
 import { loadProfileCatalog } from "@/profiles/catalog.js";
@@ -80,6 +80,7 @@ import {
   type ShortcutHandlers,
   type ShortcutResolution,
 } from "./shortcuts.js";
+import { holdQuitUntilFinished } from "./quit.js";
 import { createOnboardingOpener } from "./windows/onboarding.js";
 import { createTray, type TrayController } from "./tray.js";
 import { DesktopUpdateService } from "./update-service.js";
@@ -1034,6 +1035,27 @@ function bootstrap(): void {
   });
 }
 
+function createRepromptService(
+  tray: TrayController,
+  launchKeys: LaunchKeys,
+  credentials: DesktopCredentialRuntime,
+): RepromptService {
+  const trayStateAfter = createRunTrayState();
+  const service = new RepromptService({
+    executeReprompt: withDesktopKeys(launchKeys, credentials),
+    loadConfig,
+    loadProfiles: () => loadProfileCatalog({ projectProfilesDir: null }),
+    env: launchKeys.env,
+    onRunEvent: (event) => {
+      tray.setState(trayStateAfter(event));
+    },
+  });
+  app.once("will-quit", () => {
+    service.stopAll();
+  });
+  return service;
+}
+
 async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void> {
   // The system's language, until the configuration says otherwise.
   applyLocale(undefined);
@@ -1048,7 +1070,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     globalShortcut.unregisterAll();
     tray.destroy();
   });
-  finishChangesBeforeQuit(app);
+  holdQuitUntilFinished(app);
 
   const config = await readStartupConfig();
   if (config === null) {
@@ -1123,16 +1145,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     config.desktopShortcuts,
   );
 
-  const trayStateAfter = createRunTrayState();
-  const repromptService = new RepromptService({
-    executeReprompt: withDesktopKeys(launchKeys, credentialRuntime),
-    loadConfig,
-    loadProfiles: () => loadProfileCatalog({ projectProfilesDir: null }),
-    env: launchKeys.env,
-    onRunEvent: (event) => {
-      tray.setState(trayStateAfter(event));
-    },
-  });
+  const repromptService = createRepromptService(tray, launchKeys, credentialRuntime);
 
   const otherWindows = () =>
     [settings.current(), onboarding.current()].filter((window) => window !== null);

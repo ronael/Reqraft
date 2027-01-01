@@ -255,6 +255,11 @@ Tester dans **trois applications différentes** (ex. Safari, Notes, VS Code).
       un autre ; l'onglet Modèles le signale sous le champ.
 - [ ] Avec une clé d'essai, `rp auth logout` pendant que l'app tourne → Providers
       et Diagnostic disent qu'elle sera perdue en quittant, jamais « protégée ».
+- [ ] Avec la même clé, deux générations depuis l'app et une avec `rp` →
+      Réglages › Coûts les montre toutes les trois, et le coût du jour est proche
+      de celui de la console du provider, qui peut avoir quelques heures de retard.
+      Le fichier du mois, dans `usage/` à côté de `config.json`, ne contient ni le
+      texte ni la clé. « Ne pas garder » arrête la trace, « Tout effacer » la vide.
 - [ ] Après une erreur, `⌘R` relance une génération depuis `analysis` (barre
       d'activité visible, pied cohérent).
 - [ ] Génération interrompue avec `⌘.` → texte partiel conservé si présent,

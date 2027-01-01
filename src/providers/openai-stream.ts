@@ -1,10 +1,18 @@
-import type { ProviderResponse } from "@/core/types.js";
+import type { ProviderResponse, TokenUsage } from "@/core/types.js";
 import { emptyAnswerError, raiseAnswerError, requestFailedError } from "./errors.js";
-import { answerText, parseProviderJson } from "./http.js";
+import { answerText, parseProviderJson, tokenCount } from "./http.js";
 import { parseDataLine, streamLines } from "./sse.js";
 
 /** Sentinel closing an OpenAI-compatible stream. */
 const DONE = "[DONE]";
+
+/** What an answer says it used. Any of it can be missing, or `null`. */
+export interface ReportedUsage {
+  prompt_tokens?: unknown;
+  completion_tokens?: unknown;
+  prompt_tokens_details?: { cached_tokens?: unknown; cache_write_tokens?: unknown } | null;
+  completion_tokens_details?: { reasoning_tokens?: unknown } | null;
+}
 
 interface ChatCompletionChunk {
   model?: string;
@@ -14,11 +22,7 @@ interface ChatCompletionChunk {
     message?: { content?: unknown };
     finish_reason?: string | null;
   }[];
-  usage?: {
-    prompt_tokens?: number;
-    completion_tokens?: number;
-    completion_tokens_details?: { reasoning_tokens?: number };
-  };
+  usage?: ReportedUsage | null;
 }
 
 /** Where an answer, or a chunk of one, says that it failed. */
@@ -41,6 +45,23 @@ export function assertNotFailed(providerName: string, answer: ReportedFailure): 
   }
 }
 
+/**
+ * The tokens of an answer, streamed or not. OpenAI, DeepSeek and Mistral report
+ * those with a price of their own in the same place, inside the total.
+ */
+export function readUsage(usage: ReportedUsage | null | undefined): TokenUsage {
+  const outputTokens = tokenCount(usage?.completion_tokens);
+  const reasoningTokens = tokenCount(usage?.completion_tokens_details?.reasoning_tokens);
+  return {
+    inputTokens: tokenCount(usage?.prompt_tokens),
+    cachedInputTokens: tokenCount(usage?.prompt_tokens_details?.cached_tokens),
+    cacheWriteTokens: tokenCount(usage?.prompt_tokens_details?.cache_write_tokens),
+    outputTokens,
+    reasoningTokens,
+    visibleOutputTokens: visibleTokens(outputTokens, reasoningTokens),
+  };
+}
+
 export interface ChatCompletionAccumulator {
   /** Visible text carried by this line, if any. */
   consume(line: string): string | undefined;
@@ -57,9 +78,7 @@ export function createChatCompletionAccumulator(providerName: string): ChatCompl
   let text = "";
   let model: string | undefined;
   let finishReason: string | undefined;
-  let inputTokens: number | undefined;
-  let outputTokens: number | undefined;
-  let reasoningTokens: number | undefined;
+  let usage: TokenUsage = {};
   let closed = false;
 
   return {
@@ -77,11 +96,7 @@ export function createChatCompletionAccumulator(providerName: string): ChatCompl
       const chunk = parseProviderJson(providerName, payload) as ChatCompletionChunk;
       assertNotFailed(providerName, chunk);
       model ??= chunk.model;
-      if (chunk.usage) {
-        inputTokens = chunk.usage.prompt_tokens;
-        outputTokens = chunk.usage.completion_tokens;
-        reasoningTokens = chunk.usage.completion_tokens_details?.reasoning_tokens;
-      }
+      if (chunk.usage) usage = readUsage(chunk.usage);
 
       const choice = chunk.choices?.[0];
       if (choice?.finish_reason) {
@@ -98,22 +113,19 @@ export function createChatCompletionAccumulator(providerName: string): ChatCompl
     finish(requestedModel) {
       const interrupted = !closed && finishReason === undefined;
       if (!text && interrupted) {
-        throw requestFailedError(providerName);
+        // A page that is not the provider's names no model: nothing was lost.
+        throw requestFailedError(providerName, undefined, model !== undefined);
       }
       if (!text) {
         throw emptyAnswerError(
           providerName,
           `${providerName} streaming response contained no text`,
+          usage,
         );
       }
       return {
         text,
-        usage: {
-          inputTokens,
-          outputTokens,
-          reasoningTokens,
-          visibleOutputTokens: visibleTokens(outputTokens, reasoningTokens),
-        },
+        usage,
         model: model ?? requestedModel,
         finishReason,
         ...(interrupted ? { interrupted } : {}),

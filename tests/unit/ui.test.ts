@@ -326,6 +326,7 @@ describe("app action inputs", () => {
         providers: {},
         stream: true,
         showStats: true,
+        usageLog: true,
         showChanges: true,
         copyAfterGeneration: false,
         telemetry: false,

@@ -15,6 +15,15 @@ function streamOf(...chunks: string[]): ReadableStream<Uint8Array> {
   });
 }
 
+/** What `run` throws. */
+function errorOf(run: () => unknown): unknown {
+  try {
+    return run();
+  } catch (error) {
+    return error;
+  }
+}
+
 describe("line splitter", () => {
   it("splits complete lines", () => {
     const split = createLineSplitter();
@@ -115,6 +124,23 @@ describe("anthropic stream accumulator", () => {
   it("refuses an empty stream rather than returning a blank prompt", () => {
     expect(() => createStreamAccumulator().finish("claude-haiku-4-5")).toThrow();
   });
+
+  it("says what an answer without a text used: it is charged like any other", () => {
+    const accumulator = createStreamAccumulator();
+    accumulator.consume(event({ type: "message_start", message: { usage: { input_tokens: 8 } } }));
+    accumulator.consume(
+      event({
+        type: "message_delta",
+        delta: { stop_reason: "refusal" },
+        usage: { output_tokens: 3 },
+      }),
+    );
+
+    expect(errorOf(() => accumulator.finish("m"))).toMatchObject({
+      errorCode: "result.empty",
+      usage: { inputTokens: 8, outputTokens: 3 },
+    });
+  });
 });
 
 describe("chat completion accumulator", () => {
@@ -200,5 +226,39 @@ describe("chat completion accumulator", () => {
 
   it("refuses an empty stream rather than returning a blank prompt", () => {
     expect(() => createChatCompletionAccumulator("OpenAI").finish("m")).toThrow();
+  });
+
+  it("tells the tokens of the provider's cache from the others", () => {
+    const accumulator = createChatCompletionAccumulator("OpenAI");
+    accumulator.consume(chunk({ choices: [{ delta: { content: "ok" } }] }));
+    accumulator.consume(
+      chunk({
+        choices: [],
+        usage: {
+          prompt_tokens: 1_700,
+          completion_tokens: 30,
+          prompt_tokens_details: { cached_tokens: 1_280, cache_write_tokens: 256 },
+        },
+      }),
+    );
+
+    expect(accumulator.finish("m").usage).toMatchObject({
+      inputTokens: 1_700,
+      cachedInputTokens: 1_280,
+      cacheWriteTokens: 256,
+    });
+  });
+
+  it("says what an answer without a text used: it is charged like any other", () => {
+    const accumulator = createChatCompletionAccumulator("OpenAI");
+    accumulator.consume(chunk({ choices: [{ delta: {}, finish_reason: "length" }] }));
+    accumulator.consume(
+      chunk({ choices: [], usage: { prompt_tokens: 10, completion_tokens: 900 } }),
+    );
+
+    expect(errorOf(() => accumulator.finish("m"))).toMatchObject({
+      errorCode: "result.empty",
+      usage: { inputTokens: 10, outputTokens: 900 },
+    });
   });
 });

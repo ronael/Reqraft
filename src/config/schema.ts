@@ -70,6 +70,11 @@ export const ConfigSchema = z
     timeoutMs: IntegerSchema.positive().default(REPROMPT_POLICY.runtime.defaultTimeoutMs),
     maxOutputTokens: IntegerSchema.positive().optional(),
     showStats: BooleanConfigSchema.default(false),
+    /**
+     * Whether Reqraft keeps, on this computer, what each request used and cost
+     * (`usage/log.ts`). Never what it said.
+     */
+    usageLog: BooleanConfigSchema.default(true),
     fidelityMode: z.enum(FIDELITY_MODES).default(DEFAULT_FIDELITY_MODE),
     telemetry: z.boolean().default(false),
     uiLocale: z.enum(["auto", ...UI_LOCALES]).default("auto"),
@@ -137,6 +142,7 @@ const CONFIG_KEYS = [
   "timeoutMs",
   "maxOutputTokens",
   "showStats",
+  "usageLog",
   "fidelityMode",
   "telemetry",
   "uiLocale",
@@ -147,6 +153,7 @@ const BOOLEAN_CONFIG_KEYS = [
   "copyAfterGeneration",
   "stream",
   "showStats",
+  "usageLog",
   "telemetry",
 ] as const satisfies readonly ConfigKey[];
 

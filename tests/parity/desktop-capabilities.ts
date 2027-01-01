@@ -51,6 +51,11 @@ export function listDesktopCapabilities(): string[] {
     ids.add("show-diff");
   }
 
+  // usage:read is what the Costs tab of the settings shows.
+  if (IPC_CHANNELS.usageRead.length > 0) {
+    ids.add("track-costs");
+  }
+
   // run:done delivers the result to every surface (capsule, popover).
   if (IPC_CHANNELS.runDone.length > 0) {
     ids.add("show-result");

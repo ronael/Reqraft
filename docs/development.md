@@ -91,7 +91,8 @@ The default interactive entry path launches `src/opentui/`.
 1. Add the provider definition to `src/providers/catalog.ts`.
 2. Create `src/providers/<id>.ts` implementing `ProviderAdapter`.
 3. Register the adapter factory in `src/providers/registry.ts`.
-4. Add model presets only in `src/models/presets.ts`.
+4. Add model presets only in `src/models/presets.ts`, and their prices in
+   `src/models/pricing.ts`.
 5. Add catalog/runtime tests and integration tests in `tests/integration/providers.test.ts`.
 
 Provider ids, labels, secure-auth eligibility and API-key environment variable

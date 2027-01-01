@@ -31,6 +31,8 @@ import {
   REPROMPT_LEVEL_IDS,
   type FidelityModeId,
 } from "@/shared/reprompt-contract.js";
+import { USAGE_MONTH } from "@/usage/record.js";
+import type { UsageSummary } from "@/usage/summary.js";
 
 /**
  * Re-exported so the renderer can recognise the `auto` sentinel without
@@ -179,6 +181,7 @@ export const SETTINGS_TAB_IDS = [
   "profiles",
   "providers",
   "models",
+  "costs",
   "agents",
   "preferences",
   "updates",
@@ -291,9 +294,9 @@ export type LocaleReadRequest = z.infer<typeof LocaleReadRequestSchema>;
  *
  * La liste ci-dessous est celle des champs que les écrans Desktop passent
  * réellement à `window.reqraft.writeConfig` : `ModelsTab` (fournisseur, modèle,
- * niveau), `ProfilesTab` (profil par défaut), `PreferencesTab` (fidélité,
- * langue de sortie, délai, tokens maximum, fenêtres gardées ouvertes) et
- * `SettingsApp` (langue de l'interface, raccourcis). Les autres réglages du fichier restent au CLI, et
+ * niveau), `ProfilesTab` (profil par défaut), `CostsTab` (trace des requêtes),
+ * `PreferencesTab` (fidélité, langue de sortie, délai, tokens maximum, fenêtres
+ * gardées ouvertes) et `SettingsApp` (langue de l'interface, raccourcis). Les autres réglages du fichier restent au CLI, et
  * les fournisseurs gardent leurs canaux dédiés (`providers:save`,
  * `providers:delete`), qui savent, eux, préserver les en-têtes.
  *
@@ -311,6 +314,7 @@ export const ConfigWriteRequestSchema = ConfigFieldsSchema.pick({
   timeoutMs: true,
   maxOutputTokens: true,
   uiLocale: true,
+  usageLog: true,
   desktopKeepOpenOnBlur: true,
   desktopReviewAgentDrafts: true,
 })
@@ -1375,6 +1379,21 @@ export interface DesktopAgentsState {
   alsoSupported: string[];
 }
 
+/** `usage:read`: this month's requests, or those of the month asked for. */
+export const UsageReadRequestSchema = z
+  .object({ month: z.string().regex(USAGE_MONTH).optional() })
+  .strict();
+
+export interface DesktopUsage {
+  /** `2027-01` */
+  month: string;
+  /** The months with something to show, the current one and this one. Oldest first. */
+  months: string[];
+  summary: UsageSummary;
+  /** The day the prices were read: every cost is an estimate made with them. */
+  pricesUpdatedAt: string;
+}
+
 export interface ReqraftBridge {
   /** Platform resolved by the trusted preload, used for shortcut presentation. */
   platform: DesktopPlatform;
@@ -1455,6 +1474,10 @@ export interface ReqraftBridge {
   deleteProvider(id: string): Promise<ProviderMutationResponse>;
   testProvider(request: ProviderTestRequest): Promise<ProviderTestResponse>;
   listModels(request: ModelsListRequest): Promise<ModelsListResponse>;
+  /** What the requests of a month used and cost; of the current one by default. */
+  readUsage(month?: string): Promise<DesktopUsage>;
+  /** Erases the requests of every month. */
+  clearUsage(): Promise<void>;
   completeOnboarding(request: OnboardingCompleteRequest): Promise<OnboardingCompleteResponse>;
   onRunDelta(listener: (payload: RunDeltaPayload) => void): Unsubscribe;
   onRunDone(listener: (payload: RunDonePayload) => void): Unsubscribe;
