@@ -171,7 +171,7 @@ export const DESKTOP_EN = {
   "settings.agents.reviewInApp": "In the capsule",
   "settings.agents.reviewInTerminal": "In the terminal",
   "settings.agents.agentsSection": "Detected agents",
-  "settings.agents.how": "{shortcut} sends your draft to Requigami and puts it back rewritten.",
+  "settings.agents.how": "{shortcut}: Requigami rewrites your draft in place.",
   "settings.agents.found": "Found: {path}",
   "settings.agents.notFound": "Not found on this computer.",
   "settings.agents.enable": "Enable",

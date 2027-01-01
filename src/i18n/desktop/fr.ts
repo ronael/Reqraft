@@ -16,10 +16,10 @@ export const DESKTOP_FR = {
   "capsule.permission.captureBlocked": "macOS a bloqué la copie de ta sélection",
   "capsule.permission.replaceBlocked": "macOS a bloqué le remplacement",
   "capsule.permission.allowAutomation":
-    "Autorise Requigami à contrôler « Événements système » dans Automatisation.",
+    "Autorise Requigami à contrôler «\u00a0Événements système\u00a0» dans Automatisation.",
   "capsule.permission.allowAccessibility":
-    "Active Requigami dans Accessibilité. S'il y est déjà, retire-le avec « − », puis ajoute-le à nouveau avec « + ».",
-  "capsule.permission.resultCopied": "Ton résultat est copié : {paste} pour le coller.",
+    "Active Requigami dans Accessibilité. S'il y est déjà, retire-le avec «\u00a0−\u00a0», puis remets-le avec «\u00a0+\u00a0».",
+  "capsule.permission.resultCopied": "Ton résultat est copié\u00a0: {paste} pour le coller.",
   "capsule.permission.clipboardInField": "En attendant, ton dernier texte copié est dans le champ.",
   "capsule.analysingIntent": "Analyse de l'intention…",
   "capsule.preparing": "Préparation…",
@@ -168,7 +168,7 @@ export const DESKTOP_FR = {
   "settings.agents.reviewInApp": "Dans la capsule",
   "settings.agents.reviewInTerminal": "Dans le terminal",
   "settings.agents.agentsSection": "Agents détectés",
-  "settings.agents.how": "{shortcut} envoie votre brouillon à Requigami, puis le remet réécrit.",
+  "settings.agents.how": "{shortcut} : Requigami réécrit votre brouillon sur place.",
   "settings.agents.found": "Trouvé : {path}",
   "settings.agents.notFound": "Pas trouvé sur cet ordinateur.",
   "settings.agents.enable": "Activer",
@@ -219,7 +219,7 @@ export const DESKTOP_FR = {
   "settings.diagnosticPassed": "Contrôles réussis ({count})",
   "settings.diagnosticFailed": "Le diagnostic n'a pas pu s'exécuter. Réessayez.",
   "settings.remedy.grantAccessibility":
-    "Requigami a besoin de l'Accessibilité pour taper le remplacement. Autorisez-la, ou ouvrez Réglages système › Confidentialité et sécurité › Accessibilité si l'invite ne s'affiche plus. Si Requigami y est déjà coché, retirez-le de la liste avec « − », puis ajoutez-le à nouveau avec « + » : macOS peut le demander après une mise à jour.",
+    "Requigami a besoin de l'Accessibilité pour taper le remplacement. Autorisez-la, ou ouvrez Réglages système › Confidentialité et sécurité › Accessibilité si l'invite ne s'affiche plus. Si Requigami y est déjà coché, retirez-le de la liste avec «\u00a0−\u00a0», puis ajoutez-le à nouveau avec «\u00a0+\u00a0» : macOS peut le demander après une mise à jour.",
   "settings.remedy.grantAutomation":
     "macOS demande l'Automatisation au premier remplacement, et ne la redemande jamais. Cochez Requigami sous Événements système dans Confidentialité et sécurité › Automatisation.",
   "settings.remedy.grantPermissions":
@@ -344,7 +344,7 @@ export const DESKTOP_FR = {
   "settings.permissionsGranted": "Accessibilité et Automatisation accordées.",
   "settings.permissionsNeeded": "Requises pour la capture et le remplacement.",
   "settings.accessibilityAlreadyTicked":
-    "Si Requigami est déjà coché dans Accessibilité, retirez-le avec « − », puis ajoutez-le à nouveau avec « + ».",
+    "Si Requigami est déjà coché dans Accessibilité, retirez-le avec «\u00a0−\u00a0», puis ajoutez-le à nouveau avec «\u00a0+\u00a0».",
   "settings.permissionsOk": "Accordées",
   "settings.permissionsChecking": "Vérification…",
   "settings.permissionsUnreadable": "Requigami n'a pas pu vérifier ses autorisations.",
@@ -468,7 +468,7 @@ export const DESKTOP_FR = {
   "onboarding.tryNow": "Essayer maintenant",
   "settings.loginItem": "Ouverture de session",
   "settings.loginItemDetail":
-    "Requigami démarre avec votre session : ses raccourcis répondent tout de suite.",
+    "Requigami démarre avec votre session\u00a0: ses raccourcis répondent tout de suite.",
   "settings.loginItemOn": "Ouvrir Requigami",
   "settings.loginItemOff": "Ne pas ouvrir",
   "settings.loginItemNeedsApproval":
@@ -502,7 +502,7 @@ export const DESKTOP_FR = {
   "popover.browse": "parcourir",
   "popover.choose": "choisir",
   "popover.back": "retour",
-  "popover.agentsNew": "Nouveau : Requigami dans Codex et Claude Code.",
+  "popover.agentsNew": "Requigami arrive dans Codex et Claude Code.",
   "popover.agentsSetup": "Activer…",
   "popover.agentsLater": "Plus tard",
   "replaceNotice.pending": "Remplacement…",
@@ -577,8 +577,9 @@ export const DESKTOP_FR = {
   "main.permissionsWaylandDetail":
     "Wayland bloque l'injection de frappes par conception : la capsule fonctionne, mais ⏎ copie au lieu de remplacer.",
   "main.permissionsLinuxDetail":
-    "Requigami ne sait pas encore lire une sélection ni remplacer un texte sous Linux : la capsule fonctionne, mais ⏎ copie au lieu de remplacer.",
-  "main.permissionsReadingFailed": "Requigami ne sait pas quelle application est devant : {detail}",
+    "Requigami ne sait pas encore lire une sélection ni remplacer un texte sous Linux\u00a0: la capsule fonctionne, mais ⏎ copie au lieu de remplacer.",
+  "main.permissionsReadingFailed":
+    "Requigami ne sait pas quelle application est devant\u00a0: {detail}",
   "main.permissionsNotNeeded": "Aucune permission requise sur cette plateforme.",
   "main.permissionsPending": "Permissions pas encore vérifiées.",
   "main.captureClipboardNotText": "presse-papiers non textuel",
@@ -586,7 +587,7 @@ export const DESKTOP_FR = {
   "main.captureAccessibilityDenied":
     "accès Accessibilité refusé : autoriser Requigami dans Réglages Système › Confidentialité et sécurité › Accessibilité, ou le retirer de la liste et l'ajouter à nouveau s'il y est déjà coché",
   "main.captureAutomationDenied":
-    "accès Automatisation refusé : autoriser Requigami à contrôler « Événements système » dans Réglages Système › Confidentialité et sécurité › Automatisation",
+    "accès Automatisation refusé : autoriser Requigami à contrôler «\u00a0Événements système\u00a0» dans Réglages Système › Confidentialité et sécurité › Automatisation",
   "main.captureFailed": "capture impossible : {detail}",
   "main.windowsNoAnswer": "Windows n'a pas répondu",
   "main.macosNoAnswer":
@@ -609,7 +610,7 @@ export const DESKTOP_FR = {
   "main.doctorNoRejection": "aucun refus",
   "main.doctorRejectedBySystem": "refusés par le système : {list}",
   "main.doctorNoConflict": "aucun doublon",
-  "main.doctorConflictingShortcuts": "déjà utilisés par une autre commande Requigami : {list}",
+  "main.doctorConflictingShortcuts": "déjà utilisés par une autre commande Requigami\u00a0: {list}",
   "main.doctorShortcutsActive": "raccourcis globaux actifs",
   "main.doctorShortcutsSuspended": "raccourcis globaux suspendus depuis la {trayArea}",
   "main.doctorNoShortcut": "aucun raccourci actif",
@@ -631,7 +632,7 @@ export const DESKTOP_FR = {
     "Requigami n'a pas pu lire ou écrire un fichier dans {folder}. L'accès à ce dossier est peut-être refusé, ou le disque plein.",
   "main.errorProviderUnknown": "Aucun fournisseur personnalisé nommé {id}.",
   "main.errorValueRefused":
-    "Requigami n'a pas accepté cette valeur : elle est à corriger avant de réessayer.",
+    "Requigami n'a pas accepté cette valeur\u00a0: elle est à corriger avant de réessayer.",
   "main.errorProfileBuiltin":
     "« {id} » est un profil intégré : il n'est ni modifiable ni supprimable. Dupliquez-le pour en obtenir une copie.",
   "main.errorProfileIsDefault":
@@ -682,12 +683,12 @@ export const DESKTOP_FR = {
     "Aucun raccourci global disponible. Requigami ne peut pas se déclencher au clavier — libérez-en un, puis relancez l'application.",
   "settings.shortcutUnavailable": "Choix non disponible : {accelerator} est actif à la place.",
   "settings.shortcutsConflicting":
-    "Raccourcis demandés deux fois par Requigami : {list}. Une seule commande peut répondre à une combinaison — un repli a été enregistré pour l'autre, choisissez-lui une combinaison distincte.",
+    "Raccourcis demandés deux fois par Requigami\u00a0: {list}. Une seule commande peut répondre à une combinaison — un repli a été enregistré pour l'autre, choisissez-lui une combinaison distincte.",
   "settings.shortcutsSuspended":
     "Les raccourcis globaux sont suspendus. Réactivez-les depuis l'icône Requigami de la {trayArea}.",
   "settings.language": "Langue de l'interface",
   "settings.languageDetail":
-    "Requigami redémarre quand ce choix change : copiez d'abord un texte en cours, sinon il est perdu.",
+    "Requigami redémarre quand ce choix change\u00a0: copiez d'abord un texte en cours, sinon il est perdu.",
   "settings.keepOpenOnBlur": "Quand une fenêtre perd le focus",
   "settings.keepOpenOnBlurDetail": "Capsule et popover, quand vous cliquez ailleurs",
   "settings.keepOpenOnBlurKeep": "La garder ouverte",
@@ -828,7 +829,7 @@ export const DESKTOP_FR = {
   "settings.confirmDeleteKey":
     "Supprimer la clé {provider} du stockage sécurisé ? Elle sera définitivement perdue, et une clé API ne se réaffiche pas chez le fournisseur. Il faudra en générer une nouvelle.",
   "settings.confirmForgetKey":
-    "Oublier la clé {provider} ? Requigami ne l'a plus qu'en mémoire : elle sera définitivement perdue, et une clé API ne se réaffiche pas chez le fournisseur. Il faudra en générer une nouvelle.",
+    "Oublier la clé {provider} ? Requigami ne l'a plus qu'en mémoire\u00a0: elle sera définitivement perdue, et une clé API ne se réaffiche pas chez le fournisseur. Il faudra en générer une nouvelle.",
   "picker.availableOne": "{count} disponible",
   "capsule.replaceUnavailableWhy":
     "Remplacement indisponible ({reason}) — résultat copié, {paste} pour coller.",
