@@ -55,6 +55,8 @@ export const DesktopShortcutsConfigSchema = z.object({
   popover: z.string().trim().min(1).optional(),
   /** Capture, reformulate and replace in one go, without confirming with ⏎. */
   replace: z.string().trim().min(1).optional(),
+  /** Capture, then ask for the profile and the level before reformulating. */
+  choose: z.string().trim().min(1).optional(),
 });
 
 export const ConfigSchema = z

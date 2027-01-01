@@ -146,6 +146,8 @@ export interface IpcMainLike {
 export interface DesktopIpcDependencies extends PasteHooks, AppWindowIpcDependencies {
   ipcMain: IpcMainLike;
   clipboard: WritableClipboard;
+  /** The page closes the capsule; to paste, it is `hideCapsule` (`paste.ts`). */
+  closeCapsule?: () => Promise<void>;
   service?: RepromptService;
   loadConfig?: () => Promise<Config>;
   /**
@@ -353,11 +355,12 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
     service.cancel(runId);
   });
 
-  ipcMain.handle(IPC_CHANNELS.captureSelection, (_event, payload) => {
+  ipcMain.handle(IPC_CHANNELS.captureSelection, async (_event, payload) => {
     EmptyRequestSchema.parse(payload);
-    // The stash was filled by the global-shortcut trigger, before the capsule
-    // took the focus. Without it there is nothing to capture: free input.
-    return dependencies.captureService?.consumeStashed() ?? { empty: true, sourceApp: null };
+    // The global shortcut reads the selection while the capsule is already on
+    // screen, without the keyboard. Without it there is nothing to capture:
+    // free input.
+    return (await dependencies.captureService?.selection()) ?? { empty: true, sourceApp: null };
   });
 
   registerResultHandlers({ ...dependencies, service });
@@ -522,7 +525,7 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
   ipcMain.handle(IPC_CHANNELS.capsulePainted, (event, payload) => {
     dependencies.capsulePainted?.(CapsulePaintedRequestSchema.parse(payload).id, event.sender);
   });
-  ipcMain.handle(IPC_CHANNELS.capsuleHide, () => dependencies.hideCapsule?.());
+  ipcMain.handle(IPC_CHANNELS.capsuleHide, () => dependencies.closeCapsule?.());
 
   ipcMain.handle(IPC_CHANNELS.windowOpenSettings, (_event, payload) => {
     const request = WindowOpenSettingsRequestSchema.parse(payload);

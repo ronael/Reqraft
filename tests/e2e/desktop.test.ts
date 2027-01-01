@@ -140,7 +140,7 @@ describeElectron("desktop Electron smoke", () => {
         payload.shortcuts.registered
           .map((shortcut) => shortcut.intent)
           .sort((a, b) => a.localeCompare(b)),
-      ).toEqual(["capture", "input", "popover", "replace"]);
+      ).toEqual(["capture", "choose", "input", "popover", "replace"]);
       expect(payload.shortcuts.conflicts).toEqual([]);
       expect(payload.permissions.message.length).toBeGreaterThan(0);
     },

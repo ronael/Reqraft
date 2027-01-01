@@ -16,8 +16,10 @@ describe("machine à états de la capsule (DESKTOP.md §8.2)", () => {
   const TABLE: [CapsuleState, CapsuleEvent, CapsuleState][] = [
     ["closed", "shortcut", "capture"],
     ["capture", "captured", "analysis"],
+    ["capture", "captured-to-choose", "choosing"],
     ["capture", "nothing-to-capture", "input"],
     ["input", "submitted", "analysis"],
+    ["choosing", "submitted", "analysis"],
     ["analysis", "run-accepted", "generating"],
     ["analysis", "failed", "error"],
     ["generating", "first-chunk", "streaming"],
@@ -73,6 +75,7 @@ describe("machine à états de la capsule (DESKTOP.md §8.2)", () => {
     const events: CapsuleEvent[] = [
       "shortcut",
       "captured",
+      "captured-to-choose",
       "nothing-to-capture",
       "submitted",
       "run-accepted",

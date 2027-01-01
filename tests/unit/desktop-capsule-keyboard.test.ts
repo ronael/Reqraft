@@ -56,13 +56,16 @@ function coupeLeDefaut(
 /** Les seuls états où le pied de la capsule rend ses commandes. */
 const AVEC_COMMANDES: readonly CapsuleState[] = ["ready", "comparison"];
 const SANS_COMMANDES = CAPSULE_STATES.filter((state) => !AVEC_COMMANDES.includes(state));
+/** Le profil se demande avant de lancer : ⇥ y règle le niveau, rien d'autre. */
+const AVEC_NIVEAU: readonly CapsuleState[] = [...AVEC_COMMANDES, "choosing"];
+const SANS_NIVEAU = CAPSULE_STATES.filter((state) => !AVEC_NIVEAU.includes(state));
 
 describe("les touches de niveau", () => {
-  it.each(AVEC_COMMANDES)("⇥ avance d'un niveau depuis %s", (state) => {
+  it.each(AVEC_NIVEAU)("⇥ avance d'un niveau depuis %s", (state) => {
     expect(touche({ key: "Tab" }, state)).toBe("level-next");
   });
 
-  it.each(AVEC_COMMANDES)("⇧⇥ recule d'un niveau depuis %s", (state) => {
+  it.each(AVEC_NIVEAU)("⇧⇥ recule d'un niveau depuis %s", (state) => {
     expect(touche({ key: "Tab", shiftKey: true }, state)).toBe("level-previous");
   });
 
@@ -92,7 +95,7 @@ describe("les touches de niveau", () => {
     expect(touche({ key: "Tab", metaKey: true }, "ready")).toBeNull();
   });
 
-  it.each(SANS_COMMANDES)("⇥ et ⇧⇥ sont inertes pendant %s", (state) => {
+  it.each(SANS_NIVEAU)("⇥ et ⇧⇥ sont inertes pendant %s", (state) => {
     expect(touche({ key: "Tab" }, state)).toBeNull();
     expect(touche({ key: "Tab", shiftKey: true }, state)).toBeNull();
   });

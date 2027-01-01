@@ -26,6 +26,7 @@ function renderTab(overrides: Partial<PreferencesTabProps> = {}): {
     inputShortcut: "",
     popoverShortcut: "",
     replaceShortcut: "",
+    chooseShortcut: "",
     rejectedShortcuts: [],
     conflictingShortcuts: [],
     shortcutsSuspended: false,
@@ -88,15 +89,18 @@ describe("PreferencesTab — réglages de génération", () => {
     expect(screen.queryByText("settings.captureUnavailable") !== null).toBe(!row.button);
   });
 
-  it("propose le raccourci de remplacement direct, Maj en plus de la capture", async () => {
+  it.each([
+    { name: "settings.replaceShortcut", modifier: "shortcut.shift" },
+    { name: "settings.chooseShortcut", modifier: "shortcut.option" },
+  ])("propose $name, une touche de plus que la capture", async ({ name, modifier }) => {
     window.reqraft = { platform: "darwin" } as typeof window.reqraft;
     const user = userEvent.setup();
     renderTab();
 
-    await user.click(screen.getByRole("combobox", { name: "settings.replaceShortcut" }));
+    await user.click(screen.getByRole("combobox", { name }));
     const choices = screen.getAllByRole("option").map((option) => option.textContent);
 
-    expect(choices).toContain("shortcut.cmd + shortcut.ctrl + shortcut.shift + R");
+    expect(choices).toContain(`shortcut.cmd + shortcut.ctrl + ${modifier} + R`);
   });
 
   it("affiche le délai en secondes et l'enregistre en millisecondes", async () => {

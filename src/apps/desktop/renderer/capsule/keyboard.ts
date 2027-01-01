@@ -60,6 +60,10 @@ function normaliser(key: string): string {
   return key.length === 1 ? key.toLowerCase() : key;
 }
 
+function levelStep(stroke: CapsuleKeyStroke): CapsuleIntent {
+  return stroke.shiftKey === true ? "level-previous" : "level-next";
+}
+
 function resoudreCommande(
   key: string,
   stroke: CapsuleKeyStroke,
@@ -75,7 +79,7 @@ function resoudreCommande(
   }
   if (key === "Enter") return "accept";
   if (key === "Alt") return "hold-comparison";
-  if (key === "Tab") return stroke.shiftKey === true ? "level-previous" : "level-next";
+  if (key === "Tab") return levelStep(stroke);
   return null;
 }
 
@@ -125,6 +129,9 @@ function commandeDeLaFrappe(
   if (context.state === "error" && key === "Enter" && context.canOpenSettings === true) {
     return "open-settings";
   }
+  // Le profil se choisit dans la liste, qui a le curseur ; ⇥ y règle le niveau,
+  // comme devant un résultat.
+  if (context.state === "choosing" && key === "Tab") return levelStep(stroke);
   if (context.editing || !commandable(context.state)) return null;
   return resoudreCommande(key, stroke, platform);
 }

@@ -14,6 +14,8 @@ export type CapsuleState =
   | "closed"
   | "capture"
   | "input"
+  /** The selection is read; its profile and its level are being asked for. */
+  | "choosing"
   | "analysis"
   | "generating"
   | "streaming"
@@ -27,9 +29,11 @@ export type CapsuleEvent =
   | "shortcut"
   /** Selection captured with text. */
   | "captured"
+  /** Same, by the shortcut that asks for the profile and the level first. */
+  | "captured-to-choose"
   /** Nothing to capture, or a non-textual clipboard. */
   | "nothing-to-capture"
-  /** Free input validated. */
+  /** Free input validated, or the profile chosen. */
   | "submitted"
   /**
    * The main process accepted the run and returned its `runId`. Named after
@@ -69,9 +73,11 @@ const TRANSITIONS: Readonly<
   closed: { shortcut: "capture" },
   capture: {
     captured: "analysis",
+    "captured-to-choose": "choosing",
     "nothing-to-capture": "input",
   },
   input: { submitted: "analysis" },
+  choosing: { submitted: "analysis" },
   // `failed` avant même le premier octet : `reprompt:start` peut refuser
   // l'invoke — configuration illisible, profil par défaut qui ne résout plus.
   // Sans cette sortie, le renderer posait bien l'erreur mais l'écran d'erreur
@@ -140,6 +146,7 @@ export const CAPSULE_STATES: readonly CapsuleState[] = [
   "closed",
   "capture",
   "input",
+  "choosing",
   "analysis",
   GENERATING,
   STREAMING,

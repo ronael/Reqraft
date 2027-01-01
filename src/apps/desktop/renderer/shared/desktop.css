@@ -633,6 +633,11 @@ button:disabled {
   font-size: 12px;
 }
 
+/* Rien à dire pendant la lecture de la sélection : sa marge faisait une bande vide. */
+.capsule-verdict:empty {
+  display: none;
+}
+
 .capsule-verdict-result {
   display: grid;
   align-items: initial;
@@ -4845,6 +4850,15 @@ kbd {
   color: #c4b5fd;
 }
 
+/* The same words without the way back: the list is the first screen. */
+.profile-sheet-question {
+  min-height: 22px;
+  color: #e4e4e7;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
 .profile-sheet-count {
   font-size: 10px;
   color: #52525b;
@@ -5139,6 +5153,47 @@ kbd {
 
 .level-toggle:hover {
   color: #c4b5fd;
+}
+
+/*
+ * The three levels while one is being asked for, under the list of profiles.
+ * The one in use wears the same chip as a profile; the others keep its size,
+ * so that nothing moves from one to the next.
+ */
+.level-choice {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.level-choice-label {
+  margin: 0 4px 0 3px;
+  font-size: 11px;
+}
+
+.level-option {
+  min-height: 0;
+  padding: 2px 7px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #a1a1aa;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  font-weight: 400;
+  transition:
+    background-color 90ms ease-out,
+    color 90ms ease-out;
+}
+
+.level-option:hover {
+  color: #ddd6fe;
+}
+
+.level-option[aria-pressed="true"] {
+  border-color: rgba(167, 139, 250, 0.2);
+  background: rgba(139, 92, 246, 0.1);
+  color: #ddd6fe;
 }
 
 /*

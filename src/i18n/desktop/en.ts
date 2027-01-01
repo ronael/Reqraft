@@ -60,6 +60,7 @@ export const DESKTOP_EN = {
   "capsule.partialResult": "Interrupted: this text is incomplete.",
   "capsule.levelTitle": "Rewriting level (click to change)",
   "capsule.levelCycleTitle": "⇥ next level · ⇧⇥ previous level",
+  "capsule.chooseLevel": "Choose a level",
   "capsule.changeProfile": "Change profile",
   "capsule.analysing": "analysing…",
   "capsule.copied": "Result copied.",
@@ -324,6 +325,7 @@ export const DESKTOP_EN = {
   "settings.captureShortcut": "Reformulate the selection",
   "settings.inputShortcut": "Open without a selection",
   "settings.replaceShortcut": "Reformulate and replace directly",
+  "settings.chooseShortcut": "Choose a profile, then reformulate",
   "settings.popoverShortcut": "Open the popover",
   "settings.identifier": "Identifier",
   "settings.providerFormCreate": "Add an OpenAI-compatible provider.",
@@ -558,7 +560,9 @@ export const DESKTOP_EN = {
   "main.macosNoActiveApp": "macOS names no application in front",
   "main.captureUnsupported": "Reqraft cannot read a selection on Linux yet",
   "main.clipboardBusy": "another program is using the clipboard",
+  "main.keysHeld": "a key of the shortcut stayed down",
   "main.replaceNotEditable": "this text cannot be edited",
+  "main.selectionChanged": "the selection changed in the meantime",
   "main.replaceSourceInactive": "source app did not come back to the front",
   "main.replaceSourceUnknown": "source app unknown",
   "main.replaceFailed": "replacement failed: {detail}",
@@ -631,6 +635,8 @@ export const DESKTOP_EN = {
   "settings.inputShortcutDetail": "Capsule centred, free input",
   "settings.replaceShortcutDetail":
     "Replaces the selection as soon as the result is ready, without ⏎",
+  "settings.chooseShortcutDetail":
+    "Asks for the profile and the level before sending the selection",
   "settings.popoverShortcutDetail":
     "The panel of the Reqraft icon in the {trayArea}, without clicking it",
   "settings.shortcutsTaken":

@@ -226,6 +226,7 @@ function checkShortcuts(state: ShortcutStateInfo, platform: NodeJS.Platform): Do
     checkShortcutIntent(state, "input"),
     checkShortcutIntent(state, "popover"),
     checkShortcutIntent(state, "replace"),
+    checkShortcutIntent(state, "choose"),
   ];
 
   checks.push({

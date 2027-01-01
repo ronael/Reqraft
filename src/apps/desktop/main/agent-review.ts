@@ -50,15 +50,13 @@ export function createAgentReview(
  */
 export function createCapsuleReview(
   { openAgentDraft }: Pick<CapsuleTriggers, "openAgentDraft">,
-  capsule: () => { hide(): void },
+  hide: () => void,
   bridge: Pick<DesktopNativeBridge, "activateApp">,
   captureService: Pick<CaptureService, "sourceApp">,
 ): AgentReview {
   return createAgentReview({
     open: openAgentDraft,
-    hide: () => {
-      capsule().hide();
-    },
+    hide,
     returnToSource: () => {
       const { sourceApp } = captureService;
       if (sourceApp === null) return;

@@ -96,6 +96,8 @@ export interface CapsulePhase {
 /** Les états qui attendent quelque chose : la hauteur y est réservée. */
 const RESERVED_STATES: ReadonlySet<CapsuleState> = new Set<CapsuleState>([
   "capture",
+  // The list of profiles, as when it covers a result.
+  "choosing",
   "analysis",
   "generating",
   "streaming",
