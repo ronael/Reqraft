@@ -213,6 +213,10 @@ describe("--no-stream", () => {
 describe("arguments a command does not take", () => {
   const command = commandName();
 
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it.each([
     [
       ["profiles", "delete", "mine"],
@@ -222,6 +226,7 @@ describe("arguments a command does not take", () => {
       ["profiles", "remove", "mine", "yours"],
       `“${command} profiles remove” does not take “yours”.`,
     ],
+    [["profiles", "list", "mine"], `“${command} profiles list” does not take “mine”.`],
     [["providers", "openai"], `“${command} providers” does not take “openai”.`],
     [["models", "openai"], `“${command} models” does not take “openai”.`],
     [["doctor", "the", "patient"], `“${command} doctor” does not take “the patient”.`],
@@ -241,6 +246,21 @@ describe("arguments a command does not take", () => {
       `${expected} To rewrite a text that starts with “${args[0] ?? ""}”, put it all in quotes.`,
     );
     expect(exitCode).toBe(EXIT_CODES.INVALID_INPUT);
+  });
+
+  // The word asks for what the command does on its own.
+  it.each([["profiles"], ["providers"], ["models"]])("do not include “list”: %s", async (name) => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const printed = async (...args: string[]): Promise<unknown[][]> => {
+      log.mockClear();
+      await createCliProgram(createTranslator("en"), "en").parseAsync(["node", "rp", ...args]);
+      return [...log.mock.calls];
+    };
+
+    const alone = await printed(name);
+
+    expect(alone).not.toEqual([]);
+    expect(await printed(name, "list")).toEqual(alone);
   });
 
   it.each([
