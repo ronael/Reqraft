@@ -1,6 +1,6 @@
 import path from "node:path";
 import { ZodError } from "zod";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import { createTranslator } from "@/i18n/translate.js";
 import { describeUiError } from "@/shared/errors.js";
 import { mainLocale, t } from "./i18n.js";
@@ -58,9 +58,9 @@ function refusedFile(error: unknown): Error | undefined {
 /**
  * A failure, as the sentence the window shows.
  *
- * A configuration file that no longer parses would read "ReqraftError:
+ * A configuration file that no longer parses would read "RequigamiError:
  * config.invalid", and a provider's refusal "ProviderError: Provider error 401:
- * {raw body}" — a body that can echo the key. Reqraft's own errors carry a
+ * {raw body}" — a body that can echo the key. Requigami's own errors carry a
  * code, so they become the shared catalogue's sentence, in the language of the
  * capsule's errors. A value the contract refuses would read as a page of JSON:
  * the forms name what is wrong before sending, and this is what is left to say
@@ -72,7 +72,7 @@ function refusedFile(error: unknown): Error | undefined {
  */
 export function rendererFailure(error: unknown, provider?: string): unknown {
   if (error instanceof ZodError) return new Error(t("main.errorValueRefused"), { cause: error });
-  if (!(error instanceof ReqraftError)) return error;
+  if (!(error instanceof RequigamiError)) return error;
   const { message } = describeUiError(
     error,
     provider ?? String(error.params?.provider ?? ""),

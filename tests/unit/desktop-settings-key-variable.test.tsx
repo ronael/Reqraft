@@ -2,7 +2,7 @@
 import { cleanup, screen, waitFor } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ReqraftBridge, SafeConfig } from "@/apps/desktop/shared/ipc-contract.js";
+import type { RequigamiBridge, SafeConfig } from "@/apps/desktop/shared/ipc-contract.js";
 import { DEFAULT_CONFIG } from "@/config/loader.js";
 import { createDesktopTranslator } from "@/i18n/desktop/index.js";
 import { openSettings } from "./desktop-settings-harness.js";
@@ -21,9 +21,9 @@ function withGateway(apiKeyEnv?: string): SafeConfig {
 /** Settings on that endpoint, its form open. */
 async function editGateway(apiKeyEnv?: string): Promise<{
   user: UserEvent;
-  save: ReturnType<typeof vi.fn<ReqraftBridge["saveProvider"]>>;
+  save: ReturnType<typeof vi.fn<RequigamiBridge["saveProvider"]>>;
 }> {
-  const save = vi.fn<ReqraftBridge["saveProvider"]>((request) =>
+  const save = vi.fn<RequigamiBridge["saveProvider"]>((request) =>
     Promise.resolve({ config: withGateway(request.apiKeyEnv), providers: [] }),
   );
   const user = openSettings("providers", {

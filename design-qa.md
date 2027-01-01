@@ -9,7 +9,7 @@
 - Secondary composition references:
   `docs/design/reqraft-native-ui-v2-repo-aligned.html` and
   `docs/design/reqraft-native-ui.html`. They inform the host Mail, ChatGPT and
-  code contexts, but no longer define Reqraft's own controls.
+  code contexts, but no longer define Requigami's own controls.
 - Current implementation slides 1 to 6:
   `docs/design/welcome-tour-rendered-states.webp`, in reading order.
 - CSS viewport: 680 x 600 macOS Electron window, dark mode, French locale.
@@ -51,7 +51,7 @@ icons already used by the desktop app.
    editor. Re-capturing the focused window after the one-shot animation proved
    the intended final state; no code workaround or looping animation was added.
 2. Expanding the tour to six slides exposed a P2 footer collision on slide 6:
-   the active progress indicator met the wider `Configurer Reqraft` action. The
+   the active progress indicator met the wider `Configurer Requigami` action. The
    navigation column now reserves a stable width and leaves a measured 16 px
    gap at 680 x 600.
 3. Independent review caught two false setup-state labels (`12 profils` and
@@ -70,7 +70,7 @@ icons already used by the desktop app.
    viewport. Their content and footer remain visible without document overflow.
 8. The Mail shortcut now uses the same shared accelerator formatter as
    Settings. One compact `Cmd + Ctrl + R` key replaces three oversized keycaps;
-   the full hint shrank from 192 px to 101 px without losing the Reqraft mark.
+   the full hint shrank from 192 px to 101 px without losing the Requigami mark.
 
 ## Residual Checks
 

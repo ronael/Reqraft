@@ -1,4 +1,4 @@
-export type ReqraftErrorCode =
+export type RequigamiErrorCode =
   | "request.cancelled"
   | "request.timeout"
   | "result.empty"
@@ -62,25 +62,25 @@ export type ReqraftErrorCode =
   | "interactive.entry_missing"
   | "internal.unexpected";
 
-export type ReqraftErrorParams = Record<string, string | number | string[]>;
+export type RequigamiErrorParams = Record<string, string | number | string[]>;
 
-export class ReqraftError extends Error {
-  readonly errorCode: ReqraftErrorCode;
+export class RequigamiError extends Error {
+  readonly errorCode: RequigamiErrorCode;
   readonly exitCode: number;
-  readonly params?: ReqraftErrorParams;
+  readonly params?: RequigamiErrorParams;
   readonly detail?: string;
 
   constructor(
-    errorCode: ReqraftErrorCode,
+    errorCode: RequigamiErrorCode,
     exitCode: number,
     options: {
-      params?: ReqraftErrorParams;
+      params?: RequigamiErrorParams;
       detail?: string;
       cause?: unknown;
     } = {},
   ) {
     super(errorCode, { cause: options.cause });
-    this.name = "ReqraftError";
+    this.name = "RequigamiError";
     this.errorCode = errorCode;
     this.exitCode = exitCode;
     this.params = options.params;
@@ -88,21 +88,21 @@ export class ReqraftError extends Error {
   }
 }
 
-export class RequestCancelledError extends ReqraftError {
+export class RequestCancelledError extends RequigamiError {
   constructor() {
     super("request.cancelled", 0);
     this.name = "RequestCancelledError";
   }
 }
 
-export class RequestTimeoutError extends ReqraftError {
+export class RequestTimeoutError extends RequigamiError {
   constructor(readonly timeoutMs: number) {
     super("request.timeout", 4, { params: { timeoutMs } });
     this.name = "RequestTimeoutError";
   }
 }
 
-export function normalizeReqraftError(error: unknown): ReqraftError {
-  if (error instanceof ReqraftError) return error;
-  return new ReqraftError("internal.unexpected", 1, { cause: error });
+export function normalizeRequigamiError(error: unknown): RequigamiError {
+  if (error instanceof RequigamiError) return error;
+  return new RequigamiError("internal.unexpected", 1, { cause: error });
 }

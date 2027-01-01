@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import { createTranslator } from "@/i18n/translate.js";
 import {
   launchDetached,
@@ -15,7 +15,7 @@ import { describeUiError } from "@/shared/errors.js";
  * only ever runs `node` here.
  */
 
-const PROFILE = "/home/someone/.config/rp/profiles/support.reqraft-profile.json";
+const PROFILE = "/home/someone/.config/rp/profiles/support.requigami-profile.json";
 
 describe("systemOpenCommand", () => {
   it("uses each platform's own opener", () => {
@@ -30,9 +30,9 @@ describe("systemOpenCommand", () => {
   it("quotes the path on Windows, after an empty title that start would take it for", () => {
     // `start "C:\\...json"` treats its first quoted argument as the window
     // title and opens nothing. Without quotes, `cmd` cuts the path at the `&`.
-    expect(systemOpenCommand("C:\\R&D\\support.reqraft-profile.json", "win32")).toEqual({
+    expect(systemOpenCommand("C:\\R&D\\support.requigami-profile.json", "win32")).toEqual({
       command: "cmd",
-      args: ["/d", "/s", "/c", '"start "" "C:\\R&D\\support.reqraft-profile.json""'],
+      args: ["/d", "/s", "/c", '"start "" "C:\\R&D\\support.requigami-profile.json""'],
       verbatim: true,
     });
   });
@@ -42,7 +42,7 @@ describe("openInEditor", () => {
   it("hands the file to the system opener, a path with spaces in one piece", async () => {
     // The real profiles directory on macOS is under "Application Support";
     // splitting it would open two things, neither of them the profile.
-    const file = "/Users/someone/Library/Application Support/rp/profiles/a.reqraft-profile.json";
+    const file = "/Users/someone/Library/Application Support/rp/profiles/a.requigami-profile.json";
     const launch = vi.fn<(command: OpenCommand) => Promise<void>>().mockResolvedValue(undefined);
 
     await openInEditor(file, { platform: "darwin", launch });
@@ -57,7 +57,7 @@ describe("openInEditor", () => {
     });
 
     const error = await refused.catch((failure: unknown) => failure);
-    expect(error).toBeInstanceOf(ReqraftError);
+    expect(error).toBeInstanceOf(RequigamiError);
     for (const locale of ["fr", "en"] as const) {
       expect(describeUiError(error, "", createTranslator(locale)).message).toContain(PROFILE);
     }

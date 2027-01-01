@@ -88,7 +88,7 @@ async function runBenchmark(providerId: string, modelId?: string): Promise<Bench
 
 function formatMarkdown(run: BenchmarkRun): string {
   const lines = [
-    "# Benchmark Reqraft",
+    "# Benchmark Requigami",
     "",
     `- Provider : ${run.provider}`,
     `- Modèle : ${run.model}`,

@@ -37,7 +37,7 @@ export function createAgentReview(
       last = last
         .then(() => change(on))
         .catch((error: unknown) => {
-          console.error("Reqraft: agents cannot hand their drafts to the app:", error);
+          console.error("Requigami: agents cannot hand their drafts to the app:", error);
         });
       return last;
     },
@@ -45,7 +45,7 @@ export function createAgentReview(
 }
 
 /**
- * The review in Reqraft's capsule. Once accepted, the terminal the draft came
+ * The review in Requigami's capsule. Once accepted, the terminal the draft came
  * from comes back in front, as the application of a selection does.
  */
 export function createCapsuleReview(
@@ -61,7 +61,7 @@ export function createCapsuleReview(
       const { sourceApp } = captureService;
       if (sourceApp === null) return;
       bridge.activateApp(sourceApp).catch((error: unknown) => {
-        console.error("Reqraft: could not go back to the agent's terminal:", error);
+        console.error("Requigami: could not go back to the agent's terminal:", error);
       });
     },
   });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { assessFidelity } from "@/core/fidelity.js";
 import { parseResult } from "@/core/result-parser.js";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import type { RepromptResult } from "@/core/types.js";
 import { serializeJsonError, serializeJsonSuccess } from "@/apps/cli/presentation/json-contract.js";
 
@@ -53,7 +53,7 @@ describe("structured public contracts", () => {
   });
 
   it("serializes a stable error without its human message, detail or cause", () => {
-    const error = new ReqraftError("provider.rate_limited", 4, {
+    const error = new RequigamiError("provider.rate_limited", 4, {
       params: { provider: "openai", httpStatus: 429 },
       detail: "safe debug detail",
       cause: new Error("secret response body"),

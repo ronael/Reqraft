@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   DesktopAgentsState,
   DesktopAgentStatus,
-  ReqraftBridge,
+  RequigamiBridge,
   SafeConfig,
 } from "@/apps/desktop/shared/ipc-contract.js";
 import { DEFAULT_CONFIG } from "@/config/loader.js";
@@ -29,7 +29,7 @@ const CODEX: DesktopAgentStatus = {
   line: 'function codex { VISUAL="rp edit" command codex "$@"; }',
 };
 
-const INSTALL = "npm install -g @reqraft/cli";
+const INSTALL = "npm install -g requigami";
 
 /** The `rp` command: one that knows Ctrl+G, one that came before it, or none. */
 const CLI = {
@@ -45,13 +45,13 @@ function agentsState(
   return {
     cli,
     shell: { name: "zsh", file: "~/.zshrc" },
-    agentPrompt: "Set Reqraft up.",
+    agentPrompt: "Set Requigami up.",
     agents: [{ ...CODEX, ...codex }],
     alsoSupported: [],
   };
 }
 
-function open(overrides: Partial<ReqraftBridge> = {}) {
+function open(overrides: Partial<RequigamiBridge> = {}) {
   return openSettings("agents", {
     agentsState: () => Promise.resolve(agentsState()),
     ...overrides,
@@ -140,7 +140,7 @@ describe("Settings › AI agents", () => {
     expect(await screen.findByText(reason)).toBeDefined();
     expect(screen.queryByRole("button", { name: EN["settings.agents.enable"] })).toBeNull();
     expect(screen.queryByRole("button", { name: EN["settings.agents.copyLine"] })).toBeNull();
-    // Reqraft knows how to work with it: only this definition is in the way.
+    // Requigami knows how to work with it: only this definition is in the way.
     expect(screen.queryByText(EN["settings.agents.unsupportedBadge"])).toBeNull();
   });
 

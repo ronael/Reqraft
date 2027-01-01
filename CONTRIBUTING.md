@@ -1,4 +1,4 @@
-# Contributing to Reqraft
+# Contributing to Requigami
 
 Thank you for your interest in contributing!
 

@@ -3,7 +3,7 @@ import path from "node:path";
 import { expect, vi } from "vitest";
 import { removeIsolatedHomes } from "../e2e/desktop-launcher.js";
 import { WindowsDriver, type ClipboardContent, type NativeWindow } from "./driver.js";
-import { Reqraft } from "./reqraft.js";
+import { Requigami } from "./requigami.js";
 
 /** Git-ignored: the screenshots and the durations of the last run. */
 export const REPORT = path.resolve("release/desktop/windows-report");
@@ -24,14 +24,14 @@ export function windowsLines(text: string): string {
   return text.replaceAll("\n", "\r\n");
 }
 
-/** Reqraft, started, and the hands that use it. */
+/** Requigami, started, and the hands that use it. */
 export class WindowsSession {
   private readonly openWindows: number[] = [];
   private readonly durations: { step: string; milliseconds: number }[] = [];
 
   private constructor(
     readonly driver: WindowsDriver,
-    readonly reqraft: Reqraft,
+    readonly requigami: Requigami,
   ) {}
 
   static async start(): Promise<WindowsSession> {
@@ -39,7 +39,7 @@ export class WindowsSession {
     const driver = await WindowsDriver.start(REPORT);
     await driver.ask("keepClipboard");
     try {
-      return new WindowsSession(driver, await Reqraft.start(driver));
+      return new WindowsSession(driver, await Requigami.start(driver));
     } catch (cause) {
       await driver.stop();
       await removeIsolatedHomes();
@@ -48,7 +48,7 @@ export class WindowsSession {
   }
 
   async stop(): Promise<void> {
-    await this.reqraft.stop();
+    await this.requigami.stop();
     await this.driver.ask("giveClipboardBack");
     await this.driver.stop();
     await removeIsolatedHomes();
@@ -58,7 +58,7 @@ export class WindowsSession {
 
   /** Nothing left on screen for the next test, even after a failure. */
   async clear(): Promise<void> {
-    await this.reqraft.hide();
+    await this.requigami.hide();
     for (const window of this.openWindows.splice(0)) await this.driver.ask("close", { window });
   }
 
@@ -75,7 +75,7 @@ export class WindowsSession {
   ): Promise<number> {
     const window = await this.driver.ask("open", {
       kind: options.kind ?? "classic",
-      title: "Reqraft test",
+      title: "Requigami test",
       text: windowsLines(text),
       left: options.left ?? 120,
       top: 120,
@@ -108,12 +108,12 @@ export class WindowsSession {
     return window;
   }
 
-  /** The window that has the keyboard, once it is one of Reqraft's. */
-  async reqraftInFront(): Promise<NativeWindow> {
+  /** The window that has the keyboard, once it is one of Requigami's. */
+  async requigamiInFront(): Promise<NativeWindow> {
     return await vi.waitFor(async () => {
       const front = await this.driver.ask("foreground");
-      if (front?.process !== this.reqraft.processId) {
-        throw new Error(`The keyboard is in "${front?.title ?? ""}", not in Reqraft.`);
+      if (front?.process !== this.requigami.processId) {
+        throw new Error(`The keyboard is in "${front?.title ?? ""}", not in Requigami.`);
       }
       return front;
     }, SOON);
@@ -137,7 +137,7 @@ export class WindowsSession {
     await expect.poll(() => this.driver.ask("readClipboard"), SOON).toMatchObject(content);
   }
 
-  /** Reqraft used the clipboard, then put back what was there: it has finished. */
+  /** Requigami used the clipboard, then put back what was there: it has finished. */
   async expectGivenBack({ changes, ...content }: ClipboardContent): Promise<void> {
     await this.expectClipboard({
       ...content,
@@ -154,9 +154,11 @@ export class WindowsSession {
 
   /** The capture shortcut, until the capsule shows `text` rewritten. */
   async capture(where: string, text: string): Promise<NativeWindow> {
-    await this.reqraft.press("capture");
-    const capsule = await this.timed(`${where}: shortcut to capsule`, () => this.reqraftInFront());
-    await expect.poll(() => this.reqraft.capsule.evaluate(RESULT), SOON).toBe(rewritten(text));
+    await this.requigami.press("capture");
+    const capsule = await this.timed(`${where}: shortcut to capsule`, () =>
+      this.requigamiInFront(),
+    );
+    await expect.poll(() => this.requigami.capsule.evaluate(RESULT), SOON).toBe(rewritten(text));
     return capsule;
   }
 
@@ -171,8 +173,8 @@ export class WindowsSession {
   /** The capsule is back with a message, and the result is on the clipboard. */
   async expectCopiedInstead(text: string, screenshot: string): Promise<void> {
     const announced = `document.querySelector(".toast") !== null`;
-    await expect.poll(() => this.reqraft.capsule.evaluate(announced), SOON).toBe(true);
-    const capsule = await this.reqraftInFront();
+    await expect.poll(() => this.requigami.capsule.evaluate(announced), SOON).toBe(true);
+    const capsule = await this.requigamiInFront();
     await this.screenshot(capsule.window, screenshot);
     await this.expectClipboard({ text: rewritten(text) });
   }

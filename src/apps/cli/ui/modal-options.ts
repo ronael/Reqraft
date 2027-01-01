@@ -172,7 +172,7 @@ export interface ModelInForce {
   model: string;
 }
 
-/** An endpoint of one's own: Reqraft has no list of what it runs. */
+/** An endpoint of one's own: Requigami has no list of what it runs. */
 export function takesTypedModel(provider: string): boolean {
   return getModelOptions(provider).length === 0;
 }

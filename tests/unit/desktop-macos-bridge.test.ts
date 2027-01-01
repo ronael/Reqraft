@@ -224,7 +224,7 @@ describe("pont macOS", () => {
     const systemEvents = fakeSystemEvents([
       { id: 41, name: "Electron" },
       { id: 87, name: "Electron" },
-      { id: 90, name: "Reqraft" },
+      { id: 90, name: "Requigami" },
     ]);
     const bridge = createMacosBridge(systemEvents.run);
     systemEvents.bringToFront(87);
@@ -240,7 +240,7 @@ describe("pont macOS", () => {
     const name = 'Notes", "x" & (do shell script "true") & "';
     const systemEvents = fakeSystemEvents([
       { id: 12, name },
-      { id: 90, name: "Reqraft" },
+      { id: 90, name: "Requigami" },
     ]);
     const bridge = createMacosBridge(systemEvents.run);
     systemEvents.bringToFront(12);
@@ -261,7 +261,7 @@ describe("pont macOS", () => {
   });
 
   it("ramène l'application même quand System Events la dit encore devant", async () => {
-    // Un clic dans la capsule passe Reqraft devant sans lui donner la barre des
+    // Un clic dans la capsule passe Requigami devant sans lui donner la barre des
     // menus : System Events nomme toujours la source, qui n'a plus le clavier.
     const systemEvents = fakeSystemEvents([{ id: 12, name: "Notes" }]);
     const bridge = createMacosBridge(systemEvents.run);
@@ -396,7 +396,7 @@ describe.runIf(process.platform === "darwin")("scripts macOS réels", () => {
   ])("le script de %s compile tel qu'il part à osascript", (_label, script) => {
     // Une faute de syntaxe ne se verrait qu'au premier raccourci d'un
     // utilisateur : osacompile la voit avant.
-    const folder = mkdtempSync(join(tmpdir(), "reqraft-osa-"));
+    const folder = mkdtempSync(join(tmpdir(), "requigami-osa-"));
     try {
       const compile = (): void => {
         execFileSync("/usr/bin/osacompile", [
@@ -431,7 +431,7 @@ describe.runIf(process.platform === "darwin")("scripts macOS réels", () => {
     ["du processus au premier plan", FRONTMOST_PROCESS_SCRIPT],
     ["qui le ramène au premier plan", bringToFrontScript(123)],
   ])("l'AppleScript %s compile", (_label, script) => {
-    const folder = mkdtempSync(join(tmpdir(), "reqraft-osa-"));
+    const folder = mkdtempSync(join(tmpdir(), "requigami-osa-"));
     try {
       const compile = (): void => {
         execFileSync("/usr/bin/osacompile", ["-e", script, "-o", join(folder, "s.scpt")]);

@@ -1,14 +1,14 @@
-# Reqraft
+# Requigami
 
 Transforme une demande brute en un prompt clair, fidèle et directement exploitable par un agent IA.
 
 ## Installation
 
 ```bash
-npm install -g @reqraft/cli
+npm install -g requigami
 # ou, avec pnpm :
 pnpm setup  # une seule fois si le dossier global n'est pas encore configuré
-pnpm add -g @reqraft/cli
+pnpm add -g requigami
 ```
 
 Après `pnpm setup`, relancez le terminal avant l'installation globale.
@@ -39,7 +39,7 @@ rp "ajoute un bouton pour exporter le rapport"
 ```
 
 `rp init` configure le provider, le modèle et les préférences locales. Les clés
-API ne sont jamais enregistrées dans `config.json` : Reqraft utilise les
+API ne sont jamais enregistrées dans `config.json` : Requigami utilise les
 variables d'environnement comme `ANTHROPIC_API_KEY` ou `OPENAI_API_KEY`, ou le
 stockage sécurisé via `rp auth login <provider>`.
 
@@ -61,7 +61,7 @@ rp --profile frontend "améliore la card et fait qu'elle marche mobile"
 ## Dans Codex et Claude Code
 
 Tapez votre demande dans Codex ou Claude Code, puis appuyez sur **Ctrl+G** :
-Reqraft s'ouvre dessus et la réécrit. Renvoyez le résultat avec **Ctrl+Y**, ou
+Requigami s'ouvre dessus et la réécrit. Renvoyez le résultat avec **Ctrl+Y**, ou
 quittez avec **Ctrl+C** en gardant votre brouillon. Il faut la version 0.7.0 ou
 une plus récente. Activez-le une fois :
 
@@ -120,4 +120,4 @@ Aucun prompt stocké par défaut, pas de télémétrie, détection locale des se
 
 ## Soutenir le projet
 
-Reqraft est gratuit. S'il vous aide, vous pouvez [m'offrir un café](https://buymeacoffee.com/ronael).
+Requigami est gratuit. S'il vous aide, vous pouvez [m'offrir un café](https://buymeacoffee.com/ronael).

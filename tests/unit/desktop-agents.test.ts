@@ -95,7 +95,7 @@ describe("les agents vus de l'application", () => {
     const { agents } = await setup(["codex"]);
     expect((await agents.state()).cli).toEqual({
       installed: false,
-      installCommand: "npm install -g @reqraft/cli",
+      installCommand: "npm install -g requigami",
     });
   });
 
@@ -103,14 +103,14 @@ describe("les agents vus de l'application", () => {
     const { agents, zshrc } = await setup(["rp", "codex"]);
     const enabled = await agents.setEnabled("codex", true);
     expect(enabled.agents.find((agent) => agent.id === "codex")?.enabled).toBe(true);
-    expect(await readFile(zshrc, "utf8")).toContain("# >>> reqraft agents >>>");
+    expect(await readFile(zshrc, "utf8")).toContain("# >>> requigami agents >>>");
     await agents.setEnabled("codex", false);
     expect(await readFile(zshrc, "utf8")).toBe("export PATH=x\n");
   });
 
   // La 0.6.5 prend « edit » pour un texte à réécrire et rend le brouillon tel quel.
   it.each([
-    { version: "0.6.5", updateCommand: "npm install -g @reqraft/cli" },
+    { version: "0.6.5", updateCommand: "npm install -g requigami" },
     { version: "0.7.0", updateCommand: null },
     { version: "1.0.0", updateCommand: null },
     { version: null, updateCommand: null },
@@ -161,7 +161,7 @@ describe("les agents vus de l'application", () => {
 
     await writeFile(zshrc, `alias codex='VISUAL="rp edit" /opt/codex'\n`, "utf8");
     expect(await codex()).toMatchObject({ enabled: true });
-    expect((await codex())?.reason).toContain("passe déjà par Reqraft");
+    expect((await codex())?.reason).toContain("passe déjà par Requigami");
   });
 
   it("dit ce qui manque à un agent, sans répéter qu'il n'est pas pris en charge", async () => {
@@ -170,7 +170,7 @@ describe("les agents vus de l'application", () => {
     const said = found.filter((agent) => !agent.supported && agent.path !== null);
     expect(said.map((agent) => [agent.label, agent.reason])).toEqual([
       ["Qwen Code", "N'accepte qu'un éditeur sans argument."],
-      ["Cursor CLI", "Pas encore vérifié avec Reqraft."],
+      ["Cursor CLI", "Pas encore vérifié avec Requigami."],
       ["goose", "Son éditeur envoie le prompt sans le rendre."],
     ]);
   });
@@ -180,7 +180,7 @@ describe("les agents vus de l'application", () => {
     await agents.copy({ what: "install" });
     await agents.copy({ what: "prompt" });
     await agents.copy({ what: "line", id: "codex" });
-    expect(copied[0]).toBe("npm install -g @reqraft/cli");
+    expect(copied[0]).toBe("npm install -g requigami");
     expect(copied[1]).toContain(`${commandName()} agents --enable --yes`);
     expect(copied[2]).toBe('function codex { VISUAL="rp edit" command codex "$@"; }');
     // La capture suivante ne doit pas les prendre pour une sélection.

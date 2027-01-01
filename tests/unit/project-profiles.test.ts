@@ -16,7 +16,7 @@ import { EXIT_CODES } from "@/utils/exit-codes.js";
 
 /**
  * Roadmap « Later — contexte par projet », second volet : des profils
- * versionnables avec le dépôt, dans `.reqraft/profiles/`.
+ * versionnables avec le dépôt, dans `.requigami/profiles/`.
  *
  * La règle tient en une phrase : un profil de projet ne peut pas prendre
  * l'identifiant d'un intégré, il l'emporte sur un profil personnel du même
@@ -35,7 +35,7 @@ afterEach(async () => {
 });
 
 async function profileDirectory(profiles: Record<string, unknown>): Promise<string> {
-  const directory = await mkdtemp(path.join(tmpdir(), "reqraft-profils-"));
+  const directory = await mkdtemp(path.join(tmpdir(), "requigami-profils-"));
   directories.push(directory);
   for (const [id, body] of Object.entries(profiles)) {
     await writeFile(
@@ -59,7 +59,7 @@ function profile(id: string, name: string) {
 }
 
 describe("profils portés par le projet", () => {
-  it("charge `.reqraft/profiles` et les rend résolvables", async () => {
+  it("charge `.requigami/profiles` et les rend résolvables", async () => {
     const projectDir = await profileDirectory({ "revue-equipe": profile("revue-equipe", "Revue") });
 
     const catalog = await loadProfileCatalog({
@@ -169,7 +169,7 @@ describe("les surfaces refusent d'écrire dans le dépôt", () => {
     expect(exitCode).toBe(EXIT_CODES.INVALID_INPUT);
     // Le message doit envoyer au dépôt, pas parler de profil intégré : les deux
     // refus se corrigent à des endroits différents.
-    expect(errors.join("\n")).toContain(".reqraft/profiles");
+    expect(errors.join("\n")).toContain(".requigami/profiles");
   });
 
   it("le CLI refuse de supprimer un profil de projet", async () => {
@@ -187,7 +187,7 @@ describe("les surfaces refusent d'écrire dans le dépôt", () => {
     });
 
     expect(exitCode).toBe(EXIT_CODES.INVALID_INPUT);
-    expect(errors.join("\n")).toContain(".reqraft/profiles");
+    expect(errors.join("\n")).toContain(".requigami/profiles");
   });
 });
 

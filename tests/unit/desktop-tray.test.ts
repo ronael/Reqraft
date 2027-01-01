@@ -29,7 +29,7 @@ describe("tray icons (lot 4)", () => {
   });
 
   it("la suspension remplace l'infobulle opérationnelle", () => {
-    expect(suspendedTrayTooltip()).toBe("Reqraft — global shortcuts suspended");
+    expect(suspendedTrayTooltip()).toBe("Requigami — global shortcuts suspended");
   });
 });
 

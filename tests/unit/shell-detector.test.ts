@@ -104,8 +104,8 @@ describe("detectShell", () => {
 });
 
 describe("getShellConfigPath", () => {
-  const home = path.resolve(os.tmpdir(), "reqraft-home");
-  const userProfile = path.resolve(os.tmpdir(), "reqraft-user-profile");
+  const home = path.resolve(os.tmpdir(), "requigami-home");
+  const userProfile = path.resolve(os.tmpdir(), "requigami-user-profile");
   const powerShellProfile = "Microsoft.PowerShell_profile.ps1";
 
   it.each([
@@ -133,7 +133,7 @@ describe("getShellConfigPath", () => {
       segments: ["powershell", powerShellProfile],
     },
   ] as const)("looks where $variable sends $shell", ({ shell, variable, usual, segments }) => {
-    const folder = path.resolve(os.tmpdir(), "reqraft-dotfiles");
+    const folder = path.resolve(os.tmpdir(), "requigami-dotfiles");
     useProcess("linux", { ...USUAL_FOLDERS, HOME: home, [variable]: folder });
     expect(normalized(getShellConfigPath(shell))).toBe(path.join(folder, ...segments));
 
@@ -158,7 +158,7 @@ describe("getShellConfigPath", () => {
       shell: "a Documents folder kept by OneDrive",
       folder: String.raw`C:\Users\dev\OneDrive\Documents\WindowsPowerShell`,
     },
-  ])("finds the profile of the PowerShell that started Reqraft: $shell", ({ folder }) => {
+  ])("finds the profile of the PowerShell that started Requigami: $shell", ({ folder }) => {
     useProcess("win32", {
       USERPROFILE: userProfile,
       PSModulePath: [`${folder}\\Modules`, ...machineModules].join(";"),
@@ -248,7 +248,7 @@ describe("getShellConfigPath", () => {
       expected: ".bash_profile",
     },
   ])("takes the file that a new bash window reads on macOS: $found", ({ files, expected }) => {
-    const account = mkdtempSync(path.join(os.tmpdir(), "reqraft-bash-"));
+    const account = mkdtempSync(path.join(os.tmpdir(), "requigami-bash-"));
     onTestFinished(() => {
       rmSync(account, { recursive: true, force: true });
     });

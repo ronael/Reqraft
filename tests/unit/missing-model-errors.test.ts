@@ -156,8 +156,8 @@ describe("a model the provider does not have", () => {
     });
   });
 
-  // Whatever the body says: Reqraft wrote the address, only the model can be wrong.
-  it("is what any page not found means at a provider Reqraft knows", () => {
+  // Whatever the body says: Requigami wrote the address, only the model can be wrong.
+  it("is what any page not found means at a provider Requigami knows", () => {
     expect(refusal(404, "mistral", "404 page not found")).toMatchObject({
       errorCode: "provider.model_unknown",
     });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { describeDesktopRunError } from "@/apps/desktop/main/provider-advice.js";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import { DESKTOP_MESSAGES } from "@/i18n/desktop/index.js";
 import { createTranslator } from "@/i18n/translate.js";
 import { ProviderError } from "@/providers/errors.js";
@@ -32,7 +32,7 @@ describe("describeDesktopRunError", () => {
   it.each(["openai", "openai-compatible"])(
     "envoie ce qui manque à %s vers Providers",
     (provider) => {
-      const missing = new ReqraftError("provider.missing_configuration", 3, {
+      const missing = new RequigamiError("provider.missing_configuration", 3, {
         params: { provider, missing: "" },
       });
       const { error, settingsTab } = describeDesktopRunError(missing, provider, t);
@@ -42,7 +42,7 @@ describe("describeDesktopRunError", () => {
   );
 
   it("envoie une adresse invalide vers Providers", () => {
-    const invalid = new ReqraftError("provider.endpoint_invalid", 3, {
+    const invalid = new RequigamiError("provider.endpoint_invalid", 3, {
       params: { provider: "openai-compatible" },
     });
     const { error, settingsTab } = describeDesktopRunError(invalid, "openai-compatible", t);

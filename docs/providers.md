@@ -1,6 +1,6 @@
 # Providers
 
-Reqraft uses native `fetch` and a small adapter layer so you can switch providers without changing the core logic.
+Requigami uses native `fetch` and a small adapter layer so you can switch providers without changing the core logic.
 
 Provider metadata lives in `src/providers/catalog.ts`. That catalog is the
 single source of truth for built-in ids, public labels, API-key environment

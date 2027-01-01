@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * A window whose page stopped: no memory left, a crash, a process killed.
  *
  * The capsule and the panel wait hidden between two uses. Theirs opened empty,
- * with no way out but to restart Reqraft.
+ * with no way out but to restart Requigami.
  */
 
 const { FakeWindow, fakeApp, created } = vi.hoisted(() => {
@@ -131,7 +131,7 @@ describe("a window whose page stopped", () => {
     expect(panelWindow.visible).toBe(true);
   });
 
-  it("is left alone once it is destroyed, as Reqraft quits", () => {
+  it("is left alone once it is destroyed, as Requigami quits", () => {
     const { panelWindow } = setUp();
     panelWindow.destroy();
 

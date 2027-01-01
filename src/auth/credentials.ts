@@ -13,18 +13,18 @@ import {
   listCredentialProviders,
 } from "@/providers/catalog.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 
 const execFileAsync = promisify(execFile);
 const DEFAULT_TRANSLATOR = createTranslator("fr");
 
-/** Linux Secret Service CLI, and the attribute pair identifying a Reqraft key. */
+/** Linux Secret Service CLI, and the attribute pair identifying a Requigami key. */
 const SECRET_TOOL = "secret-tool";
-const SECRET_TOOL_KEYS = ["service", "reqraft", "provider"] as const;
+const SECRET_TOOL_KEYS = ["service", "requigami", "provider"] as const;
 
 /**
- * How long a keychain command may run before Reqraft stops it.
+ * How long a keychain command may run before Requigami stops it.
  *
  * A locked keychain answers with its unlock prompt and waits on it for as long
  * as nobody answers: the CLI hung, and the desktop never finished starting. On
@@ -55,7 +55,7 @@ const PLACEHOLDER_CREDENTIALS = new Set([
   "api-key",
 ]);
 
-/** Whether Reqraft has a native secure credential backend on this platform. */
+/** Whether Requigami has a native secure credential backend on this platform. */
 export function supportsSecureCredentialStorage(
   platform: NodeJS.Platform = process.platform,
 ): boolean {
@@ -145,7 +145,7 @@ export async function login(
   );
   // A pasted key often comes with a space or a line break around it.
   const secret = answer.trim();
-  if (!secret) throw new ReqraftError("credential.empty", EXIT_CODES.GENERAL_ERROR);
+  if (!secret) throw new RequigamiError("credential.empty", EXIT_CODES.GENERAL_ERROR);
   assertCredentialIsNotPlaceholder(secret);
   assertCredentialIsVisible(secret);
   output.write(t("auth.login.checking"));
@@ -186,9 +186,9 @@ export async function logout(
  * A keychain that did not answer in time keeps its own error, which says to
  * unlock it and retry; anything else means the storage cannot be used here.
  */
-function storageFailure(provider: CredentialProvider, error: unknown): ReqraftError {
+function storageFailure(provider: CredentialProvider, error: unknown): RequigamiError {
   if (isKeychainTimeout(error)) return error;
-  return new ReqraftError("credential.storage_unavailable", EXIT_CODES.INVALID_CONFIGURATION, {
+  return new RequigamiError("credential.storage_unavailable", EXIT_CODES.INVALID_CONFIGURATION, {
     params: { provider, envName: getProviderEnvName(provider) },
     cause: error,
   });
@@ -238,7 +238,7 @@ export async function credentialStatus(
 
 export function assertCredentialIsNotPlaceholder(secret: string): void {
   if (isPlaceholderCredential(secret)) {
-    throw new ReqraftError(NOT_A_KEY, EXIT_CODES.INVALID_CONFIGURATION);
+    throw new RequigamiError(NOT_A_KEY, EXIT_CODES.INVALID_CONFIGURATION);
   }
 }
 
@@ -252,7 +252,7 @@ export function assertCredentialIsNotPlaceholder(secret: string): void {
  */
 function assertCredentialIsVisible(secret: string, envName?: string): void {
   if (/[\p{Cc}\p{Cf}]/u.test(secret)) {
-    throw new ReqraftError(NOT_A_KEY, EXIT_CODES.INVALID_CONFIGURATION, {
+    throw new RequigamiError(NOT_A_KEY, EXIT_CODES.INVALID_CONFIGURATION, {
       params: { reason: "control-character", ...(envName === undefined ? {} : { envName }) },
     });
   }
@@ -263,7 +263,7 @@ export function assertEnvironmentCredentials(env: NodeJS.ProcessEnv): void {
     const envName = getProviderEnvName(provider);
     const secret = env[envName];
     if (secret && isPlaceholderCredential(secret)) {
-      throw new ReqraftError(NOT_A_KEY, EXIT_CODES.INVALID_CONFIGURATION, {
+      throw new RequigamiError(NOT_A_KEY, EXIT_CODES.INVALID_CONFIGURATION, {
         params: { envName },
       });
     }
@@ -298,7 +298,7 @@ async function validateCredential(provider: CredentialProvider, secret: string):
 }
 
 function service(provider: CredentialProvider): string {
-  return `reqraft:${provider}`;
+  return `requigami:${provider}`;
 }
 
 /**
@@ -335,7 +335,7 @@ async function runKeychain(
     // `killed` is set when execFile itself stopped the command, which here
     // only its timeout does.
     if (killed === true) {
-      throw new ReqraftError("credential.storage_timeout", EXIT_CODES.INVALID_CONFIGURATION, {
+      throw new RequigamiError("credential.storage_timeout", EXIT_CODES.INVALID_CONFIGURATION, {
         params: { provider, seconds: timeout / 1000 },
         cause,
       });
@@ -351,8 +351,8 @@ function quoted(value: string): string {
 }
 
 /** A keychain that did not answer in time, as `runKeychain` reports it. */
-function isKeychainTimeout(error: unknown): error is ReqraftError {
-  return error instanceof ReqraftError && error.errorCode === "credential.storage_timeout";
+function isKeychainTimeout(error: unknown): error is RequigamiError {
+  return error instanceof RequigamiError && error.errorCode === "credential.storage_timeout";
 }
 
 /**
@@ -426,7 +426,7 @@ async function setCredential(provider: CredentialProvider, secret: string): Prom
     // Not in the arguments: any account can read those with `ps` while the
     // command runs. With `-i`, `security` reads its commands on its standard
     // input, one per line.
-    const line = `add-generic-password -U -s ${service(provider)} -a reqraft -w ${quoted(secret)}`;
+    const line = `add-generic-password -U -s ${service(provider)} -a requigami -w ${quoted(secret)}`;
     if (Buffer.byteLength(line) > SECURITY_LINE_BYTES) {
       throw new Error("key too long for the macOS keychain command");
     }
@@ -434,7 +434,7 @@ async function setCredential(provider: CredentialProvider, secret: string): Prom
     return;
   }
   if (process.platform === "linux") {
-    const args = ["store", "--label=Reqraft API key", ...SECRET_TOOL_KEYS, provider];
+    const args = ["store", "--label=Requigami API key", ...SECRET_TOOL_KEYS, provider];
     await runKeychain(provider, SECRET_TOOL, args, secret);
     return;
   }

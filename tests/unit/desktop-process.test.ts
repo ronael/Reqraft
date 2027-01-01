@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 describe("desktop E2E process isolation", () => {
-  const home = path.resolve(os.tmpdir(), "reqraft test é isolated");
+  const home = path.resolve(os.tmpdir(), "requigami test é isolated");
 
   it.each(["darwin", "linux", "win32"] as const)(
     "writes fixtures where the %s application will read them",
@@ -40,7 +40,7 @@ describe("desktop E2E process isolation", () => {
       APPDATA: "real-roaming",
       LOCALAPPDATA: "real-local",
       ELECTRON_RUN_AS_NODE: "1",
-      REQRAFT_DESKTOP_E2E_PROBE: "1",
+      REQUIGAMI_DESKTOP_E2E_PROBE: "1",
     };
     const env = desktopTestEnvironment(home, inherited);
 
@@ -48,7 +48,7 @@ describe("desktop E2E process isolation", () => {
     expect(env.APPDATA).toBe(path.join(home, "AppData", "Roaming"));
     expect(env.LOCALAPPDATA).toBe(path.join(home, "AppData", "Local"));
     expect(env.ELECTRON_RUN_AS_NODE).toBeUndefined();
-    expect(env.REQRAFT_DESKTOP_E2E_PROBE).toBe("1");
+    expect(env.REQUIGAMI_DESKTOP_E2E_PROBE).toBe("1");
     expect(inherited.APPDATA).toBe("real-roaming");
     expect(inherited.ELECTRON_RUN_AS_NODE).toBe("1");
   });

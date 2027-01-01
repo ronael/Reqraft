@@ -29,7 +29,7 @@ export const BUILTIN_PROFILE_IDS = [...AUTO_CANDIDATE_PROFILE_IDS, "expert"] as 
 export const BUILTIN_PROFILE_ALIASES = ["web-designer"] as const;
 
 /** Whether a name already means something: a built-in profile, or `auto`. */
-export function isTakenByReqraft(name: string): boolean {
+export function isTakenByRequigami(name: string): boolean {
   return (
     [AUTO_PROFILE_ID, ...BUILTIN_PROFILE_IDS, ...BUILTIN_PROFILE_ALIASES] as string[]
   ).includes(name);

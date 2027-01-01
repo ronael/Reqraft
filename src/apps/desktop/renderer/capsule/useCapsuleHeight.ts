@@ -82,6 +82,6 @@ export function useCapsuleHeight({
     // Le processus principal borne à nouveau : lui seul connaît la zone de
     // travail. Un échec ne doit pas casser la capsule — au pire elle garde la
     // hauteur qu'elle a.
-    void window.reqraft.resizeCapsule(capsuleHeightFor(natural)).catch(() => undefined);
+    void window.requigami.resizeCapsule(capsuleHeightFor(natural)).catch(() => undefined);
   }, [state, picking, editing, result, notice, error]);
 }

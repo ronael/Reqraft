@@ -75,7 +75,7 @@ export const IPC_CHANNELS = {
   capsuleHide: "capsule:hide",
   windowOpenSettings: "window:open-settings",
   windowOpenWelcomeTour: "window:open-welcome-tour",
-  // La fenêtre Reqraft, le contenu du panneau dans une fenêtre ordinaire. Le
+  // La fenêtre Requigami, le contenu du panneau dans une fenêtre ordinaire. Le
   // panneau l'ouvre en lui confiant son texte ; la fenêtre le reprend en se
   // montant, par une demande et non par un message poussé, qui se perdrait
   // tant que son renderer n'écoute pas encore — la leçon de `capsule:pending`.
@@ -137,7 +137,7 @@ export const IPC_CHANNELS = {
   // window, the main process does not.
   settingsDrafts: "settings:drafts",
   settingsKeepDrafts: "settings:keep-drafts",
-  // Ouvrir Reqraft à l'ouverture de session (main/login-item.ts).
+  // Ouvrir Requigami à l'ouverture de session (main/login-item.ts).
   loginItemState: "login-item:state",
   loginItemSet: "login-item:set",
   loginItemOpenSystemSettings: "login-item:open-system-settings",
@@ -148,7 +148,7 @@ export const IPC_CHANNELS = {
   runDone: "run:done",
   runError: "run:error",
   runCancelled: "run:cancelled",
-  // The panel offers its text to a Reqraft window that already exists: only its
+  // The panel offers its text to a Requigami window that already exists: only its
   // page knows whether someone wrote in it. Carries no text: the window gets it
   // in return for accepting.
   appWindowOffered: "app-window:offered",

@@ -1,5 +1,5 @@
 {
-  "name": "@reqraft/cli",
+  "name": "requigami",
   "version": "0.7.0",
   "description": "CLI open source de reprompting — transforme une demande brute en un prompt clair, fidèle et directement exploitable par une IA.",
   "main": "./dist/cli.js",
@@ -64,16 +64,16 @@
     "openai",
     "developer-tools"
   ],
-  "author": "Reqraft Contributors",
+  "author": "Requigami Contributors",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ronael/Reqraft.git"
+    "url": "git+https://github.com/ronael/Requigami.git"
   },
   "bugs": {
-    "url": "https://github.com/ronael/Reqraft/issues"
+    "url": "https://github.com/ronael/Requigami/issues"
   },
-  "homepage": "https://ronael.github.io/Reqraft/",
+  "homepage": "https://ronael.github.io/Requigami/",
   "publishConfig": {
     "access": "public",
     "provenance": true

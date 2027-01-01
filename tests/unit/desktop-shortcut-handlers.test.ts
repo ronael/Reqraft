@@ -24,7 +24,7 @@ import type {
  * One shortcut after another, with the real capture and paste, and no window.
  *
  * What a capture reads depends on who has the keyboard. The desk below holds
- * that: an application with a selection, and Reqraft's windows, which take the
+ * that: an application with a selection, and Requigami's windows, which take the
  * keyboard without passing in front of it.
  */
 
@@ -32,7 +32,7 @@ type Holder = "app" | "capsule" | "panel";
 
 interface Desk {
   keyboard: Holder | "nobody";
-  /** A click in a window of Reqraft made it the active application of macOS. */
+  /** A click in a window of Requigami made it the active application of macOS. */
   clicked: boolean;
   selected: string | null;
   readonly windows: { name: Holder; takesKeyboard: () => boolean }[];
@@ -90,7 +90,7 @@ function desk(options: {
   readingMs?: number;
   /** The application the text came from refuses to come back in front. */
   pasteFails?: boolean;
-  /** macOS does not let Reqraft ask which application is in front. */
+  /** macOS does not let Requigami ask which application is in front. */
   sourceUnknown?: boolean;
   /** What is selected once the result is pasted over the selection. */
   selectedNext?: string;
@@ -118,7 +118,7 @@ function desk(options: {
       return options.pasteFails !== true;
     },
   };
-  const own = { name: "Reqraft", isActive: () => state.clicked };
+  const own = { name: "Requigami", isActive: () => state.clicked };
   const giveFrontBack = createFrontReturn(front, own);
   const captureService = new CaptureService({
     giveFrontBack,
@@ -132,7 +132,7 @@ function desk(options: {
         }
         return state.keyboard === "app" ? state.selected : null;
       },
-      // So does ⌘C, and a window of Reqraft answers it with its last result.
+      // So does ⌘C, and a window of Requigami answers it with its last result.
       sendKeystroke: (letter) => {
         if (letter === "v") {
           if (state.keyboard === "app") {
@@ -141,7 +141,7 @@ function desk(options: {
           }
           return Promise.resolve();
         }
-        const copied = state.keyboard === "app" ? state.selected : "dernier résultat de Reqraft";
+        const copied = state.keyboard === "app" ? state.selected : "dernier résultat de Requigami";
         clipboard = copied ?? clipboard;
         return Promise.resolve();
       },
@@ -255,7 +255,7 @@ function aMoment(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 60));
 }
 
-describe("the capture shortcut, after a window of Reqraft took the keyboard", () => {
+describe("the capture shortcut, after a window of Requigami took the keyboard", () => {
   it("reads the selection behind the empty capsule", async () => {
     const { shortcuts, openings, read, opened } = desk({ selected: "la sélection" });
     shortcuts.onInput();
@@ -416,7 +416,7 @@ describe("with the panel left open behind the capsule", () => {
     expect(panelWindow.isVisible()).toBe(true);
   });
 
-  // A click makes Reqraft the active application: hidden, the window it was made
+  // A click makes Requigami the active application: hidden, the window it was made
   // in left the keyboard to nobody, and the application waited for another click.
   it.each(["with the panel", "without it"])("closing it after a click too, %s", async (panel) => {
     const { shortcuts, state, capsuleWindow, panelWindow, opened, closeCapsule } =
@@ -719,14 +719,14 @@ describe("a draft handed over by an agent", () => {
 });
 
 describe("the copied text offered when nothing is selected", () => {
-  it("is what the user copied, never the result Reqraft just copied", async () => {
+  it("is what the user copied, never the result Requigami just copied", async () => {
     const mine = desk({ selected: null, copied: "copié ailleurs" });
-    mine.captureService.rememberCopy("un résultat de Reqraft");
+    mine.captureService.rememberCopy("un résultat de Requigami");
     await expect(mine.captureService.trigger()).resolves.toMatchObject({
       clipboardText: "copié ailleurs",
     });
 
-    const result = "un résultat\nde Reqraft";
+    const result = "un résultat\nde Requigami";
     const own = desk({ selected: null, copied: result });
     own.captureService.rememberCopy(result.replaceAll("\n", "\r\n"));
     await expect(own.captureService.trigger()).resolves.toEqual({
@@ -765,7 +765,7 @@ describe("the copied text offered when nothing is selected", () => {
   });
 });
 
-describe("⌘C and ⌘V, with the keyboard in a window of Reqraft", () => {
+describe("⌘C and ⌘V, with the keyboard in a window of Requigami", () => {
   function guarded() {
     const typed: string[] = [];
     const copy = vi.fn();
@@ -773,7 +773,7 @@ describe("⌘C and ⌘V, with the keyboard in a window of Reqraft", () => {
     const desk: { focused: typeof window | null } = { focused: window };
     const bridge = guardOwnWindows(
       {
-        frontmostApp: () => Promise.resolve("Reqraft"),
+        frontmostApp: () => Promise.resolve("Requigami"),
         activateApp: () => Promise.resolve(true),
         readSelection: () => Promise.resolve(null),
         sendKeystroke: (letter) => {
@@ -820,7 +820,7 @@ describe("giving the front back after a click in the capsule or the panel", () =
       frontmostApp: vi.fn(() => Promise.resolve(front)),
       activateApp: vi.fn(() => Promise.resolve(true)),
     };
-    const own = { name: "Reqraft", isActive: () => clicked };
+    const own = { name: "Requigami", isActive: () => clicked };
     return { bridge, giveFrontBack: createFrontReturn(bridge, own) };
   }
 
@@ -831,7 +831,7 @@ describe("giving the front back after a click in the capsule or the panel", () =
   });
 
   it("with the settings open, brings back the one the text came from", async () => {
-    const { bridge, giveFrontBack } = after({ front: "Reqraft" });
+    const { bridge, giveFrontBack } = after({ front: "Requigami" });
     await giveFrontBack();
     expect(bridge.activateApp).not.toHaveBeenCalled();
 

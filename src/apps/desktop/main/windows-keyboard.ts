@@ -22,7 +22,7 @@ using System;
 using System.Runtime.InteropServices;
 using System.Text;
 
-public static class ReqraftKeyboardLayouts {
+public static class RequigamiKeyboardLayouts {
     [DllImport("user32.dll")]
     public static extern int GetKeyboardLayoutList(int nBuff, IntPtr[] lpList);
 
@@ -34,9 +34,9 @@ public static class ReqraftKeyboardLayouts {
 }
 '@
 
-$count = [ReqraftKeyboardLayouts]::GetKeyboardLayoutList(0, $null)
+$count = [RequigamiKeyboardLayouts]::GetKeyboardLayoutList(0, $null)
 $layouts = New-Object IntPtr[] $count
-[void][ReqraftKeyboardLayouts]::GetKeyboardLayoutList($count, $layouts)
+[void][RequigamiKeyboardLayouts]::GetKeyboardLayoutList($count, $layouts)
 $plain = New-Object System.Collections.Generic.HashSet[string]
 $shift = New-Object System.Collections.Generic.HashSet[string]
 foreach ($layout in $layouts) {
@@ -51,9 +51,9 @@ foreach ($layout in $layouts) {
                 $state[0x10] = 0x80
                 $state[0xA0] = 0x80
             }
-            $scan = [ReqraftKeyboardLayouts]::MapVirtualKeyEx([uint32]$vk, 0, $layout)
+            $scan = [RequigamiKeyboardLayouts]::MapVirtualKeyEx([uint32]$vk, 0, $layout)
             $buffer = New-Object System.Text.StringBuilder 8
-            $typed = [ReqraftKeyboardLayouts]::ToUnicodeEx([uint32]$vk, $scan, $state, $buffer, 8, 4, $layout)
+            $typed = [RequigamiKeyboardLayouts]::ToUnicodeEx([uint32]$vk, $scan, $state, $buffer, 8, 4, $layout)
             $printable = $typed -lt 0 -or ($typed -gt 0 -and [int][char]$buffer.ToString()[0] -ge 0x20)
             if ($printable) {
                 if ($withShift) { [void]$shift.Add([string][char]$vk) } else { [void]$plain.Add([string][char]$vk) }

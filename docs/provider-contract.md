@@ -1,6 +1,6 @@
 # Provider Contract
 
-Reqraft validates OpenAI first, with `gpt-4.1-mini` as the current reference model.
+Requigami validates OpenAI first, with `gpt-4.1-mini` as the current reference model.
 Other providers must reproduce the same product behavior through the common engine; they must not change common fidelity rules to improve their own score.
 
 ## Responsibility Split
@@ -133,7 +133,7 @@ Current payload decisions:
   and a limit the model registry knows caps either.
 - `response_format: { type: "json_object" }` because the common engine currently expects structured `rewritten` and `warnings` fields from all providers. OpenAI answers HTTP 400 in this mode when no message mentions JSON, so every request asks for it, `rp init`'s connection check included.
 - `temperature` sent only to the GPT-3.5 and GPT-4 models. The later ones refuse
-  it when they reason, and an id Reqraft does not know is taken for one of them:
+  it when they reason, and an id Requigami does not know is taken for one of them:
   its output limit gets the reasoning reserve too.
 - `reasoning_effort` sent only for supported model families.
 - The request timeout is propagated with `AbortSignal`; adapters do not own
@@ -161,7 +161,7 @@ Post-refactor validation on 29 July 2026, with the same model and dataset:
 
 Open question:
 
-- If Reqraft later introduces true text-only provider output, `response_format` can become conditional. For now, CLI text mode still writes only `rewritten` to stdout, while structured provider output remains internal.
+- If Requigami later introduces true text-only provider output, `response_format` can become conditional. For now, CLI text mode still writes only `rewritten` to stdout, while structured provider output remains internal.
 
 ## Validation Checklist For Each Provider
 

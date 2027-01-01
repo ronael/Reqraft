@@ -12,7 +12,7 @@ import { TranslationProvider } from "@/apps/desktop/renderer/shared/i18n.js";
 import type {
   ProviderStatus,
   ProviderTestResponse,
-  ReqraftBridge,
+  RequigamiBridge,
 } from "@/apps/desktop/shared/ipc-contract.js";
 import { DESKTOP_EN as EN } from "@/i18n/desktop/en.js";
 import { createDesktopTranslator } from "@/i18n/desktop/index.js";
@@ -32,11 +32,11 @@ afterEach(cleanup);
 const t = createDesktopTranslator("en");
 
 function installBridge(): void {
-  const bridge: Pick<ReqraftBridge, "platform" | "readLocale"> = {
+  const bridge: Pick<RequigamiBridge, "platform" | "readLocale"> = {
     platform: "darwin",
     readLocale: () => Promise.resolve({ locale: "en", messages: EN }),
   };
-  window.reqraft = bridge as ReqraftBridge;
+  window.requigami = bridge as RequigamiBridge;
 }
 
 function anthropic(overrides: Partial<ProviderStatus> = {}): ProviderStatus {

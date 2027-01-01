@@ -108,7 +108,7 @@ body {
  * son contour à l'intérieur. `outline` ne prend pas de place : la géométrie de
  * la capsule, calculée au pixel, ne bouge pas.
  *
- * La fenêtre Reqraft n'est pas concernée : opaque partout, elle a le cadre de
+ * La fenêtre Requigami n'est pas concernée : opaque partout, elle a le cadre de
  * son système, et un contour de plus le doublerait.
  */
 :root:not([data-platform="darwin"]) :is(.capsule, .popover:not(.popover-window)) {
@@ -996,7 +996,7 @@ kbd {
   outline-offset: 1px;
 }
 
-/* ── Fenêtre Reqraft : le panneau, dans une fenêtre ordinaire ─────────── */
+/* ── Fenêtre Requigami : le panneau, dans une fenêtre ordinaire ─────────── */
 
 /*
  * Le même composant que le panneau, mis en page pour une fenêtre.
@@ -1518,7 +1518,7 @@ kbd {
   font-size: 12px;
 }
 
-/* Reqraft-owned select: native option popups differ sharply on Windows. */
+/* Requigami-owned select: native option popups differ sharply on Windows. */
 .design-select {
   position: relative;
   width: 100%;

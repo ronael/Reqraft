@@ -290,17 +290,17 @@ describe("a configuration file with a value this version does not know", () => {
     [
       "names the key, and the command that sets it",
       '{"defaultProvider":"gemini"}',
-      `This version of Reqraft cannot read defaultProvider in the configuration file: PATH. Set it again with “${command} config set defaultProvider <value>”, or start over with “${command} init --reset”.`,
+      `This version of Requigami cannot read defaultProvider in the configuration file: PATH. Set it again with “${command} config set defaultProvider <value>”, or start over with “${command} init --reset”.`,
     ],
     [
       "names every key, and the way to start over",
       '{"defaultProvider":"gemini","defaultLevel":"max"}',
-      `This version of Reqraft cannot read defaultProvider, defaultLevel in the configuration file: PATH. Correct the file, or start over with “${command} init --reset”.`,
+      `This version of Requigami cannot read defaultProvider, defaultLevel in the configuration file: PATH. Correct the file, or start over with “${command} init --reset”.`,
     ],
     [
       "names a key inside another",
       '{"providers":{"local":{"type":"openai-compatible","baseUrl":""}}}',
-      `This version of Reqraft cannot read providers.local.baseUrl in the configuration file: PATH. Correct the file, or start over with “${command} init --reset”.`,
+      `This version of Requigami cannot read providers.local.baseUrl in the configuration file: PATH. Correct the file, or start over with “${command} init --reset”.`,
     ],
     [
       "says how to start over when nothing can be read",

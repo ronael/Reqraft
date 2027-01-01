@@ -1,6 +1,6 @@
-import { ReqraftError } from "./errors.js";
+import { RequigamiError } from "./errors.js";
 
-export class EmptyProviderResponseError extends ReqraftError {
+export class EmptyProviderResponseError extends RequigamiError {
   constructor() {
     super("result.empty", 5);
     this.name = "EmptyProviderResponseError";

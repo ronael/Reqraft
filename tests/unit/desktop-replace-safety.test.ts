@@ -203,7 +203,7 @@ describe("le presse-papiers prêté à une application qui ne dit rien", () => {
     { reads: (source: SourceApp) => source.selected, label: "qui l'exposait, et ne répond plus" },
   ])("reste à une application lente $label, même si un raccourci suit", async ({ reads }) => {
     // Le deuxième raccourci reprenait le presse-papiers tout de suite : elle
-    // collait ce que Reqraft y écrit pour copier la sélection suivante.
+    // collait ce que Requigami y écrit pour copier la sélection suivante.
     const { clipboard, source } = scene(ORIGINAL);
     source.pastesAfterMs = 500;
     source.selectedNext = "la suivante";
@@ -223,7 +223,7 @@ describe("le presse-papiers prêté à une application qui ne dit rien", () => {
     });
   });
 
-  it("est rendu sans attendre quand Reqraft le demande, avant de quitter", async () => {
+  it("est rendu sans attendre quand Requigami le demande, avant de quitter", async () => {
     const { clipboard, service } = await pasted(60_000);
 
     await service.giveBackClipboard();
@@ -258,7 +258,7 @@ describe("le presse-papiers prêté à une application qui ne dit rien", () => {
     expect(clipboard.availableFormats()).toEqual([PLAIN_TEXT, "public.html"]);
   });
 
-  it("reste au résultat que l'on vient de copier dans Reqraft", async () => {
+  it("reste au résultat que l'on vient de copier dans Requigami", async () => {
     const { clipboard, service } = await pasted(60_000);
     clipboard.writeText(RESULT);
     service.rememberCopy(RESULT);

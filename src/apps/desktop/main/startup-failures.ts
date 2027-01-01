@@ -1,13 +1,13 @@
 import { existsSync } from "node:fs";
 import { rename } from "node:fs/promises";
 import path from "node:path";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import type { Translate } from "@/i18n/desktop/index.js";
 
 /**
  * What start-up says, and does, when something stops it.
  *
- * Reqraft has no Dock icon. A start-up that stopped before its menu-bar icon
+ * Requigami has no Dock icon. A start-up that stopped before its menu-bar icon
  * existed left nothing on screen, and the process kept the single-instance
  * lock, so every relaunch quit in silence. Each failure now gets a native
  * dialog and a way out.
@@ -17,7 +17,7 @@ import type { Translate } from "@/i18n/desktop/index.js";
  * unreadable file is set aside under — is testable without a runtime.
  */
 
-/** What the person chose for a settings file Reqraft cannot read. */
+/** What the person chose for a settings file Requigami cannot read. */
 export type InvalidConfigChoice = "show-file" | "quit" | "start-over";
 
 /**
@@ -47,8 +47,8 @@ export interface InvalidConfigDialog {
 }
 
 /** Whether a failure is the configuration file the schema refused. */
-export function isInvalidConfigError(error: unknown): error is ReqraftError {
-  return error instanceof ReqraftError && error.errorCode === "config.invalid";
+export function isInvalidConfigError(error: unknown): error is RequigamiError {
+  return error instanceof RequigamiError && error.errorCode === "config.invalid";
 }
 
 export function invalidConfigDialog(configPath: string, t: Translate): InvalidConfigDialog {
@@ -119,7 +119,7 @@ export async function setInvalidFileAside(file: string, now = new Date()): Promi
 /**
  * The title and text of `dialog.showErrorBox`, for any other failure.
  *
- * One plain sentence. Reqraft's own errors add their code, which is worth
+ * One plain sentence. Requigami's own errors add their code, which is worth
  * quoting in an issue; nothing else is shown, since a message or a stack
  * trace can carry a path or a key.
  */
@@ -131,7 +131,7 @@ export function startupFailureBox(
   return {
     title: t("main.startupFailedTitle"),
     content:
-      error instanceof ReqraftError
+      error instanceof RequigamiError
         ? `${sentence}\n\n${t("main.startupFailedCode", { code: error.errorCode })}`
         : sentence,
   };

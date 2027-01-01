@@ -41,7 +41,7 @@ jobs:
           fi
 
           # A prerelease must never take the `latest` dist-tag, or every plain
-          # `npm install @reqraft/cli` would serve it. The identifier drives the
+          # `npm install requigami` would serve it. The identifier drives the
           # tag: 0.3.0-beta.1 -> beta, 0.3.0-rc.2 -> rc.
           prerelease="${pkg_version#*-}"
           if [ "$prerelease" = "$pkg_version" ]; then

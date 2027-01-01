@@ -4,7 +4,7 @@ import type { TerminalCapabilities } from "@/shared/terminal/capabilities.js";
 /**
  * Design tokens for the TUI.
  *
- * This is the file to edit when changing how Reqraft looks. Components never
+ * This is the file to edit when changing how Requigami looks. Components never
  * name a colour, a padding or a border style directly — they read a token —
  * so a change here reaches every surface at once.
  *

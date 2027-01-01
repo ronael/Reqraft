@@ -1,7 +1,7 @@
 // The hands and eyes of the Windows suite (native.test.ts).
 //
 // It presses real keys, clicks for real, reads the real clipboard, and opens
-// the windows Reqraft is tried on. One request per line on stdin, one answer
+// the windows Requigami is tried on. One request per line on stdin, one answer
 // per line on stdout, in JSON: driver.ts is the other side.
 //
 // Compiled when the suite starts, by the C# compiler that ships with Windows.
@@ -146,7 +146,7 @@ internal sealed class Request
     }
 }
 
-/// <summary>The windows Reqraft reads from and pastes into.</summary>
+/// <summary>The windows Requigami reads from and pastes into.</summary>
 internal static class Fields
 {
     private static readonly Dictionary<IntPtr, Control> Opened = new Dictionary<IntPtr, Control>();

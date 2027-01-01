@@ -62,7 +62,7 @@ export function createWindowsCredentialStore(options: {
     } catch {
       // Left there, it would hide every key and make each new save fail.
       const backup = await setInvalidFileAside(options.filePath);
-      console.error(`Reqraft: the unreadable key file was set aside as ${backup}`);
+      console.error(`Requigami: the unreadable key file was set aside as ${backup}`);
       return emptyStore();
     }
   };

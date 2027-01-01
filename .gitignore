@@ -16,7 +16,7 @@ benchmark-results/
 /toto.json
 # Local manual profile experiments belong in the user profile directory, not
 # at the repository root. Shared examples can live under docs/ or a project.
-/*.reqraft-profile.json
+/*.requigami-profile.json
 # Les maquettes actives sont versionnées : elles servent de référence aux
 # itérations UI. Les archives et captures générées restent locales.
 docs/design/legacy/

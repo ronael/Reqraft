@@ -137,13 +137,13 @@ describe("OpenAI-compatible completions", () => {
     fetchMock.mockResolvedValue(jsonResponse(ANSWER));
 
     await localServer({
-      customHeaders: { "api-key": "azure-test-key", "X-Title": "Reqraft" },
+      customHeaders: { "api-key": "azure-test-key", "X-Title": "Requigami" },
     }).generate(rewriteRequest());
 
     expect(sentRequest().headers).toEqual({
       "content-type": "application/json",
       "api-key": "azure-test-key",
-      "x-title": "Reqraft",
+      "x-title": "Requigami",
     });
   });
 

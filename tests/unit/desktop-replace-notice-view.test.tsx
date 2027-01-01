@@ -6,7 +6,7 @@ import { TranslationProvider } from "@/apps/desktop/renderer/shared/i18n.js";
 import type {
   DesktopPlatform,
   ReplaceNoticePayload,
-  ReqraftBridge,
+  RequigamiBridge,
 } from "@/apps/desktop/shared/ipc-contract.js";
 import { DESKTOP_FR as FR } from "@/i18n/desktop/fr.js";
 
@@ -25,7 +25,7 @@ async function mount(platform: DesktopPlatform = "darwin"): Promise<{
   pill(): HTMLElement;
 }> {
   let listener: ((payload: ReplaceNoticePayload) => void) | null = null;
-  const bridge: Pick<ReqraftBridge, "platform" | "readLocale" | "onReplaceNotice"> = {
+  const bridge: Pick<RequigamiBridge, "platform" | "readLocale" | "onReplaceNotice"> = {
     platform,
     readLocale: () => Promise.resolve({ locale: "fr", messages: FR }),
     onReplaceNotice: (next) => {
@@ -35,7 +35,7 @@ async function mount(platform: DesktopPlatform = "darwin"): Promise<{
       };
     },
   };
-  window.reqraft = bridge as ReqraftBridge;
+  window.requigami = bridge as RequigamiBridge;
   render(
     <TranslationProvider>
       <ReplaceNoticeApp />

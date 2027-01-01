@@ -30,7 +30,7 @@ describe("buildDoctorReport (lot 5)", () => {
   it("produit un rapport structuré : config + santé des providers", async () => {
     const report = await buildDoctorReport({
       loadConfig: () => Promise.resolve(DEFAULT_CONFIG),
-      configPath: () => "/Users/test/.config/reqraft/config.json",
+      configPath: () => "/Users/test/.config/requigami/config.json",
       hydrateCredentials: () => Promise.resolve(),
       createProvider: healthyProvider,
       providerIds: ["mock"],
@@ -40,7 +40,7 @@ describe("buildDoctorReport (lot 5)", () => {
     const byId = new Map(report.checks.map((check) => [check.id, check]));
     expect(byId.get("config:file")).toMatchObject({
       ok: true,
-      detail: "/Users/test/.config/reqraft/config.json",
+      detail: "/Users/test/.config/requigami/config.json",
     });
     expect(byId.get("provider:mock")).toMatchObject({ ok: true });
   });
@@ -48,7 +48,7 @@ describe("buildDoctorReport (lot 5)", () => {
   it("un provider mal configuré est KO avec le détail, jamais la clé", async () => {
     const report = await buildDoctorReport({
       loadConfig: () => Promise.resolve(DEFAULT_CONFIG),
-      configPath: () => "/Users/test/.config/reqraft/config.json",
+      configPath: () => "/Users/test/.config/requigami/config.json",
       hydrateCredentials: () => Promise.resolve(),
       createProvider: () => unhealthyProvider("OPENAI_API_KEY"),
       providerIds: ["openai"],
@@ -66,7 +66,7 @@ describe("buildDoctorReport (lot 5)", () => {
     const report = await buildDoctorReport({
       loadConfig: () =>
         Promise.resolve({ ...DEFAULT_CONFIG, defaultProvider: "openai-compatible" as const }),
-      configPath: () => "/Users/test/.config/reqraft/config.json",
+      configPath: () => "/Users/test/.config/requigami/config.json",
       hydrateCredentials: () => Promise.resolve(),
       env: { RP_OPENAI_COMPATIBLE_BASE_URL: "localhost:11434/v1" },
     });
@@ -82,7 +82,7 @@ describe("buildDoctorReport (lot 5)", () => {
   it("un provider qui lève une erreur est KO proprement", async () => {
     const report = await buildDoctorReport({
       loadConfig: () => Promise.resolve(DEFAULT_CONFIG),
-      configPath: () => "/Users/test/.config/reqraft/config.json",
+      configPath: () => "/Users/test/.config/requigami/config.json",
       hydrateCredentials: () => Promise.resolve(),
       createProvider: () => {
         throw new Error("init impossible");
@@ -151,7 +151,7 @@ describe("buildDoctorReport : permissions et raccourcis", () => {
   it("inclut l'état runtime des permissions et raccourcis quand il est fourni", async () => {
     const report = await buildDoctorReport({
       loadConfig: () => Promise.resolve(DEFAULT_CONFIG),
-      configPath: () => "/Users/test/.config/reqraft/config.json",
+      configPath: () => "/Users/test/.config/requigami/config.json",
       hydrateCredentials: () => Promise.resolve(),
       createProvider: healthyProvider,
       providerIds: ["mock"],
@@ -200,7 +200,7 @@ describe("buildDoctorReport : permissions et raccourcis", () => {
     });
     expect(byId.get("shortcuts:conflicts")).toMatchObject({
       ok: false,
-      detail: "already used by another Reqraft command: Command+Alt+K",
+      detail: "already used by another Requigami command: Command+Alt+K",
       remedy: "resolve-shortcut-conflict",
     });
     expect(byId.get("shortcuts:suspended")).toMatchObject({
@@ -320,7 +320,7 @@ describe("formatDoctorReport (rapport copiable)", () => {
 
     expect(text).toBe(
       [
-        "Reqraft diagnostic",
+        "Requigami diagnostic",
         "version: 0.5.0",
         "platform: darwin",
         "",
@@ -334,7 +334,7 @@ describe("formatDoctorReport (rapport copiable)", () => {
   it("omet version et plateforme quand elles ne sont pas fournies", () => {
     const text = formatDoctorReport({ checks: [{ id: "config:file", ok: true }] });
 
-    expect(text).toBe(["Reqraft diagnostic", "", "- [ok] config:file", ""].join("\n"));
+    expect(text).toBe(["Requigami diagnostic", "", "- [ok] config:file", ""].join("\n"));
   });
 
   it("écrit un check sans détail sans séparateur orphelin", () => {
@@ -364,13 +364,17 @@ describe("formatDoctorReport (rapport copiable)", () => {
     const text = formatDoctorReport(
       {
         checks: [
-          { id: "config:file", ok: true, detail: "/Users/prenom.nom/.config/reqraft/config.json" },
+          {
+            id: "config:file",
+            ok: true,
+            detail: "/Users/prenom.nom/.config/requigami/config.json",
+          },
         ],
       },
       { homeDir: "/Users/prenom.nom" },
     );
 
-    expect(text).toContain("~/.config/reqraft/config.json");
+    expect(text).toContain("~/.config/requigami/config.json");
     expect(text).not.toContain("prenom.nom");
   });
 
@@ -392,7 +396,7 @@ describe("formatDoctorReport (rapport copiable)", () => {
     // complète, du provider qui explose jusqu'au texte copié.
     const report = await buildDoctorReport({
       loadConfig: () => Promise.resolve(DEFAULT_CONFIG),
-      configPath: () => "/Users/prenom.nom/.config/reqraft/config.json",
+      configPath: () => "/Users/prenom.nom/.config/requigami/config.json",
       hydrateCredentials: () => Promise.resolve(),
       createProvider: () => {
         throw new Error("boom-message-exception sk-sentinelle");
@@ -400,7 +404,7 @@ describe("formatDoctorReport (rapport copiable)", () => {
       providerIds: ["openai"],
       env: {
         OPENAI_API_KEY: "sk-sentinelle-de-cle",
-        REQRAFT_CUSTOM_HEADER: "x-sentinelle-header",
+        REQUIGAMI_CUSTOM_HEADER: "x-sentinelle-header",
       },
     });
 

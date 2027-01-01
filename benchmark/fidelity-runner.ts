@@ -159,7 +159,7 @@ export async function runFidelityBenchmark({
 
 export function formatFidelityMarkdown(run: FidelityRun): string {
   const lines = [
-    "# Reqraft Fidelity Benchmark",
+    "# Requigami Fidelity Benchmark",
     "",
     `- Provider: ${run.provider}`,
     `- Model: ${run.model}`,

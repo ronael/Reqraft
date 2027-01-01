@@ -25,7 +25,7 @@ interface ProfileSurface {
  * Sends every window the new catalogue once a request has changed it.
  *
  * Only the settings that asked for the change received it. The capsule, the
- * panel and a Reqraft window put away are hidden, not gone: they show again the
+ * panel and a Requigami window put away are hidden, not gone: they show again the
  * page they had, with the list of the launch. A refused change sends nothing.
  */
 export function announceProfileChanges(

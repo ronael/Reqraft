@@ -100,14 +100,14 @@ describe("les lignes qui branchent un agent", () => {
   it("se donnent à coller avec leurs marques, sauf quand le fichier a déjà les siennes", () => {
     const line = wrapperLine("zsh", "codex");
     expect(connectingLines("zsh", [CODEX], false)).toBe(
-      `# >>> reqraft agents >>>\n${line}\n# <<< reqraft agents <<<`,
+      `# >>> requigami agents >>>\n${line}\n# <<< requigami agents <<<`,
     );
     expect(connectingLines("zsh", [CODEX], true)).toBe(line);
   });
 });
 
 describe("ce que le fichier dit d'un agent", () => {
-  it.each(KNOWN_SHELLS)("relit en %s ce que Reqraft y a écrit", (shell) => {
+  it.each(KNOWN_SHELLS)("relit en %s ce que Requigami y a écrit", (shell) => {
     const text = withAgents(parse("export PATH=x\n"), shell, [CODEX]);
     expect(state(text, shell)).toEqual({ kind: "connected" });
     expect(state(text, shell, CLAUDE)).toEqual({ kind: "free" });
@@ -149,7 +149,7 @@ describe("ce que le fichier dit d'un agent", () => {
     `alias codex='VISUAL="rp edit" /opt/codex/bin/codex'`,
     'codex() {\n  VISUAL="rp edit" command codex "$@"\n}',
     `alias codex='VISUAL="reprompt edit" /opt/codex/bin/codex'`,
-  ])("voit que %s mène déjà à Reqraft", (definition) => {
+  ])("voit que %s mène déjà à Requigami", (definition) => {
     expect(state(`${definition}\n`)).toEqual({ kind: "own", line: 1, connected: true });
     expect(state(`# codex : rp edit\n${definition.split("\n")[0] ?? ""}\n`).kind).toBe("own");
   });
@@ -207,7 +207,7 @@ describe("brancher et débrancher", () => {
 /**
  * La personne lance `codex` par un alias du même nom : `alias codex="codex --yolo"`.
  *
- * Écrite `codex() { … }`, la ligne de Reqraft arrêtait la lecture du fichier à
+ * Écrite `codex() { … }`, la ligne de Requigami arrêtait la lecture du fichier à
  * cet endroit, dans chaque nouveau terminal. Un vrai shell est seul à le dire.
  */
 describe("à côté d'un alias du même nom, dans un vrai shell", () => {

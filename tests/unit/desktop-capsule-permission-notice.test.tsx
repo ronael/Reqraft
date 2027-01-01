@@ -25,7 +25,7 @@ describe("la notice d'une permission refusée", () => {
       capture: {
         empty: true,
         sourceApp: null,
-        reason: "Automation access denied: allow Reqraft in System Settings",
+        reason: "Automation access denied: allow Requigami in System Settings",
         permission: "automation",
         clipboardText: COPIED,
       },

@@ -50,14 +50,14 @@ function addressFile({ configDir }: ReviewPlace): string {
 /**
  * The address the app listens on, ready to be used.
  *
- * On macOS and Linux, a socket in Reqraft's configuration folder. On Windows
+ * On macOS and Linux, a socket in Requigami's configuration folder. On Windows
  * the names of pipes are shared by every account of the computer: while the app
  * is closed, another one could take a name it can guess, and be handed the
  * drafts. The name is therefore drawn at each start and kept in that folder.
  */
 export async function claimReviewAddress(place: ReviewPlace): Promise<string> {
   if (place.platform === "win32") {
-    const address = `${PIPES}reqraft-${randomUUID()}`;
+    const address = `${PIPES}requigami-${randomUUID()}`;
     await writeAtomicFile(addressFile(place), address);
     return address;
   }

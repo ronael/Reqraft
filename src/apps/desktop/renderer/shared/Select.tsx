@@ -70,7 +70,7 @@ function actionForKey(
   return event.key.length === 1 && !modified ? "typeahead" : null;
 }
 
-/** Cross-platform desktop select. The option popup is rendered by Reqraft, not the OS. */
+/** Cross-platform desktop select. The option popup is rendered by Requigami, not the OS. */
 export function Select({
   id,
   value,

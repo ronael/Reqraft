@@ -1,6 +1,6 @@
 import process from "node:process";
 import { lstat, readFile, writeFile } from "node:fs/promises";
-import { normalizeReqraftError } from "@/core/errors.js";
+import { normalizeRequigamiError } from "@/core/errors.js";
 import { REPROMPT_LEVELS, type RepromptLevel } from "@/core/levels.js";
 import { loadDefaultProfiles } from "@/config/loader.js";
 import { getProfilesDir } from "@/config/paths.js";
@@ -20,7 +20,7 @@ import {
   updateLocalProfile,
 } from "@/profiles/local-store.js";
 import { duplicateProfile, exportProfile } from "@/profiles/transfer.js";
-import { BUILTIN_PROFILE_IDS, isTakenByReqraft } from "@/profiles/profile-ids.js";
+import { BUILTIN_PROFILE_IDS, isTakenByRequigami } from "@/profiles/profile-ids.js";
 import { printScreen } from "@/shared/terminal/text.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 import { decodeText } from "@/utils/input.js";
@@ -399,7 +399,7 @@ export async function runProfilesRemove(
     output.error(t("profiles.remove.usage"));
     return EXIT_CODES.INVALID_INPUT;
   }
-  if (isTakenByReqraft(id)) {
+  if (isTakenByRequigami(id)) {
     output.error(t("profiles.remove.builtin", { id }));
     return EXIT_CODES.INVALID_INPUT;
   }
@@ -459,7 +459,7 @@ export interface ProfilesEditOptions {
  * `duplicate`, a typo gets "unknown".
  */
 function findWriteRefusal(id: string, t: Translator): string | undefined {
-  if (isTakenByReqraft(id)) {
+  if (isTakenByRequigami(id)) {
     return t("profiles.edit.builtin", { id });
   }
   if (getProfileOrigin(id) === "project") {
@@ -648,7 +648,7 @@ export async function runProfilesDuplicate(
     return EXIT_CODES.SUCCESS;
   } catch (error) {
     reportError(error, output, t);
-    return normalizeReqraftError(error).exitCode;
+    return normalizeRequigamiError(error).exitCode;
   }
 }
 

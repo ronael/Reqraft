@@ -34,11 +34,11 @@ afterEach(async () => {
 });
 
 async function createProject(values?: unknown, depth = 0): Promise<string> {
-  const root = await mkdtemp(path.join(tmpdir(), "reqraft-project-"));
+  const root = await mkdtemp(path.join(tmpdir(), "requigami-project-"));
   directories.push(root);
-  await mkdir(path.join(root, ".reqraft"), { recursive: true });
+  await mkdir(path.join(root, ".requigami"), { recursive: true });
   if (values !== undefined) {
-    await writeFile(path.join(root, ".reqraft", "config.json"), JSON.stringify(values), "utf8");
+    await writeFile(path.join(root, ".requigami", "config.json"), JSON.stringify(values), "utf8");
   }
   if (depth === 0) return root;
 
@@ -66,20 +66,20 @@ const USER: Config = ConfigSchema.parse({
 });
 
 describe("trouver le projet", () => {
-  it("remonte depuis un sous-dossier jusqu'au dossier qui porte `.reqraft`", async () => {
+  it("remonte depuis un sous-dossier jusqu'au dossier qui porte `.requigami`", async () => {
     const deep = await createProject({ defaultProfile: "code" }, 3);
     const context = findProjectContext(deep);
 
     expect(context).not.toBeNull();
-    expect(context?.configPath.endsWith(path.join(".reqraft", "config.json"))).toBe(true);
+    expect(context?.configPath.endsWith(path.join(".requigami", "config.json"))).toBe(true);
     expect(deep.startsWith(context?.root ?? "///")).toBe(true);
   });
 
   it("ne trouve rien hors d'un projet", async () => {
-    const orphan = await mkdtemp(path.join(tmpdir(), "reqraft-orphan-"));
+    const orphan = await mkdtemp(path.join(tmpdir(), "requigami-orphan-"));
     directories.push(orphan);
 
-    // `/` ou `/tmp` pourraient porter un `.reqraft` sur la machine de
+    // `/` ou `/tmp` pourraient porter un `.requigami` sur la machine de
     // quelqu'un ; ce qui est vérifié, c'est qu'aucun n'est inventé ici.
     const context = findProjectContext(orphan);
     expect(context?.root).not.toBe(orphan);
@@ -145,10 +145,10 @@ describe("ce qu'un projet n'a pas le droit d'écrire", () => {
   });
 
   it("arrête la commande sur un fichier illisible au lieu de l'ignorer", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "reqraft-project-"));
+    const root = await mkdtemp(path.join(tmpdir(), "requigami-project-"));
     directories.push(root);
-    await mkdir(path.join(root, ".reqraft"), { recursive: true });
-    await writeFile(path.join(root, ".reqraft", "config.json"), "{ pas du json", "utf8");
+    await mkdir(path.join(root, ".requigami"), { recursive: true });
+    await writeFile(path.join(root, ".requigami", "config.json"), "{ pas du json", "utf8");
 
     // Un fichier versionné qui ne s'applique pas en silence ferait diverger
     // deux machines sans que personne ne s'en aperçoive.
@@ -235,7 +235,7 @@ describe("la chaîne complète, sur disque", () => {
   }
 
   it("recouvre la configuration utilisateur par celle du projet", async () => {
-    const home = await mkdtemp(path.join(tmpdir(), "reqraft-home-"));
+    const home = await mkdtemp(path.join(tmpdir(), "requigami-home-"));
     directories.push(home);
     await writeUserConfig(home, {
       defaultProvider: "openai",
@@ -263,8 +263,8 @@ describe("la chaîne complète, sur disque", () => {
   });
 
   it("rend la configuration utilisateur intacte hors de tout projet", async () => {
-    const home = await mkdtemp(path.join(tmpdir(), "reqraft-home-"));
-    const elsewhere = await mkdtemp(path.join(tmpdir(), "reqraft-ailleurs-"));
+    const home = await mkdtemp(path.join(tmpdir(), "requigami-home-"));
+    const elsewhere = await mkdtemp(path.join(tmpdir(), "requigami-ailleurs-"));
     directories.push(home, elsewhere);
     await writeUserConfig(home, { defaultProfile: "writing" });
 
@@ -291,7 +291,7 @@ describe("a configuration saved by Notepad", () => {
   it("reads the person's file and the project's", async () => {
     await writeUserConfig(marked({ defaultProfile: "my-style", defaultLevel: "minimal" }));
     const project = await createProject();
-    const file = path.join(project, ".reqraft", "config.json");
+    const file = path.join(project, ".requigami", "config.json");
     await writeFile(file, marked({ defaultProfile: "team-style" }), "utf8");
 
     await expect(loadConfig(project)).resolves.toMatchObject({

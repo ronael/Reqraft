@@ -174,7 +174,7 @@ describe("init assistant helpers", () => {
     expect(config.outputLanguage).toBe("en");
   });
 
-  it("uses the Reqraft hierarchy for an interactive colour summary", () => {
+  it("uses the Requigami hierarchy for an interactive colour summary", () => {
     const summary = buildSummary(
       createInitConfig({
         provider: "openai",
@@ -189,7 +189,7 @@ describe("init assistant helpers", () => {
       { color: true, unicode: true },
     );
 
-    expect(summary).toContain("\u001b[1;38;2;167;139;250mConfiguration Reqraft\u001b[0m");
+    expect(summary).toContain("\u001b[1;38;2;167;139;250mConfiguration Requigami\u001b[0m");
     expect(summary).toContain("\u001b[2mProvider\u001b[0m");
     expect(summary).toContain("\u001b[38;2;167;139;250mOpenAI\u001b[0m");
     expect(summary).toContain("\u001b[38;2;52;211;153mdétectée dans OPENAI_API_KEY\u001b[0m");
@@ -212,7 +212,7 @@ describe("init assistant helpers", () => {
     expect(note).not.toContain("secret-value");
   });
 
-  // “unknown”: nothing in the environment says which shell started Reqraft.
+  // “unknown”: nothing in the environment says which shell started Requigami.
   it.each(["powershell", "unknown"])(
     "gives Windows the PowerShell commands only: it has no secure storage for the terminal (%s)",
     (shell) => {
@@ -314,7 +314,7 @@ describe("the file that rp init sends a key to", () => {
     { platform: "linux", file: "~/.bashrc" },
   ] as const)("sends the key where a new bash window reads it on $platform", (system) => {
     vi.spyOn(process, "platform", "get").mockReturnValue(system.platform);
-    vi.stubEnv("HOME", path.join(os.tmpdir(), "reqraft-no-such-home"));
+    vi.stubEnv("HOME", path.join(os.tmpdir(), "requigami-no-such-home"));
 
     expect(buildShellInstructions("ANTHROPIC_API_KEY", "/bin/bash")).toContain(`>> ${system.file}`);
   });

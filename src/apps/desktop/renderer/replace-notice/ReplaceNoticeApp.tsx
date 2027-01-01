@@ -37,7 +37,7 @@ export function ReplaceNoticeApp(): React.JSX.Element {
 
   useEffect(
     () =>
-      window.reqraft.onReplaceNotice((payload) => {
+      window.requigami.onReplaceNotice((payload) => {
         if (payload.phase === "leaving") {
           setState((previous) => ({ ...previous, visible: false, morph: false }));
           return;

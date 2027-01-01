@@ -4,7 +4,7 @@ import { userEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SettingsApp } from "@/apps/desktop/renderer/settings/SettingsApp.js";
 import { TranslationProvider } from "@/apps/desktop/renderer/shared/i18n.js";
-import type { ReqraftBridge, SafeConfig } from "@/apps/desktop/shared/ipc-contract.js";
+import type { RequigamiBridge, SafeConfig } from "@/apps/desktop/shared/ipc-contract.js";
 import { DEFAULT_CONFIG } from "@/config/loader.js";
 import { DESKTOP_MESSAGES } from "@/i18n/desktop/index.js";
 import type { UiLocale } from "@/i18n/locale.js";
@@ -36,10 +36,10 @@ function installerPont(locale: UiLocale): void {
     updatesState: () => Promise.resolve({ status: "idle", currentVersion: "0.0.0" }),
     settingsDrafts: () => Promise.resolve({ profile: null, endpoint: null }),
     keepSettingsDrafts: () => Promise.resolve(),
-  } satisfies Partial<ReqraftBridge>;
+  } satisfies Partial<RequigamiBridge>;
   // Les autres fonctions restent absentes : un appel inattendu doit échouer
   // bruyamment, pas rendre `undefined`.
-  window.reqraft = pont as unknown as ReqraftBridge;
+  window.requigami = pont as unknown as RequigamiBridge;
 }
 
 beforeEach(() => {

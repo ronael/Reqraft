@@ -5,7 +5,7 @@ import { closeWindowsWithoutPage } from "./lost-pages.js";
 import { createPopoverWindow, type PopoverWindow } from "./popover.js";
 
 /**
- * The capsule and the panel: both take the keyboard without bringing Reqraft
+ * The capsule and the panel: both take the keyboard without bringing Requigami
  * to the front, and the one that closes must not leave it to the other (see
  * `releaseKeyboard`).
  */

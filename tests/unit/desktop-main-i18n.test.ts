@@ -87,7 +87,7 @@ describe("les chaînes du processus principal", () => {
   });
 
   it("ne réécrit pas en dur une phrase que le catalogue traduit déjà", async () => {
-    // L'accent seul ne suffit pas : « Quitter Reqraft » n'en porte aucun et
+    // L'accent seul ne suffit pas : « Quitter Requigami » n'en porte aucun et
     // restait invisible. Une phrase qui a une traduction ne doit pas exister
     // deux fois, sinon l'une des deux ne changera jamais de langue.
     const translated = new Set(

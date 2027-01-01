@@ -1,9 +1,9 @@
 import { REPROMPT_POLICY } from "@/core/reprompt-policy.js";
-import { ReqraftError, type ReqraftErrorCode } from "@/core/errors.js";
+import { RequigamiError, type RequigamiErrorCode } from "@/core/errors.js";
 import type { TokenUsage } from "@/core/types.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 
-export class ProviderError extends ReqraftError {
+export class ProviderError extends RequigamiError {
   readonly httpStatus?: number;
   /** What the request used all the same: an answer without a text is billed too. */
   readonly usage?: TokenUsage;
@@ -17,7 +17,7 @@ export class ProviderError extends ReqraftError {
     options: {
       httpStatus?: number;
       provider?: string;
-      errorCode?: ReqraftErrorCode;
+      errorCode?: RequigamiErrorCode;
       model?: string;
       reason?: string;
       usage?: TokenUsage;
@@ -42,7 +42,7 @@ export class ProviderError extends ReqraftError {
   }
 }
 
-function providerErrorCode(status: number | undefined): ReqraftErrorCode {
+function providerErrorCode(status: number | undefined): RequigamiErrorCode {
   if (status === 401) return "provider.authentication_failed";
   if (status === 402) return "provider.insufficient_credit";
   if (status === 403) return "provider.access_denied";
@@ -121,7 +121,7 @@ export function emptyAnswerError(
  * Maps a refusal to a CLI exit code: a refused key has its own, which asks to
  * sign in again, and every other refusal shares PROVIDER_NETWORK.
  */
-function resolveExitCode(errorCode: ReqraftErrorCode): number {
+function resolveExitCode(errorCode: RequigamiErrorCode): number {
   return errorCode === "provider.authentication_failed"
     ? EXIT_CODES.AUTHENTICATION
     : EXIT_CODES.PROVIDER_NETWORK;
@@ -251,7 +251,7 @@ function lacksPermission(error: Record<string, unknown> | undefined): boolean {
  * Whether the provider says that it has no such model.
  *
  * OpenAI answers 403 with the same code for a model the project may not use.
- * At the address of a provider, which Reqraft wrote, a page not found is always
+ * At the address of a provider, which Requigami wrote, a page not found is always
  * the model's; at an address the person typed, only when the answer speaks of
  * a model. A web page does not count: its menu may link to the models.
  */
@@ -273,7 +273,7 @@ function codeOfMissingTarget(
   error: Record<string, unknown> | undefined,
   text: string,
   { model, isCustomAddress = false }: RefusedRequest,
-): ReqraftErrorCode | undefined {
+): RequigamiErrorCode | undefined {
   if (model === undefined || status === 401) return undefined;
   if (isModelUnknown(status, error, text, isCustomAddress)) return "provider.model_unknown";
   return isCustomAddress && (status === 404 || status === 405)
@@ -294,7 +294,7 @@ function codeOfMissingTarget(
 function codeFromBody(
   status: number,
   error: Record<string, unknown> | undefined,
-): ReqraftErrorCode | undefined {
+): RequigamiErrorCode | undefined {
   if (lacksPermission(error)) return "provider.access_denied";
   if (error === undefined || status === 401) return undefined;
   // Before the credit: OpenAI gives both the type `insufficient_quota`.
@@ -358,7 +358,7 @@ function codeOfRefusal(
   error: Record<string, unknown> | undefined,
   text: string,
   request: RefusedRequest,
-): ReqraftErrorCode {
+): RequigamiErrorCode {
   const isRequestAtFault = status !== undefined && status >= 400 && status < 500;
   const code = isRequestAtFault
     ? (codeOfMissingTarget(status, error, text, request) ?? codeFromBody(status, error))

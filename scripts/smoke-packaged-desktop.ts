@@ -14,7 +14,7 @@ import {
 
 function validate(payload: DesktopE2eReadyPayload): void {
   if (!payload.ready) throw new Error("Packaged desktop did not report ready.");
-  if (payload.appName !== "Reqraft") {
+  if (payload.appName !== "Requigami") {
     throw new Error(`Unexpected packaged app name: ${payload.appName}`);
   }
   for (const surface of ["capsule", "popover"]) {
@@ -23,7 +23,7 @@ function validate(payload: DesktopE2eReadyPayload): void {
       throw new Error(`Packaged desktop is missing its ${surface} window.`);
     }
     if (!window.url.startsWith("rq://renderer/")) {
-      throw new Error(`The packaged ${surface} window is not on Reqraft's page: "${window.url}"`);
+      throw new Error(`The packaged ${surface} window is not on Requigami's page: "${window.url}"`);
     }
   }
   const intents = new Set(payload.shortcuts.registered.map(({ intent }) => intent));
@@ -41,9 +41,9 @@ async function main(): Promise<void> {
     home,
     path.join(home, "electron"),
     {
-      REQRAFT_DESKTOP_E2E_PROBE: "1",
+      REQUIGAMI_DESKTOP_E2E_PROBE: "1",
       // Where nothing listens: the installed app must load its own pages anyway.
-      REQRAFT_DESKTOP_DEV_SERVER: "http://127.0.0.1:9/",
+      REQUIGAMI_DESKTOP_DEV_SERVER: "http://127.0.0.1:9/",
     },
     { executable },
   );
@@ -51,7 +51,7 @@ async function main(): Promise<void> {
     validate(await waitForReadiness(child));
     const { code } = await waitForExit(child);
     if (code !== 0) throw new Error(`Packaged desktop exited with ${String(code)}.`);
-    console.log("Packaged desktop smoke passed (Reqraft, capsule, popover, shortcuts).");
+    console.log("Packaged desktop smoke passed (Requigami, capsule, popover, shortcuts).");
   } finally {
     await terminate(child);
     await removeIsolatedHomes();

@@ -400,14 +400,14 @@ describe("a profile whose file is damaged", () => {
         runProfilesDuplicate("casse", "copie", { ...options, profilesDir }),
     },
   ])("is not called the configuration file by $command", async ({ run }) => {
-    const file = path.join(profilesDir, "casse.reqraft-profile.json");
+    const file = path.join(profilesDir, "casse.requigami-profile.json");
     await writeFile(file, '{ "id": "casse"', "utf8");
     const capture = captureOutput();
 
     await run(capture);
 
     expect(capture.errors).toEqual([
-      `Erreur : Le profil ${file} n’est pas utilisable. Reqraft n'arrive pas à lire ce fichier. Il y manque peut-être une accolade, une virgule ou un guillemet.`,
+      `Erreur : Le profil ${file} n’est pas utilisable. Requigami n'arrive pas à lire ce fichier. Il y manque peut-être une accolade, une virgule ou un guillemet.`,
     ]);
   });
 });

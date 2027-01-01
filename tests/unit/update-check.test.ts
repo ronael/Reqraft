@@ -33,7 +33,7 @@ describe("update checks", () => {
         Promise.resolve(
           response({
             tag_name: "v0.6.0",
-            html_url: "https://github.com/ronael/Reqraft/releases/tag/v0.6.0",
+            html_url: "https://github.com/ronael/Requigami/releases/tag/v0.6.0",
             published_at: "2026-08-30T12:00:00Z",
           }),
         ),
@@ -41,7 +41,7 @@ describe("update checks", () => {
     expect(result).toMatchObject({ latestVersion: "0.6.0", available: true });
   });
 
-  it("refuses to open a release URL outside the Reqraft GitHub repository", async () => {
+  it("refuses to open a release URL outside the Requigami GitHub repository", async () => {
     await expect(
       checkDesktopUpdate("0.5.0", {
         fetcher: () =>

@@ -19,7 +19,7 @@ const DEFAULT_CAPABILITIES: ModelCapabilities = {
  * their snapshots and fine-tuned versions.
  *
  * The others refuse one when they reason, which most do by default. An id
- * Reqraft does not know yet is one of those, since only newer models come out.
+ * Requigami does not know yet is one of those, since only newer models come out.
  */
 const SAMPLED_OPENAI_MODEL = /^(?:ft:)?(?:chat)?gpt-(?:3\.5|4)/;
 
@@ -60,7 +60,7 @@ export function resolveModelCapabilities(provider: string, model: string): Model
  * kept out of the few hundred tokens a rewrite gets.
  *
  * As the Messages API behaves under `anthropic-version: 2023-06-01`, the
- * version Reqraft sends.
+ * version Requigami sends.
  */
 export interface AnthropicModelCapabilities {
   /** Whether a non-default `temperature` is accepted; the newer models answer 400. */
@@ -102,7 +102,7 @@ const ALWAYS_THINKING: AnthropicModelCapabilities = {
   thinksAnyway: true,
 };
 /**
- * An id Reqraft does not know yet. Nothing it might refuse is sent, and the
+ * An id Requigami does not know yet. Nothing it might refuse is sent, and the
  * budget makes room in case it thinks: the newer the model, the likelier.
  */
 const UNKNOWN_CLAUDE: AnthropicModelCapabilities = {

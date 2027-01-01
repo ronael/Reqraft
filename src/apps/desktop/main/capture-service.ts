@@ -26,7 +26,7 @@ export interface CaptureServiceDependencies {
   bridge: DesktopNativeBridge;
   clipboard: CaptureClipboard;
   focus?: FocusTracker;
-  /** Before a capture: after a click in the panel, ⌘C would stay in Reqraft. */
+  /** Before a capture: after a click in the panel, ⌘C would stay in Requigami. */
   giveFrontBack?: FrontReturn;
   /** See `CLIPBOARD_LOAN_MS`. */
   clipboardLoanMs?: number;
@@ -49,14 +49,14 @@ export class CaptureService {
   private exposed: string | null = null;
   private reading: Promise<CaptureSelectionResponse | null> | null = null;
   private pasting: Promise<ReplaceOutcome> | null = null;
-  /** Gives the user's clipboard back, while something of Reqraft's is on it. */
+  /** Gives the user's clipboard back, while something of Requigami's is on it. */
   private owed: GiveBack | null = null;
   private readonly owes = (giveBack: GiveBack | null): void => {
     this.owed = giveBack;
   };
   /** Over once the application of the last paste had its time to read that result. */
   private loan: Promise<void> = Promise.resolve();
-  /** The last result a window of Reqraft copied. */
+  /** The last result a window of Requigami copied. */
   private copiedResult: string | null = null;
 
   constructor(private readonly dependencies: CaptureServiceDependencies) {
@@ -120,7 +120,7 @@ export class CaptureService {
   }
 
   /**
-   * A result a window of Reqraft just copied. A capture that finds nothing
+   * A result a window of Requigami just copied. A capture that finds nothing
    * offers the text the user had copied: that result is not theirs to rewrite
    * again, and it read as the previous rewrite coming back in place of the
    * selection.
@@ -134,7 +134,7 @@ export class CaptureService {
   /**
    * The same for a result, or a part of it, that was selected and copied like
    * any other text. During a capture or a replacement that copy is its own, of
-   * a text selected in a window of Reqraft: the clipboard gets back what it held.
+   * a text selected in a window of Requigami: the clipboard gets back what it held.
    */
   rememberCopyByHand(taken: string): void {
     if (this.reading === null && this.pasting === null) this.rememberCopy(taken);
@@ -204,7 +204,7 @@ export class CaptureService {
     return (await this.pasting)?.applied !== false;
   }
 
-  /** Gives the clipboard back at once: Reqraft quits. */
+  /** Gives the clipboard back at once: Requigami quits. */
   async giveBackClipboard(): Promise<void> {
     const { owed } = this;
     this.owed = null;
@@ -252,7 +252,7 @@ export class CaptureService {
       })
       .catch((error: unknown) => {
         // The captures to come wait for this.
-        console.error("Reqraft: could not give the clipboard back:", error);
+        console.error("Requigami: could not give the clipboard back:", error);
       });
   }
 

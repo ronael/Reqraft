@@ -2,7 +2,7 @@
  * Requests that arrive before start-up has built the windows.
  *
  * The menu-bar icon and the answer to a second launch exist from the first
- * moment, so that Reqraft shows it is running before it reads the
+ * moment, so that Requigami shows it is running before it reads the
  * configuration or the keychain — either of which can fail, or wait on a
  * prompt. What they open does not exist yet: a request made in between is
  * kept, and served as soon as start-up hands the windows over.
@@ -37,7 +37,7 @@ export function createStartupGate<Surfaces>(): StartupGate<Surfaces> {
   };
 }
 
-/** Both ways a running Reqraft is asked to show itself again. */
+/** Both ways a running Requigami is asked to show itself again. */
 export function answerRelaunches(
   app: Pick<NodeJS.EventEmitter, "on">,
   startup: StartupGate<{ readonly revealForSecondLaunch: () => void }>,

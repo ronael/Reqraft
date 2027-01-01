@@ -18,7 +18,7 @@ import type { RepromptResult } from "@/core/types.js";
 import type { ExecuteRepromptInput } from "@/application/reprompt.js";
 import { createTranslator } from "@/i18n/translate.js";
 import { describeUiError } from "@/shared/errors.js";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 
 registerRendererTeardown();
 
@@ -76,7 +76,7 @@ function services(): TuiServices {
       defaultProfiles: () => Promise.resolve(["auto"]),
       openInEditor: (id) => {
         opened.push(id);
-        return Promise.resolve(`${profilesDir}/${id}.reqraft-profile.json`);
+        return Promise.resolve(`${profilesDir}/${id}.requigami-profile.json`);
       },
       ...replaced,
     },
@@ -527,17 +527,17 @@ describe("editing and deleting a local profile", () => {
     await app.waitUntil(() => !app.frame().includes("Exporter en JSON"), "l'export se termine");
 
     // The exported file carries the same suffix as a stored one: it is the file
-    // most likely to be read outside Reqraft, and it can be copied straight back
+    // most likely to be read outside Requigami, and it can be copied straight back
     // into the profiles directory.
     const written = await readFile(
-      path.join(exportDir, "support-client.reqraft-profile.json"),
+      path.join(exportDir, "support-client.requigami-profile.json"),
       "utf8",
     );
     expect(JSON.parse(written)).toEqual(EXISTING);
   }, 180_000);
 
   test("never writes over a file that already has the name of the export", async () => {
-    const target = path.join(exportDir, "support-client.reqraft-profile.json");
+    const target = path.join(exportDir, "support-client.requigami-profile.json");
     await writeFile(target, "à moi", "utf8");
     const app = await mountApp();
     await openPickerOn(app, "Support client");
@@ -559,7 +559,7 @@ describe("editing and deleting a local profile", () => {
     "« %s » qui échoue dit pourquoi",
     async (row, code, message) => {
       const file = "/fichier/refusé.json";
-      const fail = () => Promise.reject(new ReqraftError(code, 1, { params: { path: file } }));
+      const fail = () => Promise.reject(new RequigamiError(code, 1, { params: { path: file } }));
       replaced = { remove: fail, openInEditor: fail, exportToFile: fail };
       const app = await mountApp();
       await openPickerOn(app, "Support client");
@@ -638,7 +638,7 @@ describe("form text fields", () => {
     const file = "/refusé/support.json";
     replaced = {
       create: () =>
-        Promise.reject(new ReqraftError("profile.not_written", 1, { params: { path: file } })),
+        Promise.reject(new RequigamiError("profile.not_written", 1, { params: { path: file } })),
     };
     const app = await mountApp();
     await app.chord("p");

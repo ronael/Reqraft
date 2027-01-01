@@ -14,7 +14,7 @@ import type {
   OnboardingProviderOption,
   OnboardingStateResponse,
   ProfileCatalogEntry,
-  ReqraftBridge,
+  RequigamiBridge,
 } from "@/apps/desktop/shared/ipc-contract.js";
 import { DEFAULT_CONFIG } from "@/config/loader.js";
 import { ConfigSchema } from "@/config/schema.js";
@@ -30,7 +30,7 @@ import {
 
 /**
  * L'onboarding monté pour de vrai, avec le seul contact qu'il a avec le
- * dehors : `window.reqraft`.
+ * dehors : `window.requigami`.
  *
  * On choisit dans les menus, on tape la clé, on clique ; ce que l'on vérifie
  * est ce que la fenêtre affiche et ce que le pont reçoit, c'est-à-dire ce que
@@ -150,17 +150,17 @@ const CONFIG_ENREGISTREE = ConfigSchema.parse({});
 
 /** Les fonctions du pont que l'onboarding touche, espionnées. */
 interface FauxPont {
-  readonly readLocale: Mock<ReqraftBridge["readLocale"]>;
-  readonly profileCatalog: Mock<ReqraftBridge["profileCatalog"]>;
-  readonly onboardingState: Mock<ReqraftBridge["onboardingState"]>;
-  readonly completeWelcomeTour: Mock<ReqraftBridge["completeWelcomeTour"]>;
-  readonly saveCredential: Mock<ReqraftBridge["saveCredential"]>;
-  readonly completeOnboarding: Mock<ReqraftBridge["completeOnboarding"]>;
-  readonly openProviderKeyPage: Mock<ReqraftBridge["openProviderKeyPage"]>;
-  readonly shortcutsState: Mock<ReqraftBridge["shortcutsState"]>;
-  readonly loginItemState: Mock<ReqraftBridge["loginItemState"]>;
-  readonly setLoginItem: Mock<ReqraftBridge["setLoginItem"]>;
-  readonly openInputCapsule: Mock<ReqraftBridge["openInputCapsule"]>;
+  readonly readLocale: Mock<RequigamiBridge["readLocale"]>;
+  readonly profileCatalog: Mock<RequigamiBridge["profileCatalog"]>;
+  readonly onboardingState: Mock<RequigamiBridge["onboardingState"]>;
+  readonly completeWelcomeTour: Mock<RequigamiBridge["completeWelcomeTour"]>;
+  readonly saveCredential: Mock<RequigamiBridge["saveCredential"]>;
+  readonly completeOnboarding: Mock<RequigamiBridge["completeOnboarding"]>;
+  readonly openProviderKeyPage: Mock<RequigamiBridge["openProviderKeyPage"]>;
+  readonly shortcutsState: Mock<RequigamiBridge["shortcutsState"]>;
+  readonly loginItemState: Mock<RequigamiBridge["loginItemState"]>;
+  readonly setLoginItem: Mock<RequigamiBridge["setLoginItem"]>;
+  readonly openInputCapsule: Mock<RequigamiBridge["openInputCapsule"]>;
 }
 
 interface OptionsPont {
@@ -220,24 +220,26 @@ function installerPont(options: OptionsPont): FauxPont {
   const lireEtat =
     typeof etatInitial === "function" ? etatInitial : () => Promise.resolve(etatInitial);
   const pont: FauxPont = {
-    readLocale: vi.fn<ReqraftBridge["readLocale"]>((locale = "en") =>
+    readLocale: vi.fn<RequigamiBridge["readLocale"]>((locale = "en") =>
       Promise.resolve({ locale, messages: DESKTOP_MESSAGES[locale] }),
     ),
-    profileCatalog: vi.fn<ReqraftBridge["profileCatalog"]>(() =>
+    profileCatalog: vi.fn<RequigamiBridge["profileCatalog"]>(() =>
       profils instanceof Error
         ? Promise.reject(profils)
         : Promise.resolve({ entries: [...profils], problems: [], defaultProfile: "auto" }),
     ),
-    onboardingState: vi.fn<ReqraftBridge["onboardingState"]>(lireEtat),
-    completeWelcomeTour: vi.fn<ReqraftBridge["completeWelcomeTour"]>(() => Promise.resolve(etat())),
-    saveCredential: vi.fn<ReqraftBridge["saveCredential"]>(() =>
+    onboardingState: vi.fn<RequigamiBridge["onboardingState"]>(lireEtat),
+    completeWelcomeTour: vi.fn<RequigamiBridge["completeWelcomeTour"]>(() =>
+      Promise.resolve(etat()),
+    ),
+    saveCredential: vi.fn<RequigamiBridge["saveCredential"]>(() =>
       Promise.resolve({ providers: [] }),
     ),
-    completeOnboarding: vi.fn<ReqraftBridge["completeOnboarding"]>(() =>
+    completeOnboarding: vi.fn<RequigamiBridge["completeOnboarding"]>(() =>
       Promise.resolve({ config: CONFIG_ENREGISTREE, state: INSTALLATION_UTILISABLE }),
     ),
-    openProviderKeyPage: vi.fn<ReqraftBridge["openProviderKeyPage"]>(() => Promise.resolve()),
-    shortcutsState: vi.fn<ReqraftBridge["shortcutsState"]>(() =>
+    openProviderKeyPage: vi.fn<RequigamiBridge["openProviderKeyPage"]>(() => Promise.resolve()),
+    shortcutsState: vi.fn<RequigamiBridge["shortcutsState"]>(() =>
       Promise.resolve({
         registered: [
           { accelerator: "Command+Control+R", label: "⌘⌃R", intent: "capture" },
@@ -248,22 +250,22 @@ function installerPont(options: OptionsPont): FauxPont {
         suspended: false,
       }),
     ),
-    loginItemState: vi.fn<ReqraftBridge["loginItemState"]>(() =>
+    loginItemState: vi.fn<RequigamiBridge["loginItemState"]>(() =>
       Promise.resolve({ available: true, managedBy: "app", enabled: false, needsApproval: false }),
     ),
-    setLoginItem: vi.fn<ReqraftBridge["setLoginItem"]>((enabled) =>
+    setLoginItem: vi.fn<RequigamiBridge["setLoginItem"]>((enabled) =>
       Promise.resolve({ available: true, managedBy: "app", enabled, needsApproval: false }),
     ),
-    openInputCapsule: vi.fn<ReqraftBridge["openInputCapsule"]>(() => Promise.resolve()),
+    openInputCapsule: vi.fn<RequigamiBridge["openInputCapsule"]>(() => Promise.resolve()),
   };
   // Le pont réel porte une quarantaine de fonctions ; l'onboarding en touche
   // douze. Les autres restent absentes : un appel inattendu doit échouer
   // bruyamment, pas rendre `undefined`.
-  window.reqraft = {
+  window.requigami = {
     platform: "darwin",
     onProfilesChanged: () => () => undefined,
     ...pont,
-  } as unknown as ReqraftBridge;
+  } as unknown as RequigamiBridge;
   return pont;
 }
 
@@ -495,7 +497,7 @@ describe("la langue", () => {
   });
 
   it("donne aussi son titre à la fenêtre, celui de la barre des tâches", async () => {
-    document.title = "Reqraft";
+    document.title = "Requigami";
     const { user } = await ouvrirFormulaire();
     expect(document.title).toBe(t("main.onboardingTitle"));
 
@@ -993,7 +995,7 @@ describe("la dernière étape", () => {
     expect(screen.getByText("⌘⌃N")).toBeDefined();
   });
 
-  it("ouvre Reqraft à l'ouverture de session et la capsule quand on essaie", async () => {
+  it("ouvre Requigami à l'ouverture de session et la capsule quand on essaie", async () => {
     const montage = await arriverAuMode();
     const fermer = vi.spyOn(window, "close").mockImplementation(() => undefined);
 
@@ -1075,7 +1077,7 @@ describe("la dernière étape", () => {
       reponse: () => Promise.resolve({ ...NON_INSCRIT, needsApproval: true }),
       phrase: t("settings.loginItemNeedsApproval"),
     },
-  ])("dit avant de se fermer que Reqraft ne s'ouvrira pas seul : $cas", async (essai) => {
+  ])("dit avant de se fermer que Requigami ne s'ouvrira pas seul : $cas", async (essai) => {
     const montage = await arriverAuMode();
     const fermer = vi.spyOn(window, "close").mockImplementation(() => undefined);
     montage.pont.setLoginItem.mockImplementation(essai.reponse);

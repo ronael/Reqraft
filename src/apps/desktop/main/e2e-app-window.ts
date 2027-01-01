@@ -1,5 +1,5 @@
 /**
- * La fenêtre Reqraft, mesurée dans la vraie fenêtre.
+ * La fenêtre Requigami, mesurée dans la vraie fenêtre.
  *
  * Même principe que `e2e-popover.ts` : le vrai renderer, le vrai preload, le
  * vrai IPC, le moteur derrière le fournisseur `mock`. Les tests unitaires
@@ -9,7 +9,7 @@
  * l'autre, son texte et sa taille retrouvés après fermeture, et sous macOS son
  * icône dans le Dock le temps qu'elle est ouverte.
  *
- * Il ne s'exécute que sous `REQRAFT_DESKTOP_E2E_PROBE` : hors scénario, rien de
+ * Il ne s'exécute que sous `REQUIGAMI_DESKTOP_E2E_PROBE` : hors scénario, rien de
  * ce fichier ne tourne.
  */
 
@@ -29,7 +29,7 @@ import {
 } from "./e2e-popover.js";
 import type { AppWindowMeasure, AppWindowUiReport } from "@/apps/desktop/shared/e2e-report.js";
 
-/** Ce que le scénario demande à la fenêtre Reqraft, en plus de la mesurer. */
+/** Ce que le scénario demande à la fenêtre Requigami, en plus de la mesurer. */
 export interface AppWindowUiWindow extends CapsuleUiWindow {
   getSize(): number[];
   setSize(width: number, height: number): void;
@@ -131,7 +131,7 @@ async function measure(
   };
 }
 
-/** La fenêtre Reqraft une fois créée et son renderer monté. */
+/** La fenêtre Requigami une fois créée et son renderer monté. */
 async function appWindowReady(targets: AppWindowUiTargets): Promise<AppWindowUiWindow> {
   const deadline = Date.now() + 15_000;
   for (;;) {
@@ -140,7 +140,7 @@ async function appWindowReady(targets: AppWindowUiTargets): Promise<AppWindowUiW
       await waitForSelector(window, ".popover-window");
       return window;
     }
-    if (Date.now() >= deadline) throw new Error("timed out waiting for the Reqraft window");
+    if (Date.now() >= deadline) throw new Error("timed out waiting for the Requigami window");
     await new Promise((resolve) => setTimeout(resolve, 30));
   }
 }
@@ -167,7 +167,7 @@ async function handOverFromPanel(targets: AppWindowUiTargets): Promise<string> {
 }
 
 /**
- * Pilote la fenêtre Reqraft à travers ce qui décide de sa forme.
+ * Pilote la fenêtre Requigami à travers ce qui décide de sa forme.
  *
  * Le texte reçu du panneau d'abord, puis un texte plus long que les volets,
  * puis une fermeture à une autre taille, la réouverture avec ce même texte, et

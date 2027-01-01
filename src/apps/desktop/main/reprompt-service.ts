@@ -147,7 +147,7 @@ export class RepromptService {
    * Passes a window's last run to another window: its result, or what it had
    * shown before it was interrupted.
    *
-   * The panel continues in the Reqraft window, and the text it shows must stay
+   * The panel continues in the Requigami window, and the text it shows must stay
    * copyable there: the run now belongs to the window that shows it, and the
    * panel lets go of it, as it does when it starts another run. Null when there
    * is nothing to pass — a run still in flight keeps talking to the window that

@@ -60,7 +60,7 @@ describe("rendu de la capsule", () => {
     // la seule place où elle ne peut pas être oubliée.
     const source = await readFile(RENDERER, "utf8");
     const debut = source.indexOf("const startRun = useCallback(");
-    const corps = source.slice(debut, source.indexOf("window.reqraft", debut));
+    const corps = source.slice(debut, source.indexOf("window.requigami", debut));
 
     expect(corps).toContain('dispatch("rerun")');
   });

@@ -55,7 +55,7 @@ function field(label: string): HTMLInputElement {
 
 describe("PreferencesTab — réglages de génération", () => {
   it.each(["win32", "linux"] as const)("propose Ctrl+Alt sous %s", async (platform) => {
-    window.reqraft = { platform } as typeof window.reqraft;
+    window.requigami = { platform } as typeof window.requigami;
     renderTab();
     const user = userEvent.setup();
 
@@ -66,7 +66,7 @@ describe("PreferencesTab — réglages de génération", () => {
   });
 
   it("enregistre le choix de masquer les fenêtres qui perdent le focus", async () => {
-    window.reqraft = { platform: "darwin" } as typeof window.reqraft;
+    window.requigami = { platform: "darwin" } as typeof window.requigami;
     const user = userEvent.setup();
     const { onPatchConfig } = renderTab({ keepOpenOnBlur: true });
 
@@ -82,7 +82,7 @@ describe("PreferencesTab — réglages de génération", () => {
     // bouton rouvrait une autorisation déjà donnée.
     { permissionMissing: false, button: false },
   ])("n'offre d'autoriser que s'il reste quelque chose à autoriser : $button", (row) => {
-    window.reqraft = { platform: "darwin" } as typeof window.reqraft;
+    window.requigami = { platform: "darwin" } as typeof window.requigami;
     renderTab({ canReplace: false, permissionMissing: row.permissionMissing });
 
     expect(screen.queryByRole("button", { name: "settings.allow" }) !== null).toBe(row.button);
@@ -93,7 +93,7 @@ describe("PreferencesTab — réglages de génération", () => {
     { name: "settings.replaceShortcut", modifier: "shortcut.shift" },
     { name: "settings.chooseShortcut", modifier: "shortcut.option" },
   ])("propose $name, une touche de plus que la capture", async ({ name, modifier }) => {
-    window.reqraft = { platform: "darwin" } as typeof window.reqraft;
+    window.requigami = { platform: "darwin" } as typeof window.requigami;
     const user = userEvent.setup();
     renderTab();
 

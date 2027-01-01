@@ -7,7 +7,7 @@
  * vraie fenêtre — vrai preload, vrai IPC, vrai moteur derrière le fournisseur
  * `mock` — et rend des rectangles mesurés par le moteur de rendu.
  *
- * Il ne s'exécute que sous `REQRAFT_DESKTOP_E2E_PROBE` : hors scénario, rien
+ * Il ne s'exécute que sous `REQUIGAMI_DESKTOP_E2E_PROBE` : hors scénario, rien
  * de ce fichier ne tourne.
  */
 
@@ -327,7 +327,7 @@ export async function runCapsuleUiScenario(targets: CapsuleUiTargets): Promise<C
   await settle();
   measures.push(await measure(target, "editing-long", targets.shotsDir));
 
-  // La relance au clavier pendant l'édition : ni commande Reqraft, ni
+  // La relance au clavier pendant l'édition : ni commande Requigami, ni
   // rechargement de la fenêtre. Une vraie frappe, pas un événement fabriqué.
   const marker = `rq-${String(Date.now())}`;
   await evaluate<boolean>(

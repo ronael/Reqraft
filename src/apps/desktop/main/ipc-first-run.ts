@@ -83,7 +83,7 @@ const UNAVAILABLE_LOGIN_ITEM: LoginItemState = { available: false };
 /**
  * Ce que la première utilisation demande au processus principal.
  *
- * Trouver une clé chez son fournisseur, ouvrir Reqraft à l'ouverture de
+ * Trouver une clé chez son fournisseur, ouvrir Requigami à l'ouverture de
  * session, essayer la capsule. Chaque canal reçoit un nom ou un booléen,
  * jamais une adresse : la page de clés vient du catalogue des fournisseurs,
  * le volet du système de `login-item.ts`.

@@ -31,7 +31,7 @@ import {
   formatInitSection,
   formatInitStatus,
 } from "@/apps/cli/ui/init-format.js";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import { DEFAULT_REPROMPT_LEVEL, REPROMPT_LEVELS } from "@/core/levels.js";
 import { REPROMPT_POLICY } from "@/core/reprompt-policy.js";
 import { listProfiles } from "@/profiles/registry.js";
@@ -538,7 +538,7 @@ async function collectConfig(
 }
 
 function writeIntro(io: InitIo): void {
-  io.write(`${formatInitHeading("reqraft init", io.t("init.subtitle"), io.visual)}\n\n`);
+  io.write(`${formatInitHeading("requigami init", io.t("init.subtitle"), io.visual)}\n\n`);
   io.write(`${io.t("init.intro")}\n`);
   io.write(`${io.t("init.security")}\n\n`);
 }
@@ -574,7 +574,7 @@ async function askProvider(io: InitIo, defaults: Config): Promise<InitProviderCh
   );
   const fallback = choices[0];
   if (!fallback) {
-    throw new ReqraftError("provider.none_available", EXIT_CODES.GENERAL_ERROR);
+    throw new RequigamiError("provider.none_available", EXIT_CODES.GENERAL_ERROR);
   }
   return choices[index] ?? fallback;
 }
@@ -750,7 +750,7 @@ async function verifySavedConfig(
     saved.defaultProfile !== expected.defaultProfile ||
     saved.defaultLevel !== expected.defaultLevel
   ) {
-    throw new ReqraftError("config.not_saved", EXIT_CODES.GENERAL_ERROR);
+    throw new RequigamiError("config.not_saved", EXIT_CODES.GENERAL_ERROR);
   }
 
   io.write(`\n${formatInitStatus(io.t("init.saved"), "success", io.visual)}\n\n`);
@@ -822,7 +822,7 @@ async function checkConnection(config: Config, env: NodeJS.ProcessEnv): Promise<
       // Several adapters always ask for JSON output, which OpenAI refuses when
       // no message mentions JSON.
       systemPrompt: 'Réponds uniquement avec cet objet JSON : {"ok":true}',
-      userPrompt: "Test de connexion Reqraft.",
+      userPrompt: "Test de connexion Requigami.",
       model: config.defaultModel,
       temperature: REPROMPT_POLICY.runtime.connectionCheckTemperature,
       maxOutputTokens: REPROMPT_POLICY.runtime.connectionCheckMaxOutputTokens,
@@ -832,7 +832,7 @@ async function checkConnection(config: Config, env: NodeJS.ProcessEnv): Promise<
       ),
     });
   } catch (error) {
-    if (error instanceof ReqraftError && error.errorCode === "result.empty") return;
+    if (error instanceof RequigamiError && error.errorCode === "result.empty") return;
     throw error;
   }
 }

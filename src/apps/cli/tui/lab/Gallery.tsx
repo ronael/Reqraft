@@ -60,7 +60,7 @@ export function Gallery(): React.ReactNode {
     >
       <text>
         <span attributes={TextAttributes.BOLD} fg={color.accent}>
-          {"Reqraft TUI lab"}
+          {"Requigami TUI lab"}
         </span>
         <span
           fg={color.textMuted}

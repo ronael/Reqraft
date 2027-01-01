@@ -55,7 +55,7 @@ describe("shared profile catalogue", () => {
   });
 
   it("publishes local profiles to the synchronous registry API", async () => {
-    await writeProfileFile("support-client.reqraft-profile.json", SUPPORT_PROFILE);
+    await writeProfileFile("support-client.requigami-profile.json", SUPPORT_PROFILE);
     await loadProfileCatalog({ profilesDir });
 
     expect(listProfiles().map((profile) => profile.id)).toEqual([
@@ -71,7 +71,7 @@ describe("shared profile catalogue", () => {
   });
 
   it("keeps built-in aliases resolvable once local profiles are loaded", async () => {
-    await writeProfileFile("support-client.reqraft-profile.json", SUPPORT_PROFILE);
+    await writeProfileFile("support-client.requigami-profile.json", SUPPORT_PROFILE);
     await loadProfileCatalog({ profilesDir });
 
     expect(getProfile("web-designer")?.id).toBe("web-design");
@@ -79,7 +79,7 @@ describe("shared profile catalogue", () => {
   });
 
   it("resolves extends before the profile reaches the engine", async () => {
-    await writeProfileFile("support-client.reqraft-profile.json", {
+    await writeProfileFile("support-client.requigami-profile.json", {
       ...SUPPORT_PROFILE,
       extends: "clean",
       defaultLevel: "complete",
@@ -95,7 +95,7 @@ describe("shared profile catalogue", () => {
   });
 
   it("refuses a local id colliding with a built-in alias and keeps the alias", async () => {
-    await writeProfileFile("web-designer.reqraft-profile.json", {
+    await writeProfileFile("web-designer.requigami-profile.json", {
       ...SUPPORT_PROFILE,
       id: "web-designer",
       name: "Faux web designer",
@@ -110,13 +110,13 @@ describe("shared profile catalogue", () => {
   });
 
   it("refuses a local file named after a built-in profile", async () => {
-    await writeProfileFile("clean.reqraft-profile.json", { ...SUPPORT_PROFILE, id: "clean" });
+    await writeProfileFile("clean.requigami-profile.json", { ...SUPPORT_PROFILE, id: "clean" });
     const catalog = await loadProfileCatalog({ profilesDir });
 
     expect(catalog.local).toEqual([]);
     expect(catalog.problems).toMatchObject([
       {
-        path: path.join(profilesDir, "clean.reqraft-profile.json"),
+        path: path.join(profilesDir, "clean.requigami-profile.json"),
         reason: { code: "builtin", id: "clean" },
       },
     ]);
@@ -124,24 +124,24 @@ describe("shared profile catalogue", () => {
   });
 
   it("reports every invalid file instead of skipping it silently", async () => {
-    await writeProfileFile("broken-json.reqraft-profile.json", "{ not json");
-    await writeProfileFile("unknown-field.reqraft-profile.json", {
+    await writeProfileFile("broken-json.requigami-profile.json", "{ not json");
+    await writeProfileFile("unknown-field.requigami-profile.json", {
       ...SUPPORT_PROFILE,
       id: "unknown-field",
       surprise: true,
     });
-    await writeProfileFile("mismatched.reqraft-profile.json", {
+    await writeProfileFile("mismatched.requigami-profile.json", {
       ...SUPPORT_PROFILE,
       id: "another-id",
     });
-    await writeProfileFile("no-version.reqraft-profile.json", {
+    await writeProfileFile("no-version.requigami-profile.json", {
       id: "no-version",
       name: "Sans version",
       description: "Sans schemaVersion.",
       defaultLevel: "standard",
       instructions: "Rien.",
     });
-    await writeProfileFile("support-client.reqraft-profile.json", SUPPORT_PROFILE);
+    await writeProfileFile("support-client.requigami-profile.json", SUPPORT_PROFILE);
 
     const catalog = await loadProfileCatalog({ profilesDir });
 
@@ -156,7 +156,7 @@ describe("shared profile catalogue", () => {
     await writeProfileFile(".hidden.json", "{ not json");
     await writeProfileFile("notes.txt", "not a profile");
     await writeProfileFile("notes.json", "{ not a profile");
-    await writeProfileFile("support-client.reqraft-profile.json", SUPPORT_PROFILE);
+    await writeProfileFile("support-client.requigami-profile.json", SUPPORT_PROFILE);
 
     const catalog = await loadProfileCatalog({ profilesDir });
     expect(catalog.problems).toEqual([]);
@@ -164,7 +164,7 @@ describe("shared profile catalogue", () => {
   });
 
   it("returns to the built-in-only state on reset", async () => {
-    await writeProfileFile("support-client.reqraft-profile.json", SUPPORT_PROFILE);
+    await writeProfileFile("support-client.requigami-profile.json", SUPPORT_PROFILE);
     await loadProfileCatalog({ profilesDir });
     resetProfileCatalog();
 
@@ -175,7 +175,7 @@ describe("shared profile catalogue", () => {
 
 describe("surfaces consuming the catalogue", () => {
   beforeEach(async () => {
-    await writeProfileFile("support-client.reqraft-profile.json", SUPPORT_PROFILE);
+    await writeProfileFile("support-client.requigami-profile.json", SUPPORT_PROFILE);
     await loadProfileCatalog({ profilesDir });
   });
 
@@ -200,7 +200,7 @@ describe("surfaces consuming the catalogue", () => {
   });
 
   it("lists built-in and local profiles separately", async () => {
-    await writeProfileFile("broken-json.reqraft-profile.json", "{ not json");
+    await writeProfileFile("broken-json.requigami-profile.json", "{ not json");
     await loadProfileCatalog({ profilesDir });
 
     const logs: string[] = [];
@@ -216,7 +216,7 @@ describe("surfaces consuming the catalogue", () => {
     expect(report).toContain("support-client");
     expect(report).toContain("Support client");
     expect(report).toContain("Fichiers locaux non utilisés");
-    expect(report).toContain("broken-json.reqraft-profile.json");
+    expect(report).toContain("broken-json.requigami-profile.json");
   });
 
   it("says so when no local profile exists", async () => {

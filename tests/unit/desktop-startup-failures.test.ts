@@ -11,7 +11,7 @@ import {
 } from "@/apps/desktop/main/startup-failures.js";
 import { DEFAULT_CONFIG, loadUserConfig } from "@/config/loader.js";
 import { getConfigPath } from "@/config/paths.js";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import { createDesktopTranslator } from "@/i18n/desktop/index.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 import { corrompreLaConfiguration, isolerLeDossierPersonnel } from "./desktop-main-process.js";
@@ -32,7 +32,7 @@ describe("an unreadable settings file at start-up", () => {
   it("says so in plain words, with the path and the likely causes", () => {
     const dialog = invalidConfigDialog(CONFIG, en);
 
-    expect(dialog.message).toBe("Reqraft cannot read its settings file.");
+    expect(dialog.message).toBe("Requigami cannot read its settings file.");
     expect(dialog.detail).toContain(CONFIG);
     expect(dialog.detail).toContain("edited by hand");
     expect(dialog.detail).toContain("newer version of rp");
@@ -41,7 +41,7 @@ describe("an unreadable settings file at start-up", () => {
   it("speaks French too", () => {
     const dialog = invalidConfigDialog(CONFIG, fr);
 
-    expect(dialog.message).toBe("Reqraft ne peut pas lire son fichier de réglages.");
+    expect(dialog.message).toBe("Requigami ne peut pas lire son fichier de réglages.");
     expect(dialog.detail).toContain(CONFIG);
     expect(dialog.detail).toContain("modifié à la main");
     expect(dialog.detail).toContain("version plus récente de rp");
@@ -120,13 +120,13 @@ describe("an unreadable settings file at start-up", () => {
 });
 
 describe("any other start-up failure", () => {
-  it("is one sentence, with Reqraft's own error code", () => {
-    const failure = new ReqraftError("credential.storage_unavailable", EXIT_CODES.GENERAL_ERROR);
+  it("is one sentence, with Requigami's own error code", () => {
+    const failure = new RequigamiError("credential.storage_unavailable", EXIT_CODES.GENERAL_ERROR);
 
     expect(startupFailureBox(failure, en)).toEqual({
-      title: "Reqraft could not start",
+      title: "Requigami could not start",
       content:
-        "Something unexpected stopped Reqraft while it was starting, so it will quit. You can open it again.\n\nError code: credential.storage_unavailable",
+        "Something unexpected stopped Requigami while it was starting, so it will quit. You can open it again.\n\nError code: credential.storage_unavailable",
     });
   });
 
@@ -136,9 +136,9 @@ describe("any other start-up failure", () => {
     const box = startupFailureBox(failure, fr);
 
     expect(box).toEqual({
-      title: "Reqraft n'a pas pu démarrer",
+      title: "Requigami n'a pas pu démarrer",
       content:
-        "Un problème inattendu a interrompu le démarrage de Reqraft, qui va se fermer. Vous pouvez le relancer.",
+        "Un problème inattendu a interrompu le démarrage de Requigami, qui va se fermer. Vous pouvez le relancer.",
     });
     expect(JSON.stringify(box)).not.toContain("secret.json");
   });

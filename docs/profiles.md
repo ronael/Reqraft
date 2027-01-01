@@ -120,16 +120,16 @@ a real provider for numbers worth trusting.
 
 ## Project profiles
 
-A repository can ship its own profiles in `.reqraft/profiles/`, versioned with
+A repository can ship its own profiles in `.requigami/profiles/`, versioned with
 the code. They are read-only from every surface and take precedence over a
 personal profile with the same id. See [Project context](project-context.md).
 
 ## Your own profiles
 
 `rp profiles add` creates one, or imports it from a file. It is kept in
-Reqraft's profile directory, not in the repository, and used like the built-in
+Requigami's profile directory, not in the repository, and used like the built-in
 ones, with `--profile <id>`. The README lists the commands under
 [Local profiles](../README.md#local-profiles).
 
-Adding a profile that ships with Reqraft is described in
+Adding a profile that ships with Requigami is described in
 [development.md](development.md#adding-a-profile).

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AgentSpec } from "@/agents/catalog.js";
 import { readAgentsStatus, setAgentsEnabled, type AgentsPorts } from "@/agents/setup.js";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import type { ShellEnvironment } from "@/shell/detector.js";
 
 const AGENTS: AgentSpec[] = [
@@ -55,7 +55,7 @@ describe("l'état des agents", () => {
     const ports = memoryPorts(
       {
         [ZSHRC]:
-          'export PATH=x\n\n# >>> reqraft agents >>>\nfunction codex { VISUAL="rp edit" command codex "$@"; }\n# <<< reqraft agents <<<\n',
+          'export PATH=x\n\n# >>> requigami agents >>>\nfunction codex { VISUAL="rp edit" command codex "$@"; }\n# <<< requigami agents <<<\n',
       },
       { codex: "/opt/homebrew/bin/codex", other: "/usr/local/bin/other" },
     );
@@ -83,7 +83,7 @@ describe("l'état des agents", () => {
     });
   });
 
-  it("tient pour branché l'agent que la personne a elle-même mené à Reqraft", async () => {
+  it("tient pour branché l'agent que la personne a elle-même mené à Requigami", async () => {
     const mine = `alias claude='VISUAL="rp edit" /Users/ada/.claude/local/claude'\n`;
     const ports = memoryPorts({ [ZSHRC]: mine }, {});
     const status = await readAgentsStatus(ports, environment, { agents: AGENTS });
@@ -109,10 +109,10 @@ describe("activer et désactiver", () => {
       [
         "export PATH=x",
         "",
-        "# >>> reqraft agents >>>",
+        "# >>> requigami agents >>>",
         'function claude { VISUAL="rp edit" command claude "$@"; }',
         'function codex { VISUAL="rp edit" command codex "$@"; }',
-        "# <<< reqraft agents <<<",
+        "# <<< requigami agents <<<",
         "",
       ].join("\n"),
     );
@@ -146,11 +146,11 @@ describe("activer et désactiver", () => {
   it("rend à un profil Windows la marque que PowerShell 5.1 y lit", async () => {
     const ports = memoryPorts({ [ZSHRC]: "\uFEFFexport PATH=x\n" }, {});
     await setAgentsEnabled(ports, environment, ["codex"], true, { agents: AGENTS });
-    expect(ports.files[ZSHRC]).toMatch(/^\uFEFFexport PATH=x\n\n# >>> reqraft agents >>>\n/);
+    expect(ports.files[ZSHRC]).toMatch(/^\uFEFFexport PATH=x\n\n# >>> requigami agents >>>\n/);
   });
 
   it("refuse un bloc abîmé plutôt que d'en deviner la fin", async () => {
-    const damaged = "# >>> reqraft agents >>>\nexport PATH=x\n";
+    const damaged = "# >>> requigami agents >>>\nexport PATH=x\n";
     const ports = memoryPorts({ [ZSHRC]: damaged }, {});
     await expect(
       setAgentsEnabled(ports, environment, ["codex"], true, { agents: AGENTS }),
@@ -179,6 +179,6 @@ describe("activer et désactiver", () => {
       setAgentsEnabled(ports, { ...environment, env: { SHELL: "/bin/tcsh" } }, ["codex"], true, {
         agents: AGENTS,
       }),
-    ).rejects.toBeInstanceOf(ReqraftError);
+    ).rejects.toBeInstanceOf(RequigamiError);
   });
 });

@@ -13,7 +13,7 @@ import type {
   RepromptResult,
   RepromptStartRequest,
   RepromptStartResponse,
-  ReqraftBridge,
+  RequigamiBridge,
   ResultAcceptMode,
   ResultAcceptResponse,
   RunDeltaPayload,
@@ -26,7 +26,7 @@ import type {
 
 /**
  * La capsule montée pour de vrai, avec le seul contact qu'elle a avec le
- * dehors : `window.reqraft`.
+ * dehors : `window.requigami`.
  *
  * Les tests d'édition relisaient la source du composant — ce qui prouve qu'une
  * ligne existe, jamais qu'elle produit le comportement attendu. Ici la capsule
@@ -234,7 +234,7 @@ export function monterCapsule(options: CapsuleHarnessOptions = {}): CapsuleHarne
   // Le pont réel porte une quarantaine de fonctions ; la capsule en touche
   // treize. Les autres restent absentes plutôt que remplies de vide : un appel
   // inattendu doit échouer bruyamment, pas rendre `undefined`.
-  window.reqraft = partial as unknown as ReqraftBridge;
+  window.requigami = partial as unknown as RequigamiBridge;
 
   const view = render(
     <TranslationProvider>

@@ -194,7 +194,7 @@ export function preventsBrowserDefault(
     const key = normaliser(stroke.key);
     // Le champ garde ses commandes de texte (⌘C notamment), mais ni le
     // rechargement de la fenêtre ni le signet du navigateur ne doivent prendre
-    // le relais quand les commandes Reqraft sont suspendues pendant l'édition.
+    // le relais quand les commandes Requigami sont suspendues pendant l'édition.
     if (key === "r" || key === "d") return true;
   }
   const intent = commandeDeLaFrappe(stroke, context, platform);

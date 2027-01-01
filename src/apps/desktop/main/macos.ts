@@ -26,7 +26,7 @@ export type OsascriptRunner = (script: string, options?: OsascriptOptions) => Pr
  * osascript was stopped before it answered.
  *
  * The first question ever asked to System Events ends here: macOS asks whether
- * Reqraft may control it, and the question waits for the person.
+ * Requigami may control it, and the question waits for the person.
  */
 export class MacosNoAnswerError extends Error {
   constructor() {
@@ -97,7 +97,7 @@ function run() {
 }
 `;
 
-/** How long the keys of a shortcut may stay down before Reqraft gives up. */
+/** How long the keys of a shortcut may stay down before Requigami gives up. */
 const RELEASE_LIMIT_MS = 2000;
 /**
  * That wait, and what `osascript` takes to start and type. Stopped earlier, it
@@ -161,7 +161,7 @@ export const FRONTMOST_PROCESS_SCRIPT =
  * share a name — every Electron app in development is "Electron" — and
  * System Events would take the first. A name is also the application's own
  * text: written into a script, its quotation marks would end the string and
- * the rest would run with Reqraft's permissions.
+ * the rest would run with Requigami's permissions.
  */
 export function bringToFrontScript(processId: number): string {
   return `tell application "System Events" to set frontmost of (first application process whose unix id is ${String(processId)}) to true`;
@@ -200,8 +200,8 @@ export function createMacosBridge(
     const isInFront = async (): Promise<boolean> => (await frontmostProcess()).id === processId;
     try {
       // Always, even when it already has the front for System Events: a click in
-      // the capsule makes Reqraft the active application, and System Events goes
-      // on naming the one that has the menu bar. The keyboard stayed in Reqraft.
+      // the capsule makes Requigami the active application, and System Events goes
+      // on naming the one that has the menu bar. The keyboard stayed in Requigami.
       await run(bringToFrontScript(processId));
     } catch (error) {
       // What is in front decides, not this answer. A missing permission would

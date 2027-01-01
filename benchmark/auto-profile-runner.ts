@@ -156,7 +156,7 @@ function formatMarkdown(run: AutoProfileRun): string {
   const { aggregate, promptSize } = run;
   const delta = aggregate.accuracy - run.previousLocalHeuristicAccuracy;
   const lines = [
-    "# Reqraft — auto profile detection benchmark",
+    "# Requigami — auto profile detection benchmark",
     "",
     `- Provider: ${run.provider}`,
     `- Model: ${run.model}`,

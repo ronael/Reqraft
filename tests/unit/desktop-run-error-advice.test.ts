@@ -3,7 +3,7 @@ import type { ExecuteRepromptInput, ExecuteRepromptResult } from "@/application/
 import { setMainLocale } from "@/apps/desktop/main/i18n.js";
 import { IPC_CHANNELS } from "@/apps/desktop/shared/ipc-channels.js";
 import type { RunErrorPayload } from "@/apps/desktop/shared/ipc-contract.js";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import { DESKTOP_MESSAGES, type DesktopMessageKey } from "@/i18n/desktop/index.js";
 import type { UiLocale } from "@/i18n/locale.js";
 import { createTranslator } from "@/i18n/translate.js";
@@ -33,8 +33,8 @@ function refusal(status: number, provider: string): ProviderError {
 }
 
 /** Ce qu'un run lève quand il manque au fournisseur de quoi être appelé. */
-function missingConfiguration(provider: string, missing: string): ReqraftError {
-  return new ReqraftError("provider.missing_configuration", EXIT_CODES.AUTHENTICATION, {
+function missingConfiguration(provider: string, missing: string): RequigamiError {
+  return new RequigamiError("provider.missing_configuration", EXIT_CODES.AUTHENTICATION, {
     params: { provider, missing },
   });
 }
@@ -82,7 +82,7 @@ const CASES: { cas: string; error: Error; providerId: string; advice: DesktopMes
   },
   {
     cas: "l'adresse d'un endpoint compatible sans http://",
-    error: new ReqraftError("provider.endpoint_invalid", EXIT_CODES.INVALID_CONFIGURATION, {
+    error: new RequigamiError("provider.endpoint_invalid", EXIT_CODES.INVALID_CONFIGURATION, {
       params: { provider: "openai-compatible" },
     }),
     providerId: "openai-compatible",
@@ -171,7 +171,7 @@ it("une demande interdite (403) ne renvoie vers aucun onglet", async () => {
 
 // La clé est là : la fenêtre ne doit pas envoyer en ajouter une autre.
 it("une clé gardée par le trousseau ne renvoie vers aucun onglet", async () => {
-  const locked = new ReqraftError("credential.storage_locked", EXIT_CODES.INVALID_CONFIGURATION, {
+  const locked = new RequigamiError("credential.storage_locked", EXIT_CODES.INVALID_CONFIGURATION, {
     params: { provider: "openai" },
   });
 

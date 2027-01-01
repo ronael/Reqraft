@@ -44,7 +44,7 @@ function terminal(typed: string): { input: PassThrough; output: Writable; screen
 let home = "";
 
 beforeEach(async () => {
-  home = await mkdtemp(path.join(os.tmpdir(), "reqraft-closed-input-"));
+  home = await mkdtemp(path.join(os.tmpdir(), "requigami-closed-input-"));
   for (const name of ["HOME", "USERPROFILE", "APPDATA", "XDG_CONFIG_HOME"]) {
     vi.stubEnv(name, home);
   }
@@ -156,7 +156,7 @@ describe("rp profiles, typed on a terminal", () => {
 
     expect(messages.at(-1)).toBe("Création annulée.");
     expect(code).toBe(EXIT_CODES.INVALID_INPUT);
-    expect(await readdir(profilesDir)).toEqual(["tech-lead.reqraft-profile.json"]);
+    expect(await readdir(profilesDir)).toEqual(["tech-lead.requigami-profile.json"]);
   });
 
   it("edit leaves the profile as it was when the input closes before the last answer", async () => {

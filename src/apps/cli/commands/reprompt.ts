@@ -33,7 +33,7 @@ import { detectCapabilities } from "@/shared/terminal/capabilities.js";
 import { describeQualitySignal, visibleQualitySignals } from "@/apps/cli/ui/quality.js";
 import { formatDiff } from "@/apps/cli/ui/result-view.js";
 import { serializeJsonError, serializeJsonSuccess } from "@/apps/cli/presentation/json-contract.js";
-import { normalizeReqraftError, ReqraftError, RequestCancelledError } from "@/core/errors.js";
+import { normalizeRequigamiError, RequigamiError, RequestCancelledError } from "@/core/errors.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
 import { formatErrorLine, formatUiError } from "@/shared/errors.js";
 import { currentShellEnvironment } from "@/shell/detector.js";
@@ -76,7 +76,7 @@ const DEFAULT_TRANSLATOR = createTranslator("fr");
  * --json, and the explanation a person reads otherwise.
  */
 interface Refusal {
-  error: ReqraftError;
+  error: RequigamiError;
   explanation: string[];
 }
 
@@ -99,7 +99,7 @@ export function applySecretPolicy(
 
 function refuseSecrets(types: string[], t: Translator): Refusal {
   return {
-    error: new ReqraftError("input.secret_detected", EXIT_CODES.SECRET_DETECTED, {
+    error: new RequigamiError("input.secret_detected", EXIT_CODES.SECRET_DETECTED, {
       params: { types },
     }),
     explanation: [
@@ -133,10 +133,10 @@ function reportFatalError(
   t: Translator,
 ): number {
   output.error(formatErrorLine(formatUiError(error, provider, t), t));
-  if (verbose && error instanceof ReqraftError && error.detail) {
+  if (verbose && error instanceof RequigamiError && error.detail) {
     output.error(error.detail);
   }
-  return error instanceof ReqraftError ? error.exitCode : EXIT_CODES.GENERAL_ERROR;
+  return error instanceof RequigamiError ? error.exitCode : EXIT_CODES.GENERAL_ERROR;
 }
 
 /** 128 and the number of SIGINT: what a shell reads of a command that Ctrl+C ended. */
@@ -180,7 +180,7 @@ export async function runReprompt(
     if (!rawInput) {
       return reportRefusal(
         {
-          error: new ReqraftError("input.missing", EXIT_CODES.INVALID_INPUT),
+          error: new RequigamiError("input.missing", EXIT_CODES.INVALID_INPUT),
           explanation: [t("reprompt.inputMissing")],
         },
         options,
@@ -213,7 +213,7 @@ export async function runReprompt(
   } catch (error) {
     if (error instanceof RequestCancelledError) return CTRL_C_EXIT_CODE;
     if (options.json) {
-      const normalized = normalizeReqraftError(error);
+      const normalized = normalizeRequigamiError(error);
       output.log(serializeJsonError(normalized));
       return normalized.exitCode;
     }
@@ -318,7 +318,7 @@ function parseFidelity(option: string | undefined): FidelityMode | undefined {
   if (option === undefined) return undefined;
   const mode = FIDELITY_MODES.find((known) => known === option);
   if (mode === undefined) {
-    throw new ReqraftError("fidelity.invalid", EXIT_CODES.INVALID_INPUT, {
+    throw new RequigamiError("fidelity.invalid", EXIT_CODES.INVALID_INPUT, {
       params: { fidelity: option, allowed: [...FIDELITY_MODES] },
     });
   }
@@ -332,7 +332,7 @@ function parsePositiveInteger(
   if (option === undefined) return undefined;
   const value = Number(option);
   if (!Number.isInteger(value) || value <= 0) {
-    throw new ReqraftError("runtime.option_invalid", EXIT_CODES.INVALID_INPUT, {
+    throw new RequigamiError("runtime.option_invalid", EXIT_CODES.INVALID_INPUT, {
       params: { option: optionName, expected: "positive_integer" },
     });
   }

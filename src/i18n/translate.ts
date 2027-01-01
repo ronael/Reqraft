@@ -16,7 +16,7 @@ export interface MessageParameters {
   "tui.field.provider": undefined;
   "tui.field.model": undefined;
   "tui.turn.you": undefined;
-  "tui.turn.reqraft": undefined;
+  "tui.turn.requigami": undefined;
   "tui.turn.user": undefined;
   "tui.turn.result": undefined;
   "tui.turn.diff": undefined;

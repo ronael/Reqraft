@@ -1,5 +1,5 @@
 import type { RepromptResult } from "@/core/types.js";
-import type { ReqraftError } from "@/core/errors.js";
+import type { RequigamiError } from "@/core/errors.js";
 
 export const JSON_SCHEMA_VERSION = 1 as const;
 
@@ -22,13 +22,13 @@ export interface JsonErrorEnvelope {
   schemaVersion: typeof JSON_SCHEMA_VERSION;
   ok: false;
   error: {
-    code: ReqraftError["errorCode"];
-    params?: NonNullable<ReqraftError["params"]>;
+    code: RequigamiError["errorCode"];
+    params?: NonNullable<RequigamiError["params"]>;
     exitCode: number;
   };
 }
 
-export function serializeJsonError(error: ReqraftError): string {
+export function serializeJsonError(error: RequigamiError): string {
   const envelope: JsonErrorEnvelope = {
     schemaVersion: JSON_SCHEMA_VERSION,
     ok: false,

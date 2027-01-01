@@ -400,7 +400,7 @@ describe("les raccourcis pendant l'édition", () => {
     });
   });
 
-  it("coupent ⌘R : ni relance Reqraft, ni rechargement de la fenêtre", async () => {
+  it("coupent ⌘R : ni relance Requigami, ni rechargement de la fenêtre", async () => {
     const harness = monterCapsule();
     await arriveAuResultat(harness, MODEL_TEXT);
 

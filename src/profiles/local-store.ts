@@ -3,7 +3,7 @@ import type { Dirent } from "node:fs";
 import path from "node:path";
 import { getProfilesDir } from "@/config/paths.js";
 import { refusedConfigKeys } from "@/config/schema.js";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 import { writeAtomicFile } from "@/utils/atomic-write.js";
 import { decodeText } from "@/utils/input.js";
@@ -16,7 +16,7 @@ import {
   serializeCustomProfile,
   type CustomProfile,
 } from "./custom.js";
-import { AUTO_PROFILE_ID, BUILTIN_PROFILE_IDS, isTakenByReqraft } from "./profile-ids.js";
+import { AUTO_PROFILE_ID, BUILTIN_PROFILE_IDS, isTakenByRequigami } from "./profile-ids.js";
 import type { ProfileProblemReason } from "./types.js";
 
 const ERROR_CONFIG_VALUE_INVALID = "config.value_invalid" as const;
@@ -24,15 +24,15 @@ const ERROR_CONFIG_INVALID = "config.invalid" as const;
 const ERROR_PROFILE_UNKNOWN = "profile.unknown" as const;
 
 /**
- * A distinct suffix makes a profile recognizable outside Reqraft while
+ * A distinct suffix makes a profile recognizable outside Requigami while
  * remaining standard JSON for editors and tooling.
  */
-export const PROFILE_FILE_EXTENSION = ".reqraft-profile.json";
+export const PROFILE_FILE_EXTENSION = ".requigami-profile.json";
 
 const JSON_EXTENSION = ".json";
 
 /** A stored file that cannot be used as a profile, and why. */
-export class ProfileFileError extends ReqraftError {
+export class ProfileFileError extends RequigamiError {
   constructor(
     readonly reason: ProfileProblemReason,
     filePath: string,
@@ -95,16 +95,16 @@ export function refusedChange(
   code: "profile.not_written" | "profile.not_deleted",
   filePath: string,
   cause: unknown,
-): ReqraftError {
-  return new ReqraftError(code, EXIT_CODES.INVALID_CONFIGURATION, {
+): RequigamiError {
+  return new RequigamiError(code, EXIT_CODES.INVALID_CONFIGURATION, {
     params: { path: filePath },
     cause,
     detail: messageOf(cause),
   });
 }
 
-function invalidId(expected: string, detail: string): ReqraftError {
-  return new ReqraftError(ERROR_CONFIG_VALUE_INVALID, EXIT_CODES.INVALID_INPUT, {
+function invalidId(expected: string, detail: string): RequigamiError {
+  return new RequigamiError(ERROR_CONFIG_VALUE_INVALID, EXIT_CODES.INVALID_INPUT, {
     params: { key: "id", expected },
     detail,
   });
@@ -168,7 +168,7 @@ export function getCustomProfilePath(id: string, profilesDir = getProfilesDir())
 
   // Extra safety check against directory traversal
   if (path.dirname(targetFile) !== resolvedDir) {
-    throw new ReqraftError(ERROR_CONFIG_INVALID, EXIT_CODES.INVALID_INPUT, {
+    throw new RequigamiError(ERROR_CONFIG_INVALID, EXIT_CODES.INVALID_INPUT, {
       params: { path: targetFile },
       detail: `Path traversal detected for profile id: "${id}"`,
     });
@@ -213,11 +213,11 @@ async function collectMisnamed(
 }
 
 /**
- * A name Reqraft uses gets its own answer: the file was a working profile until
+ * A name Requigami uses gets its own answer: the file was a working profile until
  * a new version shipped one of the same name.
  */
 function refusedFileName(id: string): ProfileProblemReason {
-  return isTakenByReqraft(id) ? { code: "builtin", id } : { code: "file-name" };
+  return isTakenByRequigami(id) ? { code: "builtin", id } : { code: "file-name" };
 }
 
 /** One entry per profile file, carrying either the profile or its failure. */
@@ -292,7 +292,7 @@ export async function loadLocalProfileEntries(
 /**
  * Lists all valid custom profiles stored locally in getProfilesDir().
  * Ignores files without the dedicated profile suffix and hidden files.
- * Throws ReqraftError("config.invalid") if a local profile file is unusable:
+ * Throws RequigamiError("config.invalid") if a local profile file is unusable:
  * unreadable, corrupted JSON, schema violation, or a name that is not a valid
  * profile id. A stored profile is never silently skipped.
  */
@@ -308,8 +308,8 @@ export async function listLocalProfiles(profilesDir = getProfilesDir()): Promise
 
 /**
  * Reads and parses a single local custom profile by id.
- * Throws ReqraftError("profile.unknown") if the file does not exist.
- * Throws ReqraftError("config.invalid") if reading, parsing or schema validation fails.
+ * Throws RequigamiError("profile.unknown") if the file does not exist.
+ * Throws RequigamiError("config.invalid") if reading, parsing or schema validation fails.
  */
 export async function readLocalProfile(
   id: string,
@@ -322,7 +322,7 @@ export async function readLocalProfile(
     content = decodeText(await readFile(filePath));
   } catch (error) {
     if (isErrnoCode(error, "ENOENT")) {
-      throw new ReqraftError(ERROR_PROFILE_UNKNOWN, EXIT_CODES.INVALID_INPUT, {
+      throw new RequigamiError(ERROR_PROFILE_UNKNOWN, EXIT_CODES.INVALID_INPUT, {
         params: { profile: id },
         cause: error,
         detail: `Local profile "${id}" not found at ${filePath}.`,
@@ -369,7 +369,7 @@ export async function createLocalProfile(
     });
   } catch (error) {
     if (isErrnoCode(error, "EEXIST")) {
-      throw new ReqraftError("profile.id_taken", EXIT_CODES.INVALID_CONFIGURATION, {
+      throw new RequigamiError("profile.id_taken", EXIT_CODES.INVALID_CONFIGURATION, {
         params: { profile: validated.id, path: filePath },
         cause: error,
         detail: `Local profile "${validated.id}" already exists at "${filePath}".`,
@@ -420,7 +420,7 @@ export async function updateLocalProfile(
 
 /**
  * Deletes an existing local custom profile file.
- * Throws ReqraftError("profile.unknown") if the profile does not exist.
+ * Throws RequigamiError("profile.unknown") if the profile does not exist.
  */
 export async function deleteLocalProfile(
   id: string,
@@ -432,7 +432,7 @@ export async function deleteLocalProfile(
     await unlink(filePath);
   } catch (error) {
     if (isErrnoCode(error, "ENOENT")) {
-      throw new ReqraftError(ERROR_PROFILE_UNKNOWN, EXIT_CODES.INVALID_INPUT, {
+      throw new RequigamiError(ERROR_PROFILE_UNKNOWN, EXIT_CODES.INVALID_INPUT, {
         params: { profile: id },
         cause: error,
         detail: `Cannot delete profile "${id}": file not found at ${filePath}.`,

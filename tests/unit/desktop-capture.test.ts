@@ -130,7 +130,7 @@ describe("captureSelection (DESKTOP.md §5.1)", () => {
   });
 
   it("la sentinelle est encadrée de NUL pour ne jamais entrer en collision", () => {
-    expect(SENTINEL).toBe("\u0000reqraft-desktop-sentinel\u0000");
+    expect(SENTINEL).toBe("\u0000requigami-desktop-sentinel\u0000");
   });
 });
 
@@ -869,7 +869,7 @@ describe("la raison d'un échec remonte jusqu'à la capsule", () => {
   });
 });
 
-describe("Reqraft rend le clavier à l'application", () => {
+describe("Requigami rend le clavier à l'application", () => {
   /**
    * La capsule et le panneau, sur un écran où une seule fenêtre a le clavier.
    * Cachée, celle qui l'avait le laisse à l'autre si elle est restée ouverte et
@@ -929,7 +929,7 @@ describe("Reqraft rend le clavier à l'application", () => {
 
   it("sur macOS, l'autre fenêtre restée ouverte ne le prend pas au passage", async () => {
     // Le panneau resté ouvert recevait le clavier de la capsule : ⌘V partait
-    // dans Reqraft, et le remplacement était annoncé comme fait.
+    // dans Requigami, et le remplacement était annoncé comme fait.
     const { desk, panels } = screen({ open: ["panel", "capsule"] });
 
     await releaseKeyboard(panels, { platform: "darwin" });

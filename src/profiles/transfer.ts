@@ -1,4 +1,4 @@
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 import { getBuiltinProfile, getBuiltinProfileByAlias } from "./builtins.js";
 import { getProfileCatalog, getProfileOrigin } from "./catalog.js";
@@ -31,8 +31,8 @@ export interface ProfileSnapshot {
   fromBuiltin: boolean;
 }
 
-function unknownProfile(id: string): ReqraftError {
-  return new ReqraftError(ERROR_PROFILE_UNKNOWN, EXIT_CODES.INVALID_INPUT, {
+function unknownProfile(id: string): RequigamiError {
+  return new RequigamiError(ERROR_PROFILE_UNKNOWN, EXIT_CODES.INVALID_INPUT, {
     params: { profile: id },
     detail: `No built-in, project or local profile answers to "${id}".`,
   });
@@ -43,7 +43,7 @@ function unknownProfile(id: string): ReqraftError {
  *
  * The instructions are copied in rather than referenced through `extends`: a
  * duplicate has to keep working if the built-in it came from later changes its
- * wording, and an exported file has to be readable on a machine whose Reqraft
+ * wording, and an exported file has to be readable on a machine whose Requigami
  * ships different built-ins. `extends` would make both depend on the target
  * installation. `purpose` goes with the instructions: without it, a copy of
  * `expert` would be sent the rewriting rules its instructions know nothing of.
@@ -84,7 +84,7 @@ export async function snapshotProfile(
   try {
     stored = await readLocalProfile(sourceId, directory);
   } catch (error) {
-    if (error instanceof ReqraftError && error.errorCode === ERROR_PROFILE_UNKNOWN) {
+    if (error instanceof RequigamiError && error.errorCode === ERROR_PROFILE_UNKNOWN) {
       throw unknownProfile(sourceId);
     }
     throw error;

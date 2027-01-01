@@ -1,6 +1,6 @@
 # Code quality
 
-Reqraft enforces quality locally: every check on this page runs without an
+Requigami enforces quality locally: every check on this page runs without an
 external service.
 
 `eslint-plugin-sonarjs` runs the Sonar rule set inside ESLint, so a

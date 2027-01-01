@@ -1,4 +1,4 @@
-import { ReqraftError, type ReqraftErrorCode } from "@/core/errors.js";
+import { RequigamiError, type RequigamiErrorCode } from "@/core/errors.js";
 import {
   getProviderEnvName,
   isCredentialProvider,
@@ -6,7 +6,7 @@ import {
 } from "@/providers/catalog.js";
 
 /**
- * The keys given by the environment Reqraft was launched with.
+ * The keys given by the environment Requigami was launched with.
  *
  * A key is always read from `env`, and secure storage fills that same object.
  * This tells the two apart: the settings say where a key comes from, and a
@@ -62,7 +62,7 @@ export function trackLaunchKeys(env: NodeJS.ProcessEnv): LaunchKeys {
 }
 
 /** The refusals another key can lift: this one is wrong, or may not do that. */
-const REFUSALS_OF_A_KEY: ReadonlySet<ReqraftErrorCode> = new Set([
+const REFUSALS_OF_A_KEY: ReadonlySet<RequigamiErrorCode> = new Set([
   "provider.authentication_failed",
   "provider.access_denied",
 ]);
@@ -81,7 +81,7 @@ export async function withLatestKey<T>(
   try {
     return await send();
   } catch (error) {
-    const isKeyRefused = error instanceof ReqraftError && REFUSALS_OF_A_KEY.has(error.errorCode);
+    const isKeyRefused = error instanceof RequigamiError && REFUSALS_OF_A_KEY.has(error.errorCode);
     // A storage that cannot be read leaves the refusal as the thing to say.
     const hasNewKey =
       isKeyRefused && (await takeStoredKey(launchKeys, hydrate, provider).catch(() => false));

@@ -26,7 +26,7 @@ export type DiagnosticTarget = "preferences" | "providers";
  * Ce qu'un bouton de remède déclenche.
  *
  * Un identifiant, pas une fonction : la table reste une donnée, et l'onglet
- * reste le seul endroit qui touche à `window.reqraft`.
+ * reste le seul endroit qui touche à `window.requigami`.
  */
 export type DiagnosticActionKind =
   /** `permissions:request` — l'invite macOS Accessibilité. */
@@ -138,7 +138,7 @@ const REMEDIES: Record<DoctorRemedy, DiagnosticRemedyView> = {
     guidanceKey: "settings.remedy.saveKeyAgain",
     actions: [OPEN_PROVIDERS_ACTION],
   },
-  // La clé est à sa place : rien à changer dans Reqraft, et le bouton qui
+  // La clé est à sa place : rien à changer dans Requigami, et le bouton qui
   // relance le diagnostic est déjà en tête de page.
   "unlock-keychain": {
     guidanceKey: "settings.remedy.unlockKeychain",

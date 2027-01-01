@@ -9,7 +9,7 @@ import type {
   ModelCatalogEntry,
   ModelsListResponse,
   ProviderStatus,
-  ReqraftBridge,
+  RequigamiBridge,
   SafeConfig,
 } from "@/apps/desktop/shared/ipc-contract.js";
 import { DEFAULT_CONFIG } from "@/config/loader.js";
@@ -29,7 +29,7 @@ afterEach(cleanup);
 
 const t = createDesktopTranslator("en");
 
-type ListModels = ReqraftBridge["listModels"];
+type ListModels = RequigamiBridge["listModels"];
 
 const SONNET: ModelCatalogEntry = { id: "claude-sonnet-4-5", name: "Claude Sonnet 4.5" };
 const HAIKU: ModelCatalogEntry = { id: "claude-haiku-4-5", name: "Claude Haiku 4.5" };
@@ -137,12 +137,12 @@ function renderTab(
 ): ModelsHarness {
   const listModels =
     options.listModels ?? vi.fn<ListModels>(() => Promise.resolve(catalogue([SONNET, HAIKU])));
-  const bridge: Pick<ReqraftBridge, "platform" | "readLocale" | "listModels"> = {
+  const bridge: Pick<RequigamiBridge, "platform" | "readLocale" | "listModels"> = {
     platform: "darwin",
     readLocale: () => Promise.resolve({ locale: "en", messages: EN }),
     listModels,
   };
-  window.reqraft = bridge as ReqraftBridge;
+  window.requigami = bridge as RequigamiBridge;
   const onPatchConfig = vi.fn<(patch: ConfigWriteRequest) => void>();
   const tab = (current: SafeConfig): React.JSX.Element => (
     <TranslationProvider>

@@ -172,8 +172,8 @@ describe("loading stored keys at startup", () => {
   it("fills unset key variables from the macOS keychain, skipping missing or blank entries", async () => {
     runOn("darwin");
     commandsAnswering({
-      "security find-generic-password -s reqraft:anthropic -w": "sk-ant-stored\n",
-      "security find-generic-password -s reqraft:mistral -w": "\n",
+      "security find-generic-password -s requigami:anthropic -w": "sk-ant-stored\n",
+      "security find-generic-password -s requigami:mistral -w": "\n",
     });
     const env: NodeJS.ProcessEnv = {};
 
@@ -182,10 +182,10 @@ describe("loading stored keys at startup", () => {
     expect(env).toEqual({ ANTHROPIC_API_KEY: "sk-ant-stored" });
     expect(issuedCommands()).toEqual(
       new Set([
-        "security find-generic-password -s reqraft:anthropic -w",
-        "security find-generic-password -s reqraft:openai -w",
-        "security find-generic-password -s reqraft:deepseek -w",
-        "security find-generic-password -s reqraft:mistral -w",
+        "security find-generic-password -s requigami:anthropic -w",
+        "security find-generic-password -s requigami:openai -w",
+        "security find-generic-password -s requigami:deepseek -w",
+        "security find-generic-password -s requigami:mistral -w",
       ]),
     );
   });
@@ -193,7 +193,7 @@ describe("loading stored keys at startup", () => {
   it("keeps a key variable from the environment over the stored key", async () => {
     runOn("darwin");
     commandsAnswering({
-      "security find-generic-password -s reqraft:openai -w": "sk-proj-stored\n",
+      "security find-generic-password -s requigami:openai -w": "sk-proj-stored\n",
     });
     const env: NodeJS.ProcessEnv = { OPENAI_API_KEY: "sk-proj-from-env" };
 
@@ -202,9 +202,9 @@ describe("loading stored keys at startup", () => {
     expect(env.OPENAI_API_KEY).toBe("sk-proj-from-env");
     expect(issuedCommands()).toEqual(
       new Set([
-        "security find-generic-password -s reqraft:anthropic -w",
-        "security find-generic-password -s reqraft:deepseek -w",
-        "security find-generic-password -s reqraft:mistral -w",
+        "security find-generic-password -s requigami:anthropic -w",
+        "security find-generic-password -s requigami:deepseek -w",
+        "security find-generic-password -s requigami:mistral -w",
       ]),
     );
   });
@@ -212,7 +212,7 @@ describe("loading stored keys at startup", () => {
   it("treats an empty key variable as unset", async () => {
     runOn("darwin");
     commandsAnswering({
-      "security find-generic-password -s reqraft:openai -w": "sk-proj-stored\n",
+      "security find-generic-password -s requigami:openai -w": "sk-proj-stored\n",
     });
     const env: NodeJS.ProcessEnv = { OPENAI_API_KEY: "" };
 
@@ -223,7 +223,7 @@ describe("loading stored keys at startup", () => {
 
   it("reads the keys through secret-tool on Linux", async () => {
     runOn("linux");
-    commandsAnswering({ "secret-tool lookup service reqraft provider deepseek": "sk-ds-stored" });
+    commandsAnswering({ "secret-tool lookup service requigami provider deepseek": "sk-ds-stored" });
     const env: NodeJS.ProcessEnv = {};
 
     await hydrateCredentials(env);
@@ -231,10 +231,10 @@ describe("loading stored keys at startup", () => {
     expect(env).toEqual({ DEEPSEEK_API_KEY: "sk-ds-stored" });
     expect(issuedCommands()).toEqual(
       new Set([
-        "secret-tool lookup service reqraft provider anthropic",
-        "secret-tool lookup service reqraft provider openai",
-        "secret-tool lookup service reqraft provider deepseek",
-        "secret-tool lookup service reqraft provider mistral",
+        "secret-tool lookup service requigami provider anthropic",
+        "secret-tool lookup service requigami provider openai",
+        "secret-tool lookup service requigami provider deepseek",
+        "secret-tool lookup service requigami provider mistral",
       ]),
     );
   });
@@ -353,8 +353,8 @@ describe("reporting where each key comes from", () => {
   it("prefers the environment, flags placeholders, then falls back to the keychain", async () => {
     runOn("darwin");
     commandsAnswering({
-      "security find-generic-password -s reqraft:anthropic -w": "sk-ant-stored\n",
-      "security find-generic-password -s reqraft:deepseek -w": "sk-ds-stored\n",
+      "security find-generic-password -s requigami:anthropic -w": "sk-ant-stored\n",
+      "security find-generic-password -s requigami:deepseek -w": "sk-ds-stored\n",
     });
     const output = recordingOutput();
 
@@ -373,16 +373,16 @@ describe("reporting where each key comes from", () => {
     );
     expect(issuedCommands()).toEqual(
       new Set([
-        "security find-generic-password -s reqraft:anthropic -w",
-        "security find-generic-password -s reqraft:mistral -w",
-        "security find-generic-password -s reqraft:mistral",
+        "security find-generic-password -s requigami:anthropic -w",
+        "security find-generic-password -s requigami:mistral -w",
+        "security find-generic-password -s requigami:mistral",
       ]),
     );
   });
 
   it("does not call a key that the keychain refuses to give not configured", async () => {
     runOn("darwin");
-    commandsAnswering({ "security find-generic-password -s reqraft:openai": "keychain: login" });
+    commandsAnswering({ "security find-generic-password -s requigami:openai": "keychain: login" });
     const output = recordingOutput();
 
     await credentialStatus({ env: {}, output }, en);
@@ -407,7 +407,7 @@ describe("saving a key at login", () => {
 
     expect(system.execFile).toHaveBeenCalledExactlyOnceWith(
       "secret-tool",
-      ["store", "--label=Reqraft API key", "service", "reqraft", "provider", "openai"],
+      ["store", "--label=Requigami API key", "service", "requigami", "provider", "openai"],
       SECRET_TOOL_LIMIT,
     );
     expect(system.stdin.join("")).toBe("sk-proj-typed");
@@ -590,7 +590,7 @@ describe("saving a key in the macOS keychain", () => {
 
     expect(system.execFile).toHaveBeenCalledExactlyOnceWith("security", ["-i"], KEYCHAIN_LIMIT);
     expect(system.stdin).toEqual([
-      `add-generic-password -U -s reqraft:anthropic -a reqraft -w ${example.quoted}\n`,
+      `add-generic-password -U -s requigami:anthropic -a requigami -w ${example.quoted}\n`,
     ]);
     expect(output.lines).toContain("Anthropic key saved in secure system storage.");
   });
@@ -739,19 +739,21 @@ describe("removing a key at logout", () => {
   it.each([
     {
       platform: "darwin",
-      commands: [["security", ["delete-generic-password", "-s", "reqraft:openai"], KEYCHAIN_LIMIT]],
+      commands: [
+        ["security", ["delete-generic-password", "-s", "requigami:openai"], KEYCHAIN_LIMIT],
+      ],
     },
     {
       platform: "linux",
       commands: ["search", "clear"].map((action) => [
         "secret-tool",
-        [action, "service", "reqraft", "provider", "openai"],
+        [action, "service", "requigami", "provider", "openai"],
         SECRET_TOOL_LIMIT,
       ]),
     },
   ] as const)("deletes the stored key on $platform", async ({ platform, commands }) => {
     runOn(platform);
-    system.execFile.mockResolvedValue({ stdout: "[/12]\nlabel = reqraft", stderr: "" });
+    system.execFile.mockResolvedValue({ stdout: "[/12]\nlabel = requigami", stderr: "" });
     const output = recordingOutput();
 
     await logout("openai", { output }, en);
@@ -835,14 +837,14 @@ describe("removing a key at logout", () => {
 });
 
 describe("asking whether a key is stored", () => {
-  const found = { stdout: "[1]\nlabel = Reqraft API key\n", stderr: "" };
+  const found = { stdout: "[1]\nlabel = Requigami API key\n", stderr: "" };
 
   it("does not ask macOS for the key itself, so nothing has to be unlocked", async () => {
     runOn("darwin");
     system.execFile.mockResolvedValueOnce({ stdout: "keychain: login", stderr: "" });
     expect(await isCredentialStored("openai")).toBe(true);
     expect(system.execFile.mock.calls).toEqual([
-      ["security", ["find-generic-password", "-s", "reqraft:openai"], KEYCHAIN_LIMIT],
+      ["security", ["find-generic-password", "-s", "requigami:openai"], KEYCHAIN_LIMIT],
     ]);
 
     system.execFile.mockRejectedValueOnce(commandFailure(44));
@@ -854,7 +856,7 @@ describe("asking whether a key is stored", () => {
     system.execFile.mockResolvedValueOnce(found);
     expect(await isCredentialStored("openai")).toBe(true);
     expect(system.execFile.mock.calls).toEqual([
-      ["secret-tool", ["search", "service", "reqraft", "provider", "openai"], SECRET_TOOL_LIMIT],
+      ["secret-tool", ["search", "service", "requigami", "provider", "openai"], SECRET_TOOL_LIMIT],
     ]);
 
     system.execFile.mockResolvedValueOnce({ stdout: "", stderr: "" });
@@ -896,7 +898,7 @@ describe("a macOS keychain that does not answer", () => {
     stored: Readonly<Record<string, string>> = {},
   ): void {
     system.execFile.mockImplementation((_file, args) => {
-      const provider = args.find((arg) => arg.startsWith("reqraft:"))?.slice("reqraft:".length);
+      const provider = args.find((arg) => arg.startsWith("requigami:"))?.slice("requigami:".length);
       if (provider === timedOut || args[0] === "-i") return Promise.reject(commandTimedOut());
       const secret = provider === undefined ? undefined : stored[provider];
       return secret === undefined

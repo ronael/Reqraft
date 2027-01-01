@@ -6,7 +6,7 @@ import { createOuvertureTracker } from "@/apps/desktop/main/ouvertures.js";
  *
  * An agent waits for that end to take its draft back. On macOS, Electron's
  * "hide" means "no longer seen": it comes when the screen turns off over an
- * open capsule, and when ⌘H hides Reqraft, which comes back with its capsule.
+ * open capsule, and when ⌘H hides Requigami, which comes back with its capsule.
  * It never comes for a capsule macOS was not showing.
  */
 
@@ -110,7 +110,7 @@ describe("the end of what the capsule shows", () => {
     expect(opened.onEnd).toHaveBeenCalledOnce();
   });
 
-  it("does not come when Reqraft is hidden, whose capsule comes back with the draft", () => {
+  it("does not come when Requigami is hidden, whose capsule comes back with the draft", () => {
     const { capsule, window, onEnd } = openOnDraft();
 
     window.visible = false;

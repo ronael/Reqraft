@@ -1,8 +1,8 @@
 ; Ajouts à l'installateur Windows (electron-builder inclut ce fichier de lui-même).
 ;
-; « Ouvrir Reqraft à l'ouverture de session » est une entrée que l'application
+; « Ouvrir Requigami à l'ouverture de session » est une entrée que l'application
 ; écrit dans le registre, pas l'installateur : sans ces lignes, la désinstaller
-; laissait Windows chercher Reqraft.exe à chaque ouverture de session. Elle porte
+; laissait Windows chercher Requigami.exe à chaque ouverture de session. Elle porte
 ; l'identifiant de l'application (main/windows-app-id.ts).
 ;
 ; Une mise à jour lance aussi le désinstallateur de la version précédente : le

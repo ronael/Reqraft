@@ -46,7 +46,7 @@ describe("UI locale resolution", () => {
     expect(resolveUiLocale({ systemLocales: ["de_DE.UTF-8"] })).toBe("en");
   });
 
-  it("rejects unsupported explicit Reqraft preferences", () => {
+  it("rejects unsupported explicit Requigami preferences", () => {
     expect(() => resolveUiLocale({ cli: "de" })).toThrow("uiLocale");
     expect(() => resolveUiLocale({ env: "fr_FR" })).toThrow("uiLocale");
   });

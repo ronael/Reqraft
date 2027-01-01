@@ -3,7 +3,7 @@ import type { ProviderAdapter, ProviderRequest } from "@/core/types.js";
 import { resolveModel } from "@/models/model-resolver.js";
 import { isBuiltinProvider, type BuiltinProvider } from "./catalog.js";
 import { createProvider } from "./registry.js";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 
 type ReasoningEffort = NonNullable<ProviderRequest["reasoningEffort"]>;
@@ -25,7 +25,7 @@ export interface ProviderRuntime {
 
 export function resolveProviderRuntime(input: ProviderRuntimeInput): ProviderRuntime {
   if (!isBuiltinProvider(input.providerId)) {
-    throw new ReqraftError("provider.unsupported", EXIT_CODES.INVALID_CONFIGURATION, {
+    throw new RequigamiError("provider.unsupported", EXIT_CODES.INVALID_CONFIGURATION, {
       params: { provider: input.providerId },
     });
   }

@@ -9,13 +9,13 @@ import type { LoginItemState, ShortcutStateInfo } from "@/apps/desktop/shared/ip
  * La dernière étape de la configuration : comment s'en servir.
  *
  * La configuration passait la main aux Réglages, sur l'onglet Profils, et
- * rien ne disait quel raccourci déclenche Reqraft — l'icône étant souvent tout
+ * rien ne disait quel raccourci déclenche Requigami — l'icône étant souvent tout
  * ce qu'on voit de l'application, et Windows la rangeant dans le menu de
  * débordement. Cette étape montre les raccourcis réellement enregistrés, pas
  * ceux qu'on espérait : un raccourci pris par une autre application a pu
  * tomber sur son repli.
  *
- * Elle propose aussi d'ouvrir Reqraft à l'ouverture de session, coché par
+ * Elle propose aussi d'ouvrir Requigami à l'ouverture de session, coché par
  * défaut : sans cela, après un redémarrage, les raccourcis ne répondent plus
  * tant que personne n'a relancé l'application.
  */
@@ -29,13 +29,13 @@ export function OnboardingReady(): React.JSX.Element {
 
   useEffect(() => {
     Promise.resolve()
-      .then(() => window.reqraft.shortcutsState())
+      .then(() => window.requigami.shortcutsState())
       .then(setShortcuts)
       .catch(() => {
         setShortcuts({ registered: [], rejected: [], conflicts: [], suspended: false });
       });
     Promise.resolve()
-      .then(() => window.reqraft.loginItemState())
+      .then(() => window.requigami.loginItemState())
       .then(setLoginItem)
       .catch(() => {
         setLoginItem({ available: false });
@@ -58,7 +58,7 @@ export function OnboardingReady(): React.JSX.Element {
       loginItem.managedBy === "app" &&
       loginItem.enabled !== openAtLogin
     ) {
-      const problem = await window.reqraft
+      const problem = await window.requigami
         .setLoginItem(openAtLogin)
         .then((state) => {
           setLoginItem(state);
@@ -74,7 +74,7 @@ export function OnboardingReady(): React.JSX.Element {
       }
     }
     try {
-      if (thenTry) await window.reqraft.openInputCapsule();
+      if (thenTry) await window.requigami.openInputCapsule();
       window.close();
     } catch {
       setErrorKey("settings.remedy.actionFailed");

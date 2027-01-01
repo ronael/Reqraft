@@ -77,15 +77,15 @@ interface Case {
 const CASES: Case[] = [
   {
     title: "the name of a built-in profile",
-    file: "expert.reqraft-profile.json",
+    file: "expert.requigami-profile.json",
     content: { ...PROFILE, id: "expert" },
     reason: { code: "builtin", id: "expert" },
-    fr: "Le nom « expert » est déjà pris par un profil de Reqraft",
-    en: "The name “expert” is taken by one of Reqraft's own profiles",
+    fr: "Le nom « expert » est déjà pris par un profil de Requigami",
+    en: "The name “expert” is taken by one of Requigami's own profiles",
   },
   {
     title: "another name of a built-in profile",
-    file: "web-designer.reqraft-profile.json",
+    file: "web-designer.requigami-profile.json",
     content: { ...PROFILE, id: "web-designer" },
     reason: { code: "builtin", id: "web-designer" },
     fr: "Le nom « web-designer » est déjà pris",
@@ -93,7 +93,7 @@ const CASES: Case[] = [
   },
   {
     title: "the name of the automatic choice",
-    file: "auto.reqraft-profile.json",
+    file: "auto.requigami-profile.json",
     content: { ...PROFILE, id: "auto" },
     reason: { code: "builtin", id: "auto" },
     fr: "Le nom « auto » est déjà pris",
@@ -101,23 +101,23 @@ const CASES: Case[] = [
   },
   {
     title: "a file name that cannot be an identifier",
-    file: "Mon Profil.reqraft-profile.json",
+    file: "Mon Profil.requigami-profile.json",
     content: { ...PROFILE, id: "Mon Profil" },
     reason: { code: "file-name" },
-    fr: "Reqraft n'accepte pas le nom de ce fichier",
-    en: "Reqraft does not accept this file name",
+    fr: "Requigami n'accepte pas le nom de ce fichier",
+    en: "Requigami does not accept this file name",
   },
   {
     title: "a profile without the ending of profile files",
     file: "support-client.json",
     content: PROFILE,
     reason: { code: "ending" },
-    fr: "son nom doit se terminer par « .reqraft-profile.json »",
-    en: "its name has to end with “.reqraft-profile.json”",
+    fr: "son nom doit se terminer par « .requigami-profile.json »",
+    en: "its name has to end with “.requigami-profile.json”",
   },
   {
     title: "a file name and an identifier that differ",
-    file: "sav.reqraft-profile.json",
+    file: "sav.requigami-profile.json",
     content: PROFILE,
     reason: { code: "mismatch", id: "sav", declared: "support-client" },
     fr: "Ce fichier s'appelle « sav », mais l'« id » écrit dedans est « support-client »",
@@ -125,7 +125,7 @@ const CASES: Case[] = [
   },
   {
     title: "entries that are missing, wrong or unknown",
-    file: "support-client.reqraft-profile.json",
+    file: "support-client.requigami-profile.json",
     content: { ...PROFILE, name: undefined, defaultLevel: "medium", surprise: true },
     reason: { code: "fields", fields: ["name", "defaultLevel", "surprise"] },
     fr: "À corriger ou à compléter dedans : name, defaultLevel, surprise.",
@@ -133,7 +133,7 @@ const CASES: Case[] = [
   },
   {
     title: "an identifier that breaks the rule",
-    file: "support-client.reqraft-profile.json",
+    file: "support-client.requigami-profile.json",
     content: { ...PROFILE, id: "Support Client" },
     reason: { code: "fields", fields: ["id"] },
     fr: fr("profiles.add.idInvalid"),
@@ -141,15 +141,15 @@ const CASES: Case[] = [
   },
   {
     title: "a list where a profile is expected",
-    file: "support-client.reqraft-profile.json",
+    file: "support-client.requigami-profile.json",
     content: [],
     reason: { code: "content" },
-    fr: "Reqraft n'arrive pas à lire ce fichier",
-    en: "Reqraft cannot read this file",
+    fr: "Requigami n'arrive pas à lire ce fichier",
+    en: "Requigami cannot read this file",
   },
   {
     title: "accents saved in an older encoding",
-    file: "support-client.reqraft-profile.json",
+    file: "support-client.requigami-profile.json",
     content: Buffer.from(JSON.stringify(PROFILE), "latin1"),
     reason: { code: "encoding" },
     fr: "n'est pas enregistré en UTF-8",
@@ -170,7 +170,7 @@ describe("why a profile file is left out", () => {
   });
 
   it("keeps the parser's own words for a terminal", async () => {
-    await put("support-client.reqraft-profile.json", '{ "id": nope }');
+    await put("support-client.requigami-profile.json", '{ "id": nope }');
 
     const { reason } = await onlyProblem();
 
@@ -199,7 +199,7 @@ describe("why a profile file is left out", () => {
 
 // Windows asks for a special right to create a symbolic link.
 describe.skipIf(process.platform === "win32")("a profile file that is a link", () => {
-  const LINK = "support-client.reqraft-profile.json";
+  const LINK = "support-client.requigami-profile.json";
 
   it("is read like any other", async () => {
     const target = await put("synced.json", PROFILE, folder);
@@ -217,7 +217,7 @@ describe.skipIf(process.platform === "win32")("a profile file that is a link", (
     const { reason } = await onlyProblem();
 
     expect(reason).toEqual({ code: "access", detail: expect.stringContaining("ENOENT") as string });
-    expect(profileProblemText(reason, fr)).toContain("Reqraft n'a pas pu ouvrir");
+    expect(profileProblemText(reason, fr)).toContain("Requigami n'a pas pu ouvrir");
   });
 });
 
@@ -231,22 +231,22 @@ describe("in a terminal", () => {
   }
 
   it("says at start-up why a file is left out, with the parser's words", async () => {
-    await put("support-client.reqraft-profile.json", '{ "id": nope }');
+    await put("support-client.requigami-profile.json", '{ "id": nope }');
     await loadProfileCatalog({ profilesDir, projectProfilesDir: null });
     const started = output();
 
     reportProfileCatalogProblems(getProfileCatalog(), started, fr);
 
     expect(started.lines).toHaveLength(1);
-    expect(started.lines[0]).toContain("Reqraft n'arrive pas à lire ce fichier.");
+    expect(started.lines[0]).toContain("Requigami n'arrive pas à lire ce fichier.");
     expect(started.lines[0]).toContain("JSON");
   });
 
   it("keeps a profile the project covers for the list, where it works as it should", async () => {
     const project = path.join(folder, "project");
     await mkdir(project);
-    await put("support-client.reqraft-profile.json", { ...PROFILE, name: "Project" }, project);
-    await put("support-client.reqraft-profile.json", PROFILE);
+    await put("support-client.requigami-profile.json", { ...PROFILE, name: "Project" }, project);
+    await put("support-client.requigami-profile.json", PROFILE);
     const catalog = await loadProfileCatalog({ profilesDir, projectProfilesDir: project });
     const started = output();
     const listed = output();

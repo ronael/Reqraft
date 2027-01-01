@@ -52,7 +52,7 @@ export function resolveMainLocale(
 ): UiLocale {
   return resolveUiLocale({
     config: configuredLocale,
-    env: env.REQRAFT_UI_LOCALE,
+    env: env.REQUIGAMI_UI_LOCALE,
     systemLocales: systemLocaleCandidates(env),
   });
 }

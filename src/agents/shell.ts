@@ -15,7 +15,7 @@ import {
 } from "@/shell/startup-file.js";
 
 /**
- * The shell side of "Reqraft in the terminal agents": the lines that make an
+ * The shell side of "Requigami in the terminal agents": the lines that make an
  * agent hand its draft to `rp edit`, and what a start-up file already says of
  * that agent's command.
  *
@@ -31,15 +31,15 @@ export const EDIT_COMMAND = "rp edit";
  */
 export const EDIT_COMMAND_SINCE = "0.7.0";
 
-/** Whether a command, or a line that sets one, names Reqraft as the editor, by either of its names. */
-export function namesReqraftEditor(text: string): boolean {
+/** Whether a command, or a line that sets one, names Requigami as the editor, by either of its names. */
+export function namesRequigamiEditor(text: string): boolean {
   return /\b(?:rp|reprompt)\s+edit\b/.test(text);
 }
 
-/** Reqraft writes between these two lines, and nowhere else. */
+/** Requigami writes between these two lines, and nowhere else. */
 export const AGENT_MARKS: BlockMarks = {
-  beginMarker: "# >>> reqraft agents >>>",
-  endMarker: "# <<< reqraft agents <<<",
+  beginMarker: "# >>> requigami agents >>>",
+  endMarker: "# <<< requigami agents <<<",
 };
 
 export interface ShellTarget {
@@ -61,7 +61,7 @@ export function shellLabel(kind: KnownShell): string {
   return SHELL_LABELS[kind];
 }
 
-/** The shell Reqraft writes for: every Windows has PowerShell, whatever started Reqraft. */
+/** The shell Requigami writes for: every Windows has PowerShell, whatever started Requigami. */
 export function detectShellKind(environment: ShellEnvironment): KnownShell | null {
   const shell = detectShell(environment);
   if (shell !== "unknown") return shell;
@@ -129,8 +129,8 @@ export type CommandState =
   | { kind: "free" }
   | { kind: "connected" }
   /**
-   * The person gave it a meaning of their own, which Reqraft's line would
-   * replace, or would never be reached by. Theirs may lead to Reqraft too.
+   * The person gave it a meaning of their own, which Requigami's line would
+   * replace, or would never be reached by. Theirs may lead to Requigami too.
    */
   | { kind: "own"; line: number; connected: boolean };
 
@@ -143,14 +143,16 @@ export function commandState(
     return { kind: "connected" };
   }
   const own = findDefinitions(file.lines, agent.command, shell).find(
-    // `alias codex="codex --yolo"` runs Reqraft's `codex` like any other.
+    // `alias codex="codex --yolo"` runs Requigami's `codex` like any other.
     ({ isAlias, runs }) => !isAlias || runs !== agent.command,
   );
   if (own === undefined) return { kind: "free" };
   // On the line of the definition, or further down in a longer function.
   const connected = file.lines.some(
     (line) =>
-      !line.trimStart().startsWith("#") && namesReqraftEditor(line) && line.includes(agent.command),
+      !line.trimStart().startsWith("#") &&
+      namesRequigamiEditor(line) &&
+      line.includes(agent.command),
   );
   return { kind: "own", line: own.index + 1, connected };
 }
@@ -158,8 +160,8 @@ export function commandState(
 /**
  * Whether a line is the one that connects an agent.
  *
- * In Reqraft's block, whatever the person added to it. Elsewhere, the very line
- * Reqraft gives to paste: it is copied without the marks.
+ * In Requigami's block, whatever the person added to it. Elsewhere, the very line
+ * Requigami gives to paste: it is copied without the marks.
  */
 function connects(
   { lines, block }: ShellFile,
@@ -180,7 +182,7 @@ export function connectingLines(
   hasBlock: boolean,
 ): string {
   const lines = agents.map(({ command, variable }) => wrapperLine(shell, command, variable));
-  // Two blocks would leave no way to tell which lines are Reqraft's.
+  // Two blocks would leave no way to tell which lines are Requigami's.
   const { beginMarker, endMarker } = AGENT_MARKS;
   return (hasBlock ? lines : [beginMarker, ...lines, endMarker]).join("\n");
 }

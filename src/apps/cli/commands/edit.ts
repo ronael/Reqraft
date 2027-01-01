@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import process from "node:process";
-import { namesReqraftEditor } from "@/agents/shell.js";
-import { normalizeReqraftError } from "@/core/errors.js";
+import { namesRequigamiEditor } from "@/agents/shell.js";
+import { normalizeRequigamiError } from "@/core/errors.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
 import { formatErrorLine, formatUiError } from "@/shared/errors.js";
 import { detectColor } from "@/shared/terminal/capabilities.js";
@@ -17,7 +17,7 @@ import { checkRunOptions, runReprompt, type RepromptCliOptions } from "./repromp
  * `rp edit <file>`: the editor Codex and Claude Code open with Ctrl+G.
  *
  * The agent writes its draft to a file, runs `$VISUAL` on it and takes the
- * file back once the editor exits. Reqraft rewrites the draft and writes the
+ * file back once the editor exits. Requigami rewrites the draft and writes the
  * result only when the user keeps it: in the desktop app's capsule when it is
  * open, otherwise in the full `rp` interface, and in a short before/after
  * review when that interface cannot start. Cancelling, or a failed rewrite,
@@ -77,7 +77,7 @@ export function forTerminal(text: string): string {
 }
 
 /**
- * Agents hand Reqraft their draft as a Markdown or plain-text file (Gemini CLI
+ * Agents hand Requigami their draft as a Markdown or plain-text file (Gemini CLI
  * writes `buffer.txt`). The wrapper line gives the editor variable to the
  * agent, so the commands the agent runs inherit it: a `git commit` without
  * `-m` would open its message here. Anything else, and anything inside a
@@ -87,10 +87,10 @@ export function isAgentDraft(file: string): boolean {
   return /\.(md|txt)$/i.test(file) && !/(^|[\\/])\.git([\\/]|$)/.test(file);
 }
 
-/** The editor to hand a non-draft file to: `EDITOR`, unless it is Reqraft itself. */
+/** The editor to hand a non-draft file to: `EDITOR`, unless it is Requigami itself. */
 export function fallbackEditor(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): string {
   const configured = env.EDITOR?.trim();
-  if (configured !== undefined && configured !== "" && !namesReqraftEditor(configured)) {
+  if (configured !== undefined && configured !== "" && !namesRequigamiEditor(configured)) {
     return configured;
   }
   return platform === "win32" ? "notepad" : "vi";
@@ -178,7 +178,7 @@ export async function runEdit(
     draft = await deps.readText(file);
   } catch (error) {
     screen.write(`${formatErrorLine(formatUiError(error, "edit", t), t)}\n`);
-    return normalizeReqraftError(error).exitCode;
+    return normalizeRequigamiError(error).exitCode;
   }
 
   // Back to the agent with the draft as it was, once the user has read why.

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { DesktopUpdateState, ReqraftBridge } from "@/apps/desktop/shared/ipc-contract.js";
+import type { DesktopUpdateState, RequigamiBridge } from "@/apps/desktop/shared/ipc-contract.js";
 import { DESKTOP_EN as EN } from "@/i18n/desktop/en.js";
 import { openSettings } from "./desktop-settings-harness.js";
 
@@ -12,7 +12,7 @@ const UP_TO_DATE: DesktopUpdateState = { status: "up-to-date", currentVersion: "
 
 function openUpdates(
   state: DesktopUpdateState,
-  checkForUpdates: ReqraftBridge["checkForUpdates"],
+  checkForUpdates: RequigamiBridge["checkForUpdates"],
 ): ReturnType<typeof openSettings> {
   return openSettings("updates", { updatesState: () => Promise.resolve(state), checkForUpdates });
 }

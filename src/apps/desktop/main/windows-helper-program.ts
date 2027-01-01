@@ -25,7 +25,7 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Automation;
 
-public static class ReqraftHelper
+public static class RequigamiHelper
 {
     private static readonly Dictionary<string, Func<Request, object>> Commands =
         new Dictionary<string, Func<Request, object>>
@@ -39,11 +39,11 @@ public static class ReqraftHelper
     /// <summary>Shift, Ctrl, Alt and both Windows keys.</summary>
     private static readonly int[] ShortcutKeys = { 0x10, 0x11, 0x12, 0x5B, 0x5C };
 
-    private static int reqraft;
+    private static int requigami;
 
-    public static void Serve(int reqraftProcess)
+    public static void Serve(int requigamiProcess)
     {
-        reqraft = reqraftProcess;
+        requigami = requigamiProcess;
         var utf8 = new UTF8Encoding(false);
         var json = new JavaScriptSerializer();
         json.MaxJsonLength = int.MaxValue;
@@ -81,7 +81,7 @@ public static class ReqraftHelper
         // the window in front. Without this, the capsule would open without the
         // keyboard, and Enter would go to the source application, over the
         // selection.
-        Native.AllowSetForegroundWindow(reqraft);
+        Native.AllowSetForegroundWindow(requigami);
         return answer;
     }
 
@@ -353,13 +353,13 @@ internal static class Native
     public static extern uint SendInput(uint count, INPUT[] inputs, int size);
 }`;
 
-/** `reqraftProcess` is the one allowed to come to the front after a simulated key. */
-export function windowsHelperProgram(reqraftProcess: number): string {
+/** `requigamiProcess` is the one allowed to come to the front after a simulated key. */
+export function windowsHelperProgram(requigamiProcess: number): string {
   return `
 $ErrorActionPreference = 'Stop'
 Add-Type -IgnoreWarnings -ReferencedAssemblies UIAutomationClient, UIAutomationTypes, WindowsBase, System.Web.Extensions -TypeDefinition @'
 ${SOURCE}
 '@
-[ReqraftHelper]::Serve(${String(reqraftProcess)})
+[RequigamiHelper]::Serve(${String(requigamiProcess)})
 `;
 }

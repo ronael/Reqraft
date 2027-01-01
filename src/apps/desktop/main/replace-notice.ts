@@ -62,7 +62,7 @@ export class ReplaceNotice {
    *
    * `confirmed` quand la sélection a été vue disparaître. Claude, Discord et
    * d'autres ne la laissent pas lire : le bandeau dit alors « Collé », qui est
-   * tout ce que Reqraft sait, et non « Remplacé ».
+   * tout ce que Requigami sait, et non « Remplacé ».
    */
   done(confirmed: boolean): void {
     if (this.phase !== "pending") return;

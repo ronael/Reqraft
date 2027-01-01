@@ -4,7 +4,7 @@ import { revealExistingWindow, type RevealableWindow } from "@/apps/desktop/main
 /**
  * Second-launch behaviour.
  *
- * The handler used to be empty, so relaunching Reqraft did nothing at all —
+ * The handler used to be empty, so relaunching Requigami did nothing at all —
  * indistinguishable, for an application with no Dock icon, from one that
  * failed to start.
  */

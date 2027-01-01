@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://ronael.github.io/Reqraft/docs/assets/reqraft-readme.png" alt="Reqraft — Shape the request. Keep the intent." width="100%" />
+  <img src="https://ronael.github.io/Requigami/docs/assets/requigami-readme.png" alt="Requigami — Shape the request. Keep the intent." width="100%" />
 </p>
 
 <p align="center">
@@ -7,13 +7,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ronael/Reqraft">GitHub</a> ·
-  <a href="https://www.npmjs.com/package/@reqraft/cli">npm</a> ·
-  <a href="https://ronael.github.io/Reqraft/">Website</a>
+  <a href="https://github.com/ronael/Requigami">GitHub</a> ·
+  <a href="https://www.npmjs.com/package/requigami">npm</a> ·
+  <a href="https://ronael.github.io/Requigami/">Website</a>
 </p>
 
 ```bash
-npm install -g @reqraft/cli
+npm install -g requigami
 ```
 
 ```bash
@@ -26,7 +26,7 @@ rp "add a button to export the report"
 
 ## What it does
 
-Reqraft is a local-first, open-source CLI that sits **just before** you send a prompt to Claude Code, Codex, OpenCode, ChatGPT, or another agent. It rewrites your request so the model receives:
+Requigami is a local-first, open-source CLI that sits **just before** you send a prompt to Claude Code, Codex, OpenCode, ChatGPT, or another agent. It rewrites your request so the model receives:
 
 - correct spelling and grammar,
 - a clear structure,
@@ -36,10 +36,10 @@ Reqraft is a local-first, open-source CLI that sits **just before** you send a p
 ## Installation
 
 ```bash
-npm install -g @reqraft/cli
+npm install -g requigami
 # or
 pnpm setup  # once, if pnpm has not configured its global bin directory yet
-pnpm add -g @reqraft/cli
+pnpm add -g requigami
 ```
 
 After `pnpm setup`, restart the terminal before running the global installation.
@@ -148,7 +148,7 @@ rp "your request" --explain
 
 ### Quality diagnostics
 
-When a provider returns usable text, Reqraft keeps it available even if its
+When a provider returns usable text, Requigami keeps it available even if its
 best-effort fidelity checks identify an expansion or a known scope addition.
 Diagnostics are written to stderr and are available as structured data with
 `--json`.
@@ -200,16 +200,16 @@ Nothing is decided for you: what you did not say becomes a question.
 
 ### Local profiles
 
-The table above lists the **built-in** profiles, which ship with Reqraft and are
+The table above lists the **built-in** profiles, which ship with Requigami and are
 never modified. Alongside them you can keep as many **local** profiles as you
-like — one JSON file each, in Reqraft's profile directory. Both kinds work the
+like — one JSON file each, in Requigami's profile directory. Both kinds work the
 same way with `--profile <id>` and both appear in the TUI picker, grouped by
 origin so you always know which is which.
 
 ```bash
 rp profiles                       # list built-in and local profiles
 rp profiles add                   # create one, guided
-rp profiles add --file ./sav.reqraft-profile.json # import one, strictly validated
+rp profiles add --file ./sav.requigami-profile.json # import one, strictly validated
 rp profiles edit sav              # change a local profile
 rp profiles duplicate clean sav   # copy any profile into a new local one
 rp profiles export sav            # print a portable JSON document
@@ -237,8 +237,8 @@ changes.
 standard error and a redirect captures JSON and nothing else:
 
 ```bash
-rp profiles export ton-maison > ton-maison.reqraft-profile.json
-rp profiles export ton-maison --output ./ton-maison.reqraft-profile.json   # or write it directly
+rp profiles export ton-maison > ton-maison.requigami-profile.json
+rp profiles export ton-maison --output ./ton-maison.requigami-profile.json   # or write it directly
 ```
 
 Exporting a **built-in** renames it — `clean` becomes `clean-copy` — because the
@@ -246,8 +246,8 @@ format refuses built-in ids. Without the rename the file would export cleanly
 and fail on import. Pass `--as <id>` to choose the id yourself:
 
 ```bash
-rp profiles export clean --as ma-base > ma-base.reqraft-profile.json
-rp profiles add --file ./ma-base.reqraft-profile.json
+rp profiles export clean --as ma-base > ma-base.requigami-profile.json
+rp profiles add --file ./ma-base.requigami-profile.json
 ```
 
 A local profile may inherit from one built-in profile through `extends`. The
@@ -288,7 +288,7 @@ same way. The options that only change what is printed, such as `--diff` or
 
 ## Providers
 
-Reqraft supports multiple providers using native `fetch`:
+Requigami supports multiple providers using native `fetch`:
 
 - Anthropic
 - OpenAI
@@ -334,7 +334,7 @@ rp doctor                    # verify config, keys and provider readiness
 
 ## Language
 
-Reqraft supports English and French for both the quick CLI and the interactive
+Requigami supports English and French for both the quick CLI and the interactive
 terminal UI. Automatic detection uses the terminal locale and falls back to
 English. Override it for one command or persist the preference:
 
@@ -344,8 +344,8 @@ rp --ui-locale en --help
 rp config set uiLocale fr    # auto, en, or fr
 ```
 
-For CI or temporary shell configuration, use `REQRAFT_UI_LOCALE=en` or
-`REQRAFT_UI_LOCALE=fr`.
+For CI or temporary shell configuration, use `REQUIGAMI_UI_LOCALE=en` or
+`REQUIGAMI_UI_LOCALE=fr`.
 
 The generated prompt language is independent from the interface language.
 `auto` preserves the input language; an explicit value asks the provider for a
@@ -365,7 +365,7 @@ environment-variable instructions for your shell. On macOS and Linux it first re
 
 ## In Codex and Claude Code
 
-Type your request in Codex or Claude Code and press **Ctrl+G**: Reqraft opens on
+Type your request in Codex or Claude Code and press **Ctrl+G**: Requigami opens on
 it and rewrites it. Send the result back with **Ctrl+Y**, or leave with **Ctrl+C**
 and keep your draft. It takes version 0.7.0 or later. Turn it on once:
 
@@ -391,7 +391,7 @@ name already means something there, you see the line before the question.
 
 ## Security
 
-Reqraft looks for common secrets locally before sending text to a provider:
+Requigami looks for common secrets locally before sending text to a provider:
 
 - GitHub tokens, classic and fine-grained
 - OpenAI keys (legacy, project, service account, admin) and Anthropic API keys
@@ -404,7 +404,7 @@ If a secret is detected, nothing is sent: `rp "…"` stops and suggests `--redac
 
 Detection is pattern-based and best effort: a secret in a format it does not know can still get through.
 
-For Settings › Costs, Reqraft keeps a log of your requests on your computer: date, model, tokens and estimated cost, never your text nor the result. It can be turned off and erased there, or turned off with `rp config set usageLog false`.
+For Settings › Costs, Requigami keeps a log of your requests on your computer: date, model, tokens and estimated cost, never your text nor the result. It can be turned off and erased there, or turned off with `rp config set usageLog false`.
 
 See [SECURITY.md](SECURITY.md) and [docs/privacy.md](docs/privacy.md).
 
@@ -429,7 +429,7 @@ and the UI/output language strategy in
 
 ## Support the project
 
-Reqraft is free. If it helps you, you can [buy me a coffee](https://buymeacoffee.com/ronael).
+Requigami is free. If it helps you, you can [buy me a coffee](https://buymeacoffee.com/ronael).
 
 ## License
 

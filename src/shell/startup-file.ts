@@ -1,23 +1,23 @@
 import { readFile } from "node:fs/promises";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import { writeAtomicFile } from "@/utils/atomic-write.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 
 /**
  * The file a shell reads when it starts, which belongs to the person.
  *
- * Reqraft only writes there between two marks of its own: its aliases, and the
+ * Requigami only writes there between two marks of its own: its aliases, and the
  * lines that connect it to the terminal agents. Everything else has to come
  * back byte for byte, whichever of the two is writing.
  */
 
-/** The two lines that say which ones are Reqraft's. */
+/** The two lines that say which ones are Requigami's. */
 export interface BlockMarks {
   readonly beginMarker: string;
   readonly endMarker: string;
 }
 
-/** Where Reqraft's block starts and ends in a file, as indexes of its lines. */
+/** Where Requigami's block starts and ends in a file, as indexes of its lines. */
 export interface ShellBlock {
   begin: number;
   end: number;
@@ -28,7 +28,7 @@ export interface ShellFile {
   mark: string;
   /**
    * Every line with its own ending: put together again, they give the file back
-   * byte for byte. What Reqraft does not change stays as the person wrote it.
+   * byte for byte. What Requigami does not change stays as the person wrote it.
    */
   lines: string[];
   /** Null while the file holds no block. */
@@ -56,7 +56,7 @@ function decode(bytes: Buffer, configPath: string): string {
       if (line.includes(0)) throw new Error("Not text: the line holds a zero byte.");
       lines.push(decoder.decode(line));
     } catch (cause) {
-      throw new ReqraftError("shell.file_encoding", EXIT_CODES.INVALID_CONFIGURATION, {
+      throw new RequigamiError("shell.file_encoding", EXIT_CODES.INVALID_CONFIGURATION, {
         params: { path: configPath, line: lines.length + 1 },
         cause,
       });
@@ -73,7 +73,7 @@ export async function readShellText(configPath: string): Promise<string> {
     bytes = await readFile(configPath);
   } catch (cause) {
     if ((cause as NodeJS.ErrnoException).code === "ENOENT") return "";
-    throw new ReqraftError("input.file_unreadable", EXIT_CODES.INVALID_CONFIGURATION, {
+    throw new RequigamiError("input.file_unreadable", EXIT_CODES.INVALID_CONFIGURATION, {
       params: { path: configPath },
       cause,
     });
@@ -90,7 +90,7 @@ export async function writeShellText(configPath: string, text: string): Promise<
       flush: true,
     });
   } catch (cause) {
-    throw new ReqraftError("shell.file_unwritable", EXIT_CODES.INVALID_CONFIGURATION, {
+    throw new RequigamiError("shell.file_unwritable", EXIT_CODES.INVALID_CONFIGURATION, {
       params: { path: configPath },
       cause,
     });
@@ -98,10 +98,10 @@ export async function writeShellText(configPath: string, text: string): Promise<
 }
 
 /**
- * Reqraft's block, or a refusal when its two marks do not make exactly one.
+ * Requigami's block, or a refusal when its two marks do not make exactly one.
  *
  * A mark deleted by hand, or a block pasted twice, leaves no way to tell which
- * lines are Reqraft's. Guessing deleted everything up to the next mark.
+ * lines are Requigami's. Guessing deleted everything up to the next mark.
  */
 function findBlock(
   lines: readonly string[],
@@ -121,7 +121,7 @@ function findBlock(
   // After a whole block, another mark starts a second one. Otherwise, the first
   // mark is the one that has lost its pair.
   const wrong = paired && extra !== undefined ? extra : first;
-  throw new ReqraftError("shell.block_damaged", EXIT_CODES.INVALID_CONFIGURATION, {
+  throw new RequigamiError("shell.block_damaged", EXIT_CODES.INVALID_CONFIGURATION, {
     params: {
       path: configPath,
       line: wrong.index + 1,
@@ -132,7 +132,7 @@ function findBlock(
 }
 
 /**
- * A file's lines, and Reqraft's block among them.
+ * A file's lines, and Requigami's block among them.
  *
  * The mark that Windows PowerShell needs to read accents is kept apart: it
  * belongs to the file, not to its first line.

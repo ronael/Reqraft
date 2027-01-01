@@ -13,7 +13,7 @@ import {
 } from "./desktop-ipc-harness.js";
 
 /**
- * Du panneau à la fenêtre Reqraft.
+ * Du panneau à la fenêtre Requigami.
  *
  * « Ouvrir dans une fenêtre » emporte le texte, le profil, le niveau et le
  * dernier résultat. Le résultat doit rester copiable dans la fenêtre : son run

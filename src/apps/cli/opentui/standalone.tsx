@@ -17,7 +17,7 @@ try {
 }
 const locale = resolveUiLocale({
   config: configuredLocale,
-  env: process.env.REQRAFT_UI_LOCALE,
+  env: process.env.REQUIGAMI_UI_LOCALE,
   systemLocales: systemLocaleCandidates(),
 });
 

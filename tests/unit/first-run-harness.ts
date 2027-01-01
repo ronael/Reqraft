@@ -175,7 +175,7 @@ export function useTemporaryHome(): void {
   let home = "";
 
   beforeEach(async () => {
-    home = await mkdtemp(path.join(os.tmpdir(), "reqraft-init-"));
+    home = await mkdtemp(path.join(os.tmpdir(), "requigami-init-"));
     // Each platform reads its configuration directory from one of these.
     vi.stubEnv("HOME", home);
     vi.stubEnv("USERPROFILE", home);

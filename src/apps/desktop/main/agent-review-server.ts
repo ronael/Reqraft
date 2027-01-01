@@ -51,7 +51,7 @@ export async function startAgentReviewServer(
   // A connection the system refuses is lost; without a listener, it would take
   // the application down with it.
   server.on("error", (error) => {
-    console.error("Reqraft: an agent could not reach the app:", error);
+    console.error("Requigami: an agent could not reach the app:", error);
   });
   if (place.platform !== "win32") await chmod(address, 0o600);
 
@@ -94,7 +94,7 @@ function answerOneDraft(socket: net.Socket, handler: AgentReviewHandler): void {
         if (!socket.destroyed) socket.end(`${JSON.stringify(response)}\n`);
       })
       .catch((error: unknown) => {
-        console.error("Reqraft: an agent's draft could not be shown:", error);
+        console.error("Requigami: an agent's draft could not be shown:", error);
         socket.destroy();
       });
   });
