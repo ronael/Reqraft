@@ -16,7 +16,7 @@ répondre. Les trois niveaux sont représentés.
 pnpm benchmark:fidelity mock --suite conversation --profile-mode both --repeat 2
 
 # Un seul cas, pour borner une vérification réelle
-pnpm benchmark:fidelity openai gpt-5.1 --case clean-ambiguous-conversation-fragment --profile-mode both --repeat 2
+pnpm benchmark:fidelity openai gpt-6.2-sol --case clean-ambiguous-conversation-fragment --profile-mode both --repeat 2
 ```
 
 Comme les autres runners, la commande lit les credentials du provider dans

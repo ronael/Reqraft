@@ -29,7 +29,7 @@ import { resolveModel } from "@/models/model-resolver.js";
  * `src/providers/mock.ts`), so every case falls back to `clean` under it —
  * that is expected, not a regression, and this script says so loudly rather
  * than reporting a misleading accuracy number. Run with a real provider
- * (`pnpm benchmark:auto-profile openai gpt-4.1-mini`, with the matching API
+ * (`pnpm benchmark:auto-profile openai gpt-6-luna`, with the matching API
  * key set) for numbers worth trusting.
  */
 

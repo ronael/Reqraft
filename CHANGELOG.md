@@ -21,6 +21,8 @@
 - Settings › Costs shows what your requests cost, month by month, without
   keeping their text.
 - Many more secrets are recognised before a text leaves your computer.
+- The OpenAI models on offer are the current ones: two of the four former models
+  no longer answer, and the other two stop soon.
 - Messages say what is wrong and what to do about it, in the language of the
   interface.
 
@@ -754,6 +756,12 @@
 
 ### Providers
 
+- OpenAI comes with GPT-6.2 Sol, recommended, and GPT-6 Luna, twenty times
+  cheaper. The four models offered so far are gone from the list: GPT-5 mini and
+  GPT-5 nano stopped on 11 December 2026, GPT-4.1 mini stops on 14 January 2027
+  and GPT-5.1 on 1 April 2027. A model named in your settings stays there. Once
+  OpenAI has stopped it, Requigami says it cannot be found: choose another one in
+  Settings › Models, or with `rp config set defaultModel gpt-6.2-sol`.
 - The automatic output limit leaves enough room for text in Chinese, Japanese,
   Korean, Cyrillic or any other script. It counted four characters for one token,
   as in English, so a long text could come back cut.
@@ -763,12 +771,12 @@
   back empty.
 - Anthropic requests follow what each Claude model accepts. Requigami no longer
   sends a temperature to the models that refuse one (Opus 4.7 and later, the
-  Claude 5 family, Fable and Mythos), which answered HTTP 400. Models that
-  think by default are told not to (Sonnet 5, Opus 5, Haiku 5.5, Sonnet 5.5),
-  so a rewrite no longer comes back empty after spending its budget thinking;
-  those that cannot stop (Opus 5.5, Fable, Mythos) think at the lowest effort,
-  with room for it in the budget. An unknown Claude model gets neither a
-  temperature nor a thinking setting, and the same room. `rp init`'s
+  Claude 5 family, Fable and Mythos), which answered HTTP 400. Models that think
+  by default are told not to (Sonnet 5, Opus 5, Haiku 5.5, Sonnet 5.5), so a
+  rewrite no longer comes back empty after spending its budget thinking; those
+  that cannot stop (Opus 5.5 and 5.6, Sonnet 5.6, Fable, Mythos) think at the
+  lowest effort, with room for it in the budget. An unknown Claude model gets
+  neither a temperature nor a thinking setting, and the same room. `rp init`'s
   connection check follows the same rules.
 - An account with no credit left is reported as such, in the terminal and the
   desktop app alike: OpenAI's exhausted quota or balance (HTTP 429, also from

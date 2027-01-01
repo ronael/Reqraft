@@ -643,10 +643,8 @@ export interface MessageParameters {
   "profile.review.description": undefined;
   "profile.web-design.description": undefined;
   "profile.writing.description": undefined;
-  "model.gpt-4.1-mini.description": undefined;
-  "model.gpt-5-mini.description": undefined;
-  "model.gpt-5-nano.description": undefined;
-  "model.gpt-5.1.description": undefined;
+  "model.gpt-6.2-sol.description": undefined;
+  "model.gpt-6-luna.description": undefined;
   "model.claude-haiku-4-5.description": undefined;
   "model.claude-sonnet-4-5.description": undefined;
   "model.mistral-small-latest.description": undefined;

@@ -592,7 +592,7 @@ describe("providers:status", () => {
     });
     // The catalogue rides along so the settings can offer real models; it is
     // identity and wording, never a credential.
-    expect(byId.get("openai")?.models.some((model) => model.id === "gpt-5.1")).toBe(true);
+    expect(byId.get("openai")?.models.some((model) => model.id === "gpt-6.2-sol")).toBe(true);
     expect(byId.get("deepseek")).toMatchObject({
       id: "deepseek",
       configured: false,

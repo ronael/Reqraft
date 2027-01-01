@@ -69,7 +69,7 @@ describe("doctor command", () => {
 
   it.each([
     { defaultProvider: "openai", defaultModel: "claude-haiku-4-5", warns: true },
-    { defaultProvider: "openai", defaultModel: "gpt-5-mini", warns: false },
+    { defaultProvider: "openai", defaultModel: "gpt-6-luna", warns: false },
     // A dated or unknown identifier may well be the provider's own.
     { defaultProvider: "openai", defaultModel: "gpt-7-preview", warns: false },
     // A gateway serves the models of several providers.

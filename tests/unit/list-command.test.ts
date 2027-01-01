@@ -49,6 +49,6 @@ describe("list commands", () => {
     const report = logs.join("\n");
     expect(report).toContain("openai — OpenAI");
     expect(report).toContain("anthropic — Anthropic");
-    expect(report).toContain("gpt-4.1-mini");
+    expect(report).toContain("gpt-6.2-sol");
   });
 });

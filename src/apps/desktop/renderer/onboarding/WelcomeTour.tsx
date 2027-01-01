@@ -574,7 +574,7 @@ function ChatVisual({
               </span>
               <span className="tour-chat-model-name">
                 <b>{activeBrand.name}</b>
-                <small>GPT-5.1</small>
+                <small>GPT-6.2 Sol</small>
               </span>
               <ChevronDown size={10} />
               <div

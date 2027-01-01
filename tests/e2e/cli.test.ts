@@ -314,6 +314,6 @@ describe("CLI e2e", () => {
     expect(exitCode).toBe(0);
     expect(stdout).toContain("openai — OpenAI");
     expect(stdout).toContain("anthropic — Anthropic");
-    expect(stdout).toContain("gpt-4.1-mini");
+    expect(stdout).toContain("gpt-6.2-sol");
   });
 });

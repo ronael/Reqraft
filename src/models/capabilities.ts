@@ -23,6 +23,9 @@ const DEFAULT_CAPABILITIES: ModelCapabilities = {
  */
 const SAMPLED_OPENAI_MODEL = /^(?:ft:)?(?:chat)?gpt-(?:3\.5|4)/;
 
+/** Those that can be told not to reason; GPT-6.2 Sol, for one, refuses it. */
+const ANSWERS_AT_ONCE = /^gpt-(?:5\.1|6-luna)/;
+
 export function resolveModelCapabilities(provider: string, model: string): ModelCapabilities {
   const preset = findPreset(provider, model);
   const outputLimit =
@@ -40,7 +43,7 @@ export function resolveModelCapabilities(provider: string, model: string): Model
     return { ...DEFAULT_CAPABILITIES, ...outputLimit };
   }
 
-  if (model.startsWith("gpt-5.1")) {
+  if (ANSWERS_AT_ONCE.test(model)) {
     return {
       supportsTemperature: false,
       reasoningEfforts: ["none", "low", "medium", "high"],
@@ -116,8 +119,10 @@ const UNKNOWN_CLAUDE: AnthropicModelCapabilities = {
  * the longer of two families sharing a prefix still comes first.
  */
 const CLAUDE_FAMILIES: readonly (readonly [string, AnthropicModelCapabilities])[] = [
+  ["claude-opus-5-6", ALWAYS_THINKING],
   ["claude-opus-5-5", ALWAYS_THINKING],
   ["claude-opus-5", THINKING_DISABLED],
+  ["claude-sonnet-5-6", ALWAYS_THINKING],
   ["claude-sonnet-5-5", THINKING_BETWEEN_TOOLS],
   ["claude-sonnet-5", THINKING_DISABLED],
   ["claude-haiku-5-5", THINKING_DISABLED],

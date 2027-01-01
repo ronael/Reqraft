@@ -20,14 +20,14 @@ describe("provider runtime", () => {
   it("uses model presets for provider-specific reasoning defaults", () => {
     const runtime = resolveProviderRuntime({
       providerId: "openai",
-      requestedModel: "gpt-5-mini-2025-08-07",
-      defaultModel: "gpt-4.1-mini",
+      requestedModel: "gpt-6-luna-2026-09-22",
+      defaultModel: "gpt-6.2-sol",
       env: {},
     });
 
     expect(runtime.provider.id).toBe("openai");
-    expect(runtime.model).toBe("gpt-5-mini-2025-08-07");
-    expect(runtime.reasoningEffort).toBe("low");
+    expect(runtime.model).toBe("gpt-6-luna-2026-09-22");
+    expect(runtime.reasoningEffort).toBe("none");
   });
 
   it("rejects unknown provider ids before creating adapters", () => {

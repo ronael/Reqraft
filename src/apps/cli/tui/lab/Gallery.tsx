@@ -44,7 +44,7 @@ export function Gallery(): React.ReactNode {
     profile: "auto",
     level: "standard",
     provider: "openai",
-    model: "gpt-4.1-mini",
+    model: "gpt-6-luna",
   };
 
   return (

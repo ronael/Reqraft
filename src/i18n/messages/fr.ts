@@ -699,11 +699,10 @@ export const fr = {
     "Optimisé pour la conception visuelle, les landing pages et les interfaces.",
   "profile.writing.description": () =>
     "Reformulation de textes généraux : e-mails, messages, documents.",
-  "model.gpt-4.1-mini.description": () => "Rapide et efficace pour le reprompting quotidien.",
-  "model.gpt-5-mini.description": () =>
-    "Meilleur compromis vitesse/intelligence pour les cas complexes.",
-  "model.gpt-5-nano.description": () => "Version la plus rapide et la plus économique de GPT-5.",
-  "model.gpt-5.1.description": () => "Modèle avancé pour le code et les tâches agentiques.",
+  "model.gpt-6.2-sol.description": () =>
+    "Pour tous les jours. Il réfléchit un peu avant de répondre.",
+  "model.gpt-6-luna.description": () =>
+    "Économique : il répond tout de suite, sans réfléchir d'abord.",
   "model.claude-haiku-4-5.description": () =>
     "Rapide et fiable pour le reprompting avec sortie visible immédiate.",
   "model.claude-sonnet-4-5.description": () => "Alternative de qualité.",

@@ -218,10 +218,10 @@ describe("config set", () => {
   );
 
   it("keeps a model chosen for the new provider beforehand", async () => {
-    await set("defaultModel", "gpt-5-mini");
+    await set("defaultModel", "gpt-6-luna");
 
     expect(await set("defaultProvider", "openai")).toEqual(["defaultProvider = openai"]);
-    expect((await loadUserConfig()).defaultModel).toBe("gpt-5-mini");
+    expect((await loadUserConfig()).defaultModel).toBe("gpt-6-luna");
   });
 
   it("keeps a model typed by hand when the provider does not change", async () => {
@@ -251,9 +251,9 @@ describe("config set", () => {
   });
 
   it("says that a model belongs to another provider", async () => {
-    expect(await set("defaultModel", "gpt-5-mini")).toEqual([
-      "defaultModel = gpt-5-mini",
-      `gpt-5-mini is a model of OpenAI, and the provider is Anthropic. Change one of them with “${commandName()} config set defaultProvider openai” or “${commandName()} config set defaultModel claude-haiku-4-5”.`,
+    expect(await set("defaultModel", "gpt-6-luna")).toEqual([
+      "defaultModel = gpt-6-luna",
+      `gpt-6-luna is a model of OpenAI, and the provider is Anthropic. Change one of them with “${commandName()} config set defaultProvider openai” or “${commandName()} config set defaultModel claude-haiku-4-5”.`,
     ]);
   });
 });

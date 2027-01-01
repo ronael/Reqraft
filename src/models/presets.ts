@@ -1,7 +1,7 @@
 import type { ModelInfo } from "@/core/types.js";
 import type { BuiltinProvider } from "@/providers/catalog.js";
 
-export const MODEL_PRESETS_UPDATED_AT = "2026-07-28";
+export const MODEL_PRESETS_UPDATED_AT = "2027-01-02";
 export const DEFAULT_MODEL_ID = "claude-haiku-4-5";
 
 export interface ModelPreset {
@@ -33,35 +33,20 @@ export const MODEL_PRESETS: ModelPreset[] = [
     category: "quality",
   },
   {
-    id: "gpt-4.1-mini",
-    name: "GPT-4.1 mini",
+    id: "gpt-6.2-sol",
+    name: "GPT-6.2 Sol",
     provider: "openai",
-    description: "Rapide et fiable pour le reprompting avec sortie visible immédiate.",
-    category: "fast",
-  },
-  {
-    id: "gpt-5-mini",
-    name: "GPT-5 mini",
-    provider: "openai",
-    description: "Version rapide et économique de GPT-5 pour les tâches bien définies.",
-    category: "openai",
-    reasoningEffort: "low",
-  },
-  {
-    id: "gpt-5-nano",
-    name: "GPT-5 nano",
-    provider: "openai",
-    description: "Version la plus rapide et la plus économique de GPT-5.",
-    category: "budget",
-    reasoningEffort: "low",
-  },
-  {
-    id: "gpt-5.1",
-    name: "GPT-5.1",
-    provider: "openai",
-    description: "Le meilleur choix OpenAI pour le reprompting : plus fidèle à l'intention.",
+    description: "Pour tous les jours. Il réfléchit un peu avant de répondre.",
     recommended: true,
     category: "quality",
+    reasoningEffort: "low",
+  },
+  {
+    id: "gpt-6-luna",
+    name: "GPT-6 Luna",
+    provider: "openai",
+    description: "Économique : il répond tout de suite, sans réfléchir d'abord.",
+    category: "budget",
     reasoningEffort: "none",
   },
   {

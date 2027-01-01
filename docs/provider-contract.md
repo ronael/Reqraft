@@ -1,6 +1,8 @@
 # Provider Contract
 
-Requigami validates OpenAI first, with `gpt-4.1-mini` as the current reference model.
+Requigami validates OpenAI first. The reference runs below were made with
+`gpt-4.1-mini`, which OpenAI stops on 2027-01-14. The models offered since then,
+GPT-6.2 Sol and GPT-6 Luna, have not been measured on this dataset yet.
 Other providers must reproduce the same product behavior through the common engine; they must not change common fidelity rules to improve their own score.
 
 ## Responsibility Split
@@ -135,7 +137,8 @@ Current payload decisions:
 - `temperature` sent only to the GPT-3.5 and GPT-4 models. The later ones refuse
   it when they reason, and an id Requigami does not know is taken for one of them:
   its output limit gets the reasoning reserve too.
-- `reasoning_effort` sent only for supported model families.
+- `reasoning_effort` sent only for the presets that set one: `low` to GPT-6.2 Sol,
+  which refuses `none`, and `none` to GPT-6 Luna.
 - The request timeout is propagated with `AbortSignal`; adapters do not own
   timeout policy.
 
@@ -197,7 +200,8 @@ The Anthropic adapter uses the Messages endpoint with these provider-only decisi
   - `thinking` to turn off the thinking a model runs by default:
     `{type: "disabled"}` for Sonnet 5, Opus 5 and Haiku 5.5,
     `{type: "between_tools"}` for Sonnet 5.5;
-  - for the models that cannot stop thinking (Opus 5.5, Fable, Mythos),
+  - for the models that cannot stop thinking (Opus 5.5 and 5.6, Sonnet 5.6, Fable,
+    Mythos),
     `output_config: {effort: "low"}` and the reasoning reserve added to
     `max_tokens`; an unknown id gets the reserve only;
 - `rp init`'s connection check goes through the same adapter, so it follows the

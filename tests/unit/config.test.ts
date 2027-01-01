@@ -96,22 +96,18 @@ describe("model presets", () => {
     const openaiPresets = getPresetModels().filter((preset) => preset.provider === "openai");
     const openaiModels = openaiPresets.map((preset) => preset.id);
 
-    expect(openaiModels).toEqual(["gpt-4.1-mini", "gpt-5-mini", "gpt-5-nano", "gpt-5.1"]);
-    expect(openaiModels.some((id) => id.includes("gpt-5.4"))).toBe(false);
-    expect(openaiPresets.find((preset) => preset.id === "gpt-5-mini")?.reasoningEffort).toBe("low");
-    expect(openaiPresets.find((preset) => preset.id === "gpt-5-nano")?.reasoningEffort).toBe("low");
-    expect(openaiPresets.find((preset) => preset.id === "gpt-5.1")?.reasoningEffort).toBe("none");
-    // GPT-5.1 is the OpenAI recommendation, and therefore the model chosen for
-    // anyone picking OpenAI without naming one.
-    expect(openaiPresets.find((preset) => preset.id === "gpt-5.1")?.recommended).toBe(true);
-    expect(
-      openaiPresets.find((preset) => preset.id === "gpt-4.1-mini")?.recommended,
-    ).toBeUndefined();
+    expect(openaiModels).toEqual(["gpt-6.2-sol", "gpt-6-luna"]);
+    const [sol, luna] = openaiPresets;
+    // GPT-6.2 Sol is the OpenAI recommendation, and therefore the model chosen
+    // for anyone picking OpenAI without naming one. It refuses `none`.
+    expect(sol).toMatchObject({ recommended: true, reasoningEffort: "low" });
+    expect(luna).toMatchObject({ reasoningEffort: "none" });
+    expect(luna?.recommended).toBeUndefined();
   });
 
   it("resolves dated OpenAI model ids to their preset parameters", () => {
-    const resolved = resolveModel("openai", "gpt-5-mini-2025-08-07", "gpt-5-mini");
-    expect(resolved.reasoningEffort).toBe("low");
+    const resolved = resolveModel("openai", "gpt-6-luna-2026-09-22", "gpt-6-luna");
+    expect(resolved.reasoningEffort).toBe("none");
   });
 });
 

@@ -686,11 +686,8 @@ export const en = {
   "profile.web-design.description": () =>
     "Optimized for visual design, landing pages and interfaces.",
   "profile.writing.description": () => "Rewrites general text: emails, messages and documents.",
-  "model.gpt-4.1-mini.description": () => "Fast and effective for everyday prompt rewriting.",
-  "model.gpt-5-mini.description": () =>
-    "A strong speed and intelligence balance for complex cases.",
-  "model.gpt-5-nano.description": () => "The fastest and most economical GPT-5 model.",
-  "model.gpt-5.1.description": () => "Advanced model for code and agentic tasks.",
+  "model.gpt-6.2-sol.description": () => "For everyday work. It thinks a little before it answers.",
+  "model.gpt-6-luna.description": () => "Economical: it answers at once, without thinking first.",
   "model.claude-haiku-4-5.description": () => "Fast and reliable, with immediately visible output.",
   "model.claude-sonnet-4-5.description": () => "High-quality alternative.",
   "model.mistral-small-latest.description": () => "Economical, with non-thinking mode by default.",

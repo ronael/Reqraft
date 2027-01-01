@@ -208,10 +208,10 @@ describe("reprompt use case, room for the model to think", () => {
     { providerId: "openai", model: "o4-mini", reserve: RESERVE },
     { providerId: "openai", model: "gpt-6.1-sol", reserve: RESERVE },
     // The reserve comes with the preset's effort, then from the adapter: once each.
-    { providerId: "openai", model: "gpt-5-mini", reserve: RESERVE },
+    { providerId: "openai", model: "gpt-6.2-sol", reserve: RESERVE },
     { providerId: "anthropic", model: "claude-opus-5-5", reserve: RESERVE },
     // Told not to think by its preset, then two that do not think by themselves.
-    { providerId: "openai", model: "gpt-5.1", reserve: 0 },
+    { providerId: "openai", model: "gpt-6-luna", reserve: 0 },
     { providerId: "openai", model: "gpt-4.1-mini", reserve: 0 },
     { providerId: "anthropic", model: "claude-haiku-4-5", reserve: 0 },
   ])("adds $reserve tokens to the budget of $model", async ({ providerId, model, reserve }) => {
