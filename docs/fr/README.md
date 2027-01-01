@@ -117,3 +117,7 @@ rp "ma demande" --provider anthropic --model claude-haiku-4-5
 ## Confidentialité
 
 Aucun prompt stocké par défaut, pas de télémétrie, détection locale des secrets. Voir [docs/privacy.md](../privacy.md).
+
+## Soutenir le projet
+
+Reqraft est gratuit. S'il vous aide, vous pouvez [m'offrir un café](https://buymeacoffee.com/ronael).
