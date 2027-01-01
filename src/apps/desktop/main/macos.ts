@@ -199,8 +199,9 @@ export function createMacosBridge(
 
     const isInFront = async (): Promise<boolean> => (await frontmostProcess()).id === processId;
     try {
-      // The capsule never takes the front: the application usually kept it.
-      if (await isInFront()) return true;
+      // Always, even when it already has the front for System Events: a click in
+      // the capsule makes Reqraft the active application, and System Events goes
+      // on naming the one that has the menu bar. The keyboard stayed in Reqraft.
       await run(bringToFrontScript(processId));
     } catch (error) {
       // What is in front decides, not this answer. A missing permission would

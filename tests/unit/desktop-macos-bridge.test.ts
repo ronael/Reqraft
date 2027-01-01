@@ -260,16 +260,16 @@ describe("pont macOS", () => {
     expect(systemEvents.scripts).toEqual([]);
   });
 
-  it("laisse devant l'application qui y est encore", async () => {
-    // La capsule prend le clavier sans passer devant : la ramener réveillait
-    // ses autres fenêtres pour rien.
+  it("ramène l'application même quand System Events la dit encore devant", async () => {
+    // Un clic dans la capsule passe Reqraft devant sans lui donner la barre des
+    // menus : System Events nomme toujours la source, qui n'a plus le clavier.
     const systemEvents = fakeSystemEvents([{ id: 12, name: "Notes" }]);
     const bridge = createMacosBridge(systemEvents.run);
     await bridge.frontmostApp();
 
     await expect(bridge.activateApp("Notes")).resolves.toBe(true);
 
-    expect(systemEvents.scripts).toEqual([FRONTMOST_PROCESS_SCRIPT, FRONTMOST_PROCESS_SCRIPT]);
+    expect(systemEvents.scripts).toContain(bringToFrontScript(12));
   });
 
   it.each([
