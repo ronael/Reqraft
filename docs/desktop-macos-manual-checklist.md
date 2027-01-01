@@ -276,6 +276,10 @@ démarrage du shell.
       le terminal. L'agent retrouve son brouillon les deux fois.
 - [ ] Pendant une relecture, `⌘⌃R` sur une sélection d'une autre application :
       l'agent retrouve son brouillon, et la capsule prend la sélection.
+- [ ] Pendant une relecture, verrouiller l'écran, puis le déverrouiller : la
+      capsule montre toujours le brouillon, et « Remplacer » le remet dans
+      l'agent. De même avec `⌘H` dans la fenêtre de Reqraft, puis son icône du
+      Dock.
 - [ ] Reqraft quitté, `Ctrl+G` : l'interface de `rp` s'ouvre dans le terminal.
       `Ctrl+Y` remet le résultat dans l'agent, `Ctrl+C` rend le brouillon.
 - [ ] Un `git commit` sans `-m`, lancé par l'agent, ouvre l'éditeur habituel.
