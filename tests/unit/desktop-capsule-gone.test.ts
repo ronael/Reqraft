@@ -6,7 +6,8 @@ import { createOuvertureTracker } from "@/apps/desktop/main/ouvertures.js";
  *
  * An agent waits for that end to take its draft back. On macOS, Electron's
  * "hide" means "no longer seen": it comes when the screen turns off over an
- * open capsule, and never for a capsule macOS was not showing.
+ * open capsule, and when ⌘H hides Reqraft, which comes back with its capsule.
+ * It never comes for a capsule macOS was not showing.
  */
 
 const { MacWindow, created } = await vi.hoisted(async () => {
@@ -106,15 +107,24 @@ describe("the end of what the capsule shows", () => {
     expect(opened.onEnd).toHaveBeenCalledOnce();
   });
 
-  it("comes when macOS hides the whole application, and when the window is destroyed", () => {
-    const hidden = openOnDraft();
-    hidden.window.hide();
-    hidden.window.emit("hide");
-    expect(hidden.onEnd).toHaveBeenCalledOnce();
+  it("does not come when Reqraft is hidden, whose capsule comes back with the draft", () => {
+    const { capsule, window, onEnd } = openOnDraft();
 
-    const destroyed = openOnDraft();
-    destroyed.window.emit("closed");
-    expect(destroyed.onEnd).toHaveBeenCalledOnce();
+    window.visible = false;
+    window.emit("hide");
+    window.visible = true;
+    expect(onEnd).not.toHaveBeenCalled();
+    capsule.hide();
+
+    expect(onEnd).toHaveBeenCalledOnce();
+  });
+
+  it("comes when the window is destroyed, as when its page stops", () => {
+    const { window, onEnd } = openOnDraft();
+
+    window.emit("closed");
+
+    expect(onEnd).toHaveBeenCalledOnce();
   });
 
   it("is not mixed up with the end before it, which macOS says late", () => {

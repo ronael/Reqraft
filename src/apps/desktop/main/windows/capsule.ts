@@ -96,12 +96,13 @@ export interface CapsuleWindow {
   placement(): CapsulePlacement | null;
   hide(): void;
   /**
-   * Calls `listener` once the capsule is hidden or destroyed; what it returns
-   * stops waiting.
+   * Calls `listener` once Reqraft puts the capsule away, or when it is
+   * destroyed; what it returns stops waiting.
    *
-   * The capsule says it itself. On macOS, Electron's "hide" means "no longer
-   * seen": it comes when the screen turns off over an open capsule, and never
-   * for a capsule closed before macOS showed it.
+   * Electron's "hide" does not tell it. On macOS it means "no longer seen": it
+   * comes when the screen turns off over an open capsule or when ⌘H hides
+   * Reqraft, which comes back with its capsule, and never for a capsule closed
+   * before macOS showed it.
    */
   whenGone(listener: () => void): () => void;
   /**
@@ -151,10 +152,6 @@ export function createCapsuleWindow(options: CapsuleWindowOptions): CapsuleWindo
     window.hide();
     gone();
   };
-  // Hidden with the whole application, by ⌘H for instance.
-  window.on("hide", () => {
-    if (!window.isVisible()) gone();
-  });
   window.on("closed", gone);
 
   // Visible on every macOS space, like a HUD panel.

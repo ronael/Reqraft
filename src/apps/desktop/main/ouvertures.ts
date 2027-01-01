@@ -3,7 +3,7 @@ import type { CapsuleOpenedPayload } from "@/apps/desktop/shared/ipc-contract.js
 
 /** What an opening needs of the capsule it is announced to. */
 export interface OpenedCapsule {
-  /** Calls `listener` once it is hidden or destroyed; what it returns stops waiting. */
+  /** Calls `listener` once it is put away or destroyed; what it returns stops waiting. */
   whenGone(listener: () => void): () => void;
   notify(channel: string, payload: unknown): void;
 }
