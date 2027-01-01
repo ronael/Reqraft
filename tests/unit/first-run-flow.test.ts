@@ -18,6 +18,7 @@ import {
   SAVE,
   CHANGE,
   CANCEL,
+  chatCompletion,
   KEEP_PREFERENCES,
   LOCAL_OLLAMA,
   startSetup,
@@ -25,6 +26,8 @@ import {
   occurrences,
   readSavedConfig,
   writeExistingConfig,
+  requestBody,
+  urlOf,
   useTemporaryHome,
 } from "./first-run-harness.js";
 
@@ -40,17 +43,6 @@ vi.mock("node:child_process", () => ({
     throw new Error("No child process in tests.");
   },
 }));
-
-function chatCompletion(content: string): Response {
-  return new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content } }] }), {
-    status: 200,
-    headers: { "Content-Type": "application/json" },
-  });
-}
-
-function requestBody(init: RequestInit | undefined): unknown {
-  return typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : undefined;
-}
 
 const ANTHROPIC_KEY = "anthropic-test-key";
 const ANTHROPIC_ENV = { ANTHROPIC_API_KEY: ANTHROPIC_KEY };
@@ -709,8 +701,11 @@ describe("rp init, connection test", () => {
     const session = await runSetup([...LOCAL_OLLAMA, ...KEEP_PREFERENCES, SAVE, YES]);
 
     expect(session.transcript).toContain("+ Connexion réussie en 120 ms.");
-    expect(fetchMock).toHaveBeenCalledOnce();
-    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    const completions = fetchMock.mock.calls.filter(([url]) =>
+      urlOf(url).endsWith("/chat/completions"),
+    );
+    expect(completions).toHaveLength(1);
+    const [url, init] = completions[0] ?? [];
     expect(url).toBe("http://localhost:11434/v1/chat/completions");
     expect(init?.method).toBe("POST");
     // No key was configured, so none is sent.

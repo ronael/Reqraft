@@ -1,5 +1,44 @@
 import { z } from "zod";
 import { AUTO_CANDIDATE_PROFILE_IDS, AUTO_FALLBACK_PROFILE_ID } from "@/profiles/profile-ids.js";
+import { stripReasoning } from "./reasoning.js";
+
+/**
+ * `ResultSchema` as JSON Schema, for providers that can constrain decoding.
+ *
+ * Built per request so that every field asked for is required — a grammar
+ * then cannot end the object before the profile or the changes — and
+ * `rewritten` comes first, or right after the plan of a profile that develops
+ * an idea, which the live preview relies on (`core/stream-preview.ts`).
+ */
+export function resultJsonSchema(fields: {
+  profile: boolean;
+  changes: boolean;
+  /** A profile that develops an idea plans first, and reports no warnings. */
+  develop?: boolean;
+}): Record<string, unknown> {
+  const strings = { type: "array", items: { type: "string" } };
+  const develop = fields.develop === true;
+  return {
+    type: "object",
+    properties: {
+      ...(develop ? { plan: { type: "string" } } : {}),
+      rewritten: { type: "string" },
+      ...(fields.profile
+        ? { profile: { type: "string", enum: [...AUTO_CANDIDATE_PROFILE_IDS] } }
+        : {}),
+      ...(fields.changes ? { changes: strings } : {}),
+      ...(develop ? {} : { warnings: strings }),
+    },
+    required: [
+      ...(develop ? ["plan"] : []),
+      "rewritten",
+      ...(fields.profile ? ["profile"] : []),
+      ...(fields.changes ? ["changes"] : []),
+      ...(develop ? [] : ["warnings"]),
+    ],
+    additionalProperties: false,
+  };
+}
 
 /** The usable strings of a list; a lone string counts as a list of one. */
 function textList(value: unknown): string[] {
@@ -115,7 +154,9 @@ function endOfJsonString(text: string, open: number): number {
 }
 
 export function parseResult(text: string): ParsedResult {
-  const cleaned = stripMarkdownFences(text);
+  // Reasoning first: a brace inside it would otherwise be taken for the start
+  // of the envelope, and an answer cut short in its reasoning has none at all.
+  const cleaned = stripMarkdownFences(stripReasoning(text));
   // Prefer the whole text; fall back to its first object so trailing chatter
   // does not cost the answer.
   const candidate = firstJsonObject(cleaned) ?? cleaned;

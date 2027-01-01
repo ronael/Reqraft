@@ -95,9 +95,22 @@ export class RequestCancelledError extends ReqraftError {
   }
 }
 
+/**
+ * The provider stayed silent too long.
+ *
+ * `phase` says whether it never started answering (`first_token`, the case of
+ * a model still loading on a local server) or stopped in the middle of an
+ * answer (`idle`): the two call for different advice.
+ */
 export class RequestTimeoutError extends ReqraftError {
-  constructor(readonly timeoutMs: number) {
-    super("request.timeout", 4, { params: { timeoutMs } });
+  constructor(
+    /** Undefined where the limit was set by a caller that this error does not know. */
+    readonly timeoutMs: number | undefined,
+    readonly phase: "first_token" | "idle" = "first_token",
+  ) {
+    super("request.timeout", 4, {
+      params: { ...(timeoutMs === undefined ? {} : { timeoutMs }), phase },
+    });
     this.name = "RequestTimeoutError";
   }
 }

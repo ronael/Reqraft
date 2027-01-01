@@ -2,9 +2,22 @@ import type { PromptProfile } from "@/profiles/types.js";
 import { resolveModelCapabilities } from "@/models/capabilities.js";
 import { RequestCancelledError, RequestTimeoutError } from "./errors.js";
 import { assessDevelopment, assessFidelity, buildQualityAssessment } from "./fidelity.js";
-import { buildAutoDetectPrompt, buildPrompt } from "./prompt-builder.js";
+import {
+  buildAutoDetectPrompt,
+  buildCompactPrompt,
+  buildPrompt,
+  type BuiltPrompt,
+  type PromptVariant,
+} from "./prompt-builder.js";
+import { stripReasoning } from "./reasoning.js";
 import { REPROMPT_POLICY, resolveOutputTokenBudget } from "./reprompt-policy.js";
-import { parseResult, resolveDetectedProfileId, type ParsedResult } from "./result-parser.js";
+import { startResponseDeadline } from "./response-deadline.js";
+import {
+  parseResult,
+  resolveDetectedProfileId,
+  resultJsonSchema,
+  type ParsedResult,
+} from "./result-parser.js";
 import { previewRewritten } from "./stream-preview.js";
 import { DEFAULT_FIDELITY_MODE } from "./types.js";
 import type {
@@ -38,7 +51,17 @@ export interface EngineOptions {
   maxOutputTokens?: number;
   reasoningEffort?: "none" | "low" | "medium" | "high";
   fidelityMode?: FidelityMode;
+  /**
+   * How long the provider may stay silent: before its first token, then
+   * between two pieces of its answer (`core/response-deadline.ts`).
+   */
   timeoutMs?: number;
+  /**
+   * Which system prompt to send. Defaults to `compact` for a provider on the
+   * user's own hardware (`ProviderAdapter.local`), `full` otherwise; the
+   * benchmark sets it to compare both on the same model.
+   */
+  promptVariant?: PromptVariant;
   /** Caller-owned cancellation, combined with the timeout. */
   signal?: AbortSignal;
   /** Receives text as it arrives when streaming is enabled. */
@@ -76,6 +99,35 @@ function resolveResultProfile(
   };
 }
 
+function buildRequestPrompt(options: EngineOptions): BuiltPrompt {
+  const { profile } = options;
+  if (profile === "auto") {
+    return isCompact(options)
+      ? buildCompactPrompt({ ...options, profile })
+      : buildAutoDetectPrompt({
+          input: options.input,
+          level: options.level,
+          outputLanguage: options.outputLanguage,
+          includeChanges: options.includeChanges,
+        });
+  }
+  // A profile that develops an idea is its instructions: none can be left out.
+  return isCompact(options) && profile.purpose !== "develop"
+    ? buildCompactPrompt({ ...options, profile })
+    : buildPrompt({
+        input: options.input,
+        profile,
+        level: options.level,
+        outputLanguage: options.outputLanguage,
+        fallbackLanguage: options.fallbackLanguage,
+        includeChanges: options.includeChanges,
+      });
+}
+
+function isCompact({ promptVariant, provider }: EngineOptions): boolean {
+  return (promptVariant ?? (provider.local ? "compact" : "full")) === "compact";
+}
+
 /** Why a provider stops before the end of the text: a limit, a filter or a refusal. */
 const CUT_FINISH_REASONS: ReadonlySet<string | undefined> = new Set([
   "length",
@@ -99,7 +151,7 @@ const CUT_FINISH_REASONS: ReadonlySet<string | undefined> = new Set([
  * result is what the live preview had reached, and nothing if it was waiting.
  */
 function readAnswer(response: ProviderResponse): { parsed: ParsedResult; truncated: boolean } {
-  const text = assertNonEmptyResult(response.text);
+  const text = stripReasoning(assertNonEmptyResult(response.text));
   const parsed = parseResult(text);
   const whole = parsed.format === "structured";
   const truncated =
@@ -118,34 +170,18 @@ function readAnswer(response: ProviderResponse): { parsed: ParsedResult; truncat
   };
 }
 
-/** What a Node timer can count, 24 days. Past it, the timer fires at once. */
-const LONGEST_TIMER_MS = 2 ** 31 - 1;
-
 export async function rewrite(options: EngineOptions): Promise<RepromptResult> {
   const start = Date.now();
   // `auto` only ever picks among the profiles that rewrite.
   const purpose = options.profile === "auto" ? undefined : options.profile.purpose;
 
-  const { systemPrompt, userPrompt } =
-    options.profile === "auto"
-      ? buildAutoDetectPrompt({
-          input: options.input,
-          level: options.level,
-          outputLanguage: options.outputLanguage,
-          includeChanges: options.includeChanges,
-        })
-      : buildPrompt({
-          input: options.input,
-          profile: options.profile,
-          level: options.level,
-          outputLanguage: options.outputLanguage,
-          fallbackLanguage: options.fallbackLanguage,
-          includeChanges: options.includeChanges,
-        });
+  const { systemPrompt, userPrompt } = buildRequestPrompt(options);
 
   const timeoutMs = options.timeoutMs ?? REPROMPT_POLICY.runtime.defaultTimeoutMs;
-  const timeoutSignal = AbortSignal.timeout(Math.min(timeoutMs, LONGEST_TIMER_MS));
-  const signal = options.signal ? AbortSignal.any([timeoutSignal, options.signal]) : timeoutSignal;
+  const deadline = startResponseDeadline({ firstTokenMs: timeoutMs, idleMs: timeoutMs });
+  const signal = options.signal
+    ? AbortSignal.any([deadline.signal, options.signal])
+    : deadline.signal;
   const modelCapabilities = resolveModelCapabilities(options.provider.id, options.model);
   const providerRequest: ProviderRequest = {
     model: options.model,
@@ -157,14 +193,28 @@ export async function rewrite(options: EngineOptions): Promise<RepromptResult> {
       level: options.level,
       purpose,
       reasoningEffort: options.reasoningEffort,
-      modelReasons: modelCapabilities.reasoningEfforts.length > 0,
+      // A local thinking model may reason whatever it is asked: room is kept
+      // for it, or the reasoning alone would exhaust the answer's budget.
+      modelReasons:
+        options.provider.local === true || modelCapabilities.reasoningEfforts.length > 0,
       requestedMaxOutputTokens: options.maxOutputTokens,
       modelMaxOutputTokens: modelCapabilities.maxOutputTokens,
     }),
     stream: options.stream ?? false,
     reasoningEffort: options.reasoningEffort,
     signal,
-    onDelta: options.onDelta,
+    onDelta: (chunk) => {
+      deadline.touch();
+      options.onDelta?.(chunk);
+    },
+    onActivity: () => {
+      deadline.touch();
+    },
+    responseSchema: resultJsonSchema({
+      profile: options.profile === "auto",
+      changes: options.includeChanges,
+      develop: purpose === "develop",
+    }),
   };
 
   let response: ProviderResponse;
@@ -176,10 +226,12 @@ export async function rewrite(options: EngineOptions): Promise<RepromptResult> {
     if (options.signal?.aborted) {
       throw new RequestCancelledError();
     }
-    if (timeoutSignal.aborted) {
-      throw new RequestTimeoutError(timeoutMs);
+    if (deadline.expired !== undefined) {
+      throw new RequestTimeoutError(timeoutMs, deadline.expired);
     }
     throw error;
+  } finally {
+    deadline.dispose();
   }
   const { parsed, truncated } = readAnswer(response);
   const rewritten = assertNonEmptyResult(parsed.rewritten);

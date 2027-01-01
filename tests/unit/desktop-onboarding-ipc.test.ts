@@ -469,6 +469,25 @@ describe("onboarding:complete", () => {
     expect(saved[0]?.providers?.gateway).toEqual({ type, baseUrl, ...kept });
   });
 
+  it.each([
+    ["keeps the name given to an endpoint when its server is found again", "Home server"],
+    ["names an endpoint without a name after the server found", undefined],
+  ])("%s", async (_what, name) => {
+    const type = "openai-compatible" as const;
+    const baseUrl = "http://localhost:11434/v1";
+    const local = { type, baseUrl, ...(name === undefined ? {} : { name }) };
+    harness({ configFileExists: true, config: { ...DEFAULT_CONFIG, providers: { local } } });
+
+    await ipcMain.invoke(IPC_CHANNELS.onboardingComplete, {
+      ...request,
+      provider: type,
+      model: "qwen3:8b",
+      compatibleProvider: { id: "local", name: "Ollama", baseUrl },
+    });
+
+    expect(saved[0]?.providers?.local?.name).toBe(name ?? "Ollama");
+  });
+
   it("preserves settings the wizard never asks about", async () => {
     // Onboarding is not a reset: someone who already tuned the timeout keeps
     // it. This is why the shared builder takes the existing configuration.

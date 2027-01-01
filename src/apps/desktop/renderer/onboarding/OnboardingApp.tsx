@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useLocale, useT, useWindowTitle, type Translate } from "../shared/i18n.js";
 import { Button } from "../shared/Button.js";
 import { Select, type SelectOption } from "../shared/Select.js";
@@ -9,6 +9,18 @@ import { useNewestValue } from "../shared/useNewestValue.js";
 import { useProfiles } from "../shared/useProfiles.js";
 import { WindowTitleBar } from "../shared/WindowTitleBar.js";
 import { shouldShowWelcomeTour, WelcomeTour } from "./WelcomeTour.js";
+import { LocalModelAdviceNote, LocalServerField } from "./LocalServerField.js";
+import {
+  completeMessage,
+  endpointName,
+  localEndpointView,
+  modelChoices,
+  proposedModel,
+  proposeLocalSetup,
+  searchAgain,
+  serverAt,
+  type LocalDetection,
+} from "./local-servers.js";
 import { OnboardingReady } from "./OnboardingReady.js";
 import {
   isEndpointAddress,
@@ -45,6 +57,8 @@ interface OnboardingForm {
 }
 
 const COMPATIBLE_PROVIDER_ID = "openai-compatible";
+/** Where a compatible endpoint starts: Ollama, the local server most people have. */
+const DEFAULT_LOCAL_BASE_URL = "http://localhost:11434/v1";
 
 /** Les niveaux passent par une clé : leur libellé dépend de la langue. */
 const LEVEL_KEYS: Record<(typeof REPROMPT_LEVEL_IDS)[number], string> = {
@@ -210,10 +224,38 @@ export function OnboardingApp(): React.JSX.Element {
           level: suggested.level,
           compatibleId: "local",
           compatibleName: "",
-          compatibleBaseUrl: "http://localhost:11434/v1",
+          compatibleBaseUrl: DEFAULT_LOCAL_BASE_URL,
         },
     );
   }, [suggested]);
+
+  // Ollama and LM Studio, looked for once the compatible provider is chosen.
+  const [detection, setDetection] = useState<LocalDetection>({ status: "idle" });
+
+  const searchLocalServers = useCallback(() => {
+    setDetection(searchAgain);
+    void (async () => {
+      let result: LocalDetection;
+      try {
+        result = { status: "done", response: await window.reqraft.detectLocalServers() };
+      } catch {
+        result = { status: "failed" };
+      }
+      setDetection(result);
+      // Applied to the form as it is when the answer lands, not as it was
+      // when the search started: someone may have typed in between.
+      setForm((current) =>
+        current?.provider === COMPATIBLE_PROVIDER_ID
+          ? { ...current, ...proposeLocalSetup(current, result, DEFAULT_LOCAL_BASE_URL) }
+          : current,
+      );
+    })();
+  }, []);
+
+  const compatibleChosen = form?.provider === COMPATIBLE_PROVIDER_ID;
+  useEffect(() => {
+    if (compatibleChosen && detection.status === "idle") searchLocalServers();
+  }, [compatibleChosen, detection.status, searchLocalServers]);
 
   if (!state || !form) {
     // The error branch matters as much as the spinner: an indefinite "loading"
@@ -282,9 +324,37 @@ export function OnboardingApp(): React.JSX.Element {
     // The model must follow the provider: keeping the previous one would send
     // an Anthropic identifier to OpenAI and fail on the first run.
     const recommended = next.models.find((model) => model.recommended) ?? next.models[0];
-    update({ provider: next.id, model: recommended?.id ?? "" });
+    const patch = { provider: next.id, model: recommended?.id ?? "" };
+    // Back to the compatible provider after a search: what it found still holds.
+    update(
+      next.id === COMPATIBLE_PROVIDER_ID
+        ? {
+            ...patch,
+            ...proposeLocalSetup({ ...form, ...patch }, detection, DEFAULT_LOCAL_BASE_URL),
+          }
+        : patch,
+    );
     setNotice(null);
   };
+
+  const local = localEndpointView(detection, compatibleChosen ? form.compatibleBaseUrl : undefined);
+
+  const onPickServer = (baseUrl: string): void => {
+    update({
+      compatibleBaseUrl: baseUrl,
+      model: proposedModel(serverAt(detection, baseUrl), local.recommendedModel, form.model),
+    });
+  };
+
+  const modelOptions = modelChoices(
+    provider?.models ?? [],
+    local.server,
+    local.recommendedModel,
+  ).map((model) => ({
+    value: model.id,
+    label: `${model.name}${model.recommended ? t("common.recommendedSuffix") : ""}`,
+  }));
+  const savedName = endpointName(local.server, form.compatibleName);
 
   const profileOptions: SelectOption[] = groupProfiles(profiles).flatMap((group) =>
     group.entries.map((entry) => ({
@@ -332,7 +402,7 @@ export function OnboardingApp(): React.JSX.Element {
           ? {
               compatibleProvider: {
                 id: form.compatibleId.trim(),
-                ...(form.compatibleName.trim() ? { name: form.compatibleName.trim() } : {}),
+                ...(savedName === undefined ? {} : { name: savedName }),
                 baseUrl: form.compatibleBaseUrl.trim(),
               },
             }
@@ -363,7 +433,7 @@ export function OnboardingApp(): React.JSX.Element {
     return (
       <main className="onboarding">
         {titleBar}
-        <OnboardingReady />
+        <OnboardingReady local={local} />
       </main>
     );
   }
@@ -435,6 +505,31 @@ export function OnboardingApp(): React.JSX.Element {
 
           {form.provider === COMPATIBLE_PROVIDER_ID && (
             <>
+              <LocalServerField
+                detection={detection}
+                baseUrl={form.compatibleBaseUrl}
+                onPick={onPickServer}
+                onSearch={searchLocalServers}
+              />
+              {/* Right under the server it is about: further down, below the
+                  model, it fell under the fold of the 600px window. */}
+              {local.note && <LocalModelAdviceNote {...local.note} />}
+              {local.server === undefined && (
+                <label className="onboarding-field">
+                  <span className="onboarding-label">
+                    <span className="onboarding-label-title">{t("onboarding.baseUrl")}</span>
+                    <span className="onboarding-label-detail">{t("onboarding.baseUrlDetail")}</span>
+                  </span>
+                  <input
+                    className="settings-input mono"
+                    value={form.compatibleBaseUrl}
+                    placeholder={DEFAULT_LOCAL_BASE_URL}
+                    onChange={(event) => {
+                      update({ compatibleBaseUrl: event.target.value });
+                    }}
+                  />
+                </label>
+              )}
               <label className="onboarding-field">
                 <span className="onboarding-label">
                   <span className="onboarding-label-title">{t("onboarding.internalId")}</span>
@@ -447,19 +542,6 @@ export function OnboardingApp(): React.JSX.Element {
                   value={form.compatibleId}
                   onChange={(event) => {
                     update({ compatibleId: event.target.value });
-                  }}
-                />
-              </label>
-              <label className="onboarding-field">
-                <span className="onboarding-label">
-                  <span className="onboarding-label-title">{t("onboarding.baseUrl")}</span>
-                  <span className="onboarding-label-detail">{t("onboarding.baseUrlDetail")}</span>
-                </span>
-                <input
-                  className="settings-input mono"
-                  value={form.compatibleBaseUrl}
-                  onChange={(event) => {
-                    update({ compatibleBaseUrl: event.target.value });
                   }}
                 />
               </label>
@@ -524,16 +606,13 @@ export function OnboardingApp(): React.JSX.Element {
               <span className="onboarding-label-title">{t("onboarding.model")}</span>
               <span className="onboarding-label-detail">{t("onboarding.modelDetail")}</span>
             </span>
-            {provider && provider.models.length > 0 ? (
+            {modelOptions.length > 0 ? (
               <Select
                 ariaLabelledBy="onboarding-model-label"
                 value={form.model}
                 options={[
-                  ...provider.models.map((model) => ({
-                    value: model.id,
-                    label: `${model.name}${model.recommended ? t("common.recommendedSuffix") : ""}`,
-                  })),
-                  ...(provider.models.every((model) => model.id !== form.model)
+                  ...modelOptions,
+                  ...(modelOptions.every((choice) => choice.value !== form.model)
                     ? [{ value: form.model, label: form.model }]
                     : []),
                 ]}
@@ -617,7 +696,7 @@ export function OnboardingApp(): React.JSX.Element {
       */}
       <footer className="onboarding-footer">
         <div className="onboarding-footer-inner">
-          <span className="onboarding-hint">{problem ?? t("onboarding.ready")}</span>
+          <span className="onboarding-hint">{problem ?? t(completeMessage(local))}</span>
           <Button
             disabled={problem !== undefined || busy !== null}
             onClick={() => {

@@ -14,15 +14,18 @@ export class ProviderError extends ReqraftError {
       provider?: string;
       errorCode?: ReqraftErrorCode;
       model?: string;
+      /** The local server that lacks the model, whose own command installs it. */
+      server?: string;
       reason?: string;
     } = {},
   ) {
-    const { httpStatus, model, reason } = options;
+    const { httpStatus, model, server, reason } = options;
     super(options.errorCode ?? providerErrorCode(httpStatus), code, {
       params: {
         ...(options.provider ? { provider: options.provider } : {}),
         ...(httpStatus === undefined ? {} : { httpStatus }),
         ...(model === undefined ? {} : { model }),
+        ...(server === undefined ? {} : { server }),
         ...(reason === undefined ? {} : { reason }),
       },
       cause,
@@ -200,6 +203,17 @@ export interface RefusedRequest {
   model?: string;
   /** The person typed the address: a page that is not there may be its mistake. */
   isCustomAddress?: boolean;
+  /** The server on the person's own hardware that the address points to. */
+  localServer?: string;
+}
+
+/** What Ollama alone says of a model it does not have, whatever its port. */
+const OLLAMA_PULL = /\bpull(?:ing)?\b/i;
+
+/** The local server that lacks the model, when the person's own address leads to one. */
+function serverWithoutModel(text: string, request: RefusedRequest): string | undefined {
+  if (request.isCustomAddress !== true) return undefined;
+  return OLLAMA_PULL.test(text) ? "ollama" : request.localServer;
 }
 
 /**
@@ -352,7 +366,9 @@ function refusalError(
       httpStatus: status,
       provider,
       errorCode,
-      ...(errorCode === "provider.model_unknown" ? { model: request.model } : {}),
+      ...(errorCode === "provider.model_unknown"
+        ? { model: request.model, server: serverWithoutModel(text, request) }
+        : {}),
       ...(lacksPermission(error) ? { reason: "missing-permission" } : {}),
     },
   );

@@ -47,6 +47,7 @@ import {
   shownKeyVariable,
 } from "@/providers/endpoint-rules.js";
 import { createProvider } from "@/providers/registry.js";
+import type { DetectedLocalServer } from "@/providers/local-servers.js";
 import type { ProviderAdapter, ProviderHealth } from "@/core/types.js";
 import { REPROMPT_POLICY } from "@/core/reprompt-policy.js";
 import { IPC_CHANNELS } from "@/apps/desktop/shared/ipc-channels.js";
@@ -74,7 +75,6 @@ import {
   ModelsListRequestSchema,
   OnboardingCompleteRequestSchema,
   OpenPermissionSettingsRequestSchema,
-  MODEL_CATALOG_LIMIT,
   ProviderDeleteRequestSchema,
   ProviderSaveRequestSchema,
   ProviderTestRequestSchema,
@@ -90,7 +90,6 @@ import {
   type ProfileCatalogResponse,
   type ProfileDetail,
   type CapsuleOpenedPayload,
-  type ModelCatalogEntry,
   type ModelsListRequest,
   type ModelsListResponse,
   type OnboardingStateResponse,
@@ -112,6 +111,8 @@ import { registerSettingsDraftHandlers } from "./ipc-settings-drafts.js";
 import { listProviderStatuses, modelsForProvider } from "./provider-statuses.js";
 import { buildDoctorReport, formatDoctorReport } from "./doctor.js";
 import { failuresAsSentences, rendererFailure } from "./ipc-failures.js";
+import { registerLocalServersHandler } from "./local-servers.js";
+import { sanitizeModelCatalog } from "./model-catalog.js";
 import type { CaptureService } from "./capture-service.js";
 import { writeClipboard, type WritableClipboard } from "./clipboard-write.js";
 import type { PasteHooks } from "./paste.js";
@@ -314,6 +315,13 @@ export interface DesktopIpcDependencies extends PasteHooks, AppWindowIpcDependen
     env: NodeJS.ProcessEnv,
     config?: Config,
   ) => ProviderAdapter;
+  /**
+   * Looks for Ollama and LM Studio on their default ports. Injected so a test
+   * can describe a machine with or without them, never the one it runs on.
+   */
+  detectLocalServers?: () => Promise<DetectedLocalServer[]>;
+  /** The machine's memory, which decides the local model recommended. */
+  totalMemoryBytes?: () => number;
 }
 
 const EMPTY_SHORTCUT_STATE: ShortcutStateInfo = {
@@ -442,6 +450,8 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
 
     const { after: config } = await change((current) => {
       const existing = configExists() ? current : undefined;
+      const endpoint = request.compatibleProvider;
+      const kept = endpoint && settingsNotShown(current, endpoint);
       // Built by the shared domain, so the file the desktop writes is the file
       // `rp init` would have written — one configuration, two front ends.
       const chosen = createInitConfig({
@@ -453,9 +463,11 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
         copyAfterGeneration: existing?.copyAfterGeneration ?? DEFAULT_CONFIG.copyAfterGeneration,
         stream: existing?.stream ?? DEFAULT_CONFIG.stream,
         timeoutMs: existing?.timeoutMs ?? DEFAULT_CONFIG.timeoutMs,
-        compatibleProvider: request.compatibleProvider && {
-          ...settingsNotShown(current, request.compatibleProvider),
-          ...request.compatibleProvider,
+        // The name asked for is the one of the server found, never typed.
+        compatibleProvider: endpoint && {
+          ...kept,
+          ...endpoint,
+          name: kept?.name ?? endpoint.name,
         },
         existing,
       });
@@ -472,6 +484,8 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
     }
     return { config: sanitizeConfigForRenderer(config), state };
   });
+
+  registerLocalServersHandler(dependencies);
 
   registerDoctorHandlers(dependencies, launchKeys);
 
@@ -1122,77 +1136,6 @@ async function runValidation(
     // wording for a check that did not conclude.
     return { id, outcome: "error" };
   }
-}
-
-/**
- * Names a model identifier may take before it is allowed across the bridge.
- *
- * A catalogue is remote data. Whatever an endpoint returns lands in a `<select>`
- * and, once chosen, in the user's configuration file — so what crosses has to
- * look like an identifier, not like a sentence, a URL or a newline. Anything
- * that does not is dropped rather than repaired: a model whose id we had to fix
- * is a model the provider would not have accepted back.
- */
-const MODEL_ID_PATTERN = /^[A-Za-z0-9][\w./:@-]{0,127}$/;
-
-/** Longest display name kept. Past this it is prose, not a name. */
-const MODEL_NAME_MAX_LENGTH = 80;
-
-/**
- * A catalogue, reduced to what may be shown.
- *
- * Exported for its own test: every rule here exists because the input is
- * written by a remote endpoint. Ids that do not look like identifiers go, ids
- * repeated go — a provider listing the same model twice would otherwise give
- * React two options with the same key — and the list is capped, with
- * `truncated` saying so instead of the tail disappearing in silence.
- */
-export function sanitizeModelCatalog(models: unknown): {
-  models: ModelCatalogEntry[];
-  truncated: boolean;
-} {
-  if (!Array.isArray(models)) {
-    return { models: [], truncated: false };
-  }
-
-  const sanitized: ModelCatalogEntry[] = [];
-  const seen = new Set<string>();
-  let truncated = false;
-
-  for (const model of models) {
-    const candidate = modelCatalogCandidate(model);
-    if (candidate !== undefined && !seen.has(candidate.id)) {
-      seen.add(candidate.id);
-      if (sanitized.length >= MODEL_CATALOG_LIMIT) {
-        // Known to exist, deliberately not carried: the answer says the list
-        // was cut rather than pretending this was all of it.
-        truncated = true;
-      } else {
-        sanitized.push(candidate);
-      }
-    }
-  }
-
-  return { models: sanitized, truncated };
-}
-
-function modelCatalogCandidate(value: unknown): ModelCatalogEntry | undefined {
-  if (typeof value !== "object" || value === null) return undefined;
-  const record = value as Record<string, unknown>;
-  const id = typeof record.id === "string" ? record.id.trim() : "";
-  return MODEL_ID_PATTERN.test(id) ? { id, name: cleanModelName(record.name, id) } : undefined;
-}
-
-/** A display name flattened to one line, or the id when nothing is left. */
-function cleanModelName(name: unknown, fallback: string): string {
-  if (typeof name !== "string") return fallback;
-  const flattened = name
-    .replace(/[\p{Cc}\p{Cf}]/gu, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, MODEL_NAME_MAX_LENGTH)
-    .trim();
-  return flattened === "" ? fallback : flattened;
 }
 
 /**

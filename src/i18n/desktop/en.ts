@@ -391,6 +391,24 @@ export const DESKTOP_EN = {
   "onboarding.model": "Model",
   "onboarding.modelDetail": "What the provider will run.",
   "onboarding.modelPlaceholder": "model identifier",
+  "onboarding.localServer": "Local server",
+  "onboarding.localSearching": "Looking for Ollama and LM Studio on this computer…",
+  "onboarding.localFoundAt": "Found at {baseUrl}.",
+  "onboarding.localOtherAddress": "Or another server's address, below.",
+  "onboarding.localNone": "Neither Ollama nor LM Studio is answering on this computer.",
+  "onboarding.localOther": "Another address",
+  "onboarding.localSearchAgain": "Search again",
+  "onboarding.localSearchingShort": "Searching…",
+  "onboarding.localModelsNone": "no model",
+  "onboarding.localModelsOne": "1 model",
+  "onboarding.localModelsMany": "{count} models",
+  "onboarding.localNoModelLead": "{server} has no chat model installed.",
+  "onboarding.localInstallLead":
+    "Install Ollama from ollama.com, or start it if it is already installed.",
+  "onboarding.localRecommendation":
+    "For this computer ({memoryGb} GB of memory), Reqraft recommends {model}, a {size} GB download.",
+  "onboarding.localPullIn": "In a terminal:",
+  "onboarding.localSearchIn": "In LM Studio, search for “{searchTerm}”, download it, then load it.",
   "onboarding.defaultProfile": "Default profile",
   "onboarding.defaultProfileDetail": "The style applied when you do not pick another one.",
   "onboarding.level": "Rewriting level",
@@ -407,6 +425,7 @@ export const DESKTOP_EN = {
   "onboarding.keyRequired":
     "Save an API key for {provider}: without it the application cannot send anything.",
   "onboarding.ready": "Everything is ready: you can finish.",
+  "onboarding.modelMissingHint": "You can finish, then install the model.",
   "main.trayCaptureHint": "Rewrite a selection: {shortcut}",
   "onboarding.getKey": "Get a key from {provider}",
   "onboarding.keyCost":
@@ -415,6 +434,9 @@ export const DESKTOP_EN = {
     "A model running on this computer (Ollama, LM Studio), which needs no key, or any OpenAI-compatible service.",
   "onboarding.readyTitle": "Reqraft is ready",
   "onboarding.readyLede": "It runs in the background. Here is how to call it from any app.",
+  "onboarding.modelMissingTitle": "Next step: install the model",
+  "onboarding.modelMissingLede":
+    "Once the model is installed, here is how to call Reqraft from any app.",
   "onboarding.readyCapture": "Rewrite a selection",
   "onboarding.readyCaptureDetail":
     "Select text in any app, then press this shortcut. ⏎ replaces the text with its rewrite.",
@@ -608,6 +630,10 @@ export const DESKTOP_EN = {
   "main.outputLimitRefusedAction":
     "Enter a lower one in Settings\u00a0›\u00a0Settings, under “Maximum output tokens”.",
   "main.requestRejectedAction": "Try another model, chosen in Settings\u00a0›\u00a0Models.",
+  "main.modelNotPulledAction":
+    "Download it with “ollama pull {model}”, or pick an installed model in Settings\u00a0›\u00a0Models.",
+  "main.localModelSilentAction":
+    "A local model may still be loading: try again in a moment. If it keeps happening, raise “Response timeout” in Settings\u00a0›\u00a0Settings.",
   "main.invalidConfigMessage": "Reqraft cannot read its settings file.",
   "main.invalidConfigDetail":
     "{path}\n\nIt may have been edited by hand, or written by a newer version of rp. “Start over” sets it aside under another name, then opens the setup as on a first launch.",

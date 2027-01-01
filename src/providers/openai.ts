@@ -90,12 +90,7 @@ export class OpenAIProvider implements ProviderAdapter {
     }
 
     if (request.stream && response.body) {
-      return await consumeChatCompletionStream(
-        response.body,
-        this.name,
-        request.model,
-        request.onDelta,
-      );
+      return await consumeChatCompletionStream(response.body, this.name, request.model, request);
     }
 
     const text = await readBody(this.name, response);

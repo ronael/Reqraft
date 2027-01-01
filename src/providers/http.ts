@@ -1,3 +1,4 @@
+import { RequestTimeoutError } from "@/core/errors.js";
 import { networkError, requestFailedError } from "./errors.js";
 
 /**
@@ -11,19 +12,23 @@ const NO_SILENCE_LIMIT = { timeout: false };
  * the answer. A connection can be lost at any of them, and the person has the
  * same thing to check each time.
  *
- * A cancellation keeps its own error. So does the time limit of a generation:
- * the engine looks at its signal, not at what was thrown.
+ * A cancellation keeps its own error. A time limit that passes says so: a model
+ * still loading on a local server is not a server that cannot be reached. The
+ * caller that set the limit is the one that knows how long it was.
  */
 export async function overNetwork<T>(providerName: string, step: () => Promise<T>): Promise<T> {
   try {
     return await step();
   } catch (error) {
-    if (isAbortError(error)) {
-      throw error;
-    }
-
+    if (isStoppedBy("AbortError", error)) throw error;
+    if (isStoppedBy("TimeoutError", error)) throw new RequestTimeoutError(undefined);
     throw networkError(providerName, error);
   }
+}
+
+/** Whether the request's own signal stopped it: a person, or `AbortSignal.timeout`. */
+function isStoppedBy(name: "AbortError" | "TimeoutError", error: unknown): boolean {
+  return error instanceof DOMException && error.name === name;
 }
 
 export function providerFetch(
@@ -84,8 +89,4 @@ export function parseModelList(providerName: string, text: string): ListedModel[
     throw requestFailedError(providerName);
   }
   return data;
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof DOMException && error.name === "AbortError";
 }

@@ -23,6 +23,8 @@ export const DESKTOP_PROVIDER_ADVICE: ProviderAdvice = {
   modelUnknown: () => t("main.modelUnknownAction"),
   outputLimitRefused: () => t("main.outputLimitRefusedAction"),
   requestRejected: () => t("main.requestRejectedAction"),
+  modelNotPulled: (model) => t("main.modelNotPulledAction", { model }),
+  localModelSilent: () => t("main.localModelSilentAction"),
 };
 
 /** The tab each of these advices names, in the same order. */
@@ -38,6 +40,8 @@ const ADVICE_TAB: Readonly<
   modelUnknown: "models",
   outputLimitRefused: "preferences",
   requestRejected: "models",
+  modelNotPulled: "models",
+  localModelSilent: "preferences",
 };
 
 /**
@@ -90,6 +94,14 @@ export function describeDesktopRunError(
     requestRejected: () => {
       picked.tab = ADVICE_TAB.requestRejected;
       return DESKTOP_PROVIDER_ADVICE.requestRejected();
+    },
+    modelNotPulled: (model) => {
+      picked.tab = ADVICE_TAB.modelNotPulled;
+      return DESKTOP_PROVIDER_ADVICE.modelNotPulled(model);
+    },
+    localModelSilent: () => {
+      picked.tab = ADVICE_TAB.localModelSilent;
+      return DESKTOP_PROVIDER_ADVICE.localModelSilent();
     },
   };
   const described = describeUiError(error, provider, translator, recording);

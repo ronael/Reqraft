@@ -39,9 +39,13 @@ interface SetupOptions {
   reset?: boolean;
   shell?: string;
   t?: Translator;
+  /** The machine's memory; 8 GB unless a test says otherwise. */
+  totalMemoryBytes?: number;
   /** The last step, `rp agents`, which asks in a terminal of its own. */
   agentsStep?: (t: Translator) => Promise<void>;
 }
+
+export const GIB = 1024 ** 3;
 
 export const ENTER = "";
 export const YES = "o";
@@ -135,6 +139,7 @@ export function startSetup(answers: readonly Answer[], options: SetupOptions = {
       env: options.env ?? {},
       shell: options.shell,
       reset: options.reset,
+      totalMemoryBytes: options.totalMemoryBytes ?? 8 * GIB,
       // Never the real one: it would look for the agents of this computer.
       agentsStep: options.agentsStep ?? (() => Promise.resolve()),
     },
@@ -168,6 +173,23 @@ export async function readSavedConfig(): Promise<Record<string, unknown>> {
 export async function writeExistingConfig(content: string): Promise<void> {
   await mkdir(path.dirname(configPath()), { recursive: true });
   await writeFile(configPath(), content, "utf8");
+}
+
+export function chatCompletion(content: string): Response {
+  return new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content } }] }), {
+    status: 200,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+export function requestBody(init: RequestInit | undefined): unknown {
+  return typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : undefined;
+}
+
+/** The address a mocked `fetch` was called with, whatever form it took. */
+export function urlOf(input: Parameters<typeof fetch>[0]): string {
+  if (typeof input === "string") return input;
+  return input instanceof URL ? input.href : input.url;
 }
 
 /** A configuration directory of its own for each test, and no network. */

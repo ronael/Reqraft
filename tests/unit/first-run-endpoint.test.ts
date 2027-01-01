@@ -126,20 +126,6 @@ describe("rp init, OpenAI-compatible endpoints", () => {
     });
   });
 
-  it("proposes a local model id rather than the Anthropic default for a new local server", async () => {
-    const session = await runSetup([
-      pick("Serveur local compatible OpenAI"),
-      ...Array<Answer>(5).fill(ENTER), // id, name, base URL, key variable, headers
-      ENTER, // model, as proposed
-      ...KEEP_PREFERENCES,
-      SAVE,
-      NO,
-    ]);
-
-    expect(session.prompts).toContain("Identifiant du modèle (local-model) : ");
-    expect((await readSavedConfig()).defaultModel).toBe("local-model");
-  });
-
   it("asks a hosted endpoint for its model rather than proposing one of another provider", async () => {
     const session = await runSetup([
       pick("OpenAI Compatible"),

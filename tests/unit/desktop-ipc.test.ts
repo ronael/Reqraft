@@ -83,6 +83,7 @@ describe("contrat IPC desktop (DESKTOP.md §8.1)", () => {
       loginItemSet: "login-item:set",
       loginItemOpenSystemSettings: "login-item:open-system-settings",
       capsuleOpenInput: "capsule:open-input",
+      localServersDetect: "local-servers:detect",
       runDelta: "run:delta",
       runDone: "run:done",
       runError: "run:error",
@@ -93,7 +94,7 @@ describe("contrat IPC desktop (DESKTOP.md §8.1)", () => {
       replaceNotice: "replace:notice",
       localeChanged: "locale:changed",
     });
-    expect(REQUEST_CHANNELS).toHaveLength(56);
+    expect(REQUEST_CHANNELS).toHaveLength(57);
     expect(PUSH_CHANNELS).toHaveLength(9);
   });
 

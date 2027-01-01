@@ -390,6 +390,25 @@ export const DESKTOP_FR = {
   "onboarding.model": "Modèle",
   "onboarding.modelDetail": "Ce que le fournisseur exécutera.",
   "onboarding.modelPlaceholder": "identifiant du modèle",
+  "onboarding.localServer": "Serveur local",
+  "onboarding.localSearching": "Recherche d'Ollama et de LM Studio sur cet ordinateur…",
+  "onboarding.localFoundAt": "Détecté sur {baseUrl}.",
+  "onboarding.localOtherAddress": "Ou l'adresse d'un autre serveur, ci-dessous.",
+  "onboarding.localNone": "Ni Ollama ni LM Studio ne répondent sur cet ordinateur.",
+  "onboarding.localOther": "Autre adresse",
+  "onboarding.localSearchAgain": "Rechercher à nouveau",
+  "onboarding.localSearchingShort": "Recherche…",
+  "onboarding.localModelsNone": "aucun modèle",
+  "onboarding.localModelsOne": "1 modèle",
+  "onboarding.localModelsMany": "{count} modèles",
+  "onboarding.localNoModelLead": "{server} n'a aucun modèle de conversation installé.",
+  "onboarding.localInstallLead":
+    "Installez Ollama depuis ollama.com, ou lancez-le s'il l'est déjà.",
+  "onboarding.localRecommendation":
+    "Pour cet ordinateur ({memoryGb} Go de mémoire), Reqraft recommande {model}, {size} Go à télécharger.",
+  "onboarding.localPullIn": "Dans un terminal :",
+  "onboarding.localSearchIn":
+    "Dans LM Studio, cherchez « {searchTerm} », téléchargez-le puis chargez-le.",
   "onboarding.defaultProfile": "Profil par défaut",
   "onboarding.defaultProfileDetail": "Le style appliqué quand vous n'en choisissez pas un autre.",
   "onboarding.level": "Niveau de réécriture",
@@ -406,6 +425,7 @@ export const DESKTOP_FR = {
   "onboarding.keyRequired":
     "Enregistrez une clé API pour {provider} : sans elle, l'application ne peut rien envoyer.",
   "onboarding.ready": "Tout est prêt : vous pouvez terminer.",
+  "onboarding.modelMissingHint": "Vous pouvez terminer, puis installer le modèle.",
   "main.trayCaptureHint": "Reformuler une sélection : {shortcut}",
   "onboarding.getKey": "Obtenir une clé chez {provider}",
   "onboarding.keyCost":
@@ -415,6 +435,9 @@ export const DESKTOP_FR = {
   "onboarding.readyTitle": "Reqraft est prêt",
   "onboarding.readyLede":
     "Il tourne en arrière-plan. Voici comment l'appeler depuis n'importe quelle application.",
+  "onboarding.modelMissingTitle": "Prochaine étape : installer le modèle",
+  "onboarding.modelMissingLede":
+    "Une fois le modèle installé, voici comment appeler Reqraft depuis n'importe quelle application.",
   "onboarding.readyCapture": "Reformuler une sélection",
   "onboarding.readyCaptureDetail":
     "Sélectionnez un texte dans n'importe quelle application, puis appuyez sur ce raccourci. ⏎ remplace le texte par sa reformulation.",
@@ -612,6 +635,10 @@ export const DESKTOP_FR = {
     "En indiquer une plus basse dans Réglages\u00a0›\u00a0Réglages, à «\u00a0Tokens de sortie maximum\u00a0».",
   "main.requestRejectedAction":
     "Essayer un autre modèle, à choisir dans Réglages\u00a0›\u00a0Modèles.",
+  "main.modelNotPulledAction":
+    "Le télécharger avec « ollama pull {model} », ou choisir un modèle installé dans Réglages\u00a0›\u00a0Modèles.",
+  "main.localModelSilentAction":
+    "Un modèle local se charge peut-être encore : réessayer dans un instant. Si cela se répète, augmenter le « Délai de réponse » dans Réglages\u00a0›\u00a0Réglages.",
   "main.invalidConfigMessage": "Reqraft ne peut pas lire son fichier de réglages.",
   "main.invalidConfigDetail":
     "{path}\n\nIl a peut-être été modifié à la main, ou écrit par une version plus récente de rp. « Recommencer » le met de côté sous un autre nom, puis ouvre la configuration comme au premier lancement.",

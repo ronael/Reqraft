@@ -119,8 +119,8 @@ describe("an answer given up while it arrives", () => {
     await expect(run(undefined, 20, provider, stream)).rejects.toBeInstanceOf(RequestTimeoutError);
   });
 
-  // These two run without the engine. Nobody can cancel them, and their time
-  // limit already reads as an unreachable provider when no answer has begun.
+  // These two run without the engine, under a time limit of their caller's. The
+  // provider was reached: it is slow, not absent.
   it.each([
     { check: "the model list", start: (signal: AbortSignal) => provider.listModels(signal) },
     {
@@ -136,12 +136,12 @@ describe("an answer given up while it arrives", () => {
           signal,
         }),
     },
-  ])("makes $check report an unreachable provider", async ({ start }) => {
+  ])("makes $check run out of time", async ({ start }) => {
     vi.stubGlobal("fetch", answerThatHangs());
 
     await expect(start(AbortSignal.timeout(20))).rejects.toMatchObject({
-      errorCode: "provider.request_failed",
-      params: { provider: "Ollama" },
+      errorCode: "request.timeout",
+      exitCode: 4,
     });
   });
 });

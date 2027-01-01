@@ -55,6 +55,10 @@ export interface ProviderAdvice {
   outputLimitRefused(): string;
   /** Any other refusal: the model or the configuration. */
   requestRejected(): string;
+  /** Ollama does not have the model: pull it, or pick an installed one. */
+  modelNotPulled(model: string): string;
+  /** A local model never started answering: wait, or raise the timeout. */
+  localModelSilent(): string;
   /**
    * The person's own configuration file is refused, because of these keys if
    * any. A window has nothing to add: its own dialog offers to start over.
@@ -84,6 +88,8 @@ function terminalAdvice(t: Translator): ProviderAdvice {
     },
     outputLimitRefused: () => t("error.outputLimitRefused.action"),
     requestRejected: () => t("error.rejected.action"),
+    modelNotPulled: (model) => t("error.modelNotPulled.action", { model }),
+    localModelSilent: () => t("error.request.timeoutLocalAction"),
     configInvalid: (keys) => {
       const key = configKeys().find((known) => keys.length === 1 && known === keys[0]);
       return key === undefined ? t("error.config.correct") : t("error.config.setAgain", { key });
@@ -111,8 +117,13 @@ type ErrorMessageResolver = (error: ReqraftError, providerName: string, t: Trans
 
 const ERROR_MESSAGE_RESOLVERS: Partial<Record<ReqraftErrorCode, ErrorMessageResolver>> = {
   "request.cancelled": (_error, _provider, t) => t("error.request.cancelled"),
-  "request.timeout": (error, _provider, t) =>
-    t("error.request.timeout", { timeoutMs: Number(error.params?.timeoutMs ?? 0) }),
+  "request.timeout": ({ params }, _provider, t) => {
+    const timeoutMs = params?.timeoutMs;
+    if (typeof timeoutMs !== "number") return t("error.request.timeoutUnknown");
+    return params?.phase === "idle"
+      ? t("error.request.stalled", { timeoutMs })
+      : t("error.request.timeout", { timeoutMs });
+  },
   "result.empty": (_error, _provider, t) => t("error.result.empty"),
   "clipboard.read_failed": (_error, _provider, t) => t("error.clipboard.read"),
   "clipboard.write_failed": (_error, _provider, t) => t("error.clipboard.write"),
@@ -316,11 +327,24 @@ function describeReqraftError(
   if (missingTarget !== undefined) return missingTarget;
   const message = ERROR_MESSAGE_RESOLVERS[error.errorCode]?.(error, providerName, t);
   const described = createBasicError(message ?? t("error.internal.unexpected"), t);
-  const nextAction = nextActionFor(error, advice);
+  const nextAction = nextActionFor(error, provider, advice);
   return nextAction === undefined ? described : { ...described, nextAction };
 }
 
-function nextActionFor(error: ReqraftError, advice: ProviderAdvice): string | undefined {
+function nextActionFor(
+  error: ReqraftError,
+  provider: string,
+  advice: ProviderAdvice,
+): string | undefined {
+  // A model loading on a local server is what a compatible endpoint that
+  // never started answering most often means; elsewhere it is the network.
+  if (
+    error.errorCode === "request.timeout" &&
+    error.params?.phase !== "idle" &&
+    provider === OPENAI_COMPATIBLE_PROVIDER_ID
+  ) {
+    return advice.localModelSilent();
+  }
   if (error.errorCode === "profile.unknown") return advice.notInList?.("profiles");
   if (error.errorCode === "provider.unsupported") return advice.notInList?.("providers");
   // A project's file and a profile's raise the same error, and neither
@@ -341,10 +365,16 @@ function describeMissingTarget(
   if (!(error instanceof ReqraftError)) return undefined;
   if (error.errorCode === "provider.model_unknown") {
     const model = String(error.params?.model ?? "");
+    const server = error.params?.server;
     return {
       title: t("error.modelUnknown.title"),
-      message: t("error.modelUnknown.message", { provider: providerName, model }),
-      nextAction: advice.modelUnknown(provider),
+      message:
+        server === undefined
+          ? t("error.modelUnknown.message", { provider: providerName, model })
+          : t("error.modelNotInstalled.message", { provider: providerName, model }),
+      // Ollama installs a model with one command; elsewhere, one of its own is picked.
+      nextAction:
+        server === "ollama" ? advice.modelNotPulled(model) : advice.modelUnknown(provider),
     };
   }
   if (error.errorCode === "provider.endpoint_not_found") {

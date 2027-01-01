@@ -9,6 +9,7 @@ import { assertNotFailed, consumeChatCompletionStream } from "./openai-stream.js
 import { isEndpointAddress } from "./endpoint-rules.js";
 import { emptyAnswerError, raiseProviderError } from "./errors.js";
 import { answerText, parseModelList, parseProviderJson, providerFetch, readBody } from "./http.js";
+import { isLocalEndpoint, localServerKind, trimTrailingSlashes } from "./local-endpoint.js";
 
 interface OpenAICompatibleChoice {
   message?: { role: string; content: unknown };
@@ -37,9 +38,12 @@ export interface OpenAICompatibleOptions {
 export class OpenAICompatibleProvider implements ProviderAdapter {
   readonly id: string;
   readonly name: string;
+  readonly local: boolean;
   private readonly errorName: string;
   /** The base URL as configured, without trailing slashes: paths are joined to it. */
   private readonly baseUrl: string;
+  /** Set once the server refused `localExtras`: later calls go without them. */
+  private localExtrasRefused = false;
 
   constructor(
     name: string,
@@ -48,7 +52,8 @@ export class OpenAICompatibleProvider implements ProviderAdapter {
     this.id = options.id ?? "openai-compatible";
     this.name = name;
     this.errorName = options.id ?? name;
-    this.baseUrl = withoutTrailingSlashes(options.baseUrl);
+    this.baseUrl = trimTrailingSlashes(options.baseUrl);
+    this.local = isLocalEndpoint(this.baseUrl);
   }
 
   /**
@@ -65,8 +70,49 @@ export class OpenAICompatibleProvider implements ProviderAdapter {
     return { ...Object.fromEntries(others), Authorization: `Bearer ${apiKey}` };
   }
 
-  async generate(request: ProviderRequest): Promise<ProviderResponse> {
-    const response = await providerFetch(this.name, `${this.baseUrl}/chat/completions`, {
+  /**
+   * What a server on the user's own hardware is asked on top of the standard
+   * request.
+   *
+   * - `response_format` with the envelope's JSON Schema, so a small model's
+   *   answer is constrained to valid JSON. `json_schema` rather than
+   *   `json_object`: LM Studio accepts only the former, while Ollama,
+   *   llama.cpp and vLLM accept both.
+   * - `reasoning_effort: "none"`: a thinking model otherwise reasons before
+   *   every rewrite — tens of seconds on a laptop, and output tokens taken
+   *   from the answer, for a sentence to correct.
+   * - `stream_options.include_usage` on a stream: Ollama and LM Studio only
+   *   count tokens when asked, and the stats are blank without it.
+   *
+   * Neither belongs to every server's dialect. A server that refuses them with
+   * a 400 is asked again without them, and not asked again by this adapter.
+   * A hosted gateway gets neither: what it supports depends on the model it
+   * routes to.
+   */
+  private localExtras(request: ProviderRequest): Record<string, unknown> {
+    if (!this.local || this.localExtrasRefused || this.options.responseFormat) {
+      return {};
+    }
+    return {
+      ...(request.responseSchema
+        ? {
+            response_format: {
+              type: "json_schema",
+              json_schema: {
+                name: "reqraft_rewrite",
+                strict: true,
+                schema: request.responseSchema,
+              },
+            },
+          }
+        : {}),
+      reasoning_effort: "none",
+      ...(request.stream ? { stream_options: { include_usage: true } } : {}),
+    };
+  }
+
+  private post(request: ProviderRequest, extras: Record<string, unknown>): Promise<Response> {
+    return providerFetch(this.name, `${this.baseUrl}/chat/completions`, {
       method: "POST",
       signal: request.signal,
       headers: { "Content-Type": "application/json", ...this.authHeaders() },
@@ -79,27 +125,34 @@ export class OpenAICompatibleProvider implements ProviderAdapter {
         temperature: request.temperature,
         max_tokens: request.maxOutputTokens,
         ...(this.options.responseFormat ? { response_format: this.options.responseFormat } : {}),
+        ...extras,
         // Self-hosted gateways vary in their support for stream_options, so
         // usage is left to whatever the endpoint volunteers.
         ...(request.stream ? { stream: true } : {}),
         ...this.options.extraBody,
       }),
     });
+  }
+
+  async generate(request: ProviderRequest): Promise<ProviderResponse> {
+    const extras = this.localExtras(request);
+    let response = await this.post(request, extras);
+    if (response.status === 400 && Object.keys(extras).length > 0) {
+      await response.body?.cancel();
+      this.localExtrasRefused = true;
+      response = await this.post(request, {});
+    }
 
     if (!response.ok) {
       raiseProviderError(this.errorName, response, await readBody(this.name, response), {
         model: request.model,
         isCustomAddress: this.options.id === undefined,
+        localServer: localServerKind(this.baseUrl),
       });
     }
 
     if (request.stream && response.body) {
-      return await consumeChatCompletionStream(
-        response.body,
-        this.name,
-        request.model,
-        request.onDelta,
-      );
+      return await consumeChatCompletionStream(response.body, this.name, request.model, request);
     }
 
     const text = await readBody(this.name, response);
@@ -150,13 +203,4 @@ export class OpenAICompatibleProvider implements ProviderAdapter {
     }
     return Promise.resolve({ ok: true });
   }
-}
-
-/** "http://host/v1/" and "http://host/v1" name the same API root. */
-function withoutTrailingSlashes(url: string): string {
-  let end = url.length;
-  while (end > 0 && url[end - 1] === "/") {
-    end -= 1;
-  }
-  return url.slice(0, end);
 }
