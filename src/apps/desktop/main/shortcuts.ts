@@ -306,7 +306,11 @@ export function registerShortcuts(
       if (claimed.has(candidate.accelerator)) {
         conflicts.push(candidate.accelerator);
       } else if (
-        tryRegister(register, candidate.accelerator, handlerFor(candidate.intent, handlers))
+        tryRegister(
+          register,
+          candidate.accelerator,
+          onceAwake(handlerFor(candidate.intent, handlers)),
+        )
       ) {
         registered.push({
           accelerator: candidate.accelerator,
@@ -367,6 +371,20 @@ function tryRegister(
     console.error(`Reqraft: could not register the shortcut ${accelerator}:`, error);
     return false;
   }
+}
+
+/**
+ * Runs a handler once the main process is awake, not inside the key press.
+ *
+ * The system calls a global shortcut outside Electron's own tasks, and Electron
+ * only goes on with promises at the end of one. Whatever the handler awaited
+ * then waited for something else to happen: up to 3.4 s, with nothing on
+ * screen. `setImmediate` is one of the few calls Electron wakes up for.
+ */
+function onceAwake(handler: () => void): () => void {
+  return () => {
+    setImmediate(handler);
+  };
 }
 
 function handlerFor(intent: ShortcutIntent, handlers: ShortcutHandlers): () => void {

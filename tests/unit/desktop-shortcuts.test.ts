@@ -142,6 +142,29 @@ describe("registerShortcuts (DESKTOP.md §5.5)", () => {
     ]);
   });
 
+  it("sort de l'appel du système avant de répondre à un raccourci", async () => {
+    // Electron y laisse les promesses attendre qu'autre chose le réveille : la
+    // capsule arrivait jusqu'à 3,4 s après les touches.
+    const pressed = new Map<string, () => void>();
+    const onCapture = vi.fn();
+    registerShortcuts(
+      (accelerator, handler) => {
+        pressed.set(accelerator, handler);
+        return true;
+      },
+      { ...handlers, onCapture },
+      undefined,
+      undefined,
+      "darwin",
+    );
+
+    pressed.get("Command+Control+R")?.();
+    expect(onCapture).not.toHaveBeenCalled();
+
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(onCapture).toHaveBeenCalledOnce();
+  });
+
   it("aucun candidat disponible : échec explicite, jamais silencieux", () => {
     const { register } = registrarTaking();
 
