@@ -165,16 +165,16 @@ describe("locale:read", () => {
 describe("capsule:hide", () => {
   it("hides the window: closed by its page, it would be destroyed", async () => {
     const harness = setup({});
-    const hideCapsule = vi.fn();
+    const closeCapsule = vi.fn();
     registerIpcHandlers({
       ipcMain: harness.ipcMain,
       clipboard: harness.clipboard,
-      hideCapsule,
+      closeCapsule,
     });
 
     await harness.ipcMain.invoke(IPC_CHANNELS.capsuleHide, undefined, harness.sender);
 
-    expect(hideCapsule).toHaveBeenCalledTimes(1);
+    expect(closeCapsule).toHaveBeenCalledTimes(1);
   });
 });
 

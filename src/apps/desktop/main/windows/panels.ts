@@ -13,18 +13,23 @@ export interface Panels {
   currentCapsule: () => CapsuleWindow;
   liveCapsule: () => CapsuleWindow;
   popover: PopoverWindow;
+  /** To paste, which brings the application back itself. */
   hideCapsule: () => Promise<void>;
+  /** For the person: `onClosed` follows. */
+  closeCapsule: () => Promise<void>;
 }
 
 export function createPanels(
   panelOptions: Pick<CapsuleWindowOptions, "preloadPath" | "keepOpenOnBlur" | "beforeShow">,
   withSurface: (surface?: RendererSurface) => string | undefined,
+  /** The person closed one that had the keyboard: see `createFrontReturn`. */
+  onClosed: (surface: "capsule" | "popover") => void,
 ): Panels {
   const capsuleOptions = {
     ...panelOptions,
     rendererUrl: rqRendererUrl(),
     devServerUrl: withSurface(),
-    onClose: () => void hideCapsule(),
+    onClose: () => void closeCapsule(),
   };
   let capsule = createCapsuleWindow(capsuleOptions);
   const currentCapsule = (): CapsuleWindow => capsule;
@@ -52,9 +57,15 @@ export function createPanels(
     ...panelOptions,
     rendererUrl: rqRendererUrl("popover"),
     devServerUrl: withSurface("popover"),
+    onClosed: () => {
+      onClosed("popover");
+    },
   });
   closeWindowsWithoutPage(popover.window);
 
   const hideCapsule = createCapsuleHider(currentCapsule, popover);
-  return { currentCapsule, liveCapsule, popover, hideCapsule };
+  const closeCapsule = createCapsuleHider(currentCapsule, popover, () => {
+    onClosed("capsule");
+  });
+  return { currentCapsule, liveCapsule, popover, hideCapsule, closeCapsule };
 }

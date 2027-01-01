@@ -142,13 +142,14 @@ export async function releaseKeyboard(
 
 /**
  * Puts the capsule away. The keyboard it had goes back to the application in
- * front, and not to the panel left open.
+ * front, and not to the panel left open. `onClosed` follows when it had it.
  *
  * On Windows, bringing the source window back is what gives it the keyboard.
  */
 export function createCapsuleHider(
   capsule: () => KeyboardPanel,
   popover: KeyboardPanel,
+  onClosed?: () => void,
 ): () => Promise<void> {
   return async () => {
     const target = capsule();
@@ -157,6 +158,42 @@ export function createCapsuleHider(
       await releaseKeyboard([target, popover]);
     } else {
       target.hide();
+    }
+    if (hasKeyboard) onClosed?.();
+  };
+}
+
+/** Reqraft as macOS sees it. */
+export interface OwnApplication {
+  readonly name: string;
+  /** A click in one of its windows makes it so, the keyboard alone does not. */
+  isActive(): boolean;
+}
+
+/** `source` is where the text of the capsule came from, when it has one. */
+export type FrontReturn = (source?: string | null) => Promise<void>;
+
+/**
+ * Gives the front back after a click in the capsule or the panel.
+ *
+ * On macOS that click makes Reqraft the active application, and it stays so
+ * once they are hidden: the keys went nowhere until the next click. System
+ * Events goes on naming the application that has the menu bar, the one in use.
+ * With its settings open, Reqraft has the menu bar: `source` is brought back.
+ */
+export function createFrontReturn(
+  bridge: Pick<DesktopNativeBridge, "frontmostApp" | "activateApp">,
+  own: OwnApplication,
+): FrontReturn {
+  return async (source = null) => {
+    if (!own.isActive()) return;
+    try {
+      const front = await bridge.frontmostApp();
+      const back = front === own.name ? source : front;
+      if (back !== null) await bridge.activateApp(back);
+    } catch (error) {
+      // Nothing is lost: a click in the application gives it the keyboard.
+      console.error("Reqraft: could not give the keyboard back:", error);
     }
   };
 }

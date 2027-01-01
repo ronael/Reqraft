@@ -7,7 +7,7 @@ import {
   type GiveBack,
   type ReplaceOutcome,
 } from "./capture.js";
-import { FocusTracker } from "./focus.js";
+import { FocusTracker, type FrontReturn } from "./focus.js";
 import { permissionField } from "./native-permission.js";
 import type { DesktopNativeBridge } from "./native-bridge.js";
 import type { CaptureSelectionResponse } from "@/apps/desktop/shared/ipc-contract.js";
@@ -26,6 +26,8 @@ export interface CaptureServiceDependencies {
   bridge: DesktopNativeBridge;
   clipboard: CaptureClipboard;
   focus?: FocusTracker;
+  /** Before a capture: after a click in the panel, ⌘C would stay in Reqraft. */
+  giveFrontBack?: FrontReturn;
   /** See `CLIPBOARD_LOAN_MS`. */
   clipboardLoanMs?: number;
 }
@@ -88,7 +90,8 @@ export class CaptureService {
   }
 
   private async capture(): Promise<CaptureSelectionResponse> {
-    const { bridge, clipboard } = this.dependencies;
+    const { bridge, clipboard, giveFrontBack } = this.dependencies;
+    await giveFrontBack?.();
     const sourceApp = await this.focus.remember(bridge);
     // A busy application would paste what the capture puts on the clipboard.
     const clipboardFree = (): Promise<void> => this.loan;

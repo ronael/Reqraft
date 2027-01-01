@@ -40,7 +40,7 @@ import type { LaunchKeys } from "@/auth/launch-keys.js";
 import type { CaptureClipboard } from "./capture.js";
 import { createCaptureClipboard } from "./capture-clipboard.js";
 import { CaptureService } from "./capture-service.js";
-import { guardOwnWindows } from "./focus.js";
+import { createFrontReturn, guardOwnWindows, type FrontReturn } from "./focus.js";
 import { configChanges, finishChangesBeforeQuit } from "./config-changes.js";
 import { applyCrashReportPolicy } from "./crash-report.js";
 import { preferPostQuantumKeyExchange } from "./post-quantum-tls.js";
@@ -913,6 +913,7 @@ function createCaptureBridge(platform: NodeJS.Platform): DesktopNativeBridge {
  */
 function createCaptureRuntime(): {
   bridge: DesktopNativeBridge;
+  giveFrontBack: FrontReturn;
   captureService: CaptureService;
   systemClipboard: CaptureClipboard;
   permissionsProbe: ReturnType<typeof createSystemPermissionsProbe>;
@@ -921,9 +922,12 @@ function createCaptureRuntime(): {
     BrowserWindow.getFocusedWindow(),
   );
   const systemClipboard = createCaptureClipboard(clipboard);
+  const giveFrontBack: FrontReturn =
+    process.platform === "darwin" ? createFrontReturn(bridge, app) : () => Promise.resolve();
   return {
     bridge,
-    captureService: new CaptureService({ bridge, clipboard: systemClipboard }),
+    giveFrontBack,
+    captureService: new CaptureService({ bridge, clipboard: systemClipboard, giveFrontBack }),
     systemClipboard,
     permissionsProbe: createSystemPermissionsProbe(
       systemPreferences,
@@ -1060,7 +1064,8 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
   const { runtime: credentialRuntime, launchKeys, providerStatuses } = credentials;
 
   const relaunchApp = createRelauncher();
-  const { bridge, captureService, systemClipboard, permissionsProbe } = createCaptureRuntime();
+  const { bridge, giveFrontBack, captureService, systemClipboard, permissionsProbe } =
+    createCaptureRuntime();
   app.once("will-quit", () => void captureService.giveBackClipboard());
 
   const { withSurface, windowDefaults, isOwnPage } = createWindowEnvironment();
@@ -1073,8 +1078,10 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
       hiddenWindows.keepAway();
     },
   };
-  const panels = createPanels(panelOptions, withSurface);
-  const { currentCapsule, liveCapsule, popover, hideCapsule } = panels;
+  const panels = createPanels(panelOptions, withSurface, (surface) => {
+    void giveFrontBack(surface === "capsule" ? captureService.sourceApp : null);
+  });
+  const { currentCapsule, liveCapsule, popover, hideCapsule, closeCapsule } = panels;
   const replaceNotice = createReplaceNotice(windowDefaults, withSurface);
 
   const settings = createSettingsOpener(windowDefaults.preloadPath, (params) => ({
@@ -1175,6 +1182,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     capsulePending: () => ouvertures.pending(),
     resizeCapsule: createCapsuleResizer(currentCapsule),
     capsulePainted: createCapsuleUnveiler(currentCapsule, ouvertures),
+    closeCapsule,
     ...createPasteHooks(currentCapsule, hideCapsule, captureService, replaceNotice.controller),
     // Applique immédiatement un raccourci changé dans les réglages, au lieu
     // d'attendre le prochain lancement.

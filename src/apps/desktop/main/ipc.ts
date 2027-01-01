@@ -146,6 +146,8 @@ export interface IpcMainLike {
 export interface DesktopIpcDependencies extends PasteHooks, AppWindowIpcDependencies {
   ipcMain: IpcMainLike;
   clipboard: WritableClipboard;
+  /** The page closes the capsule; to paste, it is `hideCapsule` (`paste.ts`). */
+  closeCapsule?: () => Promise<void>;
   service?: RepromptService;
   loadConfig?: () => Promise<Config>;
   /**
@@ -523,7 +525,7 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
   ipcMain.handle(IPC_CHANNELS.capsulePainted, (event, payload) => {
     dependencies.capsulePainted?.(CapsulePaintedRequestSchema.parse(payload).id, event.sender);
   });
-  ipcMain.handle(IPC_CHANNELS.capsuleHide, () => dependencies.hideCapsule?.());
+  ipcMain.handle(IPC_CHANNELS.capsuleHide, () => dependencies.closeCapsule?.());
 
   ipcMain.handle(IPC_CHANNELS.windowOpenSettings, (_event, payload) => {
     const request = WindowOpenSettingsRequestSchema.parse(payload);

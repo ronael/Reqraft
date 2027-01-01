@@ -3,7 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AgentDrafts } from "@/apps/desktop/main/agent-drafts.js";
 import type { ClipboardSnapshot } from "@/apps/desktop/main/capture.js";
 import { CaptureService } from "@/apps/desktop/main/capture-service.js";
-import { createCapsuleHider, guardOwnWindows } from "@/apps/desktop/main/focus.js";
+import {
+  createCapsuleHider,
+  createFrontReturn,
+  guardOwnWindows,
+} from "@/apps/desktop/main/focus.js";
 import { NothingTypedError } from "@/apps/desktop/main/native-bridge.js";
 import { createOuvertureTracker } from "@/apps/desktop/main/ouvertures.js";
 import { pasteIntoSource } from "@/apps/desktop/main/paste.js";
@@ -27,7 +31,9 @@ import type {
 type Holder = "app" | "capsule" | "panel";
 
 interface Desk {
-  keyboard: Holder;
+  keyboard: Holder | "nobody";
+  /** A click in a window of Reqraft made it the active application of macOS. */
+  clicked: boolean;
   selected: string | null;
   readonly windows: { name: Holder; takesKeyboard: () => boolean }[];
 }
@@ -56,11 +62,17 @@ function fakeWindow(name: Holder, desk: Desk) {
       visible = true;
       desk.keyboard = name;
     },
+    /** With the mouse, unlike `show`: measured on the real application. */
+    click: () => {
+      desk.keyboard = name;
+      desk.clicked = true;
+    },
     hide: () => {
       if (!visible) return;
       visible = false;
       if (desk.keyboard === name) {
-        desk.keyboard = desk.windows.find(({ takesKeyboard }) => takesKeyboard())?.name ?? "app";
+        const next = desk.windows.find(({ takesKeyboard }) => takesKeyboard())?.name;
+        desk.keyboard = next ?? (desk.clicked ? "nobody" : "app");
         // Electron says so a few milliseconds later, never within the call.
         setTimeout(() => events.emit("blur"), 2);
       }
@@ -83,23 +95,35 @@ function desk(options: {
   /** What is selected once the result is pasted over the selection. */
   selectedNext?: string;
 }) {
-  const state: Desk = { keyboard: "app", selected: options.selected, windows: [] };
+  const state: Desk = {
+    keyboard: "app",
+    clicked: false,
+    selected: options.selected,
+    windows: [],
+  };
   /** What each ⌘V put in place of what, in the application. */
   const pasted: { over: string | null; text: string }[] = [];
   let clipboard = options.copied ?? "";
   const capsuleWindow = fakeWindow("capsule", state);
   const panelWindow = fakeWindow("panel", state);
 
+  const front = {
+    frontmostApp: () =>
+      options.sourceUnknown === true
+        ? Promise.reject(new Error("Not authorized to send Apple events. (-1743)"))
+        : Promise.resolve("Notes"),
+    activateApp: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      if (state.clicked) Object.assign(state, { clicked: false, keyboard: "app" });
+      return options.pasteFails !== true;
+    },
+  };
+  const own = { name: "Reqraft", isActive: () => state.clicked };
+  const giveFrontBack = createFrontReturn(front, own);
   const captureService = new CaptureService({
+    giveFrontBack,
     bridge: {
-      frontmostApp: () =>
-        options.sourceUnknown === true
-          ? Promise.reject(new Error("Not authorized to send Apple events. (-1743)"))
-          : Promise.resolve("Notes"),
-      activateApp: async () => {
-        await new Promise((resolve) => setTimeout(resolve, 10));
-        return options.pasteFails !== true;
-      },
+      ...front,
       // Accessibility reads the element that has the keyboard.
       readSelection: async () => {
         const { readingMs } = options;
@@ -165,6 +189,11 @@ function desk(options: {
   };
   const popover = { window: panelWindow, hide: panelWindow.hide, toggle: panelWindow.show };
   const hideCapsule = createCapsuleHider(() => capsule, popover);
+  const closeCapsule = createCapsuleHider(
+    () => capsule,
+    popover,
+    () => void giveFrontBack(captureService.sourceApp),
+  );
   const tracker = createOuvertureTracker();
   const shortcuts = createShortcutHandlers({
     captureService,
@@ -215,7 +244,7 @@ function desk(options: {
     read,
     opened,
     accept,
-    hideCapsule,
+    closeCapsule,
     pasted,
     copied: () => clipboard,
   };
@@ -377,14 +406,41 @@ describe("with the panel left open behind the capsule", () => {
   });
 
   it("closing the capsule gives the keyboard back to the application", async () => {
-    const { shortcuts, state, panelWindow, opened, hideCapsule } = withPanel("la sélection");
+    const { shortcuts, state, panelWindow, opened, closeCapsule } = withPanel("la sélection");
     shortcuts.onCapture();
     await opened(1);
 
-    await hideCapsule();
+    await closeCapsule();
 
     expect(state.keyboard).toBe("app");
     expect(panelWindow.isVisible()).toBe(true);
+  });
+
+  // A click makes Reqraft the active application: hidden, the window it was made
+  // in left the keyboard to nobody, and the application waited for another click.
+  it.each(["with the panel", "without it"])("closing it after a click too, %s", async (panel) => {
+    const { shortcuts, state, capsuleWindow, panelWindow, opened, closeCapsule } =
+      withPanel("la sélection");
+    if (panel === "without it") panelWindow.hide();
+    shortcuts.onCapture();
+    await opened(1);
+    capsuleWindow.click();
+
+    await closeCapsule();
+
+    await vi.waitFor(() => {
+      expect(state.keyboard).toBe("app");
+    });
+  });
+
+  it("a click in the panel does not keep a capture from reading the application", async () => {
+    const { shortcuts, panelWindow, read, opened } = withPanel("la sélection");
+    panelWindow.click();
+
+    shortcuts.onCapture();
+    await opened(1);
+
+    expect(read).toEqual([{ text: "la sélection", sourceApp: "Notes" }]);
   });
 
   it("an agent's draft gives it back to the terminal", async () => {
@@ -755,5 +811,46 @@ describe("⌘C and ⌘V, with the keyboard in a window of Reqraft", () => {
     desk.focused = { ...window, isAlwaysOnTop: () => true };
     await expect(bridge.sendKeystroke("v")).rejects.toBeInstanceOf(NothingTypedError);
     expect(typed).toEqual(["v"]);
+  });
+});
+
+describe("giving the front back after a click in the capsule or the panel", () => {
+  function after({ front = "Notes", clicked = true } = {}) {
+    const bridge = {
+      frontmostApp: vi.fn(() => Promise.resolve(front)),
+      activateApp: vi.fn(() => Promise.resolve(true)),
+    };
+    const own = { name: "Reqraft", isActive: () => clicked };
+    return { bridge, giveFrontBack: createFrontReturn(bridge, own) };
+  }
+
+  it("brings back the application in use, even if the text came from another one", async () => {
+    const { bridge, giveFrontBack } = after({ front: "Mail" });
+    await giveFrontBack("Notes");
+    expect(bridge.activateApp.mock.calls).toEqual([["Mail"]]);
+  });
+
+  it("with the settings open, brings back the one the text came from", async () => {
+    const { bridge, giveFrontBack } = after({ front: "Reqraft" });
+    await giveFrontBack();
+    expect(bridge.activateApp).not.toHaveBeenCalled();
+
+    await giveFrontBack("Notes");
+    expect(bridge.activateApp.mock.calls).toEqual([["Notes"]]);
+  });
+
+  it("asks nothing of the system when nobody clicked", async () => {
+    const { bridge, giveFrontBack } = after({ clicked: false });
+    await giveFrontBack("Notes");
+    expect(bridge.frontmostApp).not.toHaveBeenCalled();
+  });
+
+  it("is not stopped by a permission macOS refuses", async () => {
+    const { bridge, giveFrontBack } = after();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    bridge.frontmostApp.mockRejectedValue(new Error("Not authorized (-1743)"));
+    await expect(giveFrontBack("Notes")).resolves.toBeUndefined();
+    expect(logged).toHaveBeenCalledOnce();
+    logged.mockRestore();
   });
 });

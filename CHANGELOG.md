@@ -232,6 +232,9 @@
   bar is open. The panel took the keyboard as the capsule closed, so the text did
   not change, although the notice said that it was replaced. Closing the capsule
   gives the keyboard back to the application too.
+- On macOS, a click in the capsule or the panel no longer keeps the keyboard once
+  they are closed. The keys went nowhere until you clicked in your application,
+  and a shortcut pressed then found nothing selected.
 - Reqraft reads the selection again just before it pastes. If you went to another
   conversation or selected something else meanwhile, nothing is pasted: the
   capsule says why, and the result is copied. The same goes for a terminal where a
