@@ -10,9 +10,23 @@ export type ElectronClipboard = Pick<
   | "readHTML"
   | "readRTF"
   | "readImage"
+  | "readBuffer"
   | "write"
   | "clear"
 >;
+
+/**
+ * What VS Code, and Cursor which is built on it, write beside a line copied
+ * with nothing selected, in UTF-16.
+ */
+const COPIED_WITHOUT_SELECTION = Buffer.from('"isFromEmptySelection":true', "utf16le");
+
+/** Where Chromium puts what a page copies under a name of its own, as that one. */
+function webCustomData(platform: NodeJS.Platform): string {
+  return platform === "win32"
+    ? "Chromium Web Custom MIME Data Format"
+    : "org.chromium.web-custom-data";
+}
 
 /**
  * The capture's clipboard on top of Electron's.
@@ -37,6 +51,8 @@ export function createCaptureClipboard(
     },
     availableFormats: () => clipboard.availableFormats(),
     snapshot: () => snapshotOf(clipboard),
+    copiedWithoutSelection: () =>
+      clipboard.readBuffer(webCustomData(platform)).includes(COPIED_WITHOUT_SELECTION),
   };
 }
 

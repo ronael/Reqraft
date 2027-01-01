@@ -5,8 +5,14 @@ import type {
   ProviderResponse,
   ModelInfo,
 } from "@/core/types.js";
-import { assertNotFailed, consumeChatCompletionStream } from "./openai-stream.js";
+import {
+  assertNotFailed,
+  consumeChatCompletionStream,
+  readUsage,
+  type ReportedUsage,
+} from "./openai-stream.js";
 import { isEndpointAddress } from "./endpoint-rules.js";
+import { isLocalEndpoint } from "./local-endpoint.js";
 import { emptyAnswerError, raiseProviderError } from "./errors.js";
 import { answerText, parseModelList, parseProviderJson, providerFetch, readBody } from "./http.js";
 
@@ -17,7 +23,7 @@ interface OpenAICompatibleChoice {
 
 interface OpenAICompatibleResponse {
   choices?: OpenAICompatibleChoice[];
-  usage?: { prompt_tokens?: number; completion_tokens?: number };
+  usage?: ReportedUsage | null;
   model?: string;
 }
 
@@ -37,6 +43,7 @@ export interface OpenAICompatibleOptions {
 export class OpenAICompatibleProvider implements ProviderAdapter {
   readonly id: string;
   readonly name: string;
+  readonly local: boolean;
   private readonly errorName: string;
   /** The base URL as configured, without trailing slashes: paths are joined to it. */
   private readonly baseUrl: string;
@@ -49,6 +56,7 @@ export class OpenAICompatibleProvider implements ProviderAdapter {
     this.name = name;
     this.errorName = options.id ?? name;
     this.baseUrl = withoutTrailingSlashes(options.baseUrl);
+    this.local = isLocalEndpoint(this.baseUrl);
   }
 
   /**
@@ -105,17 +113,15 @@ export class OpenAICompatibleProvider implements ProviderAdapter {
     const text = await readBody(this.name, response);
     const data = parseProviderJson(this.name, text) as OpenAICompatibleResponse;
     assertNotFailed(this.name, data);
+    const usage = readUsage(data.usage);
     const choice = data.choices?.[0];
     if (!choice) {
-      throw emptyAnswerError(this.name, "OpenAI-compatible endpoint returned no choices");
+      throw emptyAnswerError(this.name, "OpenAI-compatible endpoint returned no choices", usage);
     }
 
     return {
       text: answerText(choice.message?.content),
-      usage: {
-        inputTokens: data.usage?.prompt_tokens,
-        outputTokens: data.usage?.completion_tokens,
-      },
+      usage,
       model: data.model,
       finishReason: choice.finish_reason,
     };

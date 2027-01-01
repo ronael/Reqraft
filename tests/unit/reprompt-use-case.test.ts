@@ -28,6 +28,7 @@ describe("reprompt use case", () => {
     const { result, detectedProfile } = await executeReprompt(
       {
         input: "corrige ça",
+        origin: "terminal",
         profileId: "clean",
         level: "standard",
         providerId: "mock",
@@ -71,6 +72,7 @@ describe("reprompt use case", () => {
     const { result, detectedProfile } = await executeReprompt(
       {
         input: "corrige Dashboard.tsx",
+        origin: "terminal",
         profileId: "auto",
         level: "standard",
         providerId: "mock",
@@ -103,6 +105,7 @@ describe("reprompt use case", () => {
     await executeReprompt(
       {
         input: "corrige ça",
+        origin: "terminal",
         profileId: "clean",
         level: "standard",
         providerId: "mock",
@@ -137,6 +140,7 @@ describe("reprompt use case", () => {
     const { result } = await executeReprompt(
       {
         input: "corrige ça",
+        origin: "terminal",
         profileId: "clean",
         level: "standard",
         providerId: "mock",
@@ -180,6 +184,7 @@ describe("reprompt use case, room for the model to think", () => {
     await executeReprompt(
       {
         input: INPUT,
+        origin: "terminal",
         profileId: "clean",
         level: "standard",
         providerId,
@@ -232,6 +237,7 @@ describe("reprompt use case, before anything is sent", () => {
     const outcome = await executeReprompt(
       {
         input: "corrige ça",
+        origin: "terminal",
         profileId: "clean",
         level: "standard",
         providerId,

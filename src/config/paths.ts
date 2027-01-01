@@ -32,3 +32,8 @@ export function getConfigPath(): string {
 export function getProfilesDir(): string {
   return path.join(getConfigDir(), "profiles");
 }
+
+/** What the requests used, month by month (`usage/log.ts`). */
+export function getUsageDir(): string {
+  return path.join(getConfigDir(), "usage");
+}

@@ -31,6 +31,8 @@ import {
   REPROMPT_LEVEL_IDS,
   type FidelityModeId,
 } from "@/shared/reprompt-contract.js";
+import { USAGE_MONTH } from "@/usage/record.js";
+import type { UsageSummary } from "@/usage/summary.js";
 
 /**
  * Re-exported so the renderer can recognise the `auto` sentinel without
@@ -179,6 +181,7 @@ export const SETTINGS_TAB_IDS = [
   "profiles",
   "providers",
   "models",
+  "costs",
   "agents",
   "preferences",
   "updates",
@@ -291,9 +294,9 @@ export type LocaleReadRequest = z.infer<typeof LocaleReadRequestSchema>;
  *
  * La liste ci-dessous est celle des champs que les écrans Desktop passent
  * réellement à `window.reqraft.writeConfig` : `ModelsTab` (fournisseur, modèle,
- * niveau), `ProfilesTab` (profil par défaut), `PreferencesTab` (fidélité,
- * langue de sortie, délai, tokens maximum, fenêtres gardées ouvertes) et
- * `SettingsApp` (langue de l'interface, raccourcis). Les autres réglages du fichier restent au CLI, et
+ * niveau), `ProfilesTab` (profil par défaut), `CostsTab` (trace des requêtes),
+ * `PreferencesTab` (fidélité, langue de sortie, délai, tokens maximum, fenêtres
+ * gardées ouvertes) et `SettingsApp` (langue de l'interface, raccourcis). Les autres réglages du fichier restent au CLI, et
  * les fournisseurs gardent leurs canaux dédiés (`providers:save`,
  * `providers:delete`), qui savent, eux, préserver les en-têtes.
  *
@@ -311,6 +314,7 @@ export const ConfigWriteRequestSchema = ConfigFieldsSchema.pick({
   timeoutMs: true,
   maxOutputTokens: true,
   uiLocale: true,
+  usageLog: true,
   desktopKeepOpenOnBlur: true,
   desktopReviewAgentDrafts: true,
 })
@@ -408,7 +412,7 @@ export type SafeConfig = Pick<Config, ConfigKey> & {
    * `rp config set desktopShortcuts` would mean nothing. Named here instead,
    * the way `providers` is.
    */
-  desktopShortcuts?: { capture?: string; input?: string; popover?: string; replace?: string };
+  desktopShortcuts?: NonNullable<Config["desktopShortcuts"]>;
   /** Same reason: desktop preferences, not something `rp config` edits. */
   desktopKeepOpenOnBlur?: boolean;
   desktopReviewAgentDrafts?: boolean;
@@ -734,6 +738,13 @@ export const MACOS_SHORTCUT_PRESETS = {
     "Command+Control+Shift+G",
     "Command+Control+Shift+B",
   ],
+  // And plus Option: the same gesture, with a question first.
+  choose: [
+    "Command+Control+Alt+R",
+    "Command+Control+Alt+J",
+    "Command+Control+Alt+G",
+    "Command+Control+Alt+B",
+  ],
 } as const;
 
 export const SHORTCUT_PRESETS = {
@@ -761,6 +772,13 @@ export const SHORTCUT_PRESETS = {
     "CommandOrControl+Alt+Shift+G",
     "CommandOrControl+Alt+Shift+B",
   ],
+  // Alt is already in every combination here, so this one has its own letters.
+  choose: [
+    "CommandOrControl+Alt+C",
+    "CommandOrControl+Alt+H",
+    "CommandOrControl+Alt+W",
+    "CommandOrControl+Alt+X",
+  ],
 } as const;
 
 export type ShortcutIntent = keyof typeof SHORTCUT_PRESETS;
@@ -778,9 +796,11 @@ export function shortcutPresets(
  * `popover` is the third one: the menu-bar panel used to be reachable by
  * clicking the tray icon alone, which leaves someone working entirely from the
  * keyboard without any way in. `replace` is the fourth: the capture flow, which
- * applies the result as soon as it is ready instead of waiting for ⏎. The lists
- * above are disjoint by construction — the settings must never offer the same
- * combination for two intents, because only one of them could answer.
+ * applies the result as soon as it is ready instead of waiting for ⏎. `choose`
+ * is the fifth: the capture flow again, which asks for the profile and the
+ * level before it sends anything. The lists above are disjoint by construction
+ * — the settings must never offer the same combination for two intents,
+ * because only one of them could answer.
  */
 /** Registered/rejected global shortcuts, for the settings Shortcuts tab. */
 export interface ShortcutStateInfo {
@@ -1219,6 +1239,8 @@ export interface CapsuleOpenedPayload {
    * `renderer/capsule/auto-apply.ts` for when it is not.
    */
   autoApply?: boolean;
+  /** The profile and the level are asked for before the captured text is sent. */
+  asksFirst?: boolean;
 }
 
 /**
@@ -1226,12 +1248,14 @@ export interface CapsuleOpenedPayload {
  *
  * `pending` dès que la capsule se cache pour coller, `done` quand la frappe
  * est partie, `leaving` pour le fondu de sortie. `app` est le nom que la
- * capsule affichait déjà pour la sélection, ou `null` s'il est inconnu. Dans un
- * `terminal`, le texte s'ajoute à l'invite : rien n'est remplacé ni à annuler.
+ * capsule affichait déjà pour la sélection, ou `null` s'il est inconnu.
+ * `confirmed` quand la sélection a été vue remplacée : sinon le texte est
+ * seulement collé, autant que Reqraft le sache. Dans un `terminal`, il s'ajoute
+ * à l'invite : rien n'est remplacé ni à annuler.
  */
 export type ReplaceNoticePayload =
   | { phase: "pending" }
-  | { phase: "done"; app: string | null; terminal: boolean }
+  | { phase: "done"; app: string | null; confirmed: boolean; terminal: boolean }
   | { phase: "leaving" };
 
 /**
@@ -1355,6 +1379,21 @@ export interface DesktopAgentsState {
   alsoSupported: string[];
 }
 
+/** `usage:read`: this month's requests, or those of the month asked for. */
+export const UsageReadRequestSchema = z
+  .object({ month: z.string().regex(USAGE_MONTH).optional() })
+  .strict();
+
+export interface DesktopUsage {
+  /** `2027-01` */
+  month: string;
+  /** The months with something to show, the current one and this one. Oldest first. */
+  months: string[];
+  summary: UsageSummary;
+  /** The day the prices were read: every cost is an estimate made with them. */
+  pricesUpdatedAt: string;
+}
+
 export interface ReqraftBridge {
   /** Platform resolved by the trusted preload, used for shortcut presentation. */
   platform: DesktopPlatform;
@@ -1435,6 +1474,10 @@ export interface ReqraftBridge {
   deleteProvider(id: string): Promise<ProviderMutationResponse>;
   testProvider(request: ProviderTestRequest): Promise<ProviderTestResponse>;
   listModels(request: ModelsListRequest): Promise<ModelsListResponse>;
+  /** What the requests of a month used and cost; of the current one by default. */
+  readUsage(month?: string): Promise<DesktopUsage>;
+  /** Erases the requests of every month. */
+  clearUsage(): Promise<void>;
   completeOnboarding(request: OnboardingCompleteRequest): Promise<OnboardingCompleteResponse>;
   onRunDelta(listener: (payload: RunDeltaPayload) => void): Unsubscribe;
   onRunDone(listener: (payload: RunDonePayload) => void): Unsubscribe;

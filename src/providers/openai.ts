@@ -5,7 +5,12 @@ import type {
   ProviderResponse,
   ModelInfo,
 } from "@/core/types.js";
-import { assertNotFailed, consumeChatCompletionStream } from "./openai-stream.js";
+import {
+  assertNotFailed,
+  consumeChatCompletionStream,
+  readUsage,
+  type ReportedUsage,
+} from "./openai-stream.js";
 import { emptyAnswerError, raiseProviderError } from "./errors.js";
 import { answerText, parseModelList, parseProviderJson, providerFetch, readBody } from "./http.js";
 import { resolveModelCapabilities } from "@/models/capabilities.js";
@@ -20,17 +25,9 @@ interface OpenAIChoice {
   finish_reason?: string;
 }
 
-interface OpenAIUsage {
-  prompt_tokens?: number;
-  completion_tokens?: number;
-  completion_tokens_details?: {
-    reasoning_tokens?: number;
-  };
-}
-
 interface OpenAIResponse {
   choices?: OpenAIChoice[];
-  usage?: OpenAIUsage;
+  usage?: ReportedUsage | null;
   model?: string;
 }
 
@@ -101,22 +98,15 @@ export class OpenAIProvider implements ProviderAdapter {
     const text = await readBody(this.name, response);
     const data = parseProviderJson(this.name, text) as OpenAIResponse;
     assertNotFailed(this.name, data);
+    const usage = readUsage(data.usage);
     const choice = data.choices?.[0];
     if (!choice) {
-      throw emptyAnswerError(this.name, "OpenAI returned no choices");
+      throw emptyAnswerError(this.name, "OpenAI returned no choices", usage);
     }
 
     return {
       text: answerText(choice.message?.content),
-      usage: {
-        inputTokens: data.usage?.prompt_tokens,
-        outputTokens: data.usage?.completion_tokens,
-        reasoningTokens: data.usage?.completion_tokens_details?.reasoning_tokens,
-        visibleOutputTokens: calculateVisibleOutputTokens(
-          data.usage?.completion_tokens,
-          data.usage?.completion_tokens_details?.reasoning_tokens,
-        ),
-      },
+      usage,
       model: data.model,
       finishReason: choice.finish_reason,
     };
@@ -148,14 +138,4 @@ export class OpenAIProvider implements ProviderAdapter {
     }
     return Promise.resolve({ ok: true });
   }
-}
-
-function calculateVisibleOutputTokens(
-  outputTokens: number | undefined,
-  reasoningTokens: number | undefined,
-): number | undefined {
-  if (outputTokens === undefined || reasoningTokens === undefined) {
-    return undefined;
-  }
-  return Math.max(outputTokens - reasoningTokens, 0);
 }

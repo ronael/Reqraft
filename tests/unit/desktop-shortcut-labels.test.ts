@@ -41,11 +41,7 @@ describe("formatAccelerator", () => {
   });
 
   it("writes every offered preset without leaving a raw token", () => {
-    for (const accelerator of [
-      ...SHORTCUT_PRESETS.capture,
-      ...SHORTCUT_PRESETS.input,
-      ...SHORTCUT_PRESETS.popover,
-    ]) {
+    for (const accelerator of Object.values(SHORTCUT_PRESETS).flat()) {
       const label = formatAccelerator(accelerator, t);
       expect(label).not.toContain("Command");
       expect(label).not.toContain("Control");
@@ -69,11 +65,7 @@ describe("raccourcis globaux multiplateformes", () => {
   it("n'offre aucun raccourci qui exige Command", () => {
     // `Command` n'a aucun effet sous Windows et Linux : toutes les valeurs
     // proposées doivent donc utiliser le modificateur Electron portable.
-    for (const accelerator of [
-      ...SHORTCUT_PRESETS.capture,
-      ...SHORTCUT_PRESETS.input,
-      ...SHORTCUT_PRESETS.popover,
-    ]) {
+    for (const accelerator of Object.values(SHORTCUT_PRESETS).flat()) {
       expect(accelerator, `${accelerator} doit rester multiplateforme`).toContain(
         "CommandOrControl",
       );

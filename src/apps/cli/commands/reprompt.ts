@@ -33,7 +33,7 @@ import { detectCapabilities } from "@/shared/terminal/capabilities.js";
 import { describeQualitySignal, visibleQualitySignals } from "@/apps/cli/ui/quality.js";
 import { formatDiff } from "@/apps/cli/ui/result-view.js";
 import { serializeJsonError, serializeJsonSuccess } from "@/apps/cli/presentation/json-contract.js";
-import { normalizeReqraftError, ReqraftError } from "@/core/errors.js";
+import { normalizeReqraftError, ReqraftError, RequestCancelledError } from "@/core/errors.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
 import { formatErrorLine, formatUiError } from "@/shared/errors.js";
 import { currentShellEnvironment } from "@/shell/detector.js";
@@ -139,6 +139,31 @@ function reportFatalError(
   return error instanceof ReqraftError ? error.exitCode : EXIT_CODES.GENERAL_ERROR;
 }
 
+/** 128 and the number of SIGINT: what a shell reads of a command that Ctrl+C ended. */
+const CTRL_C_EXIT_CODE = 130;
+
+/**
+ * Runs a request that Ctrl+C stops, then ends the process as Ctrl+C does.
+ *
+ * Left to end it at once, the request went unrecorded, when its provider may
+ * charge for it. A second Ctrl+C waits for nothing.
+ */
+async function untilCtrlC<T>(run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  const stop = (): void => {
+    controller.abort();
+  };
+  process.once("SIGINT", stop);
+  try {
+    return await run(controller.signal);
+  } finally {
+    process.off("SIGINT", stop);
+    // The signal again, not an exit code alone: a loop in a shell stops only
+    // for a command that the signal ended.
+    if (controller.signal.aborted) process.kill(process.pid, "SIGINT");
+  }
+}
+
 export async function runReprompt(
   options: RepromptCliOptions,
   output: RepromptOutput = console,
@@ -167,10 +192,14 @@ export async function runReprompt(
     if ("secrets" in policy) {
       return reportRefusal(refuseSecrets(policy.secrets, t), options, output);
     }
-    const { result, detectedProfile } = await executeReprompt({
-      ...createCliRepromptInput(policy.input, config, options, process.env),
-      fallbackLanguage: t("reprompt.interfaceLanguage"),
-    });
+    const request = createCliRepromptInput(policy.input, config, options, process.env);
+    const { result, detectedProfile } = await untilCtrlC((signal) =>
+      executeReprompt({
+        ...request,
+        fallbackLanguage: t("reprompt.interfaceLanguage"),
+        signal,
+      }),
+    );
 
     if (detectedProfile && options.verbose) {
       output.error(t("reprompt.profileDetected", { profile: result.profile }));
@@ -182,6 +211,7 @@ export async function runReprompt(
     }
     return code;
   } catch (error) {
+    if (error instanceof RequestCancelledError) return CTRL_C_EXIT_CODE;
     if (options.json) {
       const normalized = normalizeReqraftError(error);
       output.log(serializeJsonError(normalized));
@@ -253,6 +283,7 @@ export function createCliRepromptInput(
   const profileId = options.profile ?? config.defaultProfile;
   return {
     input,
+    origin: "terminal",
     profileId,
     // `--level` wins; otherwise the chosen profile's own level applies, and the
     // configured default is the last word.

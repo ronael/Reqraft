@@ -448,6 +448,10 @@ function CapsuleSession(props: Readonly<CapsuleSessionProps>): React.JSX.Element
           setInput(capture.text);
           setHasSelection(true);
           setOrigin(capture.sourceApp);
+          if (opening.asksFirst === true) {
+            dispatch("captured-to-choose");
+            return;
+          }
           dispatch("captured");
           startRun(capture.text, "standard", null);
           return;
@@ -473,7 +477,7 @@ function CapsuleSession(props: Readonly<CapsuleSessionProps>): React.JSX.Element
       .catch(() => {
         dispatch("nothing-to-capture");
       });
-  }, [dispatch, draft, isCurrent, keepDraft, opening.mode, startRun]);
+  }, [dispatch, draft, isCurrent, keepDraft, opening.asksFirst, opening.mode, startRun]);
 
   // Run events, filtered by runId; every subscription is removed on unmount
   // (§5.6).
@@ -740,15 +744,19 @@ function CapsuleSession(props: Readonly<CapsuleSessionProps>): React.JSX.Element
   /** ⇥ monte d'un niveau, ⇧⇥ redescend ; le clic n'a pas de modificateur. */
   const changerNiveau = useCallback(
     (direction: 1 | -1) => {
+      const next = cycleRepromptLevel(level, direction);
+      if (state === "choosing") {
+        setLevel(next);
+        return;
+      }
       if (promptEstVide) {
         annoncer(t(PROMPT_EMPTY_MESSAGE), "warning");
         return;
       }
-      const next = cycleRepromptLevel(level, direction);
       setLevel(next);
       startRun(input, next);
     },
-    [annoncer, input, level, promptEstVide, startRun, t],
+    [annoncer, input, level, promptEstVide, startRun, state, t],
   );
 
   const fermer = useCallback(() => {
@@ -763,7 +771,7 @@ function CapsuleSession(props: Readonly<CapsuleSessionProps>): React.JSX.Element
   const cancelRun = useCallback(() => {
     // The main process has not named the run yet: the capsule closes, as for any
     // run stopped before its first word, and stops this one once it has a name.
-    if (state === "capture" || state === "analysis") {
+    if (state === "capture" || state === "choosing" || state === "analysis") {
       fermer();
       return;
     }
@@ -990,6 +998,11 @@ function CapsuleSession(props: Readonly<CapsuleSessionProps>): React.JSX.Element
     (id: string) => {
       setChosenProfile(id);
       setPicking(false);
+      if (state === "choosing") {
+        dispatch("submitted");
+        startRun(input, level, id);
+        return;
+      }
       // Depuis un résultat, le choix se voit tout de suite : le relancer est
       // ce que « changer de profil » veut dire à ce moment-là.
       if (state !== "ready" && state !== "comparison") {
@@ -1002,7 +1015,7 @@ function CapsuleSession(props: Readonly<CapsuleSessionProps>): React.JSX.Element
       }
       startRun(input, level, id);
     },
-    [annoncer, input, keepDraft, level, promptEstVide, startRun, state, t],
+    [annoncer, dispatch, input, keepDraft, level, promptEstVide, startRun, state, t],
   );
 
   // By hand, from the result: the text has served as with the command. Not when
@@ -1014,26 +1027,34 @@ function CapsuleSession(props: Readonly<CapsuleSessionProps>): React.JSX.Element
     if (event.type === "copy" && state !== "streaming") serveDraft();
   };
 
+  // Every key goes to the list while it asks: a click beside it, or on a level,
+  // must not take them elsewhere.
+  const keepKeysInList = (event: React.MouseEvent): void => {
+    if (state === "choosing" && !(event.target instanceof HTMLInputElement)) event.preventDefault();
+  };
+
   return (
-    <main className="capsule" onCopy={takeByHand} onCut={takeByHand}>
+    <main className="capsule" onCopy={takeByHand} onCut={takeByHand} onMouseDown={keepKeysInList}>
       <CapsuleHeader
         origin={origin}
         agentDraft={agentDraft}
         displayedProfile={displayedProfile}
         autoRequested={autoRequested}
         detecting={running && awaitingDetection}
-        closable={state === "input"}
+        closable={state === "input" || state === "choosing"}
         onClose={fermer}
       />
       {(running || state === "capture") && <div className="capsule-bar" aria-hidden="true" />}
 
-      {picking ? (
+      {picking || state === "choosing" ? (
         <ProfileSheet
           entries={profiles}
           selectedId={profilAffiche}
+          isQuestion={state === "choosing"}
           onSelect={choisirProfil}
           onClose={() => {
-            setPicking(false);
+            if (state === "choosing") fermer();
+            else setPicking(false);
           }}
           onManage={() => {
             window.reqraft.openSettings().catch(signalerEchec);
@@ -1177,6 +1198,7 @@ function CapsuleSession(props: Readonly<CapsuleSessionProps>): React.JSX.Element
             // The same request as the refused one, with the secrets masked.
             startRun(input, level, chosenProfile, true);
           }}
+          onChooseLevel={setLevel}
           onCycleLevel={() => {
             const next = cycleRepromptLevel(level, 1);
             setLevel(next);

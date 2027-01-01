@@ -10,9 +10,13 @@
   can open when you log in.
 - A new profile, `expert`, turns a few words into the prompt a specialist would
   give.
-- Copying the selection and putting the result back were gone through again: a
-  small notice says when the text is replaced, and nothing is pasted anywhere
-  else.
+- Copying the selection and putting the result back were gone through again: the
+  capsule shows as soon as you press the shortcut, the selection is checked again
+  before it is replaced, and a small notice says when it is done.
+- A new shortcut, ⌘⌃⌥R (Ctrl+Alt+C on Windows and Linux), asks for the profile and
+  the level before it sends the selection.
+- Settings › Costs shows what your requests cost, month by month, without
+  keeping their text.
 - Many more secrets are recognised before a text leaves your computer.
 - Messages say what is wrong and what to do about it, in the language of the
   interface.
@@ -96,6 +100,23 @@
   characters made the rewrite fail once the answer had arrived.
 - An answer cut by the output limit shows the text received so far, with the
   same warning. It used to show raw JSON.
+
+### Costs
+
+- Settings › Costs, a new tab, shows a month at a time: an estimate of what you
+  spent, day by day and model by model, and every request with its time, profile,
+  model, level, tokens, duration and cost, whether it left from the app or from
+  `rp`.
+- Your text and the result are never written down, and nothing is sent
+  anywhere: each request adds one line to a file on your computer. "Do not keep",
+  or `rp config set usageLog false`, stops it, and "Erase all" removes what is
+  there. It starts with this version: earlier requests left no trace.
+- The costs are estimates in US dollars, before tax, from the public prices of
+  Anthropic, OpenAI, DeepSeek and Mistral. They are part of the app: a price that
+  changes needs a new version. A server on your computer or your home network
+  counts as free. Any other server, and a request stopped half way, show an
+  unknown cost, left out of the totals.
+- `rp --stats` shows the estimated cost of a request, and `rp --json` has it.
 
 ### Desktop application
 
@@ -219,6 +240,40 @@
 - The direct replacement no longer pastes a result wherever you went while it
   was being written. Switch windows before the end, and the capsule keeps the
   result and says so; ⏎ then replaces the current selection.
+- A new shortcut, ⌘⌃⌥R (Ctrl+Alt+C on Windows and Linux), asks for the profile and
+  the level before it sends the selection. The arrows or a few letters choose the
+  profile, ⇥ the level, and ⏎ starts. esc closes the capsule: nothing was sent,
+  and your text and the clipboard are as they were.
+- The capsule shows as soon as the shortcut is pressed, then reads the selection.
+  In applications such as Claude, Discord or VS Code, nothing showed for about
+  half a second on macOS, and for a second when nothing was selected.
+- On macOS, a result is pasted into the application while the panel of the menu
+  bar is open. The panel took the keyboard as the capsule closed, so the text did
+  not change, although the notice said that it was replaced. Closing the capsule
+  gives the keyboard back to the application too.
+- On macOS, a click in the capsule or the panel no longer keeps the keyboard once
+  they are closed. The keys went nowhere until you clicked in your application,
+  and a shortcut pressed then found nothing selected.
+- Reqraft reads the selection again just before it pastes. If you went to another
+  conversation or selected something else meanwhile, nothing is pasted: the
+  capsule says why, and the result is copied. The same goes for a terminal where a
+  command wrote meanwhile and cleared the selection. Two cases cannot be checked:
+  on Windows, an application that does not say what is selected; and, when the
+  shortcut found nothing selected, the text written in the capsule, which goes
+  where the cursor is.
+- ⌘Tab or Alt+Tab pressed just after ⏎ no longer sends the result to the other
+  application. Reqraft comes back to the first one to paste, or copies the result.
+- On macOS, an application that takes its time to paste gets the result. What you
+  had copied came back too soon, and was pasted in its place. In an application
+  that does not say what is selected, the clipboard is now yours again two seconds
+  after the paste, or at once if you copy something, and the notice says “Pasted
+  in Claude”, since the change cannot be checked there.
+- A shortcut kept down for a second or two no longer copies nothing, nor loses the
+  paste: Reqraft waits for its keys to be up. Past two seconds, it does nothing
+  and says so.
+- Quitting Reqraft while it reads a selection gives back what you had copied.
+- In VS Code and Cursor, the shortcut pressed with nothing selected no longer
+  takes the whole line for a selection.
 - A capsule opened again while the previous replacement was finishing, or while
   the settings were opening from the previous one, stays open. It was closed, or
   given the message of the previous one. A second press of the capture shortcut

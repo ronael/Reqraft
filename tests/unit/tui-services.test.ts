@@ -44,6 +44,7 @@ function openInterface(launch: NodeJS.ProcessEnv, stored: { key?: string; error?
   });
   const request: ExecuteRepromptInput = {
     input: "Fix the title",
+    origin: "terminal",
     profileId: "auto",
     level: "standard",
     providerId: "openai",

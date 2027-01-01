@@ -12,15 +12,16 @@ export interface PasteHooks {
    * `activateApp` confirmait une bascule qui n'avait jamais lieu, et ⌘V
    * atterrissait dans la capsule — sélection intacte, remplacement déclaré
    * réussi. Rendre le focus pour de bon est la seule façon de coller au bon
-   * endroit.
+   * endroit : la promesse se résout quand l'application source a le clavier
+   * (voir `releaseKeyboard`).
    */
-  hideCapsule?: () => void;
+  hideCapsule?: () => void | Promise<void>;
   showCapsule?: () => void;
   /**
    * Le bandeau qui prend la place de la capsule pendant le collage, puis
-   * confirme le remplacement (`main/replace-notice.ts`).
+   * dit ce qui a été fait (`main/replace-notice.ts`).
    */
-  replaceNotice?: { pending(): void; done(): void; dismiss(): void };
+  replaceNotice?: { pending(): void; done(confirmed: boolean): void; dismiss(): void };
 }
 
 /**
@@ -36,11 +37,13 @@ export async function pasteIntoSource(
   captureService: Pick<CaptureService, "replace">,
   text: string,
 ): Promise<ReplaceOutcome> {
-  hooks.hideCapsule?.();
+  const released = Promise.resolve(hooks.hideCapsule?.());
   hooks.replaceNotice?.pending();
-  const outcome = await captureService.replace(text);
+  // Le service attend le clavier lui-même : un raccourci pressé entre-temps
+  // sait ainsi qu'un collage est en cours, et passe après lui.
+  const outcome = await captureService.replace(text, released);
   if (outcome.applied) {
-    hooks.replaceNotice?.done();
+    hooks.replaceNotice?.done(outcome.confirmed === true);
   } else {
     hooks.replaceNotice?.dismiss();
     hooks.showCapsule?.();

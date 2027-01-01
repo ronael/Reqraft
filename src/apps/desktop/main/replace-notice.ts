@@ -57,11 +57,22 @@ export class ReplaceNotice {
     this.surface.send({ phase: "pending" });
   }
 
-  /** La frappe est partie : confirmer, puis s'effacer après la lecture. */
-  done(): void {
+  /**
+   * La frappe est partie : le dire, puis s'effacer après la lecture.
+   *
+   * `confirmed` quand la sélection a été vue disparaître. Claude, Discord et
+   * d'autres ne la laissent pas lire : le bandeau dit alors « Collé », qui est
+   * tout ce que Reqraft sait, et non « Remplacé ».
+   */
+  done(confirmed: boolean): void {
     if (this.phase !== "pending") return;
     this.phase = "done";
-    this.surface.send({ phase: "done", app: this.app, terminal: isTerminal(this.app) });
+    this.surface.send({
+      phase: "done",
+      app: this.app,
+      confirmed,
+      terminal: isTerminal(this.app),
+    });
     this.timer = setTimeout(() => {
       this.leave();
     }, REPLACE_NOTICE_READING_MS);

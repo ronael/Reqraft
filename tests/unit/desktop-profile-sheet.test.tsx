@@ -2,7 +2,10 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ProfileSheet } from "@/apps/desktop/renderer/shared/ProfilePicker.js";
+import {
+  ProfileSheet,
+  type ProfileSheetProps,
+} from "@/apps/desktop/renderer/shared/ProfilePicker.js";
 import type { ProfileCatalogEntry } from "@/apps/desktop/shared/ipc-contract.js";
 
 /**
@@ -33,7 +36,7 @@ function watchScrolling() {
   return scrollIntoView;
 }
 
-function open() {
+function open(props: Partial<ProfileSheetProps> = {}) {
   const onSelect = vi.fn();
   const onClose = vi.fn();
   const onManage = vi.fn();
@@ -44,6 +47,7 @@ function open() {
       onSelect={onSelect}
       onClose={onClose}
       onManage={onManage}
+      {...props}
     />,
   );
   return { user: userEvent.setup(), onSelect, onClose, onManage };
@@ -123,6 +127,26 @@ describe("the profile list at the keyboard", () => {
       expect(behind).not.toHaveBeenCalled();
     },
   );
+
+  it("starts on the profile in use when it asks for one, and shows it", async () => {
+    const scrollIntoView = watchScrolling();
+    const { user, onSelect } = open({ isQuestion: true, selectedId: "email" });
+
+    expect(highlighted()).toBe("email");
+    expect(scrollIntoView.mock.contexts).toEqual([option("email")]);
+    expect(screen.queryByRole("button", { name: "picker.backToInput" })).toBeNull();
+
+    await user.keyboard("{ArrowUp}{Enter}");
+    expect(onSelect.mock.calls).toEqual([["writing"]]);
+  });
+
+  it("starts on the first profile found by a search", async () => {
+    const { user, onSelect } = open({ isQuestion: true, selectedId: "email" });
+    await user.keyboard("{ArrowUp}a");
+    expect(highlighted()).toBe("auto");
+    await user.keyboard("{Enter}");
+    expect(onSelect.mock.calls).toEqual([["auto"]]);
+  });
 
   it("goes on from the profile reached with Tab when an arrow is pressed", async () => {
     const { user, onSelect } = open();

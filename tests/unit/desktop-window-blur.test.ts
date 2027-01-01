@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { FakeWindow, created } = vi.hoisted(() => {
   const windows: InstanceType<typeof Fake>[] = [];
   class Fake {
-    readonly handlers = new Map<string, () => void>();
+    readonly handlers = new Map<string, (event?: { preventDefault(): void }) => void>();
     readonly hide = vi.fn(() => {
       this.visible = false;
     });
@@ -20,6 +20,7 @@ const { FakeWindow, created } = vi.hoisted(() => {
       this.visible = true;
     });
     readonly focus = vi.fn();
+    readonly isFocused = vi.fn(() => this.visible);
     readonly setPosition = vi.fn();
     readonly setBounds = vi.fn();
     readonly setOpacity = vi.fn();
@@ -32,7 +33,7 @@ const { FakeWindow, created } = vi.hoisted(() => {
       windows.push(this);
     }
 
-    on(event: string, handler: () => void): this {
+    on(event: string, handler: (event?: { preventDefault(): void }) => void): this {
       this.handlers.set(event, handler);
       return this;
     }
@@ -43,6 +44,11 @@ const { FakeWindow, created } = vi.hoisted(() => {
 
     isVisible(): boolean {
       return this.visible;
+    }
+
+    /** ⌘W, ou le système qui ferme la fenêtre. */
+    closeBySystem(): void {
+      this.handlers.get("close")?.({ preventDefault: () => undefined });
     }
 
     /** Ce qu'Electron déclenche quand une autre application prend le focus. */
@@ -177,5 +183,37 @@ describe("les fenêtres cachées avec ⌘H", () => {
     beforeShow.mockClear();
     createPopoverWindow(options).show(ICON);
     expect(lastWindow().show).toHaveBeenCalledAfter(beforeShow);
+  });
+});
+
+/** Ce qui suit la fermeture : voir `createFrontReturn`. */
+describe("le panneau que la personne ferme", () => {
+  function openPanel() {
+    const onClosed = vi.fn();
+    const panel = createPopoverWindow({ ...OPTIONS, keepOpenOnBlur: () => true, onClosed });
+    panel.toggle(ICON);
+    return { onClosed, panel, window: lastWindow() };
+  }
+
+  it("le dit, fermé par le raccourci ou par ⌘W", () => {
+    const { onClosed, panel, window } = openPanel();
+    panel.toggle(ICON);
+    expect(window.visible).toBe(false);
+    expect(onClosed).toHaveBeenCalledOnce();
+
+    panel.toggle(ICON);
+    window.closeBySystem();
+    expect(window.visible).toBe(false);
+    expect(onClosed).toHaveBeenCalledTimes(2);
+  });
+
+  it("n'en dit rien quand il n'avait pas le clavier, ou quand une autre fenêtre s'ouvre", () => {
+    const { onClosed, panel, window } = openPanel();
+    window.isFocused.mockReturnValueOnce(false);
+    panel.toggle(ICON);
+
+    panel.toggle(ICON);
+    panel.hide();
+    expect(onClosed).not.toHaveBeenCalled();
   });
 });

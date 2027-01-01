@@ -82,6 +82,9 @@ const bridge: ReqraftBridge = {
   hideCapsule: () => ipcRenderer.invoke(IPC_CHANNELS.capsuleHide),
   openSettings: (tab) =>
     ipcRenderer.invoke(IPC_CHANNELS.windowOpenSettings, tab === undefined ? undefined : { tab }),
+  readUsage: (month) =>
+    ipcRenderer.invoke(IPC_CHANNELS.usageRead, month === undefined ? {} : { month }),
+  clearUsage: () => ipcRenderer.invoke(IPC_CHANNELS.usageClear),
   agentsState: () => ipcRenderer.invoke(IPC_CHANNELS.agentsState),
   setAgentEnabled: (id, enabled) => ipcRenderer.invoke(IPC_CHANNELS.agentsSet, { id, enabled }),
   copyAgentText: (request) => ipcRenderer.invoke(IPC_CHANNELS.agentsCopy, request),

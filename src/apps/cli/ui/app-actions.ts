@@ -37,6 +37,7 @@ export function createUiRepromptInput(
 ): ExecuteRepromptInput {
   return {
     input: state.input,
+    origin: "terminal",
     profileId: state.profile,
     level: state.level,
     providerId: state.provider,

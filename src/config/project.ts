@@ -43,6 +43,7 @@ export const PERSONAL_CONFIG_KEYS = [
   "timeoutMs",
   "maxOutputTokens",
   "showStats",
+  "usageLog",
   "telemetry",
   "uiLocale",
   "providers",

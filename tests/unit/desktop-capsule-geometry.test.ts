@@ -26,7 +26,7 @@ function phase(state: CapsuleState, extra: Partial<CapsulePhase> = {}): CapsuleP
 
 describe("le régime de hauteur, état par état", () => {
   it("réserve la hauteur de travail pendant tout ce qui attend", () => {
-    for (const state of ["capture", "analysis", "generating", "streaming"] as const) {
+    for (const state of ["capture", "choosing", "analysis", "generating", "streaming"] as const) {
       expect(capsuleHeightPolicy(phase(state)), state).toBe("reserved");
     }
   });

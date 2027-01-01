@@ -79,8 +79,13 @@ Tester dans **trois applications différentes** (ex. Safari, Notes, VS Code).
 - [ ] Notes ou TextEdit : la sélection est lue sans passer par le presse-papiers
       (un gestionnaire d'historique ne voit passer aucune copie).
 - [ ] VS Code, Slack ou Chrome : la capture passe par `⌘C` et donne le bon texte.
-- [ ] Garder les touches du raccourci enfoncées une demi-seconde avant de les
-      lâcher : la capture fonctionne toujours, sans « aucune sélection ».
+- [ ] La capsule s'affiche dès l'appui, avant d'avoir lu la sélection, et rien ne
+      se désélectionne dans l'application.
+- [ ] Garder les touches du raccourci enfoncées une seconde avant de les lâcher :
+      la capture fonctionne toujours, sans « aucune sélection ». Plus de deux
+      secondes : la capsule dit de les lâcher.
+- [ ] VS Code ou Cursor, curseur dans une ligne et rien de sélectionné : la
+      capsule s'ouvre vide, sans prendre la ligne.
 - [ ] Texte mis en forme dans le presse-papiers (copié depuis une page web),
       capture dans VS Code : il se colle toujours mis en forme dans Mail.
 - [ ] Aucune sélection, mais du texte copié : la capsule le propose dans le
@@ -99,6 +104,9 @@ Tester dans **trois applications différentes** (ex. Safari, Notes, VS Code).
       plus tôt si sa reformulation n'a été ni collée ni copiée.
 - [ ] Raccourci pressé sans sélection pendant qu'on écrit dans la capsule : le
       texte reste, et la capsule dit que rien n'est sélectionné.
+- [ ] `⌘⌃⌥R` sur une sélection : la liste des profils s'ouvre sur celui par défaut,
+      `⇥` change le niveau, `⏎` reformule avec ce choix. Rien ne part avant.
+- [ ] `⌘⌃⌥R` puis `esc` : la sélection et le presse-papiers n'ont pas changé.
 
 ## 4. Remplacement
 
@@ -114,12 +122,26 @@ Tester dans **trois applications différentes** (ex. Safari, Notes, VS Code).
 - [ ] Texte qui ne se modifie pas (page ouverte dans Safari, message reçu dans
       Mail) : `⏎` n'annonce pas de remplacement. La capsule revient, le dit, et le
       résultat est copié. Dans Chrome et les applications Electron, qui ne
-      donnent pas leur sélection, le bandeau peut encore se tromper.
+      donnent pas leur sélection, Reqraft ne peut pas le savoir : le bandeau dit
+      « Collé », pas « Remplacé ».
+- [ ] Avec le popover ouvert, puis les Réglages, puis les deux : `⏎` et le
+      remplacement direct collent dans l'application, une seule fois. À faire dans
+      Notes et dans une application qui ne donne pas sa sélection (Claude, Discord,
+      VS Code).
+- [ ] Dans une messagerie, ouvrir une autre conversation pendant la génération,
+      puis `⏎` : rien n'y est collé, la capsule dit pourquoi, le résultat est copié.
+- [ ] `⌘⇥` vers une autre application juste après `⏎` : le résultat va dans la
+      première, ou il est copié. Jamais dans l'autre.
+- [ ] Clic sur l'icône de la barre des menus juste après `⏎` : le texte va dans
+      l'application, le popover s'ouvre ensuite.
+- [ ] Coller à la main deux secondes après le remplacement : c'est ce que l'on
+      avait copié, pas le résultat.
 - [ ] Remplacement direct (`⌘⌃⇧R`), puis un clic dans une autre fenêtre avant la
       fin de la génération : rien ne se colle, la capsule dit pourquoi, et `⏎`
       remplace la sélection du moment.
 - [ ] Dans le Terminal, le bandeau dit « Collé dans Terminal » sans proposer
-      d'annuler.
+      d'annuler. Si une commande a écrit entre-temps et effacé la sélection, le
+      résultat est copié.
 
 ## 5. Fallback copie (mode plancher)
 
@@ -170,8 +192,8 @@ Tester dans **trois applications différentes** (ex. Safari, Notes, VS Code).
 
 ## 8. Raccourcis configurés
 
-- [ ] Les quatre raccourcis globaux par défaut se déclenchent (avec sélection,
-      saisie libre centrée, popover et remplacement direct).
+- [ ] Les cinq raccourcis globaux par défaut se déclenchent (avec sélection,
+      saisie libre centrée, popover, remplacement direct et choix du profil).
 - [ ] Ouvrir les Réglages dès le lancement : les raccourcis montrent « … », puis
       les vrais, jamais « Aucun raccourci global disponible ».
 - [ ] Changer un raccourci dans les réglages → ré-enregistrement à chaud, le
@@ -179,12 +201,12 @@ Tester dans **trois applications différentes** (ex. Safari, Notes, VS Code).
 - [ ] Donner la même combinaison à deux commandes → le doublon est signalé
       comme conflit Reqraft, la première commande reste active et la seconde
       reçoit un repli distinct.
-- [ ] Menu tray → cocher « Suspendre les raccourcis globaux » : les quatre
+- [ ] Menu tray → cocher « Suspendre les raccourcis globaux » : les cinq
       combinaisons cessent de répondre, la case reste cochée et l'infobulle
-      annonce la suspension ; décocher réactive les quatre raccourcis.
+      annonce la suspension ; décocher réactive les cinq raccourcis.
 - [ ] Pendant la suspension, changer une combinaison dans l'onglet « Réglages »
       puis reprendre : la nouvelle combinaison fonctionne, l'ancienne non.
-- [ ] « Réinitialiser » remet les quatre menus sur Automatique et réactive les
+- [ ] « Réinitialiser » remet les cinq menus sur Automatique et réactive les
       combinaisons de la chaîne de repli actuellement disponibles.
 - [ ] Libérer dans une autre app une combinaison précédemment refusée, puis
       cliquer « Retester » : elle devient active sans relancer Reqraft.
@@ -233,6 +255,11 @@ Tester dans **trois applications différentes** (ex. Safari, Notes, VS Code).
       un autre ; l'onglet Modèles le signale sous le champ.
 - [ ] Avec une clé d'essai, `rp auth logout` pendant que l'app tourne → Providers
       et Diagnostic disent qu'elle sera perdue en quittant, jamais « protégée ».
+- [ ] Avec la même clé, deux générations depuis l'app et une avec `rp` →
+      Réglages › Coûts les montre toutes les trois, et le coût du jour est proche
+      de celui de la console du provider, qui peut avoir quelques heures de retard.
+      Le fichier du mois, dans `usage/` à côté de `config.json`, ne contient ni le
+      texte ni la clé. « Ne pas garder » arrête la trace, « Tout effacer » la vide.
 - [ ] Après une erreur, `⌘R` relance une génération depuis `analysis` (barre
       d'activité visible, pied cohérent).
 - [ ] Génération interrompue avec `⌘.` → texte partiel conservé si présent,

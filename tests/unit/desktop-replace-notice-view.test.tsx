@@ -64,16 +64,26 @@ describe("le bandeau du remplacement", () => {
     expect(notice.pill().dataset.visible).toBe("true");
     expect(notice.pill().textContent).toBe("Remplacement…");
 
-    notice.push({ phase: "done", app: "Notes", terminal: false });
+    notice.push({ phase: "done", app: "Notes", confirmed: true, terminal: false });
     expect(notice.pill().dataset.tone).toBe("success");
     expect(notice.pill().textContent).toBe("Remplacé dans Notes·⌘Z pour annuler");
+  });
+
+  it("dit « Collé » quand l'application ne laisse pas voir que le texte a changé", async () => {
+    // Claude ou Discord : « Remplacé » s'affichait même quand rien n'avait bougé.
+    const notice = await mount();
+
+    notice.push({ phase: "pending" });
+    notice.push({ phase: "done", app: "Claude", confirmed: false, terminal: false });
+
+    expect(notice.pill().textContent).toBe("Collé dans Claude·⌘Z pour annuler");
   });
 
   it("ne propose pas d'annuler dans un terminal, où Ctrl+Z suspend le programme", async () => {
     const notice = await mount("win32");
 
     notice.push({ phase: "pending" });
-    notice.push({ phase: "done", app: "WindowsTerminal", terminal: true });
+    notice.push({ phase: "done", app: "WindowsTerminal", confirmed: false, terminal: true });
 
     expect(notice.pill().textContent).toBe("Collé dans WindowsTerminal");
   });
@@ -81,7 +91,7 @@ describe("le bandeau du remplacement", () => {
   it("garde son texte pendant le fondu de sortie", async () => {
     const notice = await mount();
     notice.push({ phase: "pending" });
-    notice.push({ phase: "done", app: null, terminal: false });
+    notice.push({ phase: "done", app: null, confirmed: true, terminal: false });
 
     notice.push({ phase: "leaving" });
 
@@ -92,7 +102,7 @@ describe("le bandeau du remplacement", () => {
   it("donne le raccourci d'annulation de Windows", async () => {
     const notice = await mount("win32");
     notice.push({ phase: "pending" });
-    notice.push({ phase: "done", app: "Code", terminal: false });
+    notice.push({ phase: "done", app: "Code", confirmed: false, terminal: false });
 
     expect(notice.pill().textContent).toContain("Ctrl+Z pour annuler");
   });
@@ -103,7 +113,7 @@ describe("le bandeau du remplacement", () => {
     notice.push({ phase: "pending" });
     expect(notice.pill().dataset.morph).toBe("false");
 
-    notice.push({ phase: "done", app: "Notes", terminal: false });
+    notice.push({ phase: "done", app: "Notes", confirmed: true, terminal: false });
     expect(notice.pill().dataset.morph).toBe("true");
   });
 });

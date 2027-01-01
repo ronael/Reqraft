@@ -20,6 +20,7 @@ import type {
 } from "@/apps/desktop/shared/ipc-contract.js";
 import { mainLocale, t as desktopT } from "./i18n.js";
 import { describeDesktopRunError } from "./provider-advice.js";
+import { finishBeforeQuit } from "./quit.js";
 
 /** Minimal slice of `WebContents`, injected so the service stays testable. */
 export interface RunEventSender {
@@ -114,7 +115,8 @@ export class RepromptService {
     const { profile } = resolveProfile(profileId);
 
     this.schedule(() => {
-      void this.execute(runId, request, sender, controller, config);
+      // Stopped as the application leaves, it still has its line to write in the usage log.
+      finishBeforeQuit(this.execute(runId, request, sender, controller, config));
     });
     return {
       runId,
@@ -180,6 +182,11 @@ export class RepromptService {
     if (runId !== undefined) this.cancel(runId);
   }
 
+  /** The application leaves: no window is left to receive anything. */
+  stopAll(): void {
+    for (const controller of this.controllers.values()) controller.abort();
+  }
+
   /**
    * A window is gone, with everything it showed: its run stops, and what it
    * held is dropped, since nothing can accept it any more.
@@ -240,6 +247,7 @@ export class RepromptService {
       const profileId = request.profileId ?? config.defaultProfile;
       const { result } = await this.dependencies.executeReprompt({
         input,
+        origin: "app",
         profileId,
         // Same precedence as the CLI (`profiles/level.ts`): what the capsule
         // asked for wins, then the chosen profile's own level, then the

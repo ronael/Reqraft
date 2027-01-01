@@ -404,6 +404,8 @@ If a secret is detected, nothing is sent: `rp "…"` stops and suggests `--redac
 
 Detection is pattern-based and best effort: a secret in a format it does not know can still get through.
 
+For Settings › Costs, Reqraft keeps a log of your requests on your computer: date, model, tokens and estimated cost, never your text nor the result. It can be turned off and erased there, or turned off with `rp config set usageLog false`.
+
 See [SECURITY.md](SECURITY.md) and [docs/privacy.md](docs/privacy.md).
 
 ## Benchmark

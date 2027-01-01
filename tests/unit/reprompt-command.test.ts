@@ -1077,6 +1077,49 @@ describe("rp <text>: provider failures", () => {
   });
 });
 
+describe("rp <text>: Ctrl+C during the request", () => {
+  /** A request that Ctrl+C reaches, and the count of listeners it leaves behind. */
+  function pressCtrlC(): { listeners: number[] } {
+    const listeners = [process.listenerCount("SIGINT")];
+    vi.spyOn(MockProvider.prototype, "generate").mockImplementation(
+      ({ signal }) =>
+        new Promise((_resolve, reject) => {
+          signal?.addEventListener("abort", () => {
+            reject(new DOMException("This operation was aborted", "AbortError"));
+          });
+          listeners.push(process.listenerCount("SIGINT"));
+          process.emit("SIGINT");
+          listeners.push(process.listenerCount("SIGINT"));
+        }),
+    );
+    return { listeners };
+  }
+
+  it.each([{}, { json: true }])(
+    "stops it, then ends the process as the signal does: %j",
+    async (options) => {
+      const kill = vi.spyOn(process, "kill").mockReturnValue(true);
+      const { listeners } = pressCtrlC();
+      const { code, stdout, stderr } = await run({ text: "relance le client", ...options });
+
+      expect({ code, stdout, stderr }).toEqual({ code: 130, stdout: [], stderr: [] });
+      expect(kill.mock.calls).toEqual([[process.pid, "SIGINT"]]);
+      // The second Ctrl+C finds no one in its way: it ends the process at once.
+      const [before = 0] = listeners;
+      expect(listeners).toEqual([before, before + 1, before]);
+    },
+  );
+
+  it("leaves the process alone when nobody pressed it", async () => {
+    const kill = vi.spyOn(process, "kill").mockReturnValue(true);
+    const before = process.listenerCount("SIGINT");
+    await run({ text: "relance le client" });
+
+    expect(kill).not.toHaveBeenCalled();
+    expect(process.listenerCount("SIGINT")).toBe(before);
+  });
+});
+
 describe("rp <text>: the tip about the terminal agents", () => {
   const TIP = `Nouveau : Ctrl+G dans Codex et Claude Code. Active-le avec « ${commandName()} agents ».`;
   let zshrc: string;

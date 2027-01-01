@@ -1,10 +1,17 @@
 import { EventEmitter } from "node:events";
+import { readdir } from "node:fs/promises";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { configChanges, finishChangesBeforeQuit } from "@/apps/desktop/main/config-changes.js";
+import { executeReprompt } from "@/application/reprompt.js";
+import { configChanges } from "@/apps/desktop/main/config-changes.js";
+import { holdQuitUntilFinished } from "@/apps/desktop/main/quit.js";
+import { RepromptService } from "@/apps/desktop/main/reprompt-service.js";
 import { IPC_CHANNELS } from "@/apps/desktop/shared/ipc-channels.js";
 import { CURRENT_WELCOME_TOUR_VERSION } from "@/apps/desktop/shared/ipc-contract.js";
 import { DEFAULT_CONFIG, loadUserConfig, saveConfig } from "@/config/loader.js";
+import { getUsageDir } from "@/config/paths.js";
 import type { Config } from "@/config/schema.js";
+import { readUsage } from "@/usage/log.js";
+import { createFakeSender } from "./desktop-ipc-harness.js";
 import {
   dependancesSansTrousseau,
   isolerLeDossierPersonnel,
@@ -118,7 +125,7 @@ function application() {
       app.left ||= !held;
     },
   });
-  finishChangesBeforeQuit(app);
+  holdQuitUntilFinished(app);
   return app;
 }
 
@@ -196,5 +203,48 @@ describe("quitting while a setting is being saved", () => {
 
     await file.write();
     await saved;
+  });
+});
+
+describe("quitting during a request", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("stops it and writes what it leaves in the usage log, then leaves", async () => {
+    await isolerLeDossierPersonnel();
+    // A provider that has the request, and takes its time.
+    const fetchMock = vi.fn<typeof fetch>(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            reject(new DOMException("This operation was aborted", "AbortError"));
+          });
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const app = application();
+    const runs = new RepromptService({
+      executeReprompt: (input) =>
+        executeReprompt(input, { hydrateCredentials: () => Promise.resolve() }),
+      loadConfig: () => Promise.resolve({ ...DEFAULT_CONFIG, defaultProvider: "anthropic" }),
+      env: { ANTHROPIC_API_KEY: "test-key" },
+    });
+    app.once("will-quit", () => {
+      runs.stopAll();
+    });
+
+    await runs.start({ input: "relance le client" }, createFakeSender().sender);
+    await vi.waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledOnce();
+    });
+    app.quit();
+    expect(app.left).toBe(false);
+    await vi.waitFor(() => {
+      expect(app.left).toBe(true);
+    });
+
+    const [file = ""] = await readdir(getUsageDir());
+    expect(await readUsage(file.slice(0, 7))).toMatchObject([{ outcome: "interrupted" }]);
   });
 });

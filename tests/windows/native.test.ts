@@ -55,6 +55,7 @@ const WEB_PAGES = [
 ];
 
 const FREE_INPUT = `document.querySelector("textarea.capsule-input")?.value`;
+const CHOSEN_LEVEL = `document.querySelector(".level-option[aria-pressed=true]")?.textContent`;
 
 const run = promisify(execFile);
 
@@ -128,6 +129,44 @@ describeWindows("a selection, rewritten and put back", () => {
       );
       await session.expectKeyboardIn(window);
       await session.expectGivenBack(copied);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "once the profile and the level asked for first are chosen",
+    async () => {
+      const { driver, reqraft } = session;
+      const text = "choisir, puis envoyer";
+      const window = await session.openField(text);
+
+      await reqraft.press("choose");
+      const capsule = await session.reqraftInFront();
+      await expect.poll(() => reqraft.capsule.evaluate(CHOSEN_LEVEL), SOON).toBe("standard");
+      await session.screenshot(capsule.window, "capsule-choice");
+      await driver.ask("press", { keys: "tab" });
+      await expect.poll(() => reqraft.capsule.evaluate(CHOSEN_LEVEL), SOON).toBe("complete");
+      await driver.ask("press", { keys: "enter" });
+      await expect.poll(() => reqraft.capsule.evaluate(RESULT), SOON).toBe(rewritten(text));
+
+      const read = (): Promise<string> => driver.ask("field", { window });
+      await session.replace("chosen profile", read, rewritten(text));
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "with the panel left open behind the capsule",
+    async () => {
+      const text = "panneau resté ouvert";
+      await session.reqraft.press("popover");
+      await session.reqraftInFront();
+      const window = await session.openField(text);
+
+      await session.capture("panel open", text);
+      const read = (): Promise<string> => session.driver.ask("field", { window });
+      await session.replace("panel open", read, rewritten(text));
+      await session.expectKeyboardIn(window);
     },
     TEST_TIMEOUT_MS,
   );
@@ -285,9 +324,9 @@ describeWindows("the clipboard", () => {
 });
 
 describeWindows("the capsule and the panel", () => {
-  it("have their shortcut, four in all", () => {
+  it("have their shortcut, five in all", () => {
     expect(new Set(session.reqraft.shortcuts.map(({ intent }) => intent))).toEqual(
-      new Set(["capture", "input", "popover", "replace"]),
+      new Set(["capture", "input", "popover", "replace", "choose"]),
     );
   });
 
