@@ -74,6 +74,10 @@ const ARGUMENTS_BY_ACTION = new Map([
   ["alias list", 1],
   ["alias set", 2],
   ["alias remove", 2],
+  // What these commands do on their own: the word changes nothing.
+  ["profiles list", 1],
+  ["providers list", 1],
+  ["models list", 1],
 ]);
 
 /** The names that lead to a command, without the program's own. */
@@ -109,7 +113,7 @@ function refuseExtraArguments(command: Command): void {
     params: {
       command: typed,
       extra: extra.join(" "),
-      commands: command.commands.map((child) => child.name()),
+      commands: actionArguments === undefined ? command.commands.map((child) => child.name()) : [],
       firstWord: words[0] ?? "",
     },
   });
