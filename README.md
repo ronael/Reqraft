@@ -425,6 +425,10 @@ Release automation is documented in [docs/development.md](docs/development.md),
 and the UI/output language strategy in
 [docs/i18n-feasibility.md](docs/i18n-feasibility.md).
 
+## Support the project
+
+Reqraft is free. If it helps you, you can [buy me a coffee](https://buymeacoffee.com/ronael).
+
 ## License
 
 MIT
