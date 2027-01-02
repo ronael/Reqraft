@@ -30,7 +30,7 @@ import {
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const TARGET_VERSION = "9.8.7";
-const RELEASE_DOWNLOADS = `https://github.com/ronael/Reqraft/releases/download/v${TARGET_VERSION}`;
+const RELEASE_DOWNLOADS = `https://github.com/ronael/Requigami/releases/download/v${TARGET_VERSION}`;
 
 const temporaryRoots: string[] = [];
 
@@ -42,7 +42,7 @@ afterEach(() => {
 
 /** Une copie minimale du dépôt : les seuls fichiers que la synchro touche. */
 function fixtureRoot(version: string): string {
-  const root = mkdtempSync(path.join(tmpdir(), "reqraft-version-"));
+  const root = mkdtempSync(path.join(tmpdir(), "requigami-version-"));
   temporaryRoots.push(root);
   writeFileSync(path.join(root, "package.json"), JSON.stringify({ version }, null, 2));
   mkdirSync(path.join(root, "src"), { recursive: true });
@@ -126,19 +126,19 @@ describe("cohérence de version", () => {
     applyVersion(root, TARGET_VERSION);
 
     const html = readFileSync(path.join(root, "index.html"), "utf8");
-    expect(html).toContain(`${RELEASE_DOWNLOADS}/Reqraft-${TARGET_VERSION}-mac-arm64.dmg`);
+    expect(html).toContain(`${RELEASE_DOWNLOADS}/Requigami-${TARGET_VERSION}-mac-arm64.dmg`);
     expect(html).toContain(
-      `${RELEASE_DOWNLOADS}/Reqraft-${TARGET_VERSION}-win-x64-experimental.exe`,
+      `${RELEASE_DOWNLOADS}/Requigami-${TARGET_VERSION}-win-x64-experimental.exe`,
     );
     expect(html).toContain(
-      `${RELEASE_DOWNLOADS}/Reqraft-${TARGET_VERSION}-linux-x86_64-experimental.AppImage`,
+      `${RELEASE_DOWNLOADS}/Requigami-${TARGET_VERSION}-linux-x86_64-experimental.AppImage`,
     );
-    expect(html).toContain(`https://github.com/ronael/Reqraft/releases/tag/v${TARGET_VERSION}`);
+    expect(html).toContain(`https://github.com/ronael/Requigami/releases/tag/v${TARGET_VERSION}`);
     expect(html).not.toContain(siteVersion);
 
     const downloads = readFileSync(path.join(root, "docs/assets/download-platform.js"), "utf8");
     expect(downloads).toContain(`const RELEASE_BASE = "${RELEASE_DOWNLOADS}";`);
-    expect(downloads).toContain(`Reqraft-${TARGET_VERSION}-mac-arm64.dmg`);
+    expect(downloads).toContain(`Requigami-${TARGET_VERSION}-mac-arm64.dmg`);
     expect(downloads).not.toContain(siteVersion);
 
     expect(readFileSync(path.join(root, "src/version.ts"), "utf8").trim()).toBe(
@@ -156,14 +156,14 @@ describe("cohérence de version", () => {
     };
 
     await expect(pointSiteToRelease(root, TARGET_VERSION, withoutWindows)).rejects.toThrow(
-      `Reqraft-${TARGET_VERSION}-win-x64-experimental.exe`,
+      `Requigami-${TARGET_VERSION}-win-x64-experimental.exe`,
     );
     expect(readFileSync(path.join(root, "index.html"), "utf8")).toBe(pageBefore);
     expect([...checked].sort((a, b) => a.localeCompare(b))).toEqual([
-      `${RELEASE_DOWNLOADS}/Reqraft-${TARGET_VERSION}-linux-x86_64-experimental.AppImage`,
-      `${RELEASE_DOWNLOADS}/Reqraft-${TARGET_VERSION}-mac-arm64.dmg`,
-      `${RELEASE_DOWNLOADS}/Reqraft-${TARGET_VERSION}-mac-arm64.zip`,
-      `${RELEASE_DOWNLOADS}/Reqraft-${TARGET_VERSION}-win-x64-experimental.exe`,
+      `${RELEASE_DOWNLOADS}/Requigami-${TARGET_VERSION}-linux-x86_64-experimental.AppImage`,
+      `${RELEASE_DOWNLOADS}/Requigami-${TARGET_VERSION}-mac-arm64.dmg`,
+      `${RELEASE_DOWNLOADS}/Requigami-${TARGET_VERSION}-mac-arm64.zip`,
+      `${RELEASE_DOWNLOADS}/Requigami-${TARGET_VERSION}-win-x64-experimental.exe`,
     ]);
 
     await pointSiteToRelease(root, TARGET_VERSION, () => Promise.resolve(true));

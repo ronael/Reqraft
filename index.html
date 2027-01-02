@@ -2,24 +2,24 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<link rel="icon" type="image/svg+xml" href="docs/assets/reqraft-mark.svg" />
+<link rel="icon" type="image/svg+xml" href="docs/assets/requigami-mark.svg" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Reqraft — Shape the request. Keep the intent.</title>
-<meta name="description" content="Reqraft is a desktop beta and open-source CLI that turns rough requests into clear prompts, with local fidelity checks for scope drift." />
-<link rel="canonical" href="https://ronael.github.io/Reqraft/" />
+<title>Requigami — Shape the request. Keep the intent.</title>
+<meta name="description" content="Requigami is a desktop beta and open-source CLI that turns rough requests into clear prompts, with local fidelity checks for scope drift." />
+<link rel="canonical" href="https://ronael.github.io/Requigami/" />
 <meta property="og:type" content="website" />
-<meta property="og:site_name" content="Reqraft" />
-<meta property="og:title" content="Reqraft — Shape the request. Keep the intent." />
-<meta property="og:description" content="Download Reqraft for macOS, Windows or Linux, or use the open-source CLI to turn rough requests into clear prompts." />
-<meta property="og:url" content="https://ronael.github.io/Reqraft/" />
-<meta property="og:image" content="https://ronael.github.io/Reqraft/docs/assets/reqraft-social.png" />
+<meta property="og:site_name" content="Requigami" />
+<meta property="og:title" content="Requigami — Shape the request. Keep the intent." />
+<meta property="og:description" content="Download Requigami for macOS, Windows or Linux, or use the open-source CLI to turn rough requests into clear prompts." />
+<meta property="og:url" content="https://ronael.github.io/Requigami/" />
+<meta property="og:image" content="https://ronael.github.io/Requigami/docs/assets/requigami-social.png" />
 <meta property="og:image:width" content="1280" />
 <meta property="og:image:height" content="640" />
-<meta property="og:image:alt" content="Reqraft — Shape the request. Keep the intent." />
+<meta property="og:image:alt" content="Requigami — Shape the request. Keep the intent." />
 <meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:title" content="Reqraft — Shape the request. Keep the intent." />
-<meta name="twitter:description" content="Download Reqraft for macOS, Windows or Linux, or use the open-source CLI to turn rough requests into clear prompts." />
-<meta name="twitter:image" content="https://ronael.github.io/Reqraft/docs/assets/reqraft-social.png" />
+<meta name="twitter:title" content="Requigami — Shape the request. Keep the intent." />
+<meta name="twitter:description" content="Download Requigami for macOS, Windows or Linux, or use the open-source CLI to turn rough requests into clear prompts." />
+<meta name="twitter:image" content="https://ronael.github.io/Requigami/docs/assets/requigami-social.png" />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
@@ -220,9 +220,13 @@ kbd{font-family:var(--mono);font-size:10px;padding:1.5px 5px;border-radius:4px;b
 .cap-row{display:grid;grid-template-columns:130px 1fr;gap:18px;padding:13px 0;border-bottom:1px solid var(--line);font-size:13.5px;align-items:baseline}
 .cap-row .flag-n{font-family:var(--mono);font-size:12px;color:var(--rq)}
 .cap-row .flag-d{color:var(--tx3)}
+.agents-more{font-size:14px;margin-top:26px}
+.agents-more a{color:var(--tx);text-decoration:none;border-bottom:1px solid var(--line2)}
+.agents-more a:hover{border-bottom-color:var(--rq)}
+.term-body .agents-after{color:var(--tx)}
 .cli-install{margin-top:30px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
 
-/* ── section 05 · levels ── */
+/* ── section 06 · levels ── */
 .lvl-head{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:28px;margin-bottom:44px}
 .seg{display:inline-flex;border:1px solid var(--line2);border-radius:10px;padding:3px;gap:2px}
 .seg button{font-family:var(--mono);font-size:12px;background:none;border:0;color:var(--tx3);padding:8px 20px;border-radius:8px;cursor:pointer;transition:color .2s,background .2s}
@@ -244,7 +248,7 @@ kbd{font-family:var(--mono);font-size:10px;padding:1.5px 5px;border-radius:4px;b
 .lvl-side li::before{content:"—";color:var(--tx4)}
 .lvl-side li b{color:var(--tx2);font-weight:500}
 
-/* ── section 06 · profiles ── */
+/* ── section 07 · profiles ── */
 .prof-lines{margin-top:56px;border-top:1px solid var(--line)}
 .prof-row{display:grid;grid-template-columns:1fr auto;gap:20px;align-items:baseline;padding:20px 0;border-bottom:1px solid var(--line);font-family:var(--mono)}
 .prof-row .cmd{font-size:13.5px;color:var(--tx2)}
@@ -259,7 +263,7 @@ kbd{font-family:var(--mono);font-size:10px;padding:1.5px 5px;border-radius:4px;b
 .prof-all .a{color:var(--rq)}
 @media(max-width:640px){.prof-row{grid-template-columns:1fr}.prof-row .det{justify-content:flex-start}}
 
-/* ── section 07 · native UI ── */
+/* ── section 08 · native UI ── */
 .native{padding:150px 0 130px;position:relative;overflow:hidden;background:
   radial-gradient(1000px 520px at 50% -8%,rgba(124,58,237,.10),transparent 64%)}
 .native .kicker-next{display:inline-flex;align-items:center;gap:10px;font-family:var(--mono);font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--rq3);border:1px solid var(--rq-line);border-radius:10px;padding:6px 14px;background:var(--rq-dim);margin-bottom:30px}
@@ -396,7 +400,7 @@ kbd{font-family:var(--mono);font-size:10px;padding:1.5px 5px;border-radius:4px;b
 .download-release-link{flex-shrink:0}
 .download-notice a{color:var(--tx2);border-bottom:1px solid var(--line2)}
 
-/* ── section 08 · quiet ── */
+/* ── section 09 · quiet ── */
 .quiet-grid{display:grid;gap:56px}
 @media(min-width:1020px){.quiet-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:80px}}
 .quiet-block h3{font-size:19px;font-weight:600;color:#fff;letter-spacing:-.01em;margin-bottom:8px}
@@ -469,16 +473,17 @@ footer{border-top:1px solid var(--line);padding:34px 0 44px}
 
 <header class="top" id="topbar">
   <div class="wrap top-in">
-    <a class="logo" href="#"><img class="mark" src="docs/assets/reqraft-mark.svg" alt="" />Reqraft</a>
+    <a class="logo" href="#"><img class="mark" src="docs/assets/requigami-mark.svg" alt="" />Requigami</a>
     <nav>
       <a href="#transform">Rewrite</a>
       <a href="#fidelity">Fidelity</a>
       <a href="#cli">CLI</a>
+      <a href="#agents">Agents</a>
       <a href="#levels">Levels</a>
       <a href="#profiles">Profiles</a>
       <a href="#native">Native&nbsp;UI</a>
       <a class="download-nav" href="#download">Download</a>
-      <a class="gh" href="https://github.com/ronael/Reqraft" target="_blank" rel="noopener">GitHub&nbsp;↗</a>
+      <a class="gh" href="https://github.com/ronael/Requigami" target="_blank" rel="noopener">GitHub&nbsp;↗</a>
     </nav>
   </div>
 </header>
@@ -490,21 +495,21 @@ footer{border-top:1px solid var(--line);padding:34px 0 44px}
   <div class="hero-fade"></div>
   <div class="wrap hero-grid">
     <div>
-      <div class="alpha-status"><span data-release-status>Desktop preview</span><span class="phase">v0.6.5</span></div>
+      <div class="alpha-status"><span data-release-status>Desktop preview</span><span class="phase">v0.7.0</span></div>
       <h1>Shape the request.<br><em>Keep the intent.</em></h1>
-      <p class="hero-sub">Reqraft takes the rough thing you were about to send an AI and turns it into a clear instruction — <strong>now from a native desktop app or the open-source CLI.</strong></p>
+      <p class="hero-sub">Requigami takes the rough thing you were about to send an AI and turns it into a clear instruction — <strong>now from a native desktop app or the open-source CLI.</strong></p>
       <div class="hero-cta">
-        <a class="download-btn" href="#download" data-platform-download aria-label="View Reqraft desktop downloads"><span class="download-icon" aria-hidden="true">&#8595;</span><span class="download-copy"><strong>Choose a desktop build</strong><small>Detecting your platform</small></span></a>
-        <button class="install" id="installHero" type="button"><span class="dollar">$</span>npm install -g @reqraft/cli<span class="cp" id="cpHero">copy</span></button>
-        <a class="gh-link" href="https://github.com/ronael/Reqraft" target="_blank" rel="noopener">View on GitHub <span>→</span></a>
+        <a class="download-btn" href="#download" data-platform-download aria-label="View Requigami desktop downloads"><span class="download-icon" aria-hidden="true">&#8595;</span><span class="download-copy"><strong>Choose a desktop build</strong><small>Detecting your platform</small></span></a>
+        <button class="install" id="installHero" type="button"><span class="dollar">$</span>npm install -g requigami<span class="cp" id="cpHero">copy</span></button>
+        <a class="gh-link" href="https://github.com/ronael/Requigami" target="_blank" rel="noopener">View on GitHub <span>→</span></a>
       </div>
     </div>
 
     <div class="hd">
-      <div class="hd-stage" aria-label="Live example of a Reqraft rewrite">
-        <div class="hd-tag"><span>before / after</span><span class="rqdot"><i aria-hidden="true">&#8203;</i>reqraft</span></div>
+      <div class="hd-stage" aria-label="Live example of a Requigami rewrite">
+        <div class="hd-tag"><span>before / after</span><span class="rqdot"><i aria-hidden="true">&#8203;</i>requigami</span></div>
         <div class="hd-rough" id="hdRough"><span class="inner" id="hdRoughText"></span><span class="caret" id="hdCaret" aria-hidden="true">&#8203;</span><span class="hd-scan" id="hdScan" aria-hidden="true">&#8203;</span></div>
-        <div class="hd-mid" id="hdMid"><span class="ln" aria-hidden="true">&#8203;</span><span class="who">reqraft</span><span>· standard · auto → code</span></div>
+        <div class="hd-mid" id="hdMid"><span class="ln" aria-hidden="true">&#8203;</span><span class="who">requigami</span><span>· standard · auto → code</span></div>
         <div class="hd-result" id="hdResult"></div>
         <div class="hd-verdict" id="hdVerdict"><span class="v">✓ quality: good</span><span>no scope warning detected</span><span class="x">local checks</span></div>
       </div>
@@ -517,7 +522,7 @@ footer{border-top:1px solid var(--line);padding:34px 0 44px}
   <div class="wrap flow-in">
     <span class="node you">you</span><span class="arr">→</span>
     <span class="node">rough request</span><span class="arr">→</span>
-    <span class="node rq">reqraft</span><span class="arr">→</span>
+    <span class="node rq">requigami</span><span class="arr">→</span>
     <span class="node out">clear prompt + fidelity signals</span><span class="arr">→</span>
     <span class="node tail">claude code · codex · opencode · chatgpt · your agent</span>
   </div>
@@ -529,7 +534,7 @@ footer{border-top:1px solid var(--line);padding:34px 0 44px}
     <div class="rv">
       <div class="kick"><b>01</b> The rewrite</div>
       <h2>Better instructions.<br><em>Same intent.</em></h2>
-      <p class="lede">Reqraft sits <strong>just before the AI</strong> — an extremely light layer between your thought and the model. Not a chatbot, not an agent, not another IDE. It improves the request while preserving explicit constraints and surfacing possible drift.</p>
+      <p class="lede">Requigami sits <strong>just before the AI</strong> — an extremely light layer between your thought and the model. Not a chatbot, not an agent, not another IDE. It improves the request while preserving explicit constraints and surfacing possible drift.</p>
       <div class="tf-notes">
         <div class="n"><span class="sw" aria-hidden="true">&#8203;</span><span><b>clarified</b> — grammar, target and constraints made explicit</span></div>
         <div class="n"><span class="sw g" aria-hidden="true">&#8203;</span><span><b>preserved</b> — “don’t touch the menu” survives the rewrite</span></div>
@@ -567,7 +572,7 @@ footer{border-top:1px solid var(--line);padding:34px 0 44px}
     <div class="rv">
       <div class="kick"><b>02</b> Fidelity control</div>
       <h2>Rewrite, <em>then verify.</em></h2>
-      <p class="lede">A model can expand a small request into unasked-for scope. Reqraft runs local checks for known additions and disproportionate expansion — and <strong>shows a warning when those checks detect drift</strong>.</p>
+      <p class="lede">A model can expand a small request into unasked-for scope. Requigami runs local checks for known additions and disproportionate expansion — and <strong>shows a warning when those checks detect drift</strong>.</p>
       <p class="lede" style="margin-top:14px">Not <span class="dim">“AI that rewrites your prompt.”</span> A tool that improves your request <strong>and keeps its quality signals visible.</strong></p>
     </div>
 
@@ -584,7 +589,7 @@ footer{border-top:1px solid var(--line);padding:34px 0 44px}
       </div>
 
       <div class="fid-case">
-        <div class="fid-case-h"><span class="who">reqraft, same input</span><span class="vchip verdict-ok">✓ no warning detected</span></div>
+        <div class="fid-case-h"><span class="who">requigami, same input</span><span class="vchip verdict-ok">✓ no warning detected</span></div>
         <p class="fid-text good">Create a testimonials section consistent with the existing layout, components and styles.</p>
         <div class="gauge-wrap">
           <div class="gauge-meta"><span>expansion policy</span><span class="verdict-ok">within threshold</span></div>
@@ -601,7 +606,7 @@ footer{border-top:1px solid var(--line);padding:34px 0 44px}
     <div class="rv">
       <div class="kick"><b>03</b> Available today</div>
       <h2>It lives in<br><em>your terminal.</em></h2>
-      <p class="lede">Prefer the terminal? The stable Reqraft CLI is available there too. Install it and use it in one word: <strong class="mono" style="font-size:14px">rp</strong>. On Windows that word is <strong class="mono" style="font-size:14px">reprompt</strong>, because PowerShell already has an rp.</p>
+      <p class="lede">Prefer the terminal? The stable Requigami CLI is available there too. Install it and use it in one word: <strong class="mono" style="font-size:14px">rp</strong>. On Windows that word is <strong class="mono" style="font-size:14px">reprompt</strong>, because PowerShell already has an rp.</p>
 
       <div class="cap-list">
         <div class="cap-row"><span class="flag-n">rp "…"</span><span class="flag-d">rewrite a request inline</span></div>
@@ -613,25 +618,60 @@ footer{border-top:1px solid var(--line);padding:34px 0 44px}
       </div>
 
       <div class="cli-install">
-        <button class="install" id="installCli" type="button"><span class="dollar">$</span>npm install -g @reqraft/cli<span class="cp" id="cpCli">copy</span></button>
+        <button class="install" id="installCli" type="button"><span class="dollar">$</span>npm install -g requigami<span class="cp" id="cpCli">copy</span></button>
       </div>
     </div>
 
     <div class="rv">
       <div class="term">
-        <div class="term-bar"><i aria-hidden="true">&#8203;</i><i aria-hidden="true">&#8203;</i><i aria-hidden="true">&#8203;</i><span>zsh — reqraft</span></div>
+        <div class="term-bar"><i aria-hidden="true">&#8203;</i><i aria-hidden="true">&#8203;</i><i aria-hidden="true">&#8203;</i><span>zsh — requigami</span></div>
         <div class="term-body" id="termBody"></div>
       </div>
     </div>
   </div>
 </section>
 
-<!-- ══════════ 05 · LEVELS ══════════ -->
+<!-- ══════════ 05 · AGENTS ══════════ -->
+<section class="sec" id="agents">
+  <div class="wrap cli-grid">
+    <div class="rv">
+      <div class="kick"><b>04</b> Inside your agent</div>
+      <h2>Rewrite it where<br><em>you type it.</em></h2>
+      <p class="lede">In Codex, Claude Code, Gemini CLI, Copilot CLI and other terminal agents, type your request as it comes, then press <strong class="mono" style="font-size:14px">Ctrl+G</strong>. Requigami opens on the draft and rewrites it: switch profile or level, check the diff, then send it back with Ctrl+Y, or leave your draft untouched.</p>
+
+      <div class="cap-list">
+        <div class="cap-row"><span class="flag-n">Ctrl+G</span><span class="flag-d">rewrite the draft without leaving the agent</span></div>
+        <div class="cap-row"><span class="flag-n">rp agents</span><span class="flag-d">turn it on once, for zsh, bash, fish or PowerShell</span></div>
+        <div class="cap-row"><span class="flag-n">Settings</span><span class="flag-d">or from the desktop app, under AI agents</span></div>
+        <div class="cap-row"><span class="flag-n">Your agent</span><span class="flag-d">or paste the instructions and let it set everything up</span></div>
+      </div>
+
+      <p class="lede agents-more"><a href="https://github.com/ronael/Requigami/blob/main/docs/terminal-agents.md" target="_blank" rel="noopener">How it works, supported agents and shells →</a></p>
+    </div>
+
+    <div class="rv">
+      <div class="term">
+        <div class="term-bar"><i aria-hidden="true">&#8203;</i><i aria-hidden="true">&#8203;</i><i aria-hidden="true">&#8203;</i><span>codex — ~/project</span></div>
+        <div class="term-body">
+          <div class="c-line"><span class="dollar">rq</span>rp edit · Codex draft</div>
+          <div class="o-dim">before</div>
+          <div class="o-line">i want u to check y the send button dont work on mobile, look at the form and fix it</div>
+          <div class="o-dim">after</div>
+          <div class="o-line agents-after">Find out why the Send button does nothing on mobile, then fix the form.</div>
+          <div class="o-ok">✓ faithful · nothing invented</div>
+          <div class="o-dim">^Y use · ^D diff · ^P profile · ^C keep the draft</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════ 06 · LEVELS ══════════ -->
 <section class="sec" id="levels">
   <div class="wrap">
     <div class="lvl-head rv">
       <div>
-        <div class="kick"><b>04</b> Rewrite depth</div>
+        <div class="kick"><b>05</b> Rewrite depth</div>
         <h2>Three depths.<br><em>One request.</em></h2>
       </div>
       <div class="seg" id="lvlSeg">
@@ -654,11 +694,11 @@ footer{border-top:1px solid var(--line);padding:34px 0 44px}
   </div>
 </section>
 
-<!-- ══════════ 06 · PROFILES ══════════ -->
+<!-- ══════════ 07 · PROFILES ══════════ -->
 <section class="sec" id="profiles" style="padding-top:40px">
   <div class="wrap">
     <div class="rv" style="max-width:640px">
-      <div class="kick"><b>05</b> Profiles</div>
+      <div class="kick"><b>06</b> Profiles</div>
       <h2>It reads the room. <em>In one call.</em></h2>
       <p class="lede">Leave it on <strong class="mono" style="font-size:13.5px">auto</strong> and the model picks the right profile in the very request that rewrites your text: no second call, no extra round trip. Or pin one yourself.</p>
     </div>
@@ -676,13 +716,13 @@ footer{border-top:1px solid var(--line);padding:34px 0 44px}
   </div>
 </section>
 
-<!-- ══════════ 07 · NATIVE UI ══════════ -->
+<!-- ══════════ 08 · NATIVE UI ══════════ -->
 <section class="native" id="native">
   <div class="wrap">
     <div class="rv" style="max-width:720px">
       <div class="kicker-next"><i aria-hidden="true">&#8203;</i>Desktop beta — available now</div>
       <h2>It meets you<br><em>where you write.</em></h2>
-      <p class="lede">The macOS app adapts to the text in front of you. Select rough code instructions, an e-mail, a ChatGPT request or a team message; Reqraft applies the relevant profile before you choose whether to replace it.</p>
+      <p class="lede">The macOS app adapts to the text in front of you. Select rough code instructions, an e-mail, a ChatGPT request or a team message; Requigami applies the relevant profile before you choose whether to replace it.</p>
     </div>
 
     <div class="seg scenario-switcher rv" role="tablist" aria-label="Desktop workflows">
@@ -697,7 +737,7 @@ footer{border-top:1px solid var(--line);padding:34px 0 44px}
         <div class="stage-caption"><span>macOS beta · profile <b id="sceneProfile" style="color:var(--rq3);font-weight:500">frontend</b></span><span>default shortcut · ⌥ space</span></div>
         <div class="menubar">
           <div class="l"><span>●</span><span id="sceneApp" style="font-weight:600;color:var(--tx2)">Code</span><span>File</span><span>Edit</span><span>View</span></div>
-          <div class="r"><span class="rqb"><i id="mbDot"></i><img class="mark" src="docs/assets/reqraft-mark.svg" alt="Reqraft" /></span><span>13:25</span></div>
+          <div class="r"><span class="rqb"><i id="mbDot"></i><img class="mark" src="docs/assets/requigami-mark.svg" alt="Requigami" /></span><span>13:25</span></div>
         </div>
         <div class="editor app-code" id="sceneWindow">
           <div class="editor-head"><i class="r1" aria-hidden="true">&#8203;</i><i class="r2" aria-hidden="true">&#8203;</i><i class="r3" aria-hidden="true">&#8203;</i><span id="sceneDocumentLabel">Header.tsx</span></div>
@@ -716,7 +756,7 @@ footer{border-top:1px solid var(--line);padding:34px 0 44px}
 
         <div class="capsule" id="capsule">
           <div class="cap-head">
-            <span class="rqn"><img class="mark" src="docs/assets/reqraft-mark.svg" alt="Reqraft" /></span><span id="capSource">selection · Code</span>
+            <span class="rqn"><img class="mark" src="docs/assets/requigami-mark.svg" alt="Requigami" /></span><span id="capSource">selection · Code</span>
             <span class="ctx" id="capCtx"><span id="capCtxTxt"><span class="pf">auto</span>&nbsp;· analysing…</span></span>
           </div>
           <div class="cap-act" id="capAct"></div>
@@ -743,9 +783,9 @@ footer{border-top:1px solid var(--line);padding:34px 0 44px}
     <div class="download-head rv">
       <div>
         <div class="kick"><b>Beta + Alpha</b> Desktop downloads</div>
-        <h2>Try Reqraft<br><em>on your desktop.</em></h2>
+        <h2>Try Requigami<br><em>on your desktop.</em></h2>
       </div>
-      <div class="release-meta"><strong>v0.6.5</strong>macOS is the tested desktop release. Windows and Linux builds are available for early compatibility testing.</div>
+      <div class="release-meta"><strong>v0.7.0</strong>macOS is the tested desktop release. Windows and Linux builds are available for early compatibility testing.</div>
     </div>
 
     <div class="download-list rv">
@@ -753,19 +793,19 @@ footer{border-top:1px solid var(--line);padding:34px 0 44px}
         <div class="platform-title"><span class="platform-mark">mac</span><span>macOS</span></div>
         <div class="platform-copy"><span><strong>Apple silicon</strong> · Native desktop app</span><span class="platform-state tested">Beta</span></div>
         <div class="download-actions">
-          <a class="download-link" data-platform-link href="https://github.com/ronael/Reqraft/releases/download/v0.6.5/Reqraft-0.6.5-mac-arm64.dmg"><span aria-hidden="true">&#8595;</span> DMG</a>
-          <a class="download-link" data-platform-link href="https://github.com/ronael/Reqraft/releases/download/v0.6.5/Reqraft-0.6.5-mac-arm64.zip"><span aria-hidden="true">&#8595;</span> ZIP</a>
+          <a class="download-link" data-platform-link href="https://github.com/ronael/Requigami/releases/download/v0.7.0/Requigami-0.7.0-mac-arm64.dmg"><span aria-hidden="true">&#8595;</span> DMG</a>
+          <a class="download-link" data-platform-link href="https://github.com/ronael/Requigami/releases/download/v0.7.0/Requigami-0.7.0-mac-arm64.zip"><span aria-hidden="true">&#8595;</span> ZIP</a>
         </div>
       </div>
       <div class="download-row" data-platform-row="windows">
         <div class="platform-title"><span class="platform-mark">win</span><span>Windows</span></div>
         <div class="platform-copy"><span><strong>x64</strong> · Early compatibility build</span><span class="platform-state">Alpha</span></div>
-        <div class="download-actions"><a class="download-link" data-platform-link href="https://github.com/ronael/Reqraft/releases/download/v0.6.5/Reqraft-0.6.5-win-x64-experimental.exe"><span aria-hidden="true">&#8595;</span> EXE</a></div>
+        <div class="download-actions"><a class="download-link" data-platform-link href="https://github.com/ronael/Requigami/releases/download/v0.7.0/Requigami-0.7.0-win-x64-experimental.exe"><span aria-hidden="true">&#8595;</span> EXE</a></div>
       </div>
       <div class="download-row" data-platform-row="linux">
         <div class="platform-title"><span class="platform-mark">linux</span><span>Linux</span></div>
         <div class="platform-copy"><span><strong>x86_64</strong> · Early compatibility build</span><span class="platform-state">Alpha</span></div>
-        <div class="download-actions"><a class="download-link" data-platform-link href="https://github.com/ronael/Reqraft/releases/download/v0.6.5/Reqraft-0.6.5-linux-x86_64-experimental.AppImage"><span aria-hidden="true">&#8595;</span> AppImage</a></div>
+        <div class="download-actions"><a class="download-link" data-platform-link href="https://github.com/ronael/Requigami/releases/download/v0.7.0/Requigami-0.7.0-linux-x86_64-experimental.AppImage"><span aria-hidden="true">&#8595;</span> AppImage</a></div>
       </div>
     </div>
 
@@ -774,23 +814,23 @@ footer{border-top:1px solid var(--line);padding:34px 0 44px}
         <span class="install-notice-icon" aria-hidden="true">ⓘ</span>
         <div><strong data-install-title>Before you install</strong><p data-install-detail>Desktop builds may be unsigned. Your operating system may show a security warning on first launch.</p></div>
       </div>
-      <a class="download-release-link" href="https://github.com/ronael/Reqraft/releases/tag/v0.6.5" target="_blank" rel="noopener">Release notes and all files →</a>
+      <a class="download-release-link" href="https://github.com/ronael/Requigami/releases/tag/v0.7.0" target="_blank" rel="noopener">Release notes and all files →</a>
     </div>
   </div>
 </section>
 
-<!-- ══════════ 08 · QUIET ══════════ -->
+<!-- ══════════ 09 · QUIET ══════════ -->
 <section class="sec" id="quiet">
   <div class="wrap">
     <div class="rv" style="max-width:640px;margin-bottom:70px">
-      <div class="kick"><b>06</b> Quiet by design</div>
+      <div class="kick"><b>07</b> Quiet by design</div>
       <h2>Your words don’t<br><em>become our data.</em></h2>
     </div>
 
     <div class="quiet-grid">
       <div class="quiet-block rv">
         <h3>Model-agnostic</h3>
-        <p class="sub">Reqraft uses the keys, provider and model you configure.</p>
+        <p class="sub">Requigami uses the keys, provider and model you configure.</p>
         <div class="providers"><span>Anthropic</span><span>OpenAI</span><span>DeepSeek</span><span>Mistral</span><span>OpenAI-compatible</span></div>
         <p class="sub" style="margin-top:22px;margin-bottom:0">OpenAI-compatible endpoints can be configured, including compatible local servers.</p>
       </div>
@@ -801,7 +841,7 @@ footer{border-top:1px solid var(--line);padding:34px 0 44px}
         <ul class="quiet-list">
           <li><span class="tic">✓</span>No telemetry by default</li>
           <li><span class="tic">✓</span>No centralized prompt history</li>
-          <li><span class="tic">✓</span>No Reqraft database absorbing your requests</li>
+          <li><span class="tic">✓</span>No Requigami database absorbing your requests</li>
           <li><span class="tic">✓</span>Credentials use environment variables or supported system storage</li>
           <li><span class="tic">✓</span>Only your chosen provider ever receives the request</li>
         </ul>
@@ -821,9 +861,9 @@ footer{border-top:1px solid var(--line);padding:34px 0 44px}
     <div class="rv">
       <h2>Write it rough.<br><em>Send it right.</em></h2>
       <div class="row">
-        <a class="download-btn" href="#download" data-platform-download aria-label="View Reqraft desktop downloads"><span class="download-icon" aria-hidden="true">&#8595;</span><span class="download-copy"><strong>Choose a desktop build</strong><small>Detecting your platform</small></span></a>
-        <button class="install" id="installFinal" type="button"><span class="dollar">$</span>npm install -g @reqraft/cli<span class="cp" id="cpFinal">copy</span></button>
-        <a class="gh-link" href="https://github.com/ronael/Reqraft" target="_blank" rel="noopener">github.com/ronael/Reqraft <span>→</span></a>
+        <a class="download-btn" href="#download" data-platform-download aria-label="View Requigami desktop downloads"><span class="download-icon" aria-hidden="true">&#8595;</span><span class="download-copy"><strong>Choose a desktop build</strong><small>Detecting your platform</small></span></a>
+        <button class="install" id="installFinal" type="button"><span class="dollar">$</span>npm install -g requigami<span class="cp" id="cpFinal">copy</span></button>
+        <a class="gh-link" href="https://github.com/ronael/Requigami" target="_blank" rel="noopener">github.com/ronael/Requigami <span>→</span></a>
       </div>
       <div class="oss">
         <span>Open source, MIT licensed. Read every line before you trust it — that’s the point.</span>
@@ -837,12 +877,12 @@ footer{border-top:1px solid var(--line);padding:34px 0 44px}
 
 <footer>
   <div class="wrap foot">
-    <div class="l"><img class="mark" src="docs/assets/reqraft-mark.svg" alt="" /><span>Reqraft — shape the request, keep the intent.</span></div>
+    <div class="l"><img class="mark" src="docs/assets/requigami-mark.svg" alt="" /><span>Requigami — shape the request, keep the intent.</span></div>
     <div class="fl">
-      <a href="https://github.com/ronael/Reqraft" target="_blank" rel="noopener">GitHub</a>
-      <a href="https://www.npmjs.com/package/@reqraft/cli" target="_blank" rel="noopener">npm</a>
-      <a href="https://github.com/ronael/Reqraft#readme" target="_blank" rel="noopener">Documentation</a>
-      <a href="https://github.com/ronael/Reqraft/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
+      <a href="https://github.com/ronael/Requigami" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://www.npmjs.com/package/requigami" target="_blank" rel="noopener">npm</a>
+      <a href="https://github.com/ronael/Requigami#readme" target="_blank" rel="noopener">Documentation</a>
+      <a href="https://github.com/ronael/Requigami/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
       <a class="coffee" href="https://buymeacoffee.com/ronael" target="_blank" rel="noopener noreferrer">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" aria-hidden="true">
           <path d="M3 10h13v5.5a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5Z" fill="#a78bfa"/>
@@ -1184,7 +1224,7 @@ async function nativeLoop(scene, version){
   const V_READY = '<span style="color:var(--ok)">✓ quality: good</span><span>no scope warning detected</span>';
   const A_READY = '<span style="color:var(--tx2)"><kbd>⏎</kbd> replace</span><span><kbd>⌥</kbd> compare</span><span class="ml"><kbd>⌘C</kbd> copy</span>';
   for (;;){
-    // idle: text selected, reqraft invisible
+    // idle: text selected, requigami invisible
     sel.textContent = scene.source;
     sel.className = "sel-text";
     cap.classList.remove("on"); toast.classList.remove("on");
@@ -1266,7 +1306,7 @@ if (RM){
 
 /* ══════════ copy install ══════════ */
 async function copyInstallCommand(){
-  const command = "npm install -g @reqraft/cli";
+  const command = "npm install -g requigami";
   try {
     await navigator.clipboard.writeText(command);
     return true;
