@@ -9,7 +9,7 @@ export const DOWNLOAD_TARGETS = {
     releaseStatus: "Desktop Beta",
     installTitle: "Before installing on macOS",
     installDetail:
-      "Without an Apple developer signature and notarization, macOS may block the first launch. Check the release notes before opening the app.",
+      "Signed with an Apple Developer ID and notarized by Apple, so it opens like any other app. On first launch, allow it under Accessibility in System Settings.",
   },
   windows: {
     label: "Download for Windows",
@@ -39,7 +39,7 @@ export const DOWNLOAD_TARGETS = {
     releaseStatus: "Desktop preview",
     installTitle: "Before you install",
     installDetail:
-      "Desktop builds may be unsigned. Your operating system may show a security warning on first launch.",
+      "The Windows and Linux builds are unsigned, so your system may show a security warning on first launch.",
   },
 };
 
