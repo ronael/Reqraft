@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { IPC_CHANNELS } from "@/apps/desktop/shared/ipc-channels.js";
 
 /**
  * Les Réglages, une fenêtre à la fois.
@@ -16,6 +17,7 @@ const { FakeWindow, created, display, focusApp } = vi.hoisted(() => {
     readonly focus = vi.fn();
     readonly restore = vi.fn();
     readonly loadURL = vi.fn(() => Promise.resolve());
+    readonly webContents = { send: vi.fn() };
     destroyed = false;
     minimized = false;
 
@@ -112,6 +114,26 @@ describe("les Réglages", () => {
     expect(window.loadURL).toHaveBeenCalledTimes(1);
     expect(window.show).toHaveBeenCalled();
     expect(window.focus).toHaveBeenCalled();
+    expect(window.webContents.send).not.toHaveBeenCalled();
+  });
+
+  // « Mettre à jour » dans le menu de l'icône ne veut rien dire sur une autre page.
+  it("changent d'onglet quand la demande ne tient que sur celui-là", () => {
+    const settings = opener();
+    settings.openAt("updates");
+    const window = lastWindow();
+    expect(window.loadURL).toHaveBeenCalledWith(
+      "rq://renderer/index.html?surface=settings&tab=updates",
+    );
+    expect(window.webContents.send).not.toHaveBeenCalled();
+
+    settings.openAt("updates");
+
+    expect(created).toHaveLength(1);
+    expect(window.webContents.send.mock.calls).toEqual([
+      [IPC_CHANNELS.settingsTabAsked, "updates"],
+    ]);
+    expect(window.show).toHaveBeenCalled();
   });
 
   it("se rouvrent à neuf une fois fermés", () => {

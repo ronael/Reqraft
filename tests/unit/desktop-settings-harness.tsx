@@ -23,6 +23,8 @@ export function openSettings(tab: string, overrides: Partial<RequigamiBridge> = 
     permissionsState: () =>
       Promise.resolve({ accessibility: true, canReplace: true, permissionMissing: false }),
     updatesState: () => Promise.resolve({ status: "up-to-date", currentVersion: "0.0.0" }),
+    onUpdatesChanged: () => () => undefined,
+    onSettingsTabAsked: () => () => undefined,
     loginItemState: () => Promise.resolve({ available: false }),
     settingsDrafts: () => Promise.resolve({ profile: null, endpoint: null }),
     keepSettingsDrafts: () => Promise.resolve(),

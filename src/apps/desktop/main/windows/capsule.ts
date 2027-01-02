@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { BrowserWindow, app, screen } from "electron";
+import { BrowserWindow, screen } from "electron";
 import {
   EDGE_MARGIN,
   placeCapsuleOnSide,
@@ -17,6 +17,7 @@ import {
   capsuleHeightFor,
 } from "@/apps/desktop/shared/capsule-geometry.js";
 import { createVeil } from "./veil.js";
+import { watchLeaving } from "./leaving.js";
 
 /**
  * The capsule window (DESKTOP.md §3, §4.3): 560 wide, frameless, transparent,
@@ -183,12 +184,9 @@ export function createCapsuleWindow(options: CapsuleWindowOptions): CapsuleWindo
   // Closed by the system, the window only hides: destroyed, it would take the
   // text being written with it. The page asks with `capsule:hide`, because its
   // own `window.close()` destroys the window without this event.
-  let quitting = false;
-  app.on("before-quit", () => {
-    quitting = true;
-  });
+  const leaving = watchLeaving();
   window.on("close", (event) => {
-    if (!quitting) {
+    if (!leaving()) {
       event.preventDefault();
       (options.onClose ?? putAway)();
     }

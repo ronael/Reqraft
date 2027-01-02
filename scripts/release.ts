@@ -1,8 +1,14 @@
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
+import {
+  assertCanSign,
+  buildSignedMacFiles,
+  readMacSigning,
+  type MacSigning,
+} from "./mac-release.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const VERSION_CHARACTERS = /^[0-9A-Za-z.+-]+$/;
@@ -28,6 +34,8 @@ export type CommandRunner = (command: string, args: string[], capture?: boolean)
 /** Everything the release reaches outside itself, injected so tests need no git, gh or network. */
 export interface ReleaseDependencies {
   run: CommandRunner;
+  /** Adds a line to a file of the repository. */
+  append: (file: string, line: string) => void;
   sleep: (milliseconds: number) => Promise<void>;
   now: () => number;
   log: (message: string) => void;
@@ -53,6 +61,10 @@ export function releaseTag(version: string): string {
   return `v${version}`;
 }
 
+function isPrerelease(version: string): boolean {
+  return version.includes("-");
+}
+
 function runCommand(command: string, args: string[], capture = false): string {
   const result = spawnSync(command, args, {
     cwd: ROOT,
@@ -72,6 +84,9 @@ function runCommand(command: string, args: string[], capture = false): string {
 
 const SYSTEM: ReleaseDependencies = {
   run: runCommand,
+  append: (file, line) => {
+    appendFileSync(resolve(ROOT, file), `${line}\n`);
+  },
   sleep: (milliseconds) => delay(milliseconds),
   now: () => Date.now(),
   log: (message) => {
@@ -182,45 +197,72 @@ async function waitForGreenCi(commit: string, deps: ReleaseDependencies): Promis
   deps.log(`CI verte sur ${shortCommit}.`);
 }
 
+/** Asked before the wait for CI and the signature, which GitHub would refuse at the very end. */
+function assertNotReleased(tag: string, run: CommandRunner): void {
+  if (run("git", ["ls-remote", "origin", `refs/tags/${tag}`], true) !== "") {
+    throw new Error(`${tag} existe déjà sur GitHub : changer la version avant de publier.`);
+  }
+}
+
+/** The signed files come from this folder, not from the commit CI checked. */
+function assertStillAt(commit: string, run: CommandRunner): void {
+  assertReleaseState(run);
+  if (run("git", ["rev-parse", "HEAD"], true) !== commit) {
+    throw new Error(`main a avancé pendant l'attente de la CI.${NO_TAG_CREATED}`);
+  }
+}
+
 /**
- * Pushes `main`, waits for CI to pass on that commit, then tags it and creates
- * the GitHub Release. A CI that is not green stops the release before any tag
- * exists.
+ * Pushes `main`, waits for CI to pass on that commit, then publishes the GitHub
+ * Release, whose tag starts the npm publication. Nothing is public before that:
+ * neither a CI that is not green, nor a macOS file that is not signed as it
+ * should, nor a connection that drops leaves a tag behind.
  */
-export async function release(version: string, deps: ReleaseDependencies): Promise<void> {
+export async function release(
+  version: string,
+  /** Null when this release has no signed macOS files: the desktop workflow then adds its own. */
+  signing: MacSigning | null,
+  deps: ReleaseDependencies,
+): Promise<void> {
   const tag = releaseTag(version);
   const { run } = deps;
 
   assertReleaseState(run);
+  assertNotReleased(tag, run);
+  if (signing !== null) assertCanSign(signing, run);
   const commit = run("git", ["rev-parse", "HEAD"], true);
   run("git", ["push", "origin", "main"]);
   await waitForGreenCi(commit, deps);
-  // Tag the commit CI checked, even if HEAD moved during the wait.
-  run("git", ["tag", "-a", tag, commit, "-m", `Release ${tag}`]);
-  try {
-    run("git", ["push", "origin", tag]);
-  } catch (error) {
-    run("git", ["tag", "--delete", tag]);
-    throw error;
+  let macFiles: string[] = [];
+  if (signing !== null) {
+    assertStillAt(commit, run);
+    macFiles = buildSignedMacFiles(version, signing, deps);
   }
-  // A prerelease must not become the latest GitHub Release either, mirroring
-  // the npm dist-tag routing in .github/workflows/publish.yml.
-  const isPrerelease = version.includes("-");
+  // gh sends the files to a draft, and removes it if one does not get there. GitHub creates the
+  // tag as the draft is published: the latest release always has the feed the installed copies read.
   run("gh", [
     "release",
     "create",
     tag,
+    ...macFiles,
+    // The commit CI checked, even if HEAD moved during the wait.
+    "--target",
+    commit,
     "--title",
     `Requigami ${tag}`,
     "--generate-notes",
-    "--verify-tag",
-    isPrerelease ? "--prerelease" : "--latest",
+    // A prerelease must not become the latest GitHub Release either, mirroring
+    // the npm dist-tag routing in .github/workflows/publish.yml.
+    isPrerelease(version) ? "--prerelease" : "--latest",
   ]);
   deps.log(`Release ${tag} créée. GitHub Actions prend en charge la publication npm.`);
 }
 
 export async function main(): Promise<void> {
-  await release(readReleaseVersion(), SYSTEM);
+  const version = readReleaseVersion();
+  // No installed copy updates to a prerelease: it stays unsigned.
+  const signed = !isPrerelease(version) && !process.argv.includes("--unsigned");
+  await release(version, signed ? readMacSigning(process.env) : null, SYSTEM);
 }
 
 const invokedFile = process.argv[1] ? resolve(process.argv[1]) : "";

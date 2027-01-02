@@ -11,7 +11,6 @@ import {
   globalShortcut,
   ipcMain,
   Menu,
-  Notification,
   safeStorage,
   screen,
   shell,
@@ -41,7 +40,6 @@ import type { CaptureClipboard } from "./capture.js";
 import { createCaptureClipboard } from "./capture-clipboard.js";
 import { CaptureService } from "./capture-service.js";
 import { createFrontReturn, guardOwnWindows, type FrontReturn } from "./focus.js";
-import { configChanges } from "./config-changes.js";
 import { applyCrashReportPolicy } from "./crash-report.js";
 import { preferPostQuantumKeyExchange } from "./post-quantum-tls.js";
 import { loadProfileCatalog } from "@/profiles/catalog.js";
@@ -84,6 +82,8 @@ import { holdQuitUntilFinished } from "./quit.js";
 import { createOnboardingOpener } from "./windows/onboarding.js";
 import { createTray, type TrayController } from "./tray.js";
 import { DesktopUpdateService } from "./update-service.js";
+import { canInstallUpdates, createMacUpdateInstaller } from "./mac-update-installer.js";
+import { createDesktopUpdates, createReturnNote } from "./updates.js";
 import { isMicrosoftStorePackage } from "./microsoft-store.js";
 import { identifyWindowsApp } from "./windows-app-id.js";
 import { formerUserData, WINDOWS_CREDENTIALS_FILE } from "./former-user-data.js";
@@ -112,6 +112,7 @@ import {
 import { appWindowIpc } from "./ipc-app-window.js";
 import { createHiddenWindows } from "./windows/hidden-windows.js";
 import { createSettingsOpener } from "./windows/settings.js";
+import { closeWindowsForGood } from "./windows/leaving.js";
 import { revealExistingWindow } from "./windows/reveal.js";
 import { answerRelaunches, createStartupGate, type StartupGate } from "./startup-gate.js";
 import {
@@ -140,6 +141,7 @@ import type {
 
 const OPEN_SETTINGS_ARG_PREFIX = "--requigami-open-settings=";
 const SETTINGS_TAB_AFTER_RELAUNCH = "preferences";
+const UPDATES_TAB = "updates";
 const DESKTOP_PRODUCT_NAME = "Requigami";
 
 /**
@@ -470,65 +472,24 @@ function e2eSuspensionTargets(
   };
 }
 
-function createDesktopUpdateController(tray: TrayController): {
-  service: DesktopUpdateService;
-  check: () => ReturnType<DesktopUpdateService["check"]>;
-  openDownload: () => Promise<void>;
-  checkAtStartup: () => void;
-} {
-  const service = new DesktopUpdateService(
+/** A copy that macOS can replace installs its new versions; the others send to their page. */
+function createUpdateService(
+  expected: string | null,
+  beforeRestart: (version: string) => void,
+): DesktopUpdateService {
+  const replaceable = canInstallUpdates({
+    platform: process.platform,
+    packaged: app.isPackaged,
+    resources: process.resourcesPath,
+    executable: process.execPath,
+  });
+  return new DesktopUpdateService(
     version,
     undefined,
     isMicrosoftStorePackage() ? "microsoft-store" : "github",
+    replaceable ? createMacUpdateInstaller(beforeRestart) : null,
+    expected,
   );
-  const openDownload = async (): Promise<void> => {
-    const url = service.downloadUrl();
-    if (url !== null) await shell.openExternal(url);
-  };
-  const check = async () => {
-    const state = await service.check();
-    if (state.status === "available" && state.latestVersion !== undefined) {
-      tray.setAvailableUpdate(state.latestVersion, () => {
-        void openDownload();
-      });
-    }
-    return state;
-  };
-  const checkAtStartup = (): void => {
-    if (!app.isPackaged && process.env.REQUIGAMI_DESKTOP_UPDATE_CHECK !== "1") return;
-    void check()
-      .then(async (state) => {
-        if (
-          state.status !== "available" ||
-          state.latestVersion === undefined ||
-          !Notification.isSupported() ||
-          // Not before the setup is over: the announcement is remembered in the
-          // settings file, and that file is what says the setup is done.
-          !existsSync(configPath())
-        ) {
-          return;
-        }
-        const { latestVersion } = state;
-        const { desktopNotifiedUpdateVersion } = await loadUserConfig();
-        if (desktopNotifiedUpdateVersion === latestVersion) return;
-        const notification = new Notification({
-          title: t("main.updateTitle"),
-          body: t("main.updateBody", { version: latestVersion }),
-        });
-        notification.on("click", () => {
-          void openDownload();
-        });
-        notification.show();
-        await configChanges({ load: loadUserConfig, save: saveConfig })((current) => ({
-          ...current,
-          desktopNotifiedUpdateVersion: latestVersion,
-        }));
-      })
-      .catch((error: unknown) => {
-        console.error("Requigami: could not announce the available update:", error);
-      });
-  };
-  return { service, check, openDownload, checkAtStartup };
 }
 
 /**
@@ -833,6 +794,7 @@ async function openStartupWindow(options: {
   providerStatuses: () => Promise<ProviderStatus[]>;
   openOnboarding: () => void;
   openSettings: (tab?: string) => void;
+  requestedTab: string | undefined;
 }): Promise<void> {
   const onboarding = await buildOnboardingState(options.providerStatuses, loadConfig, () =>
     existsSync(configPath()),
@@ -841,9 +803,8 @@ async function openStartupWindow(options: {
     options.openOnboarding();
     return;
   }
-  const tab = requestedSettingsTab();
-  if (tab !== undefined) {
-    options.openSettings(tab);
+  if (options.requestedTab !== undefined) {
+    options.openSettings(options.requestedTab);
   }
 }
 
@@ -1121,7 +1082,18 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     devServerUrl: withSurface("onboarding", params),
   }));
 
-  const updates = createDesktopUpdateController(tray);
+  const returnNote = createReturnNote(path.join(app.getPath("userData"), "updated"));
+  const restartedFor = returnNote.take();
+  const updates = createDesktopUpdates({
+    service: createUpdateService(restartedFor, (next) => {
+      returnNote.leave(next);
+      closeWindowsForGood();
+    }),
+    tray,
+    openUpdatesPage: () => {
+      settings.openAt(UPDATES_TAB);
+    },
+  });
 
   const ouvertures = createOuvertureTracker();
 
@@ -1182,9 +1154,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     saveConfig,
     captureService,
     service: repromptService,
-    updateState: () => updates.service.state(),
-    checkForUpdates: updates.check,
-    openUpdateDownload: updates.openDownload,
+    updates,
     probePermissions: async () => await probePermissions(permissionsProbe),
     requestAccessibility: requestSystemAccessibility,
     openPermissionSettings: openSystemPermissionSettings,
@@ -1206,7 +1176,12 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     onShortcutsChanged: shortcuts.choose,
     onKeepOpenOnBlurChanged: keepOpen.set,
     onReviewAgentDraftsChanged: (inApp) => void agentReview.listen(inApp),
-    relaunchApp,
+    relaunchApp: () => {
+      // The version that is ready takes this one's place as soon as it leaves: coming back at
+      // once, this one would start from files that are being replaced.
+      if (updates.state().status === "ready") updates.restart();
+      else relaunchApp();
+    },
     onUiLocaleChosen: (uiLocale) => {
       showChosenLocale(uiLocale, tray);
     },
@@ -1246,6 +1221,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
       providerStatuses,
       openOnboarding: onboarding.open,
       openSettings,
+      requestedTab: restartedFor === null ? requestedSettingsTab() : UPDATES_TAB,
     });
   } catch (error) {
     console.error("Requigami: could not determine the setup state:", error);

@@ -3,6 +3,7 @@ import { IPC_CHANNELS } from "@/apps/desktop/shared/ipc-channels.js";
 import type {
   CapsuleOpenedPayload,
   DesktopPlatform,
+  DesktopUpdateState,
   ProfileCatalogResponse,
   ReplaceNoticePayload,
   RequigamiBridge,
@@ -10,6 +11,7 @@ import type {
   RunDeltaPayload,
   RunDonePayload,
   RunErrorPayload,
+  SettingsTabId,
   Unsubscribe,
 } from "@/apps/desktop/shared/ipc-contract.js";
 
@@ -66,6 +68,9 @@ const bridge: RequigamiBridge = {
   updatesState: () => ipcRenderer.invoke(IPC_CHANNELS.updatesState),
   checkForUpdates: () => ipcRenderer.invoke(IPC_CHANNELS.updatesCheck),
   openUpdateDownload: () => ipcRenderer.invoke(IPC_CHANNELS.updatesOpenDownload),
+  installUpdate: () => ipcRenderer.invoke(IPC_CHANNELS.updatesInstall),
+  cancelUpdate: () => ipcRenderer.invoke(IPC_CHANNELS.updatesCancel),
+  restartToUpdate: () => ipcRenderer.invoke(IPC_CHANNELS.updatesRestart),
   listProfiles: () => ipcRenderer.invoke(IPC_CHANNELS.profilesList),
   profileCatalog: () => ipcRenderer.invoke(IPC_CHANNELS.profilesCatalog),
   readProfile: (id) => ipcRenderer.invoke(IPC_CHANNELS.profileRead, { id }),
@@ -153,6 +158,14 @@ const bridge: RequigamiBridge = {
   onLocaleChanged: (listener) =>
     subscribe(IPC_CHANNELS.localeChanged, () => {
       listener();
+    }),
+  onUpdatesChanged: (listener) =>
+    subscribe(IPC_CHANNELS.updatesChanged, (payload) => {
+      listener(payload as DesktopUpdateState);
+    }),
+  onSettingsTabAsked: (listener) =>
+    subscribe(IPC_CHANNELS.settingsTabAsked, (payload) => {
+      listener(payload as SettingsTabId);
     }),
 };
 

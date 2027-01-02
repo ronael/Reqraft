@@ -86,7 +86,6 @@ import {
   RepromptStartRequestSchema,
   WindowOpenSettingsRequestSchema,
   type DoctorReport,
-  type DesktopUpdateState,
   type ProfileCatalogResponse,
   type ProfileDetail,
   type CapsuleOpenedPayload,
@@ -122,6 +121,7 @@ import { applySavedPreferences } from "./saved-preferences.js";
 import type { AgentDrafts } from "./agent-drafts.js";
 import { registerAgentsHandlers, type DesktopAgents } from "./agents.js";
 import { registerUsageHandlers } from "./ipc-usage.js";
+import { registerUpdateHandlers, type DesktopUpdates } from "./ipc-updates.js";
 import { accountHome } from "@/shell/detector.js";
 import { version } from "@/version.js";
 
@@ -183,9 +183,8 @@ export interface DesktopIpcDependencies extends PasteHooks, AppWindowIpcDependen
    * transporte qu'un mot d'une énumération.
    */
   openPermissionSettings?: (pane: SystemPermissionPane) => Promise<void>;
-  updateState?: () => DesktopUpdateState;
-  checkForUpdates?: () => Promise<DesktopUpdateState>;
-  openUpdateDownload?: () => Promise<void>;
+  /** Settings › Updates. */
+  updates?: DesktopUpdates;
   /**
    * Lot 4: opens the settings window (from the popover or the capsule), on
    * the tab a capsule error points to when it names one.
@@ -391,7 +390,7 @@ export function registerIpcHandlers(injected: DesktopIpcDependencies): void {
     return await providerStatuses();
   });
 
-  registerUpdateHandlers(dependencies);
+  registerUpdateHandlers(ipcMain, dependencies.updates);
 
   const configExists = dependencies.configFileExists ?? (() => existsSync(configPath()));
   registerAgentsHandlers(ipcMain, dependencies.agents, { configExists, load: loadUser, change });
@@ -1358,21 +1357,6 @@ async function defaultStoreCredential(
  */
 async function defaultWriteExport(path: string, contents: string): Promise<void> {
   await writeFile(path, contents, "utf8");
-}
-
-function registerUpdateHandlers(dependencies: DesktopIpcDependencies): void {
-  dependencies.ipcMain.handle(IPC_CHANNELS.updatesState, (_event, payload) => {
-    EmptyRequestSchema.parse(payload);
-    return dependencies.updateState?.() ?? { status: "idle", currentVersion: version };
-  });
-  dependencies.ipcMain.handle(IPC_CHANNELS.updatesCheck, async (_event, payload) => {
-    EmptyRequestSchema.parse(payload);
-    return (await dependencies.checkForUpdates?.()) ?? { status: "idle", currentVersion: version };
-  });
-  dependencies.ipcMain.handle(IPC_CHANNELS.updatesOpenDownload, async (_event, payload) => {
-    EmptyRequestSchema.parse(payload);
-    await dependencies.openUpdateDownload?.();
-  });
 }
 
 function registerCredentialSaveHandler(options: {

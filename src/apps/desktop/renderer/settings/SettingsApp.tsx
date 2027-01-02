@@ -175,7 +175,11 @@ export function SettingsApp(): React.JSX.Element {
   // laissait l'onglet sur « Lancez le diagnostic » pour toujours, et la
   // promesse rejetée n'était rattrapée nulle part.
   const [doctorFailed, setDoctorFailed] = useState(false);
-  const [updates, setUpdates] = useState<DesktopUpdateState | null>(null);
+  const {
+    value: updates,
+    showSaved: showUpdates,
+    showRead: showUpdatesRead,
+  } = useNewestValue<DesktopUpdateState | null>(null);
   // What was asked for and did not happen, until something else is asked for: a
   // choice that nothing had saved looked saved. Here and not in the tabs: a tab
   // goes away when another one opens, and the refusal of a key takes the time of
@@ -191,22 +195,6 @@ export function SettingsApp(): React.JSX.Element {
     },
     [tab],
   );
-
-  const checkForUpdates = useCallback(() => {
-    const show = (status: DesktopUpdateState["status"]): void => {
-      setUpdates((current) => ({
-        status,
-        currentVersion: current?.currentVersion ?? version,
-      }));
-    };
-    show("checking");
-    window.requigami
-      .checkForUpdates()
-      .then(setUpdates)
-      .catch(() => {
-        show("error");
-      });
-  }, []);
 
   const readConfig = useCallback(() => {
     showConfigRead(window.requigami.readConfig()).catch((cause: unknown) => {
@@ -247,21 +235,21 @@ export function SettingsApp(): React.JSX.Element {
       void readPermissions();
     };
     readFromOutside();
-    window.requigami
-      .updatesState()
-      .then((state) => {
-        setUpdates(state);
-        // A check started before the window opened only answers those who ask
-        // for one: this gives that very check back, not a second one.
-        if (state.status === "checking") checkForUpdates();
-      })
-      // The tab then says that nothing was checked, and offers to do it.
-      .catch(() => undefined);
     window.addEventListener("focus", readFromOutside);
     return () => {
       window.removeEventListener("focus", readFromOutside);
     };
-  }, [checkForUpdates, readConfig, readPermissions, readProviders, readShortcuts]);
+  }, [readConfig, readPermissions, readProviders, readShortcuts]);
+
+  // A check or a download goes on without this window, and may have started before it.
+  useEffect(() => {
+    const unsubscribe = window.requigami.onUpdatesChanged(showUpdates);
+    // Without an answer, the tab says that nothing was checked, and offers to do it.
+    showUpdatesRead(window.requigami.updatesState()).catch(() => undefined);
+    return unsubscribe;
+  }, [showUpdates, showUpdatesRead]);
+
+  useEffect(() => window.requigami.onSettingsTabAsked(openTab), [openTab]);
 
   // A field saves itself when it is left, and closing the window does not leave
   // it: the value being typed was lost.
@@ -325,7 +313,7 @@ export function SettingsApp(): React.JSX.Element {
 
   /** Says that an action failed: the button seemed to do nothing. */
   const attempt = useCallback(
-    (action: Promise<void>) => {
+    (action: Promise<unknown>) => {
       setFailure(null);
       action.catch(() => {
         setFailure(t("settings.remedy.actionFailed"));
@@ -333,6 +321,10 @@ export function SettingsApp(): React.JSX.Element {
     },
     [t],
   );
+
+  const checkForUpdates = (): void => {
+    attempt(window.requigami.checkForUpdates());
+  };
 
   // The raw accelerator, not the main process's label: the row compares it to
   // the configured choice, and comparing two strings produced by two different
@@ -569,6 +561,15 @@ export function SettingsApp(): React.JSX.Element {
                 onCheck={checkForUpdates}
                 onOpenDownload={() => {
                   attempt(window.requigami.openUpdateDownload());
+                }}
+                onInstall={() => {
+                  attempt(window.requigami.installUpdate());
+                }}
+                onCancel={() => {
+                  attempt(window.requigami.cancelUpdate());
+                }}
+                onRestart={() => {
+                  attempt(window.requigami.restartToUpdate());
                 }}
               />
             )}

@@ -1,5 +1,6 @@
-import { BrowserWindow, app, screen } from "electron";
+import { BrowserWindow, screen } from "electron";
 import { placePopover } from "./placement.js";
+import { watchLeaving } from "./leaving.js";
 
 /**
  * Popover (DESKTOP.md lot 4, §4.3): 320 wide, anchored under the menu-bar
@@ -75,12 +76,9 @@ export function createPopoverWindow(options: PopoverWindowOptions): PopoverWindo
 
   // Same rule as the capsule: closing means hiding, so the window stays
   // reusable (⌘W, programmatic closes).
-  let quitting = false;
-  app.on("before-quit", () => {
-    quitting = true;
-  });
+  const leaving = watchLeaving();
   window.on("close", (event) => {
-    if (!quitting) {
+    if (!leaving()) {
       event.preventDefault();
       close();
     }

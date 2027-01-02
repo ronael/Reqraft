@@ -454,9 +454,12 @@ export interface ProviderStatus {
   envName?: string;
 }
 
-/** `store`: the Microsoft Store edition, whose updates the Store installs itself. */
+/**
+ * `ready`: downloaded and accepted by macOS, in place once the application leaves.
+ * `store`: the Microsoft Store edition, whose updates the Store installs itself.
+ */
 export type DesktopUpdateStatus =
-  "idle" | "checking" | "up-to-date" | "available" | "error" | "store";
+  "idle" | "checking" | "up-to-date" | "available" | "downloading" | "ready" | "error" | "store";
 
 export interface DesktopUpdateState {
   status: DesktopUpdateStatus;
@@ -464,6 +467,15 @@ export interface DesktopUpdateState {
   latestVersion?: string;
   checkedAt?: string;
   publishedAt?: string;
+  /** This copy installs the new versions itself. Otherwise they come from the download page. */
+  installable?: boolean;
+  /** With `downloading`, in whole percents: at 100, macOS is checking what arrived. */
+  progress?: number;
+  /**
+   * With `available`, after an installation that did not go through: it stopped and can be asked
+   * for again, or the file was refused and the download page is what is left.
+   */
+  failure?: "interrupted" | "refused";
 }
 
 /**
@@ -1423,6 +1435,11 @@ export interface RequigamiBridge {
   updatesState(): Promise<DesktopUpdateState>;
   checkForUpdates(): Promise<DesktopUpdateState>;
   openUpdateDownload(): Promise<void>;
+  /** Downloads the version on offer, in a copy that installs it itself: `onUpdatesChanged` tells the rest. */
+  installUpdate(): Promise<void>;
+  cancelUpdate(): Promise<void>;
+  /** Leaves, and comes back as the version that is ready. */
+  restartToUpdate(): Promise<void>;
   listProfiles(): Promise<ProfileSummary[]>;
   profileCatalog(): Promise<ProfileCatalogResponse>;
   readProfile(id: string): Promise<ProfileDetail>;
@@ -1495,4 +1512,8 @@ export interface RequigamiBridge {
   onReplaceNotice(listener: (payload: ReplaceNoticePayload) => void): Unsubscribe;
   /** The interface language changed: the labels are to be read again. */
   onLocaleChanged(listener: () => void): Unsubscribe;
+  /** Each step of a check or of an installation, whichever window asked for it. */
+  onUpdatesChanged(listener: (payload: DesktopUpdateState) => void): Unsubscribe;
+  /** Settings is open, and something asks for one of its tabs. */
+  onSettingsTabAsked(listener: (tab: SettingsTabId) => void): Unsubscribe;
 }

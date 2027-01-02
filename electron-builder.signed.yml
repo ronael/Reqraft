@@ -1,0 +1,23 @@
+# Les fichiers Mac signés, que `pnpm release` construit sur le Mac de la personne
+# qui publie (docs/desktop-platform-support.md, « Code signing »).
+#
+# Une copie signée installe elle-même ses nouvelles versions : macOS n'accepte de
+# remplacer une application que par une autre du même développeur. C'est donc ici,
+# et seulement ici, que l'app reçoit l'adresse de son flux.
+
+extends: electron-builder.yml
+
+# L'identité vient du trousseau, nommée par CSC_NAME. Sans cette ligne, une
+# identité introuvable ne vaudrait qu'un avertissement, et l'app sortirait non
+# signée.
+forceCodeSigning: true
+
+mac:
+  # Avec le profil notarytool du trousseau que nomme APPLE_KEYCHAIN_PROFILE.
+  notarize: true
+
+# Le flux (latest-mac.yml) et le zip qu'il cite sont joints à la release : cette
+# adresse mène toujours à ceux de la dernière.
+publish:
+  provider: generic
+  url: https://github.com/ronael/Requigami/releases/latest/download

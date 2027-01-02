@@ -40,6 +40,11 @@ export const IPC_CHANNELS = {
   updatesState: "updates:state",
   updatesCheck: "updates:check",
   updatesOpenDownload: "updates:open-download",
+  // None of the three names a version, a file or an address: what gets installed
+  // is what the main process found, and only once macOS accepted its signature.
+  updatesInstall: "updates:install",
+  updatesCancel: "updates:cancel",
+  updatesRestart: "updates:restart",
   // Contract amendment (WORKLOG lot 4): the popover needs the profile catalog,
   // and both popover and capsule need to open the settings window. §8.1's
   // table predates those surfaces; channels are still defined ONLY here.
@@ -164,6 +169,10 @@ export const IPC_CHANNELS = {
   // The language changed while the windows were open: each reads its labels
   // again with `locale:read`. No payload, so there is one way to get them.
   localeChanged: "locale:changed",
+  // Where the new version stands: it downloads for longer than a request waits,
+  // and goes on with Settings closed.
+  updatesChanged: "updates:changed",
+  settingsTabAsked: "settings:tab-asked",
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];
@@ -186,6 +195,9 @@ export const REQUEST_CHANNELS = [
   IPC_CHANNELS.updatesState,
   IPC_CHANNELS.updatesCheck,
   IPC_CHANNELS.updatesOpenDownload,
+  IPC_CHANNELS.updatesInstall,
+  IPC_CHANNELS.updatesCancel,
+  IPC_CHANNELS.updatesRestart,
   IPC_CHANNELS.profilesList,
   IPC_CHANNELS.profilesCatalog,
   IPC_CHANNELS.profileRead,
@@ -241,4 +253,6 @@ export const PUSH_CHANNELS = [
   IPC_CHANNELS.capsuleOpened,
   IPC_CHANNELS.replaceNotice,
   IPC_CHANNELS.localeChanged,
+  IPC_CHANNELS.updatesChanged,
+  IPC_CHANNELS.settingsTabAsked,
 ] as const;

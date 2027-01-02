@@ -195,10 +195,23 @@ export const DESKTOP_FR = {
   "settings.updates.error": "Impossible de vérifier les mises à jour. Réessayez plus tard.",
   "settings.updates.check": "Vérifier maintenant",
   "settings.updates.download": "Télécharger",
+  "settings.updates.install": "Mettre à jour",
+  "settings.updates.downloading": "Téléchargement de Requigami {version}…",
+  "settings.updates.verifying": "Vérification de Requigami {version}…",
+  "settings.updates.ready":
+    "Requigami {version} est prêt. Il s'installe au redémarrage de l'application, ou quand vous la quittez.",
+  "settings.updates.restart": "Redémarrer Requigami",
+  "settings.updates.interrupted":
+    "Le téléchargement n'a pas abouti. Vérifiez la connexion et l'espace disque, puis réessayez.",
+  "settings.updates.retry": "Réessayer",
+  "settings.updates.refused":
+    "Cette mise à jour n'a pas pu être installée. Téléchargez Requigami {version} à la main.",
   "settings.updates.store": "Le Microsoft Store installe les mises à jour de Requigami.",
   "settings.updates.openStore": "Ouvrir le Microsoft Store",
   "settings.updates.startupNote":
     "Requigami vérifie automatiquement au démarrage et ouvre la page de téléchargement dans votre navigateur.",
+  "settings.updates.installNote":
+    "Requigami vérifie automatiquement au démarrage. Rien ne se télécharge sans votre accord.",
   "settings.diagnostic.detail": "Vérifications locales et rapport sans secret.",
   "settings.diagnosticChecks": "Vérifications système",
   "settings.diagnosticOk": "OK",
@@ -563,7 +576,10 @@ export const DESKTOP_FR = {
   "main.trayError": "Requigami — une erreur est survenue",
   "main.updateTitle": "Mise à jour Requigami disponible",
   "main.updateBody": "La version {version} peut être téléchargée.",
+  "main.updateInstallBody": "La version {version} s'installe depuis les Réglages.",
   "main.trayUpdateAvailable": "Télécharger Requigami {version}",
+  "main.trayUpdateInstall": "Mettre à jour vers {version}…",
+  "main.trayUpdateRestart": "Redémarrer Requigami pour installer {version}",
   "main.trayShortcutsSuspendedTooltip": "Requigami — raccourcis globaux suspendus",
   "main.settingsTitle": SETTINGS_TITLE,
   "main.onboardingTitle": "Requigami — Configuration",

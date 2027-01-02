@@ -26,9 +26,16 @@ export interface TrayActions {
   captureShortcutLabel?: () => string | null;
 }
 
+/** What the menu offers about a new version. */
+export interface TrayUpdateEntry {
+  /** Read each time the menu opens, in the language of the moment. */
+  label: () => string;
+  click: () => void;
+}
+
 export interface TrayController {
   setState(state: TrayState): void;
-  setAvailableUpdate(version: string, onOpen: () => void): void;
+  setUpdateEntry(entry: TrayUpdateEntry): void;
   getState(): TrayState;
   setShortcutsSuspended(suspended: boolean): void;
   areShortcutsSuspended(): boolean;
@@ -51,7 +58,7 @@ export interface TrayController {
 export function createTray(actions: TrayActions): TrayController {
   let state: TrayState = "repos";
   let shortcutsSuspended = false;
-  let availableUpdate: { version: string; onOpen: () => void } | null = null;
+  let updateEntry: TrayUpdateEntry | null = null;
   const tray = new Tray(createTrayImage(state));
 
   const captureHint = (): Electron.MenuItemConstructorOptions[] => {
@@ -64,13 +71,10 @@ export function createTray(actions: TrayActions): TrayController {
   const contextMenu = (): Electron.Menu =>
     Menu.buildFromTemplate([
       ...captureHint(),
-      ...(availableUpdate === null
+      ...(updateEntry === null
         ? []
         : [
-            {
-              label: t("main.trayUpdateAvailable", { version: availableUpdate.version }),
-              click: availableUpdate.onOpen,
-            },
+            { label: updateEntry.label(), click: updateEntry.click },
             { type: "separator" as const },
           ]),
       { label: t("main.trayOpenWindow"), click: actions.onOpenAppWindow },
@@ -107,8 +111,8 @@ export function createTray(actions: TrayActions): TrayController {
 
   return {
     setState: applyState,
-    setAvailableUpdate: (version, onOpen) => {
-      availableUpdate = { version, onOpen };
+    setUpdateEntry: (entry) => {
+      updateEntry = entry;
     },
     getState: () => state,
     setShortcutsSuspended,

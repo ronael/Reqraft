@@ -58,13 +58,23 @@ mac:
   hardenedRuntime: true
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
-  # Notarisation pilotée par le workflow : elle n'a de sens qu'une fois les
-  # identifiants Apple présents, et une release officielle non signée doit
-  # échouer plutôt que passer silencieusement (voir desktop.yml).
+  extendInfo:
+    # Apple demande cette phrase à une app qui en pilote une autre : macOS la
+    # montre dans sa question. Le français est dans build/locales.
+    NSAppleEventsUsageDescription: Requigami copies the text you selected and pastes the result in its place.
+    # ElectronSquirrelPreventDowngrades ferait refuser une ancienne version que le
+    # flux présenterait comme nouvelle. Il manque exprès : jusqu'à Electron 43, sa
+    # comparaison est inversée et refuse toutes les versions. À mettre avec Electron 44.
+  extraFiles:
+    - from: build/locales
+      to: Resources
+  # Elle demande un compte Apple : voir electron-builder.signed.yml.
   notarize: false
 
 dmg:
   title: Requigami
+  # Les copies installées se mettent à jour avec le zip : le flux ne cite que lui.
+  writeUpdateInfo: false
   window:
     width: 540
     height: 380
@@ -132,5 +142,8 @@ linux:
   # deb/rpm/snap/flatpak délibérément absents : on les ajoutera si une demande
   # réelle apparaît, pas par anticipation.
 
-# Mise à jour automatique : point d'extension `publish` volontairement absent.
-# electron-updater viendra après une distribution fiable, pas avant.
+# Aucun flux de mise à jour ici, et `null` le dit : sans cette clé,
+# electron-builder en déduit un du champ `repository` et l'écrit dans l'app, qui
+# promettrait alors une installation que macOS refuse à une copie non signée.
+# Le flux vient avec la signature : electron-builder.signed.yml.
+publish: null

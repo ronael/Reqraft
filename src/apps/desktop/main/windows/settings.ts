@@ -1,4 +1,6 @@
 import { BrowserWindow, screen } from "electron";
+import { IPC_CHANNELS } from "@/apps/desktop/shared/ipc-channels.js";
+import type { SettingsTabId } from "@/apps/desktop/shared/ipc-contract.js";
 import { t } from "../i18n.js";
 import { bringForward } from "./bring-forward.js";
 import { sizeOnScreen, type Size } from "./placement.js";
@@ -48,6 +50,8 @@ export function createSettingsWindow(options: SettingsWindowOptions): Electron.B
 export interface SettingsOpener {
   /** Opens it on `tab`, or brings it back as it is when it is already open. */
   readonly open: (tab?: string) => void;
+  /** The same, and an open one moves to `tab`: for a request that means nothing on another page. */
+  readonly openAt: (tab: SettingsTabId) => void;
   /** The open window, or null. */
   readonly current: () => Electron.BrowserWindow | null;
 }
@@ -55,8 +59,9 @@ export interface SettingsOpener {
 /**
  * One Settings window at a time: a second request brings the open one back.
  *
- * A tab only applies to a window this call opens. An open window shows what
- * someone chose to look at, and moving them to another tab would lose it.
+ * With `open`, a tab only applies to a window this call opens. An open window
+ * shows what someone chose to look at, and moving them to another tab would
+ * lose it.
  */
 export function createSettingsOpener(
   preloadPath: string,
@@ -65,20 +70,30 @@ export function createSettingsOpener(
   ) => Pick<SettingsWindowOptions, "rendererUrl" | "devServerUrl">,
 ): SettingsOpener {
   let window: Electron.BrowserWindow | null = null;
+  const openWindow = (): Electron.BrowserWindow | null =>
+    window?.isDestroyed() === false ? window : null;
+
+  const open = (tab?: string): void => {
+    const existing = openWindow();
+    if (existing !== null) {
+      bringForward(existing);
+      return;
+    }
+    const opened = createSettingsWindow({
+      preloadPath,
+      ...urls(tab === undefined ? {} : { tab }),
+    });
+    opened.on("closed", () => {
+      if (window === opened) window = null;
+    });
+    window = opened;
+  };
+
   return {
-    open: (tab) => {
-      if (window !== null && !window.isDestroyed()) {
-        bringForward(window);
-        return;
-      }
-      const opened = createSettingsWindow({
-        preloadPath,
-        ...urls(tab === undefined ? {} : { tab }),
-      });
-      opened.on("closed", () => {
-        if (window === opened) window = null;
-      });
-      window = opened;
+    open,
+    openAt: (tab) => {
+      openWindow()?.webContents.send(IPC_CHANNELS.settingsTabAsked, tab);
+      open(tab);
     },
     current: () => window,
   };

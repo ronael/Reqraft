@@ -16,6 +16,9 @@ describe("onglet Mises à jour de l'édition Microsoft Store", () => {
         state={{ status: "store", currentVersion: "0.7.0" }}
         onCheck={onCheck}
         onOpenDownload={onOpenDownload}
+        onInstall={vi.fn()}
+        onCancel={vi.fn()}
+        onRestart={vi.fn()}
       />,
     );
 
@@ -25,6 +28,7 @@ describe("onglet Mises à jour de l'édition Microsoft Store", () => {
     expect(screen.queryByText("settings.updates.check")).toBeNull();
     expect(screen.queryByText("settings.updates.latest")).toBeNull();
     expect(screen.queryByText("settings.updates.startupNote")).toBeNull();
+    expect(screen.queryByRole("progressbar")).toBeNull();
 
     await userEvent.click(screen.getByRole("button", { name: /settings\.updates\.openStore/ }));
     expect(onOpenDownload).toHaveBeenCalledTimes(1);

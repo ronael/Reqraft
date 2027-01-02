@@ -46,7 +46,7 @@ not exist, so the marker is carried in two places that survive separately:
 - **the release notes** — a table stating what each platform is worth, added
   automatically by `.github/workflows/desktop.yml`.
 
-Neither is signed either, so SmartScreen and Gatekeeper will object.
+Neither is signed either, so SmartScreen will object on Windows.
 
 ## Promoting a platform
 
@@ -79,36 +79,45 @@ if a real request appears, not in anticipation of one.
 
 ## Code signing
 
-Neither platform is signed today. Both are wired so that signing activates the
-moment the secrets exist, and neither has a certificate in this repository.
-
 ### macOS
 
-| Secret | Purpose |
-|---|---|
-| `MAC_CSC_LINK` | base64 of the Developer ID `.p12` |
-| `MAC_CSC_KEY_PASSWORD` | password for that `.p12` |
-| `APPLE_ID` | Apple account used for notarisation |
-| `APPLE_APP_SPECIFIC_PASSWORD` | app-specific password for that account |
-| `APPLE_TEAM_ID` | team the Developer ID belongs to |
+`pnpm release` signs the macOS files on the Mac it runs on, and has Apple
+notarise them: the private key stays in that Mac's keychain, and GitHub never
+holds it. It needs, once per Mac:
 
-With none of them set, electron-builder produces an unsigned build, and that is
-what every release ships until a Developer ID exists. The workflow says so in
-its run and puts a warning at the top of the release notes
-(`.github/desktop-unsigned-note.md`): macOS refuses to open the app, and may
-call it damaged, until the quarantine attribute is removed. A partial
-configuration stops the release instead.
+- a **Developer ID Application** certificate in the keychain;
+- a notarytool profile, which `xcrun notarytool store-credentials` keeps in the
+  same keychain.
+
+Two variables name them. Neither is a secret:
+
+| Variable | Value |
+|---|---|
+| `REQUIGAMI_MAC_IDENTITY` | the certificate, as the keychain names it: `Developer ID Application: <holder> (<team>)` |
+| `APPLE_KEYCHAIN_PROFILE` | the notarytool profile |
+
+The command asks for them before it pushes anything. Once CI has passed, it
+builds the files, has Apple notarise the application then the disk image, checks
+that macOS opens both, and sends them with the release.
+`electron-builder.signed.yml` holds what changes in a signed package;
+`electron-builder.yml` holds the rest.
+
+The name of the certificate's holder can be read in the signature of every copy,
+as in any signed application.
+
+The desktop workflow still builds macOS files, unsigned. It attaches them, with a
+warning at the top of the release notes (`.github/desktop-unsigned-note.md`),
+when the release has no signed ones: a prerelease, or `pnpm release --unsigned`.
+macOS then refuses to open the app, and may call it damaged, until the quarantine
+attribute is removed.
 
 To rebuild the installers of a release that is already out, run the workflow
-from `main` with that tag:
+from `main` with that tag. Signed macOS files stay as they are, since it only
+replaces the macOS files it sent itself:
 
 ```sh
 gh workflow run desktop.yml --ref main -f tag=v0.6.5 -f attach_to_release=true
 ```
-
-Once the secrets exist, set `notarize: true` under `mac` in
-`electron-builder.yml` and make an official release **fail** when signing was
-skipped, rather than publishing an unsigned installer.
 
 ### Windows
 
@@ -138,6 +147,48 @@ instead.
 
 ## Auto-update
 
-Not implemented. `electron-updater` comes after distribution is reliable, not
-before. `electron-builder.yml` has no `publish` channel configured, which is
-what keeps the updater inert.
+Every copy asks GitHub for the latest version when it starts, and when someone
+presses « Check now » in Settings › Updates. Nothing downloads until they say so.
+
+**On macOS, a signed copy installs its updates.** « Update » downloads the new
+version, macOS checks that the same developer signed it, and it takes its place
+at the next restart or when the user quits. The Accessibility and Automation
+permissions stay: macOS gives them to a signature, not to a file. When macOS
+restarts the former version instead, the page says so and offers the download.
+
+**Every other copy opens the download page**: macOS refuses to replace an
+unsigned application. So does a signed copy that macOS cannot replace, opened
+from its disk image for instance.
+
+A signed release carries two files for this, besides the `.dmg` people download:
+
+- `latest-mac.yml`, the feed: the version, the archive's name, its digest and the
+  oldest macOS that opens it;
+- the `.zip` it names.
+
+Only a signed package knows the address of the feed (`app-update.yml`, written
+from `electron-builder.signed.yml`), and that file is what tells an installed
+copy that it can update itself. The address always leads to the latest release:
+publishing one without these two files sends everyone back to the download page,
+which is why `pnpm release` wants them.
+
+macOS puts a version in place without asking whether it can open it. So
+`pnpm release` writes in the feed the system the application needs, and an older
+Mac keeps the version it has, with the download page in place of « Update ».
+electron-builder leaves this out, and Electron 44 is where it starts to matter:
+it needs macOS 13, while Electron 43 still opens on macOS 12.
+
+Three choices worth knowing:
+
+- The whole archive is downloaded each time. Fetching only what changed asks for
+  several ranges in one request, and GitHub answers 501.
+- electron-updater tells each installation apart with a random number.
+  Requigami sends `none` instead.
+- Electron can refuse a version older than the installed one
+  (`ElectronSquirrelPreventDowngrades`). Up to Electron 43 the comparison is
+  inverted and refuses every version, so the key is left out. Without it, whoever
+  controls the releases could present an older signed version as a new one, but
+  never an application someone else signed. Add the key with Electron 44.
+
+Before changing any of this, try it between two signed copies: an update that
+fails leaves people on a version that cannot be repaired from afar.

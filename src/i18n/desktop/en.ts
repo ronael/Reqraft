@@ -198,10 +198,23 @@ export const DESKTOP_EN = {
   "settings.updates.error": "Could not check for updates. Try again later.",
   "settings.updates.check": "Check now",
   "settings.updates.download": "Download",
+  "settings.updates.install": "Update",
+  "settings.updates.downloading": "Downloading Requigami {version}…",
+  "settings.updates.verifying": "Verifying Requigami {version}…",
+  "settings.updates.ready":
+    "Requigami {version} is ready. It installs when the application restarts, or when you quit it.",
+  "settings.updates.restart": "Restart Requigami",
+  "settings.updates.interrupted":
+    "The download did not finish. Check your connection and your disk space, then try again.",
+  "settings.updates.retry": "Try again",
+  "settings.updates.refused":
+    "This update could not be installed. Download Requigami {version} yourself.",
   "settings.updates.store": "The Microsoft Store installs Requigami's updates.",
   "settings.updates.openStore": "Open the Microsoft Store",
   "settings.updates.startupNote":
     "Requigami checks automatically at startup and opens the download page in your browser.",
+  "settings.updates.installNote":
+    "Requigami checks automatically at startup. Nothing downloads until you say so.",
   "settings.diagnostic.detail": "Local checks and a report with no secret.",
   "settings.diagnosticChecks": "System checks",
   "settings.diagnosticOk": "OK",
@@ -562,7 +575,10 @@ export const DESKTOP_EN = {
   "main.trayError": "Requigami — something went wrong",
   "main.updateTitle": "Requigami update available",
   "main.updateBody": "Version {version} is ready to download.",
+  "main.updateInstallBody": "Install version {version} from Settings.",
   "main.trayUpdateAvailable": "Download Requigami {version}",
+  "main.trayUpdateInstall": "Update to {version}…",
+  "main.trayUpdateRestart": "Restart Requigami to install {version}",
   "main.trayShortcutsSuspendedTooltip": "Requigami — global shortcuts suspended",
   "main.settingsTitle": SETTINGS_TITLE,
   "main.onboardingTitle": "Requigami — Setup",

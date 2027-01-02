@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- On a Mac, Requigami now installs new versions itself. Settings › Updates shows
+  the download, then Requigami restarts on the new version, or takes it when you
+  quit. Nothing downloads until you press “Update”. 0.7.0 cannot do it yet:
+  install this version by hand, a last time. Windows and Linux copies still open
+  the download page.
+- Checking for updates no longer fails when the project changes name on GitHub.
+  Every Reqraft since 0.6.0 stopped hearing of new versions that way: see “New
+  name” below to install Requigami.
+
 ## 0.7.0 (2027-01-02)
 
 ### In short

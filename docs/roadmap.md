@@ -245,10 +245,9 @@ n'est introduite.
 
 ## Later — distribution desktop
 
-- Signature et notarisation macOS, puis téléchargement et installation
-  automatiques. La détection et le lien vers la release sont déjà livrés ; le
-  remplacement automatique du binaire attend un paquet signé et un canal de
-  publication compatible avec l'updater.
+- Publier la première version Mac qui installe elle-même les suivantes. La
+  0.7.0, signée et notariée après sa sortie, ouvre encore la page de
+  téléchargement, comme les versions Windows et Linux.
 - Le bouton principal du site détecte déjà la plateforme et propose le DMG
   macOS, l'EXE Windows ou l'AppImage Linux correspondant. Conserver un choix
   manuel visible et ne jamais proposer un binaire desktop aux plateformes

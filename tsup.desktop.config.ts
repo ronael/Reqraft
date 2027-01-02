@@ -37,6 +37,11 @@ export default defineConfig([
     // Anything but `electron` itself: a bare `/.*/` here outranks `external`
     // and bundled a CommonJS shim for electron, which the runtime must provide.
     noExternal: [/^(?!electron$).*/],
+    // electron-updater is CommonJS: once bundled, it still calls `require` for
+    // electron and the builtins, and an ES module has none.
+    banner: {
+      js: 'import { createRequire as bundleRequire } from "node:module"; const require = bundleRequire(import.meta.url);',
+    },
     splitting: false,
     sourcemap: true,
     clean: true,

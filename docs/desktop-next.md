@@ -304,10 +304,9 @@ Référence normative : `docs/internal/DESKTOP.md`. Journal : `docs/internal/WOR
 
 7. **Mode démo** (`REQUIGAMI_DEMO=1` avec captures PNG) porté du POC — utile
    pour la landing page et les tests visuels.
-8. **Canal de mise à jour** : la détection GitHub Release, la notification
-   native, le tray et l'onglet Réglages sont branchés. Ajouter
-   `electron-updater` après signature/notarisation et publication des métadonnées
-   nécessaires ; jusque-là le téléchargement reste explicite.
+8. **Canal de mise à jour** : livré. Une copie Mac signée installe elle-même ses
+   nouvelles versions ; les autres ouvrent la page de téléchargement
+   ([desktop-platform-support.md](desktop-platform-support.md#auto-update)).
 9. **Icônes tray/template** : les points colorés actuels sont des placeholders
     générés — une vraie icône template (monochrome, s'adapte au thème clair de
     la menu bar) serait plus native.
