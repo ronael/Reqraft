@@ -33,7 +33,7 @@ const VERSION_TOKEN = String.raw`[0-9][0-9A-Za-z.+-]*`;
  * La même chose, paresseuse.
  *
  * Le tiret fait partie des caractères d'une version (`0.7.0-beta.1`) et sépare
- * aussi le numéro de la plateforme dans `Reqraft-0.7.0-mac-arm64.dmg`. En
+ * aussi le numéro de la plateforme dans `Requigami-0.7.0-mac-arm64.dmg`. En
  * gourmand, la capture avalerait `-mac-arm64.dmg` ; en paresseux elle s'arrête
  * au premier suffixe de plateforme, qui est le bon.
  */
@@ -43,10 +43,10 @@ const LAZY_VERSION_TOKEN = String.raw`[0-9][0-9A-Za-z.+-]*?`;
 const ARTEFACT_LABEL = "nom d'artefact";
 const DOWNLOAD_SCRIPT = "docs/assets/download-platform.js";
 const LANDING_PAGE = "index.html";
-const RELEASE_DOWNLOADS = "https://github.com/ronael/Reqraft/releases/download";
+const RELEASE_DOWNLOADS = "https://github.com/ronael/Requigami/releases/download";
 /** Un installeur cité par le site, capturé sans sa version : `mac-arm64.dmg`, … */
 const ARTEFACT_NAME = new RegExp(
-  String.raw`Reqraft-${LAZY_VERSION_TOKEN}-((?:mac|win|linux)[\w.-]*)`,
+  String.raw`Requigami-${LAZY_VERSION_TOKEN}-((?:mac|win|linux)[\w.-]*)`,
   "g",
 );
 
@@ -89,7 +89,7 @@ export const VERSION_REFERENCES: readonly VersionReference[] = [
     file: DOWNLOAD_SCRIPT,
     label: ARTEFACT_LABEL,
     scope: "site",
-    pattern: new RegExp(String.raw`(?<=Reqraft-)${LAZY_VERSION_TOKEN}(?=-(?:mac|win|linux))`, "g"),
+    pattern: new RegExp(String.raw`(?<=Requigami-)${LAZY_VERSION_TOKEN}(?=-(?:mac|win|linux))`, "g"),
   },
   {
     file: LANDING_PAGE,
@@ -107,7 +107,7 @@ export const VERSION_REFERENCES: readonly VersionReference[] = [
     file: LANDING_PAGE,
     label: ARTEFACT_LABEL,
     scope: "site",
-    pattern: new RegExp(String.raw`(?<=Reqraft-)${LAZY_VERSION_TOKEN}(?=-(?:mac|win|linux))`, "g"),
+    pattern: new RegExp(String.raw`(?<=Requigami-)${LAZY_VERSION_TOKEN}(?=-(?:mac|win|linux))`, "g"),
   },
   {
     file: LANDING_PAGE,
@@ -245,7 +245,7 @@ export function siteDownloadUrls(root: string, version: string): string[] {
     for (const match of readFileSync(join(root, file), "utf8").matchAll(ARTEFACT_NAME)) {
       const platformSuffix = match[1];
       if (platformSuffix !== undefined) {
-        names.add(`Reqraft-${version}-${platformSuffix}`);
+        names.add(`Requigami-${version}-${platformSuffix}`);
       }
     }
   }

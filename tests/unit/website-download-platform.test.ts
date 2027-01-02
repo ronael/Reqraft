@@ -55,7 +55,7 @@ describe("website download platform", () => {
       <div data-platform-row="windows"><a data-platform-link></a></div>
       <div data-platform-row="linux"><a data-platform-link></a></div>
     </body></html>`,
-      { url: "https://ronael.github.io/Reqraft/" },
+      { url: "https://ronael.github.io/Requigami/" },
     );
 
     const platform = platformModule.applyPlatformDownloads(dom.window.document, {
@@ -71,7 +71,7 @@ describe("website download platform", () => {
     for (const link of dom.window.document.querySelectorAll<HTMLAnchorElement>(
       "[data-platform-download]",
     )) {
-      expect(link.href).toContain(`Reqraft-${releaseVersion}-win-x64-experimental.exe`);
+      expect(link.href).toContain(`Requigami-${releaseVersion}-win-x64-experimental.exe`);
       expect(link.querySelector("strong")?.textContent).toBe("Download for Windows");
       expect(link.querySelector("small")?.textContent).toBe("Windows x64 · Alpha");
       expect(link.classList).toContain("platform-ready");
