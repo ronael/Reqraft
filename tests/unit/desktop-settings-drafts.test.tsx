@@ -11,7 +11,7 @@ import type {
   OnboardingStateResponse,
   ProfileDetail,
   ProviderStatus,
-  ReqraftBridge,
+  RequigamiBridge,
   SafeConfig,
   SettingsDrafts,
 } from "@/apps/desktop/shared/ipc-contract.js";
@@ -47,7 +47,7 @@ function provider(id: "anthropic" | "openai", label: string): ProviderStatus {
 const PROVIDERS = [provider("anthropic", "Anthropic"), provider("openai", "OpenAI")];
 
 /** The real main process, which outlives the window. */
-function draftsOfTheMainProcess(): Pick<ReqraftBridge, "settingsDrafts" | "keepSettingsDrafts"> {
+function draftsOfTheMainProcess(): Pick<RequigamiBridge, "settingsDrafts" | "keepSettingsDrafts"> {
   const main = joindreProcessusPrincipal(dependancesSansTrousseau());
   return {
     settingsDrafts: () => main(IPC_CHANNELS.settingsDrafts) as Promise<SettingsDrafts>,
@@ -55,7 +55,7 @@ function draftsOfTheMainProcess(): Pick<ReqraftBridge, "settingsDrafts" | "keepS
   };
 }
 
-function installBridge(overrides: Partial<ReqraftBridge> = {}): void {
+function installBridge(overrides: Partial<RequigamiBridge> = {}): void {
   const bridge = {
     platform: "darwin",
     readLocale: () => Promise.resolve({ locale: "en", messages: EN }),
@@ -70,8 +70,8 @@ function installBridge(overrides: Partial<ReqraftBridge> = {}): void {
     onProfilesChanged: () => () => undefined,
     ...draftsOfTheMainProcess(),
     ...overrides,
-  } satisfies Partial<ReqraftBridge>;
-  window.reqraft = bridge as unknown as ReqraftBridge;
+  } satisfies Partial<RequigamiBridge>;
+  window.requigami = bridge as unknown as RequigamiBridge;
 }
 
 function openSettings(tab: string): void {
@@ -89,7 +89,7 @@ async function goTo(titleKey: "settings.nav.profiles" | "settings.nav.providers"
 
 /** A save the test ends when it wants to. */
 function pendingSave(): {
-  save: ReqraftBridge["saveCredential"];
+  save: RequigamiBridge["saveCredential"];
   finish: () => Promise<void>;
 } {
   let end: ((response: CredentialSaveResponse) => void) | undefined;
@@ -239,7 +239,7 @@ describe("a draft in Settings when the window closes", () => {
   });
 
   it("saves the value being typed, as leaving its field does", async () => {
-    const writeConfig = vi.fn<ReqraftBridge["writeConfig"]>(() => Promise.resolve(CONFIG));
+    const writeConfig = vi.fn<RequigamiBridge["writeConfig"]>(() => Promise.resolve(CONFIG));
     installBridge({ writeConfig, loginItemState: () => Promise.resolve({ available: false }) });
     openSettings("preferences");
     const delay = await screen.findByLabelText(EN["settings.timeout"]);

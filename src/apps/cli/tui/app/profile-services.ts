@@ -2,7 +2,7 @@ import path from "node:path";
 import process from "node:process";
 import { writeFile } from "node:fs/promises";
 import { loadDefaultProfiles } from "@/config/loader.js";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import { loadProfileCatalog } from "@/profiles/catalog.js";
 import type { CustomProfile } from "@/profiles/custom.js";
 import {
@@ -70,7 +70,7 @@ export function createProfileServices(options: CreateProfileServicesOptions = {}
       // beside the stored profiles would be globbed back as a profile on the
       // next start-up, and its derived id would be reported as invalid.
       // The stored suffix, not a plain `.json`: an exported file is the one
-      // most likely to be read outside Reqraft, so it is the one that most
+      // most likely to be read outside Requigami, so it is the one that most
       // needs to say what it is — and it can be copied straight back in.
       const target = path.join(
         options.exportDir ?? process.cwd(),
@@ -83,7 +83,7 @@ export function createProfileServices(options: CreateProfileServicesOptions = {}
         if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
           throw refusedChange("profile.not_written", target, error);
         }
-        throw new ReqraftError("profile.file_exists", EXIT_CODES.INVALID_INPUT, {
+        throw new RequigamiError("profile.file_exists", EXIT_CODES.INVALID_INPUT, {
           params: { path: target },
           cause: error,
         });

@@ -170,7 +170,7 @@ describe("une demande que le processus principal refuse", () => {
     // fonction, pas un espion : il rattraperait le refus à la place de la capsule.
     const harness = monterCapsule();
     const arrets: string[] = [];
-    window.reqraft.cancelReprompt = (runId) => {
+    window.requigami.cancelReprompt = (runId) => {
       arrets.push(runId);
       return Promise.reject(REFUS);
     };

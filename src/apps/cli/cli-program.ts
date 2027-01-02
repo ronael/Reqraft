@@ -18,7 +18,7 @@ import {
 } from "./commands/profiles.js";
 import { runAuth } from "./commands/auth.js";
 import { listCredentialProviders } from "@/providers/catalog.js";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import { runOpenTuiAppLauncher } from "./opentui/launcher.js";
 import { commandName } from "@/i18n/command-name.js";
 import type { Translator } from "@/i18n/translate.js";
@@ -74,6 +74,10 @@ const ARGUMENTS_BY_ACTION = new Map([
   ["alias list", 1],
   ["alias set", 2],
   ["alias remove", 2],
+  // What these commands do on their own: the word changes nothing.
+  ["profiles list", 1],
+  ["providers list", 1],
+  ["models list", 1],
 ]);
 
 /** The names that lead to a command, without the program's own. */
@@ -101,15 +105,15 @@ function refuseExtraArguments(command: Command): void {
   const typed = `${commandName()} ${actionArguments === undefined ? words.join(" ") : action}`;
   if (action === "auth login") {
     // Not repeated: it may well be the key.
-    throw new ReqraftError("command.key_argument", EXIT_CODES.INVALID_INPUT, {
+    throw new RequigamiError("command.key_argument", EXIT_CODES.INVALID_INPUT, {
       params: { command: typed },
     });
   }
-  throw new ReqraftError("command.extra_arguments", EXIT_CODES.INVALID_INPUT, {
+  throw new RequigamiError("command.extra_arguments", EXIT_CODES.INVALID_INPUT, {
     params: {
       command: typed,
       extra: extra.join(" "),
-      commands: command.commands.map((child) => child.name()),
+      commands: actionArguments === undefined ? command.commands.map((child) => child.name()) : [],
       firstWord: words[0] ?? "",
     },
   });

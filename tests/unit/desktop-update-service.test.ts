@@ -14,7 +14,7 @@ describe("desktop update service", () => {
         json: () =>
           Promise.resolve({
             tag_name: "v2.0.0",
-            html_url: "https://github.com/ronael/Reqraft/releases/tag/v2.0.0",
+            html_url: "https://github.com/ronael/Requigami/releases/tag/v2.0.0",
             published_at: "2026-08-31T10:00:00Z",
           }),
       }),
@@ -26,7 +26,7 @@ describe("desktop update service", () => {
       currentVersion: "1.0.0",
       latestVersion: "2.0.0",
     });
-    expect(service.downloadUrl()).toBe("https://github.com/ronael/Reqraft/releases/tag/v2.0.0");
+    expect(service.downloadUrl()).toBe("https://github.com/ronael/Requigami/releases/tag/v2.0.0");
   });
 
   it("coalesces simultaneous checks", async () => {
@@ -37,7 +37,7 @@ describe("desktop update service", () => {
         json: () =>
           Promise.resolve({
             tag_name: "v1.0.0",
-            html_url: "https://github.com/ronael/Reqraft/releases/tag/v1.0.0",
+            html_url: "https://github.com/ronael/Requigami/releases/tag/v1.0.0",
           }),
       }),
     );

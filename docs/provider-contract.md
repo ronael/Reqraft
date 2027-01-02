@@ -1,6 +1,8 @@
 # Provider Contract
 
-Reqraft validates OpenAI first, with `gpt-4.1-mini` as the current reference model.
+Requigami validates OpenAI first. The reference runs below were made with
+`gpt-4.1-mini`, which OpenAI stops on 2027-01-14. The models offered since then,
+GPT-6.2 Sol and GPT-6 Luna, have not been measured on this dataset yet.
 Other providers must reproduce the same product behavior through the common engine; they must not change common fidelity rules to improve their own score.
 
 ## Responsibility Split
@@ -36,6 +38,8 @@ Provider adapters must not decide:
 
 ```ts
 interface ProviderAdapter {
+  /** Runs on hardware the person controls: nobody bills its requests. */
+  local?: boolean;
   generate(request: ProviderRequest): Promise<ProviderResponse>;
 }
 
@@ -43,6 +47,8 @@ interface ProviderResponse {
   text: string;
   usage?: {
     inputTokens?: number;
+    cachedInputTokens?: number;
+    cacheWriteTokens?: number;
     visibleOutputTokens?: number;
     reasoningTokens?: number;
     outputTokens?: number;
@@ -53,6 +59,26 @@ interface ProviderResponse {
   interrupted?: boolean;
 }
 ```
+
+## What A Request Used
+
+Settings › Costs and `rp --stats` compute a cost from `usage`, in one place:
+`src/models/pricing.ts`. An adapter only passes on what its provider counted:
+
+- `inputTokens` is everything that was sent, `cachedInputTokens` and
+  `cacheWriteTokens` included. OpenAI, DeepSeek and Mistral count that way, and
+  `readUsage` reads what they answer;
+- a count the provider does not give, or gives as `null`, stays absent, never
+  zero: an unknown cost must not read as free. `tokenCount` sees to it;
+- an answer without a text is billed too, so `emptyAnswerError` takes the usage
+  along;
+- so may be an answer lost once the provider had the request: the error then has
+  `isAnswerLost`, which `networkError` sets. Any other failure without a usage
+  counts as free;
+- `local` is set when the server runs on the person's computer or network
+  (`isLocalEndpoint`).
+
+A model offered in `src/models/presets.ts` needs its price in `pricing.ts`.
 
 ## Damaged Answers
 
@@ -109,9 +135,10 @@ Current payload decisions:
   and a limit the model registry knows caps either.
 - `response_format: { type: "json_object" }` because the common engine currently expects structured `rewritten` and `warnings` fields from all providers. OpenAI answers HTTP 400 in this mode when no message mentions JSON, so every request asks for it, `rp init`'s connection check included.
 - `temperature` sent only to the GPT-3.5 and GPT-4 models. The later ones refuse
-  it when they reason, and an id Reqraft does not know is taken for one of them:
+  it when they reason, and an id Requigami does not know is taken for one of them:
   its output limit gets the reasoning reserve too.
-- `reasoning_effort` sent only for supported model families.
+- `reasoning_effort` sent only for the presets that set one: `low` to GPT-6.2 Sol,
+  which refuses `none`, and `none` to GPT-6 Luna.
 - The request timeout is propagated with `AbortSignal`; adapters do not own
   timeout policy.
 
@@ -137,7 +164,7 @@ Post-refactor validation on 29 July 2026, with the same model and dataset:
 
 Open question:
 
-- If Reqraft later introduces true text-only provider output, `response_format` can become conditional. For now, CLI text mode still writes only `rewritten` to stdout, while structured provider output remains internal.
+- If Requigami later introduces true text-only provider output, `response_format` can become conditional. For now, CLI text mode still writes only `rewritten` to stdout, while structured provider output remains internal.
 
 ## Validation Checklist For Each Provider
 
@@ -173,7 +200,8 @@ The Anthropic adapter uses the Messages endpoint with these provider-only decisi
   - `thinking` to turn off the thinking a model runs by default:
     `{type: "disabled"}` for Sonnet 5, Opus 5 and Haiku 5.5,
     `{type: "between_tools"}` for Sonnet 5.5;
-  - for the models that cannot stop thinking (Opus 5.5, Fable, Mythos),
+  - for the models that cannot stop thinking (Opus 5.5 and 5.6, Sonnet 5.6, Fable,
+    Mythos),
     `output_config: {effort: "low"}` and the reasoning reserve added to
     `max_tokens`; an unknown id gets the reserve only;
 - `rp init`'s connection check goes through the same adapter, so it follows the

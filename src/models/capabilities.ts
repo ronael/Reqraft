@@ -19,9 +19,12 @@ const DEFAULT_CAPABILITIES: ModelCapabilities = {
  * their snapshots and fine-tuned versions.
  *
  * The others refuse one when they reason, which most do by default. An id
- * Reqraft does not know yet is one of those, since only newer models come out.
+ * Requigami does not know yet is one of those, since only newer models come out.
  */
 const SAMPLED_OPENAI_MODEL = /^(?:ft:)?(?:chat)?gpt-(?:3\.5|4)/;
+
+/** Those that can be told not to reason; GPT-6.2 Sol, for one, refuses it. */
+const ANSWERS_AT_ONCE = /^gpt-(?:5\.1|6-luna)/;
 
 export function resolveModelCapabilities(provider: string, model: string): ModelCapabilities {
   const preset = findPreset(provider, model);
@@ -40,7 +43,7 @@ export function resolveModelCapabilities(provider: string, model: string): Model
     return { ...DEFAULT_CAPABILITIES, ...outputLimit };
   }
 
-  if (model.startsWith("gpt-5.1")) {
+  if (ANSWERS_AT_ONCE.test(model)) {
     return {
       supportsTemperature: false,
       reasoningEfforts: ["none", "low", "medium", "high"],
@@ -60,7 +63,7 @@ export function resolveModelCapabilities(provider: string, model: string): Model
  * kept out of the few hundred tokens a rewrite gets.
  *
  * As the Messages API behaves under `anthropic-version: 2023-06-01`, the
- * version Reqraft sends.
+ * version Requigami sends.
  */
 export interface AnthropicModelCapabilities {
   /** Whether a non-default `temperature` is accepted; the newer models answer 400. */
@@ -102,7 +105,7 @@ const ALWAYS_THINKING: AnthropicModelCapabilities = {
   thinksAnyway: true,
 };
 /**
- * An id Reqraft does not know yet. Nothing it might refuse is sent, and the
+ * An id Requigami does not know yet. Nothing it might refuse is sent, and the
  * budget makes room in case it thinks: the newer the model, the likelier.
  */
 const UNKNOWN_CLAUDE: AnthropicModelCapabilities = {
@@ -116,8 +119,10 @@ const UNKNOWN_CLAUDE: AnthropicModelCapabilities = {
  * the longer of two families sharing a prefix still comes first.
  */
 const CLAUDE_FAMILIES: readonly (readonly [string, AnthropicModelCapabilities])[] = [
+  ["claude-opus-5-6", ALWAYS_THINKING],
   ["claude-opus-5-5", ALWAYS_THINKING],
   ["claude-opus-5", THINKING_DISABLED],
+  ["claude-sonnet-5-6", ALWAYS_THINKING],
   ["claude-sonnet-5-5", THINKING_BETWEEN_TOOLS],
   ["claude-sonnet-5", THINKING_DISABLED],
   ["claude-haiku-5-5", THINKING_DISABLED],

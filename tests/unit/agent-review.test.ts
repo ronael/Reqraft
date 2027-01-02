@@ -78,7 +78,7 @@ describe("where rp edit finds the app", () => {
     await expect(findReviewAddress(place)).resolves.toBeNull();
 
     const first = await claimReviewAddress(place);
-    expect(first).toMatch(/^\\\\\.\\pipe\\reqraft-[0-9a-f-]{36}$/);
+    expect(first).toMatch(/^\\\\\.\\pipe\\requigami-[0-9a-f-]{36}$/);
     await expect(findReviewAddress(place)).resolves.toBe(first);
 
     const second = await claimReviewAddress(place);

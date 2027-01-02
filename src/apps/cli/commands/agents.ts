@@ -21,7 +21,7 @@ import {
   type ShellTarget,
 } from "@/agents/shell.js";
 import { writeClipboard } from "@/apps/cli/clipboard/clipboard.js";
-import { normalizeReqraftError } from "@/core/errors.js";
+import { normalizeRequigamiError } from "@/core/errors.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
 import { formatErrorLine, formatUiError } from "@/shared/errors.js";
 import { detectColor } from "@/shared/terminal/capabilities.js";
@@ -36,7 +36,7 @@ import { choose } from "./keys.js";
 import { InputClosedError, openQuestions } from "./questions.js";
 
 /**
- * `rp agents`: shows which terminal agents can hand their draft to Reqraft,
+ * `rp agents`: shows which terminal agents can hand their draft to Requigami,
  * and turns that on in the shell's start-up file — by writing the lines, by
  * printing them, or by handing the user instructions for their own agent.
  */
@@ -148,7 +148,7 @@ export async function runAgents(
     }
   } catch (error) {
     output.error(formatErrorLine(formatUiError(error, "agents", t), t));
-    return normalizeReqraftError(error).exitCode;
+    return normalizeRequigamiError(error).exitCode;
   }
 }
 

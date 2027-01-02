@@ -3,7 +3,7 @@ import { AnthropicProvider } from "./anthropic.js";
 import { DeepSeekProvider } from "./deepseek.js";
 import { MistralProvider } from "./mistral.js";
 import { MockProvider } from "./mock.js";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 import { OpenAIProvider } from "./openai.js";
 import { OpenAICompatibleProvider } from "./openai-compatible.js";
@@ -66,7 +66,7 @@ export function createProvider(
 ): ProviderAdapter {
   const factory = PROVIDER_FACTORIES.get(id);
   if (!factory) {
-    throw new ReqraftError("provider.unsupported", EXIT_CODES.INVALID_CONFIGURATION, {
+    throw new RequigamiError("provider.unsupported", EXIT_CODES.INVALID_CONFIGURATION, {
       params: { provider: id },
     });
   }
@@ -79,7 +79,7 @@ function createCredentialProvider(
 ): ProviderAdapter {
   const factory = CREDENTIAL_PROVIDER_FACTORIES.get(definition.id);
   if (!factory) {
-    throw new ReqraftError("provider.unsupported", EXIT_CODES.INVALID_CONFIGURATION, {
+    throw new RequigamiError("provider.unsupported", EXIT_CODES.INVALID_CONFIGURATION, {
       params: { provider: definition.id },
     });
   }

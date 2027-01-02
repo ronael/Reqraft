@@ -9,7 +9,7 @@ import { createShortcutSuspensionMenuItem } from "./tray-menu.js";
  * product. Three states — repos, busy, error — surfaced through the icon and
  * the tooltip; no notifications, no focus theft.
  *
- * The click toggles the popover; the menu opens the Reqraft window and the
+ * The click toggles the popover; the menu opens the Requigami window and the
  * settings, and quits.
  */
 export interface TrayActions {
@@ -20,7 +20,7 @@ export interface TrayActions {
   onShortcutsSuspendedChange: (suspended: boolean) => void;
   /**
    * The capture shortcut, as a label, or null when none is registered. The
-   * menu recalls it: the icon is often all someone sees of Reqraft, and the
+   * menu recalls it: the icon is often all someone sees of Requigami, and the
    * shortcut is the only way in to a capture.
    */
   captureShortcutLabel?: () => string | null;

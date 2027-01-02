@@ -3,7 +3,7 @@ import { fishHandler } from "./shells/fish.js";
 import { powershellHandler } from "./shells/powershell.js";
 import type { ShellHandler } from "./shells/types.js";
 import { zshHandler } from "./shells/zsh.js";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import { findDefinitions, type NameDefinition } from "@/shell/definitions.js";
 import type { KnownShell } from "@/shell/detector.js";
 import {
@@ -24,12 +24,12 @@ const HANDLERS: Record<KnownShell, ShellHandler> = {
   powershell: powershellHandler,
 };
 
-/** A line the person wrote for the same name, which gives way to Reqraft's. */
+/** A line the person wrote for the same name, which gives way to Requigami's. */
 export interface ReplacedLine {
   /** Counted from 1, as an editor shows it. */
   line: number;
   text: string;
-  /** Reqraft writes over it in its own block. Elsewhere it stays, without effect. */
+  /** Requigami writes over it in its own block. Elsewhere it stays, without effect. */
   inBlock: boolean;
 }
 
@@ -55,13 +55,13 @@ function isReserved(name: string, shell: KnownShell): boolean {
 
 function validateAlias(name: string, shell: KnownShell): void {
   if (!name || name.length === 0) {
-    throw new ReqraftError("alias.name_empty", EXIT_CODES.INVALID_INPUT);
+    throw new RequigamiError("alias.name_empty", EXIT_CODES.INVALID_INPUT);
   }
   if (!/^\w[\w-]*$/.test(name)) {
-    throw new ReqraftError("alias.name_invalid", EXIT_CODES.INVALID_INPUT, { params: { name } });
+    throw new RequigamiError("alias.name_invalid", EXIT_CODES.INVALID_INPUT, { params: { name } });
   }
   if (isReserved(name, shell)) {
-    throw new ReqraftError("alias.name_reserved", EXIT_CODES.INVALID_INPUT, { params: { name } });
+    throw new RequigamiError("alias.name_reserved", EXIT_CODES.INVALID_INPUT, { params: { name } });
   }
 }
 
@@ -72,7 +72,7 @@ async function readShellFile(configPath: string, handler: ShellHandler): Promise
 /**
  * An alias line as this version writes it.
  *
- * Only a line Reqraft wrote differently in an earlier version changes. One it
+ * Only a line Requigami wrote differently in an earlier version changes. One it
  * does not recognise, such as an alias the person gave options to, is theirs.
  */
 function upToDate(line: string, handler: ShellHandler): string {
@@ -87,7 +87,7 @@ export async function listAliases(configPath: string, shell: KnownShell): Promis
     .filter((name): name is string => name !== null);
 }
 
-/** Where Reqraft wrote an alias, as an index of the file's lines. */
+/** Where Requigami wrote an alias, as an index of the file's lines. */
 function ownLine(file: ShellFile, alias: string, handler: ShellHandler): number | undefined {
   const names = linesInBlock(file).map((line) => parseAliasLine(line, handler.name));
   const place = names.lastIndexOf(alias);
@@ -95,7 +95,7 @@ function ownLine(file: ShellFile, alias: string, handler: ShellHandler): number 
 }
 
 /**
- * Whether Reqraft's alias can take over a name from what the person wrote.
+ * Whether Requigami's alias can take over a name from what the person wrote.
  *
  * Not from a line read after it, which wins. Nor from a function, more than a
  * line to write over: once its name is an alias, zsh stops there when it reads
@@ -168,12 +168,12 @@ export async function setAlias(
   const others = findDefinitions(file.lines, alias, shell).filter(({ index }) => index !== own);
   const rival = others.find((definition) => !givesWay(definition, file, own));
   if (rival !== undefined) {
-    throw new ReqraftError("alias.name_taken", EXIT_CODES.INVALID_CONFIGURATION, {
+    throw new RequigamiError("alias.name_taken", EXIT_CODES.INVALID_CONFIGURATION, {
       params: { name: alias, path: configPath, line: rival.index + 1, text: textOf(rival.index) },
     });
   }
   if (own !== undefined && textOf(own) === handler.formatAlias(alias)) {
-    throw new ReqraftError("alias.exists", EXIT_CODES.INVALID_CONFIGURATION, {
+    throw new RequigamiError("alias.exists", EXIT_CODES.INVALID_CONFIGURATION, {
       params: { name: alias, path: configPath },
     });
   }
@@ -206,7 +206,7 @@ export async function removeAlias(
   const file = await readShellFile(configPath, handler);
 
   if (!linesInBlock(file).some((line) => parseAliasLine(line, handler.name) === alias)) {
-    throw new ReqraftError("alias.not_found", EXIT_CODES.INVALID_CONFIGURATION, {
+    throw new RequigamiError("alias.not_found", EXIT_CODES.INVALID_CONFIGURATION, {
       params: { name: alias, path: configPath },
     });
   }

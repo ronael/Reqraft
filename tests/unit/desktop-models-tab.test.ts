@@ -233,17 +233,18 @@ describe("settingsNavIndicatorOffset", () => {
     expect(settingsNavIndicatorOffset("profiles")).toBe(0);
     expect(settingsNavIndicatorOffset("providers")).toBe(38);
     expect(settingsNavIndicatorOffset("models")).toBe(76);
-    expect(settingsNavIndicatorOffset("agents")).toBe(114);
-    expect(settingsNavIndicatorOffset("preferences")).toBe(152);
-    expect(settingsNavIndicatorOffset("updates")).toBe(190);
-    expect(settingsNavIndicatorOffset("diagnostic")).toBe(228);
+    expect(settingsNavIndicatorOffset("costs")).toBe(114);
+    expect(settingsNavIndicatorOffset("agents")).toBe(152);
+    expect(settingsNavIndicatorOffset("preferences")).toBe(190);
+    expect(settingsNavIndicatorOffset("updates")).toBe(228);
+    expect(settingsNavIndicatorOffset("diagnostic")).toBe(266);
   });
 });
 
 describe("le catalogue et les réglages disent la même chose", () => {
-  it("recommande GPT-5.1 pour OpenAI", () => {
+  it("recommande GPT-6.2 Sol pour OpenAI", () => {
     // The setting, the CLI wizard and the desktop onboarding all read this.
-    expect(getFallbackModelForProvider("openai")).toBe("gpt-5.1");
+    expect(getFallbackModelForProvider("openai")).toBe("gpt-6.2-sol");
   });
 
   it("ne recommande qu'un seul modèle par provider", () => {

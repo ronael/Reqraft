@@ -48,7 +48,7 @@ export async function* streamLines(
 
   try {
     for (;;) {
-      const { done, value } = await overNetwork(providerName, () => reader.read());
+      const { done, value } = await overNetwork(providerName, () => reader.read(), true);
       if (done) {
         break;
       }

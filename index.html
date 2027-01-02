@@ -428,12 +428,15 @@ kbd{font-family:var(--mono);font-size:10px;padding:1.5px 5px;border-radius:4px;b
 
 /* ── footer ── */
 footer{border-top:1px solid var(--line);padding:34px 0 44px}
-.foot{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:var(--tx3)}
-.foot .fl{display:flex;gap:22px;flex-wrap:wrap}
+.foot{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:var(--tx2)}
+.foot .fl{display:flex;gap:16px 22px;flex-wrap:wrap;align-items:center}
 .foot a{transition:color .2s}
 .foot a:hover{color:#fff}
 .foot .l{display:flex;gap:10px;align-items:center;font-family:var(--mono);font-size:12px}
 .foot .l .mark{color:var(--rq)}
+.foot .coffee{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:0 15px 0 12px;border:1px solid var(--line2);border-radius:9px;background:var(--bg4);color:var(--tx);font-size:13.5px;font-weight:500;transition:background .2s,border-color .2s,color .2s}
+.foot .coffee:hover{border-color:rgba(167,139,250,.6);background:var(--rq-dim)}
+.coffee svg{flex-shrink:0}
 
 /* ── mobile tuning ── */
 @media(max-width:720px){
@@ -444,6 +447,7 @@ footer{border-top:1px solid var(--line);padding:34px 0 44px}
   .download-btn{width:100%;justify-content:center}
   .install{max-width:100%;gap:8px;padding:10px 11px;font-size:11.5px;white-space:nowrap}
   .install .cp{padding-left:8px;font-size:10px}
+  .foot .coffee{min-height:44px}
   .hero-sub,.lede{overflow-wrap:anywhere}
   .hd{min-width:0}
   .hd-stage{padding:20px 18px 18px}
@@ -879,6 +883,14 @@ footer{border-top:1px solid var(--line);padding:34px 0 44px}
       <a href="https://www.npmjs.com/package/@reqraft/cli" target="_blank" rel="noopener">npm</a>
       <a href="https://github.com/ronael/Reqraft#readme" target="_blank" rel="noopener">Documentation</a>
       <a href="https://github.com/ronael/Reqraft/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
+      <a class="coffee" href="https://buymeacoffee.com/ronael" target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" aria-hidden="true">
+          <path d="M3 10h13v5.5a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5Z" fill="#a78bfa"/>
+          <path d="M16 12h1.3a2.9 2.9 0 0 1 0 5.8H15.5" stroke="#a78bfa" stroke-width="2"/>
+          <path d="M7.5 7.5V5.6a2.6 2.6 0 0 1 2.6-2.6H11.5" stroke="#c4b5fd" stroke-width="2"/>
+        </svg>
+        Buy me a coffee
+      </a>
     </div>
   </div>
 </footer>

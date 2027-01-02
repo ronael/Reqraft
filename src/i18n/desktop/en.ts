@@ -6,9 +6,9 @@
  * source of truth the CLI already owns. Placeholders are `{name}` and are
  * filled on the other side.
  */
-const SETTINGS_TITLE = "Reqraft — Settings";
+const SETTINGS_TITLE = "Requigami — Settings";
 const SECURE_STORAGE_UNAVAILABLE =
-  "Secure credential storage is not available on this system. Set {envName}, then fully quit and reopen Reqraft.";
+  "Secure credential storage is not available on this system. Set {envName}, then fully quit and reopen Requigami.";
 
 export const DESKTOP_EN = {
   "capsule.newReformulation": "new reformulation",
@@ -22,9 +22,9 @@ export const DESKTOP_EN = {
   "capsule.clipboardSuggested": "Your copied text is ready to rewrite.",
   "capsule.permission.captureBlocked": "macOS blocked copying your selection",
   "capsule.permission.replaceBlocked": "macOS blocked the replacement",
-  "capsule.permission.allowAutomation": "Allow Reqraft to control “System Events” in Automation.",
+  "capsule.permission.allowAutomation": "Allow Requigami to control “System Events” in Automation.",
   "capsule.permission.allowAccessibility":
-    "Turn Reqraft on in Accessibility. If it already is, remove it with “−”, then add it again with “+”.",
+    "Turn Requigami on in Accessibility. If it already is, remove it with “−”, then add it again with “+”.",
   "capsule.permission.resultCopied": "Your result is copied: {paste} to paste it.",
   "capsule.permission.clipboardInField": "Meanwhile, your last copied text is in the field.",
   "capsule.analysingIntent": "Analysing the intent…",
@@ -60,6 +60,7 @@ export const DESKTOP_EN = {
   "capsule.partialResult": "Interrupted: this text is incomplete.",
   "capsule.levelTitle": "Rewriting level (click to change)",
   "capsule.levelCycleTitle": "⇥ next level · ⇧⇥ previous level",
+  "capsule.chooseLevel": "Choose a level",
   "capsule.changeProfile": "Change profile",
   "capsule.analysing": "analysing…",
   "capsule.copied": "Result copied.",
@@ -92,6 +93,7 @@ export const DESKTOP_EN = {
   "settings.nav.updates": "Updates",
   "settings.nav.diagnostic": "Diagnostic",
   "settings.nav.agents": "AI agents",
+  "settings.nav.costs": "Costs",
   "settings.profiles.detail": "Rewriting style and local profiles.",
   "settings.providers.detail": "Your keys and endpoints, never showing a key.",
   "settings.models.detail": "Provider, model and level used by default.",
@@ -103,11 +105,44 @@ export const DESKTOP_EN = {
   "settings.preferences.generationGroup": "Generation",
   "settings.preferences.systemGroup": "System",
   "settings.updates.detail": "Installed version and new release availability.",
+  "settings.costs.detail": "What your requests cost, without keeping what they say.",
+  "settings.costs.loading": "Reading your requests…",
+  "settings.costs.off": "The log is off: what you send now does not show up here.",
+  "settings.costs.previousMonth": "Previous month",
+  "settings.costs.nextMonth": "Next month",
+  "settings.costs.none": "No request in {month}.",
+  "settings.costs.first":
+    "Your next rewrite will show up here, whether it comes from the app or the terminal.",
+  "settings.costs.requests": "{count} request",
+  "settings.costs.requestsPlural": "{count} requests",
+  "settings.costs.unpriced": "{count} of them of unknown cost, left out",
+  "settings.costs.unpricedPlural": "{count} of them of unknown cost, left out",
+  "settings.costs.unknown": "Unknown cost",
+  "settings.costs.estimate":
+    "An estimate before tax, at the public prices of {date}. Your provider's invoice has the last word.",
+  "settings.costs.costByDay": "Cost per day. The highest: {value}, on {day}.",
+  "settings.costs.requestsByDay": "Requests per day. The most: {value}, on {day}.",
+  "settings.costs.byModel": "By model",
+  "settings.costs.tokens": "{input} tokens sent, {output} received",
+  "settings.costs.requestsSection": "Requests",
+  "settings.costs.showAll": "Show all {count} requests",
+  "settings.costs.requestTokens": "{count} tokens",
+  "settings.costs.failed": "Failed",
+  "settings.costs.interrupted": "Interrupted",
+  "settings.costs.terminal": "Terminal",
+  "settings.costs.keptSection": "What Requigami keeps",
+  "settings.costs.log": "Request log",
+  "settings.costs.logDetail":
+    "Date, profile, model, tokens, duration and cost, on this computer. Never your text, nor the result.",
+  "settings.costs.logKeep": "Keep",
+  "settings.costs.logStop": "Do not keep",
+  "settings.costs.erase": "Erase all",
+  "settings.costs.confirmErase": "Erase the log of every month? You will not get it back.",
   "settings.agents.detail":
     "Rewrite a prompt without leaving Codex or Claude Code: type your text, then press Ctrl+G.",
   "settings.agents.cliSection": "Command line",
   "settings.agents.cliName": "rp command",
-  "settings.agents.cliMissing": "Not installed yet. Agents reach Reqraft through it.",
+  "settings.agents.cliMissing": "Not installed yet. Agents reach Requigami through it.",
   "settings.agents.cliOutdated":
     "Too old: it would give your drafts back unchanged. Update it with this command.",
   "settings.agents.cliInstalled": "rp {version} · {path}",
@@ -122,7 +157,7 @@ export const DESKTOP_EN = {
   "settings.agents.noEditor": "Opens no external editor.",
   "settings.agents.sendsDirectly": "Its editor sends the prompt instead of handing it back.",
   "settings.agents.noArguments": "Accepts only an editor without arguments.",
-  "settings.agents.unverified": "Not checked with Reqraft yet.",
+  "settings.agents.unverified": "Not checked with Requigami yet.",
   "settings.agents.alsoSupported": "Also supported once installed: {agents}.",
   "settings.agents.shellUnknown":
     "Unrecognized shell: copy the instructions for your agent, or run rp agents --shell in a terminal.",
@@ -136,7 +171,7 @@ export const DESKTOP_EN = {
   "settings.agents.reviewInApp": "In the capsule",
   "settings.agents.reviewInTerminal": "In the terminal",
   "settings.agents.agentsSection": "Detected agents",
-  "settings.agents.how": "{shortcut} sends your draft to Reqraft and puts it back rewritten.",
+  "settings.agents.how": "{shortcut}: Requigami rewrites your draft in place.",
   "settings.agents.found": "Found: {path}",
   "settings.agents.notFound": "Not found on this computer.",
   "settings.agents.enable": "Enable",
@@ -154,19 +189,19 @@ export const DESKTOP_EN = {
   "settings.updates.current": "Installed version",
   "settings.updates.currentDetail": "The version of the application currently open.",
   "settings.updates.latest": "Latest version",
-  "settings.updates.latestDetail": "The most recent release published for Reqraft.",
+  "settings.updates.latestDetail": "The most recent release published for Requigami.",
   "settings.updates.versionGroup": "Versions",
   "settings.updates.notChecked": "No check has been run.",
   "settings.updates.checking": "Checking…",
-  "settings.updates.upToDate": "Reqraft is up to date.",
-  "settings.updates.available": "Reqraft {version} is available.",
+  "settings.updates.upToDate": "Requigami is up to date.",
+  "settings.updates.available": "Requigami {version} is available.",
   "settings.updates.error": "Could not check for updates. Try again later.",
   "settings.updates.check": "Check now",
   "settings.updates.download": "Download",
-  "settings.updates.store": "The Microsoft Store installs Reqraft's updates.",
+  "settings.updates.store": "The Microsoft Store installs Requigami's updates.",
   "settings.updates.openStore": "Open the Microsoft Store",
   "settings.updates.startupNote":
-    "Reqraft checks automatically at startup and opens the download page in your browser.",
+    "Requigami checks automatically at startup and opens the download page in your browser.",
   "settings.diagnostic.detail": "Local checks and a report with no secret.",
   "settings.diagnosticChecks": "System checks",
   "settings.diagnosticOk": "OK",
@@ -187,21 +222,21 @@ export const DESKTOP_EN = {
   "settings.diagnosticPassed": "Passing checks ({count})",
   "settings.diagnosticFailed": "The diagnostic could not run. Try again.",
   "settings.remedy.grantAccessibility":
-    "Reqraft needs Accessibility to type the replacement. Allow it, or open System Settings › Privacy & Security › Accessibility if the prompt no longer appears. If Reqraft is already ticked there, remove it from the list with “−”, then add it again with “+”: macOS can require it after an update.",
+    "Requigami needs Accessibility to type the replacement. Allow it, or open System Settings › Privacy & Security › Accessibility if the prompt no longer appears. If Requigami is already ticked there, remove it from the list with “−”, then add it again with “+”: macOS can require it after an update.",
   "settings.remedy.grantAutomation":
-    "macOS asks for Automation at the first replacement and never asks again. Tick Reqraft under System Events in Privacy & Security › Automation.",
+    "macOS asks for Automation at the first replacement and never asks again. Tick Requigami under System Events in Privacy & Security › Automation.",
   "settings.remedy.grantPermissions":
     "Replacement becomes available once the missing permission is granted. Until then, accepting a result copies it, ready to paste with {paste}.",
   "settings.remedy.waylandFloor":
     "Wayland refuses keystroke injection by design. Nothing to allow: ⏎ copies the result, and {paste} pastes it where you want it.",
   "settings.remedy.restartOrReport":
-    "Restart Reqraft. If nothing changes, copy this diagnostic and report the problem on GitHub. Meanwhile, accepting a result copies it, ready to paste with {paste}.",
+    "Restart Requigami. If nothing changes, copy this diagnostic and report the problem on GitHub. Meanwhile, accepting a result copies it, ready to paste with {paste}.",
   "settings.remedy.pickShortcut":
     "No combination could be registered for this command. Pick another one in Settings.",
   "settings.remedy.freeShortcut":
     "Another application holds this combination. Free it there, or pick another one in Settings.",
   "settings.remedy.resolveShortcutConflict":
-    "Two Reqraft commands are asking for the same combination. Change one of them in Settings.",
+    "Two Requigami commands are asking for the same combination. Change one of them in Settings.",
   "settings.remedy.resumeShortcuts":
     "Global shortcuts are suspended from the {trayArea}. Resume them to get them back.",
   "settings.remedy.configureProvider":
@@ -209,7 +244,7 @@ export const DESKTOP_EN = {
   "settings.remedy.openSystemSettings": "Open System Settings",
   "settings.remedy.openShortcuts": "Open Settings",
   "settings.remedy.saveKeyAgain":
-    "Reqraft only has this key in memory and will lose it when it quits. Save it again in Providers.",
+    "Requigami only has this key in memory and will lose it when it quits. Save it again in Providers.",
   "settings.remedy.unlockKeychain":
     "Unlock the keychain, or allow access when the system asks, then run the diagnostic again.",
   "settings.remedy.openProviders": "Providers",
@@ -260,7 +295,7 @@ export const DESKTOP_EN = {
   "settings.secureStorageUnavailable": SECURE_STORAGE_UNAVAILABLE,
   "settings.keyInKeychain": "Key stored securely by your system.",
   "settings.keyInMemory":
-    "This key is no longer in secure system storage: Reqraft only has it in memory and will lose it when it quits. Replace it here to keep it.",
+    "This key is no longer in secure system storage: Requigami only has it in memory and will lose it when it quits. Replace it here to keep it.",
   "settings.keyNotNeeded": "No key needed.",
   "settings.keyFromEnv": "Key read from {envName}.",
   "settings.defaultProvider": "Default provider",
@@ -303,17 +338,17 @@ export const DESKTOP_EN = {
   "platform.textEditor.win32": "Notepad",
   "platform.textEditor.linux": "Text Editor",
   "settings.captureAccess": "Capture and replacement",
-  "settings.captureAvailable": "Reqraft reads the selection and pastes the result back.",
+  "settings.captureAvailable": "Requigami reads the selection and pastes the result back.",
   "settings.captureOk": "Available",
   "settings.captureUnavailable": "Unavailable",
   "settings.macosPermissions": "macOS permissions",
   "settings.permissionsGranted": "Accessibility and Automation granted.",
   "settings.permissionsNeeded": "Required for capture and replacement.",
   "settings.accessibilityAlreadyTicked":
-    "If Reqraft is already ticked in Accessibility, remove it with “−”, then add it again with “+”.",
+    "If Requigami is already ticked in Accessibility, remove it with “−”, then add it again with “+”.",
   "settings.permissionsOk": "Granted",
   "settings.permissionsChecking": "Checking…",
-  "settings.permissionsUnreadable": "Reqraft could not check its permissions.",
+  "settings.permissionsUnreadable": "Requigami could not check its permissions.",
   "settings.allow": "Allow…",
   "settings.rerunDiagnostic": "Run the diagnostic again",
   "settings.diagnosticRunning": "Diagnostic running…",
@@ -324,6 +359,7 @@ export const DESKTOP_EN = {
   "settings.captureShortcut": "Reformulate the selection",
   "settings.inputShortcut": "Open without a selection",
   "settings.replaceShortcut": "Reformulate and replace directly",
+  "settings.chooseShortcut": "Choose a profile, then reformulate",
   "settings.popoverShortcut": "Open the popover",
   "settings.identifier": "Identifier",
   "settings.providerFormCreate": "Add an OpenAI-compatible provider.",
@@ -340,7 +376,7 @@ export const DESKTOP_EN = {
   "settings.keysNote":
     "Keys are verified with the provider then protected by your system's secure storage. They are never written to your configuration, nor shown here.",
   "settings.shortcutRestart":
-    "Changes take effect immediately. If a combination is unavailable, Reqraft activates a fallback.",
+    "Changes take effect immediately. If a combination is unavailable, Requigami activates a fallback.",
   "settings.shortcutsReset": "Reset",
   "settings.shortcutsRetest": "Retry",
   "settings.replaceEnvInApp":
@@ -374,7 +410,7 @@ export const DESKTOP_EN = {
   "profiles.idTaken": "The identifier “{id}” is already taken.",
   "profiles.descriptionRequired": "The description is required.",
   "profiles.instructionsRequired": "The instructions are required.",
-  "onboarding.title": "Let's set up Reqraft",
+  "onboarding.title": "Let's set up Requigami",
   "onboarding.lede": "A few choices are enough. You will find them all in the settings.",
   "onboarding.badge": "setup",
   "onboarding.loading": "Reading your configuration…",
@@ -394,7 +430,7 @@ export const DESKTOP_EN = {
   "onboarding.defaultProfile": "Default profile",
   "onboarding.defaultProfileDetail": "The style applied when you do not pick another one.",
   "onboarding.level": "Rewriting level",
-  "onboarding.levelDetail": "How far Reqraft reworks what you write.",
+  "onboarding.levelDetail": "How far Requigami reworks what you write.",
   "onboarding.levelMinimal": "Minimal — fixes the form, touches little",
   "onboarding.levelStandard": "Standard — rewrites and structures",
   "onboarding.levelComplete": "Complete — restructures and expands",
@@ -413,7 +449,7 @@ export const DESKTOP_EN = {
     "Billed by use, separately from a ChatGPT or Claude subscription. A rewrite usually costs less than a cent.",
   "onboarding.compatibleDetail":
     "A model running on this computer (Ollama, LM Studio), which needs no key, or any OpenAI-compatible service.",
-  "onboarding.readyTitle": "Reqraft is ready",
+  "onboarding.readyTitle": "Requigami is ready",
   "onboarding.readyLede": "It runs in the background. Here is how to call it from any app.",
   "onboarding.readyCapture": "Rewrite a selection",
   "onboarding.readyCaptureDetail":
@@ -422,17 +458,17 @@ export const DESKTOP_EN = {
   "onboarding.readyInputDetail": "Opens an empty capsule to type or paste into.",
   "onboarding.readyNoShortcut":
     "No shortcut could be registered: other apps hold them all. Choose one in Settings, under shortcuts.",
-  "onboarding.loginItem": "Open Reqraft when you log in",
+  "onboarding.loginItem": "Open Requigami when you log in",
   "onboarding.loginItemDetail": "Its shortcuts then work as soon as your computer starts.",
   "onboarding.loginItemSystem":
-    "Windows opens Reqraft when you log in. You can change it in Settings\u00a0›\u00a0Apps\u00a0›\u00a0Startup.",
+    "Windows opens Requigami when you log in. You can change it in Settings\u00a0›\u00a0Apps\u00a0›\u00a0Startup.",
   "onboarding.readyHint": "You will find every choice in Settings.",
   "onboarding.done": "Done",
   "onboarding.tryNow": "Try it now",
   "settings.loginItem": "Open at login",
   "settings.loginItemDetail":
-    "Reqraft starts with your session, so its shortcuts answer right away.",
-  "settings.loginItemOn": "Open Reqraft",
+    "Requigami starts with your session, so its shortcuts answer right away.",
+  "settings.loginItemOn": "Open Requigami",
   "settings.loginItemOff": "Don't open",
   "settings.loginItemNeedsApproval":
     "macOS is waiting for your approval in System Settings\u00a0›\u00a0General\u00a0›\u00a0Login Items.",
@@ -440,11 +476,11 @@ export const DESKTOP_EN = {
     "Windows manages it: Settings\u00a0›\u00a0Apps\u00a0›\u00a0Startup.",
   "settings.loginItemOpenSystem": "Open",
   "settings.loginItemFailed":
-    "Reqraft could not make this change. You can make it in your system's settings.",
+    "Requigami could not make this change. You can make it in your system's settings.",
   "onboarding.keyFromEnv": "Key detected in {envName}.",
   "onboarding.keyInKeychain": "Key found in secure system storage.",
   "onboarding.keyInMemory":
-    "This key is no longer in secure system storage: Reqraft will lose it when it quits. Save it again.",
+    "This key is no longer in secure system storage: Requigami will lose it when it quits. Save it again.",
   "onboarding.providerDeclared": "Provider declared in your configuration.",
   "onboarding.keyNotNeeded": "No key needed.",
   "onboarding.keyNotNeededProvider": "No key needed for this provider.",
@@ -465,7 +501,7 @@ export const DESKTOP_EN = {
   "popover.browse": "browse",
   "popover.choose": "choose",
   "popover.back": "back",
-  "popover.agentsNew": "New: Reqraft in Codex and Claude Code.",
+  "popover.agentsNew": "New: Requigami in Codex and Claude Code.",
   "popover.agentsSetup": "Enable…",
   "popover.agentsLater": "Later",
   "replaceNotice.pending": "Replacing…",
@@ -490,13 +526,13 @@ export const DESKTOP_EN = {
   "shortcut.space": "Space",
   "profiles.noneLevel": "none",
   "profiles.notEditableTag": "not editable",
-  "main.trayOpenWindow": "Open the Reqraft window",
+  "main.trayOpenWindow": "Open the Requigami window",
   "main.traySettings": "Settings…",
   "main.traySuspendShortcuts": "Suspend global shortcuts",
-  "main.trayQuit": "Quit Reqraft",
-  "main.menuAbout": "About Reqraft",
+  "main.trayQuit": "Quit Requigami",
+  "main.menuAbout": "About Requigami",
   "main.menuServices": "Services",
-  "main.menuHide": "Hide Reqraft",
+  "main.menuHide": "Hide Requigami",
   "main.menuHideOthers": "Hide Others",
   "main.menuShowAll": "Show All",
   "main.menuEdit": "Edit",
@@ -521,16 +557,16 @@ export const DESKTOP_EN = {
   "main.menuMinimize": "Minimize",
   "main.menuZoom": "Zoom",
   "main.menuBringAllToFront": "Bring All to Front",
-  "main.trayIdle": "Reqraft — ready",
-  "main.trayBusy": "Reqraft — rewriting…",
-  "main.trayError": "Reqraft — something went wrong",
-  "main.updateTitle": "Reqraft update available",
+  "main.trayIdle": "Requigami — ready",
+  "main.trayBusy": "Requigami — rewriting…",
+  "main.trayError": "Requigami — something went wrong",
+  "main.updateTitle": "Requigami update available",
   "main.updateBody": "Version {version} is ready to download.",
-  "main.trayUpdateAvailable": "Download Reqraft {version}",
-  "main.trayShortcutsSuspendedTooltip": "Reqraft — global shortcuts suspended",
+  "main.trayUpdateAvailable": "Download Requigami {version}",
+  "main.trayShortcutsSuspendedTooltip": "Requigami — global shortcuts suspended",
   "main.settingsTitle": SETTINGS_TITLE,
-  "main.onboardingTitle": "Reqraft — Setup",
-  "main.profileFileType": "Reqraft profile",
+  "main.onboardingTitle": "Requigami — Setup",
+  "main.profileFileType": "Requigami profile",
   "main.permissionsGranted": "Accessibility and Automation granted.",
   "main.permissionsAccessibilityMissing":
     "Automation granted, Accessibility denied — keystrokes will not go through.",
@@ -540,25 +576,27 @@ export const DESKTOP_EN = {
   "main.permissionsWaylandDetail":
     "Wayland blocks keystroke injection by design: the capsule works, but ⏎ copies instead of replacing.",
   "main.permissionsLinuxDetail":
-    "Reqraft cannot read a selection or replace text on Linux yet: the capsule works, but ⏎ copies instead of replacing.",
-  "main.permissionsReadingFailed": "Reqraft cannot tell which application is in front: {detail}",
+    "Requigami cannot read a selection or replace text on Linux yet: the capsule works, but ⏎ copies instead of replacing.",
+  "main.permissionsReadingFailed": "Requigami cannot tell which application is in front: {detail}",
   "main.permissionsNotNeeded": "No permission required on this platform.",
   "main.permissionsPending": "Permissions not probed yet.",
   "main.captureClipboardNotText": "clipboard is not text",
   "main.captureNoSelection": "no selection",
   "main.captureAccessibilityDenied":
-    "Accessibility access denied: allow Reqraft in System Settings › Privacy & Security › Accessibility, or remove it from the list and add it again if it is already ticked",
+    "Accessibility access denied: allow Requigami in System Settings › Privacy & Security › Accessibility, or remove it from the list and add it again if it is already ticked",
   "main.captureAutomationDenied":
-    "Automation access denied: allow Reqraft to control “System Events” in System Settings › Privacy & Security › Automation",
+    "Automation access denied: allow Requigami to control “System Events” in System Settings › Privacy & Security › Automation",
   "main.captureFailed": "capture failed: {detail}",
   "main.windowsNoAnswer": "Windows did not answer",
   "main.macosNoAnswer":
-    "macOS did not answer in time (a permission request for Reqraft may be waiting for an answer)",
+    "macOS did not answer in time (a permission request for Requigami may be waiting for an answer)",
   "main.windowsNoActiveWindow": "no active window",
   "main.macosNoActiveApp": "macOS names no application in front",
-  "main.captureUnsupported": "Reqraft cannot read a selection on Linux yet",
+  "main.captureUnsupported": "Requigami cannot read a selection on Linux yet",
   "main.clipboardBusy": "another program is using the clipboard",
+  "main.keysHeld": "a key of the shortcut stayed down",
   "main.replaceNotEditable": "this text cannot be edited",
+  "main.selectionChanged": "the selection changed in the meantime",
   "main.replaceSourceInactive": "source app did not come back to the front",
   "main.replaceSourceUnknown": "source app unknown",
   "main.replaceFailed": "replacement failed: {detail}",
@@ -570,16 +608,16 @@ export const DESKTOP_EN = {
   "main.doctorNoRejection": "none rejected",
   "main.doctorRejectedBySystem": "rejected by the system: {list}",
   "main.doctorNoConflict": "no duplicate",
-  "main.doctorConflictingShortcuts": "already used by another Reqraft command: {list}",
+  "main.doctorConflictingShortcuts": "already used by another Requigami command: {list}",
   "main.doctorShortcutsActive": "global shortcuts active",
   "main.doctorShortcutsSuspended": "global shortcuts suspended from the {trayArea}",
   "main.doctorNoShortcut": "no active shortcut",
   "main.autoProfileName": "Auto",
   "main.autoProfileSummary": "Picked by the model",
-  "main.autoProfileDescription": "Reqraft lets the model pick the profile that fits the text.",
+  "main.autoProfileDescription": "Requigami lets the model pick the profile that fits the text.",
   "main.secretDetectedTitle": "Possible secret in the text",
   "main.secretDetected":
-    "Reqraft found what looks like a key, a token or a password, and sent nothing.",
+    "Requigami found what looks like a key, a token or a password, and sent nothing.",
   "main.secretDetectedAction":
     "“Redact and continue” sends it with [REDACTED] in place of each secret, and the result keeps [REDACTED] too.",
   "main.errorProviderNotStorable":
@@ -587,10 +625,10 @@ export const DESKTOP_EN = {
   "main.errorProviderNotSelectable": "The {provider} provider cannot be chosen during setup.",
   "main.errorProviderNoStoredKey": "The {provider} provider has no key in secure storage.",
   "main.errorFileRefused":
-    "Reqraft could not read or write a file in {folder}. Check that you have access to this folder and that the disk is not full.",
+    "Requigami could not read or write a file in {folder}. Check that you have access to this folder and that the disk is not full.",
   "main.errorProviderUnknown": "No custom provider named {id}.",
   "main.errorValueRefused":
-    "Reqraft did not accept this value. Check what you entered, then try again.",
+    "Requigami did not accept this value. Check what you entered, then try again.",
   "main.errorProfileBuiltin":
     "“{id}” is a built-in profile: it can be neither edited nor deleted. Duplicate it to get a copy.",
   "main.errorProfileIsDefault":
@@ -608,15 +646,15 @@ export const DESKTOP_EN = {
   "main.outputLimitRefusedAction":
     "Enter a lower one in Settings\u00a0›\u00a0Settings, under “Maximum output tokens”.",
   "main.requestRejectedAction": "Try another model, chosen in Settings\u00a0›\u00a0Models.",
-  "main.invalidConfigMessage": "Reqraft cannot read its settings file.",
+  "main.invalidConfigMessage": "Requigami cannot read its settings file.",
   "main.invalidConfigDetail":
     "{path}\n\nIt may have been edited by hand, or written by a newer version of rp. “Start over” sets it aside under another name, then opens the setup as on a first launch.",
   "main.invalidConfigStartOver": "Start over",
   "main.invalidConfigShowFile": "Show the file",
   "main.invalidConfigQuit": "Quit",
-  "main.startupFailedTitle": "Reqraft could not start",
+  "main.startupFailedTitle": "Requigami could not start",
   "main.startupFailed":
-    "Something unexpected stopped Reqraft while it was starting, so it will quit. You can open it again.",
+    "Something unexpected stopped Requigami while it was starting, so it will quit. You can open it again.",
   "main.startupFailedCode": "Error code: {code}",
   "common.recommendedSuffix": " — recommended",
   "settings.endpointNoKey": "No key.",
@@ -631,25 +669,27 @@ export const DESKTOP_EN = {
   "settings.inputShortcutDetail": "Capsule centred, free input",
   "settings.replaceShortcutDetail":
     "Replaces the selection as soon as the result is ready, without ⏎",
+  "settings.chooseShortcutDetail":
+    "Asks for the profile and the level before sending the selection",
   "settings.popoverShortcutDetail":
-    "The panel of the Reqraft icon in the {trayArea}, without clicking it",
+    "The panel of the Requigami icon in the {trayArea}, without clicking it",
   "settings.shortcutsTaken":
     "Shortcuts already taken by another application: {list}. A fallback was registered — change the competing shortcut to use your preferred one.",
   "settings.shortcutsNone":
-    "No global shortcut available. Reqraft cannot be triggered from the keyboard — free one up, then restart the application.",
+    "No global shortcut available. Requigami cannot be triggered from the keyboard — free one up, then restart the application.",
   "settings.shortcutUnavailable": "Choice unavailable: {accelerator} is active instead.",
   "settings.shortcutsConflicting":
-    "Shortcuts Reqraft asked for twice: {list}. Only one command can answer a combination — a fallback was registered for the other, give it a distinct combination.",
+    "Shortcuts Requigami asked for twice: {list}. Only one command can answer a combination — a fallback was registered for the other, give it a distinct combination.",
   "settings.shortcutsSuspended":
-    "Global shortcuts are suspended. Resume them from the Reqraft icon in the {trayArea}.",
+    "Global shortcuts are suspended. Resume them from the Requigami icon in the {trayArea}.",
   "settings.language": "Interface language",
   "settings.languageDetail":
-    "Reqraft restarts when this changes: copy any text in progress first, or it is lost.",
+    "Requigami restarts when this changes: copy any text in progress first, or it is lost.",
   "settings.keepOpenOnBlur": "When a window loses the focus",
   "settings.keepOpenOnBlurDetail": "Capsule and popover, when you click elsewhere",
   "settings.keepOpenOnBlurKeep": "Keep it open",
   "settings.keepOpenOnBlurHide": "Hide it",
-  "settings.welcomeTour": "Reqraft introduction",
+  "settings.welcomeTour": "Requigami introduction",
   "settings.welcomeTourDetail": "Review the main workflows and available features.",
   "settings.welcomeTourReplay": "Replay",
   "settings.languageAuto": "System language",
@@ -680,7 +720,7 @@ export const DESKTOP_EN = {
   "profiles.tooltipAutoNoDuplicate": "The automatic profile cannot be duplicated",
   "profiles.tooltipAutoNoExport": "The automatic profile cannot be exported",
   "onboarding.language": "Language",
-  "onboarding.languageDetail": "The language Reqraft speaks to you in.",
+  "onboarding.languageDetail": "The language Requigami speaks to you in.",
   "onboarding.tour.badge": "welcome",
   "onboarding.tour.step": "{current} of {total}",
   "onboarding.tour.progress": "Welcome tour progress",
@@ -688,12 +728,12 @@ export const DESKTOP_EN = {
   "onboarding.tour.skip": "Skip",
   "onboarding.tour.back": "Back",
   "onboarding.tour.next": "Continue",
-  "onboarding.tour.configure": "Set up Reqraft",
+  "onboarding.tour.configure": "Set up Requigami",
   "onboarding.tour.replay": "Replay the demonstration",
   "onboarding.tour.saveFailed": "The tour could not be marked as seen: {reason}",
   "onboarding.tour.mail.title": "Clear emails without leaving Mail",
   "onboarding.tour.mail.body":
-    "Select a draft, run Reqraft and replace it with a version that is ready to send.",
+    "Select a draft, run Requigami and replace it with a version that is ready to send.",
   "onboarding.tour.mail.compose": "New message",
   "onboarding.tour.mail.draft": "Draft",
   "onboarding.tour.mail.to": "To",
@@ -706,7 +746,7 @@ export const DESKTOP_EN = {
   "onboarding.tour.mail.signoff": "Have a good day.",
   "onboarding.tour.chat.title": "Prepare prompts before sending them",
   "onboarding.tour.chat.body":
-    "In ChatGPT or another chat, Reqraft turns a rough idea into a structured, verifiable request.",
+    "In ChatGPT or another chat, Requigami turns a rough idea into a structured, verifiable request.",
   "onboarding.tour.chat.newChat": "New chat",
   "onboarding.tour.chat.workspace": "AI workspace",
   "onboarding.tour.chat.recent": "Recent",
@@ -726,7 +766,7 @@ export const DESKTOP_EN = {
     "Add a red button before <Navigation /> without changing that component or its behavior.",
   "onboarding.tour.profiles.title": "A profile for every writing style",
   "onboarding.tour.profiles.body":
-    "Let Reqraft detect the context, choose a built-in profile or add your own.",
+    "Let Requigami detect the context, choose a built-in profile or add your own.",
   "onboarding.tour.profiles.available": "Available profiles",
   "onboarding.tour.profiles.search": "Search profiles…",
   "onboarding.tour.profiles.detects": "detects context",
@@ -745,7 +785,7 @@ export const DESKTOP_EN = {
   "onboarding.tour.capture.editing": "editing",
   "onboarding.tour.agents.title": "In Codex and Claude Code too",
   "onboarding.tour.agents.body":
-    "Type your request in the terminal and press Ctrl+G: Reqraft cleans it up in place.",
+    "Type your request in the terminal and press Ctrl+G: Requigami cleans it up in place.",
   "onboarding.tour.agents.draft": "i want u to check y the send button dont work on mobile",
   "onboarding.tour.agents.rewritten":
     "Find out why the Send button does nothing on mobile, then fix the form.",
@@ -756,7 +796,7 @@ export const DESKTOP_EN = {
   "onboarding.tour.agents.where": "Turn it on in Settings › AI agents",
   "onboarding.tour.privacy.title": "Your requests remain ephemeral",
   "onboarding.tour.privacy.body":
-    "Reqraft does not retain your prompts. You choose the provider and keys stay in secure system storage.",
+    "Requigami does not retain your prompts. You choose the provider and keys stay in secure system storage.",
   "onboarding.tour.privacy.private": "private",
   "onboarding.tour.privacy.example":
     "Clarify this request without adding features or losing any constraint.",
@@ -768,7 +808,7 @@ export const DESKTOP_EN = {
   "onboarding.tour.privacy.keychainDetail": "They are never sent back to the interface.",
   "onboarding.tour.privacy.available": "Always one shortcut away",
   "onboarding.tour.privacy.availableDetail":
-    "The menu bar keeps Reqraft available without the Dock.",
+    "The menu bar keeps Requigami available without the Dock.",
   "shortcut.cmd": "Cmd",
   "shortcut.ctrl": "Ctrl",
   "shortcut.alt": "Alt",
@@ -782,7 +822,7 @@ export const DESKTOP_EN = {
   "settings.confirmDeleteKey":
     "Delete the securely stored {provider} key? It will be lost for good, and an API key is never shown again by the provider. You would have to generate a new one.",
   "settings.confirmForgetKey":
-    "Forget the {provider} key? Reqraft only has it in memory: it will be lost for good, and an API key is never shown again by the provider. You would have to generate a new one.",
+    "Forget the {provider} key? Requigami only has it in memory: it will be lost for good, and an API key is never shown again by the provider. You would have to generate a new one.",
   "picker.availableOne": "{count} available",
   "capsule.replaceUnavailableWhy":
     "Replacement unavailable ({reason}) — result copied, {paste} to paste.",

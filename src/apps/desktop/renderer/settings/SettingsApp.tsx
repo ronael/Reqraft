@@ -14,6 +14,7 @@ import {
   Globe2,
   KeyRound,
   Plus,
+  ReceiptText,
   SlidersHorizontal,
   SquareTerminal,
   Stethoscope,
@@ -22,6 +23,7 @@ import {
   Waypoints,
 } from "lucide-react";
 import {
+  HIDDEN_VALUE,
   isEndpointAddress,
   isEndpointId,
   isKeyVariableName,
@@ -40,6 +42,7 @@ import {
 } from "@/apps/desktop/shared/ipc-contract.js";
 
 import { AgentsTab } from "./AgentsTab.js";
+import { CostsTab } from "./CostsTab.js";
 import { DiagnosticTab } from "./DiagnosticTab.js";
 import { ModelsTab } from "./ModelsTab.js";
 import { ProfilesTab } from "./ProfilesTab.js";
@@ -105,6 +108,11 @@ const TAB_META: Record<
     icon: Cpu,
     titleKey: "settings.nav.models",
     detailKey: "settings.models.detail",
+  },
+  costs: {
+    icon: ReceiptText,
+    titleKey: "settings.nav.costs",
+    detailKey: "settings.costs.detail",
   },
   agents: {
     icon: SquareTerminal,
@@ -192,7 +200,7 @@ export function SettingsApp(): React.JSX.Element {
       }));
     };
     show("checking");
-    window.reqraft
+    window.requigami
       .checkForUpdates()
       .then(setUpdates)
       .catch(() => {
@@ -201,13 +209,13 @@ export function SettingsApp(): React.JSX.Element {
   }, []);
 
   const readConfig = useCallback(() => {
-    showConfigRead(window.reqraft.readConfig()).catch((cause: unknown) => {
+    showConfigRead(window.requigami.readConfig()).catch((cause: unknown) => {
       setConfigError(ipcFailureMessage(cause));
     });
   }, [showConfigRead]);
 
   const readProviders = useCallback(() => {
-    showProvidersRead(window.reqraft.providersStatus()).catch((cause: unknown) => {
+    showProvidersRead(window.requigami.providersStatus()).catch((cause: unknown) => {
       setProvidersError(ipcFailureMessage(cause));
     });
   }, [showProvidersRead]);
@@ -215,12 +223,12 @@ export function SettingsApp(): React.JSX.Element {
   const readShortcuts = useCallback(() => {
     // Nothing is lost without an answer: the last one stays, and coming back to
     // the window asks again.
-    showShortcutsRead(window.reqraft.shortcutsState()).catch(() => undefined);
+    showShortcutsRead(window.requigami.shortcutsState()).catch(() => undefined);
   }, [showShortcutsRead]);
 
   const readPermissions = useCallback(async () => {
     try {
-      await showPermissionsRead(window.reqraft.permissionsState());
+      await showPermissionsRead(window.requigami.permissionsState());
       setPermissionsFailed(false);
     } catch {
       setPermissionsFailed(true);
@@ -239,7 +247,7 @@ export function SettingsApp(): React.JSX.Element {
       void readPermissions();
     };
     readFromOutside();
-    window.reqraft
+    window.requigami
       .updatesState()
       .then((state) => {
         setUpdates(state);
@@ -270,7 +278,7 @@ export function SettingsApp(): React.JSX.Element {
   const runDoctor = useCallback(() => {
     setDoctorRunning(true);
     setDoctorFailed(false);
-    void showReport(window.reqraft.runDoctor())
+    void showReport(window.requigami.runDoctor())
       .catch(() => {
         // Le rapport précédent reste affiché s'il y en avait un : il décrit
         // encore la dernière mesure réussie, et l'effacer remplacerait une
@@ -300,9 +308,9 @@ export function SettingsApp(): React.JSX.Element {
   }, [runDoctor, tab]);
 
   const patchConfig = useCallback(
-    (patch: Parameters<typeof window.reqraft.writeConfig>[0]) => {
+    (patch: Parameters<typeof window.requigami.writeConfig>[0]) => {
       setFailure(null);
-      window.reqraft
+      window.requigami
         .writeConfig(patch)
         .then((nextConfig) => {
           showConfig(nextConfig);
@@ -358,7 +366,7 @@ export function SettingsApp(): React.JSX.Element {
       // « Accessibilité et Automatisation » sont des mots de macOS : ailleurs,
       // rien n'a été accordé, la capture marche simplement.
       return t(
-        window.reqraft.platform === "darwin"
+        window.requigami.platform === "darwin"
           ? "settings.permissionsGranted"
           : "settings.captureAvailable",
       );
@@ -384,7 +392,7 @@ export function SettingsApp(): React.JSX.Element {
           <div className="settings-brand">
             <div className="settings-brand-heading">
               <BrandMark />
-              <span className="settings-brand-name">reqraft</span>
+              <span className="settings-brand-name">requigami</span>
               <span className="settings-brand-version">{version}</span>
             </div>
             <p>{t("settings.tagline")}</p>
@@ -445,6 +453,7 @@ export function SettingsApp(): React.JSX.Element {
                 inputShortcut={activeShortcut("input")}
                 popoverShortcut={activeShortcut("popover")}
                 replaceShortcut={activeShortcut("replace")}
+                chooseShortcut={activeShortcut("choose")}
                 rejectedShortcuts={rejectedShortcuts}
                 conflictingShortcuts={conflictingShortcuts}
                 shortcutsSuspended={shortcuts?.suspended ?? false}
@@ -454,11 +463,11 @@ export function SettingsApp(): React.JSX.Element {
                 permissionMissing={
                   // Only macOS has something to allow, and to ask again for.
                   permissionsFailed
-                    ? window.reqraft.platform === "darwin"
+                    ? window.requigami.platform === "darwin"
                     : (permissions?.permissionMissing ?? false)
                 }
                 onAskPermissions={() => {
-                  attempt(window.reqraft.requestPermissions().then(readPermissions));
+                  attempt(window.requigami.requestPermissions().then(readPermissions));
                 }}
                 chosen={config.desktopShortcuts ?? {}}
                 onChoose={(intent, accelerator) => {
@@ -480,7 +489,7 @@ export function SettingsApp(): React.JSX.Element {
                   patchConfig({ uiLocale: preference });
                 }}
                 onOpenWelcomeTour={() => {
-                  attempt(window.reqraft.openWelcomeTour());
+                  attempt(window.requigami.openWelcomeTour());
                 }}
                 keepOpenOnBlur={config.desktopKeepOpenOnBlur ?? true}
                 timeoutMs={config.timeoutMs}
@@ -509,6 +518,17 @@ export function SettingsApp(): React.JSX.Element {
 
             {tab === "models" && config !== null && (
               <ModelsTab config={config} providers={providers} onPatchConfig={patchConfig} />
+            )}
+
+            {tab === "costs" && config !== null && (
+              <CostsTab
+                providers={providers}
+                isKept={config.usageLog}
+                onKeepChange={(usageLog) => {
+                  patchConfig({ usageLog });
+                }}
+                onFailure={setFailure}
+              />
             )}
 
             {tab === "profiles" && config !== null && (
@@ -548,7 +568,7 @@ export function SettingsApp(): React.JSX.Element {
                 state={updates}
                 onCheck={checkForUpdates}
                 onOpenDownload={() => {
-                  attempt(window.reqraft.openUpdateDownload());
+                  attempt(window.requigami.openUpdateDownload());
                 }}
               />
             )}
@@ -676,7 +696,11 @@ export function findEndpointProblem(
   }
   if (!isEndpointAddress(form.baseUrl.trim())) return t("settings.baseUrlScheme");
   const keyVariable = form.apiKeyEnv.trim();
-  if (keyVariable && !isKeyVariableName(keyVariable)) return t("settings.keyVariableFormat");
+  // A saved name that is not shown stays as long as its field is left alone.
+  const untouched = form.mode === "update" && keyVariable === HIDDEN_VALUE;
+  if (keyVariable && !untouched && !isKeyVariableName(keyVariable)) {
+    return t("settings.keyVariableFormat");
+  }
   return undefined;
 }
 
@@ -723,7 +747,7 @@ function ProvidersTab(props: Readonly<ProvidersTabProps>): React.JSX.Element {
 
   const saveKey = (provider: ProviderStatus): void => {
     run(async () => {
-      const response = await window.reqraft.saveCredential({
+      const response = await window.requigami.saveCredential({
         provider: provider.id,
         secret,
         preferKeychain: provider.source === "environment",
@@ -738,7 +762,7 @@ function ProvidersTab(props: Readonly<ProvidersTabProps>): React.JSX.Element {
 
   const removeKey = (provider: ProviderStatus): void => {
     run(async () => {
-      const response = await window.reqraft.deleteCredential({ provider: provider.id });
+      const response = await window.requigami.deleteCredential({ provider: provider.id });
       props.onProvidersChanged(response.providers);
     });
   };
@@ -747,7 +771,7 @@ function ProvidersTab(props: Readonly<ProvidersTabProps>): React.JSX.Element {
     if (!form) return;
     run(async () => {
       props.onChanged(
-        await window.reqraft.saveProvider({
+        await window.requigami.saveProvider({
           id: form.id.trim(),
           ...(form.name.trim() ? { name: form.name.trim() } : {}),
           baseUrl: form.baseUrl.trim(),
@@ -763,7 +787,7 @@ function ProvidersTab(props: Readonly<ProvidersTabProps>): React.JSX.Element {
     if (testing !== null) return;
     setTesting(key);
     onFailure(null);
-    void window.reqraft
+    void window.requigami
       .testProvider(request)
       .then((result) => {
         setResults((current) => ({ ...current, [key]: result }));
@@ -930,7 +954,7 @@ function ProvidersTab(props: Readonly<ProvidersTabProps>): React.JSX.Element {
                           onClick={() => {
                             setConfirming(null);
                             run(async () => {
-                              props.onChanged(await window.reqraft.deleteProvider(id));
+                              props.onChanged(await window.requigami.deleteProvider(id));
                             });
                           }}
                         >

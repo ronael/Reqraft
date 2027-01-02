@@ -9,7 +9,7 @@ import {
   OPENAI_COMPATIBLE_PROVIDER_ID,
 } from "@/providers/catalog.js";
 import { ProviderError } from "@/providers/errors.js";
-import { ReqraftError, type ReqraftErrorCode } from "@/core/errors.js";
+import { RequigamiError, type RequigamiErrorCode } from "@/core/errors.js";
 import { profileProblemText } from "@/i18n/catalog-labels.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
 import { ProfileFileError } from "@/profiles/local-store.js";
@@ -102,14 +102,14 @@ function createBasicError(message: string, t: Translator): UiError {
   return { title: t("common.error"), message };
 }
 
-function refusedKeys(error: ReqraftError): string[] {
+function refusedKeys(error: RequigamiError): string[] {
   const keys = error.params?.keys;
   return Array.isArray(keys) ? keys : [];
 }
 
-type ErrorMessageResolver = (error: ReqraftError, providerName: string, t: Translator) => string;
+type ErrorMessageResolver = (error: RequigamiError, providerName: string, t: Translator) => string;
 
-const ERROR_MESSAGE_RESOLVERS: Partial<Record<ReqraftErrorCode, ErrorMessageResolver>> = {
+const ERROR_MESSAGE_RESOLVERS: Partial<Record<RequigamiErrorCode, ErrorMessageResolver>> = {
   "request.cancelled": (_error, _provider, t) => t("error.request.cancelled"),
   "request.timeout": (error, _provider, t) =>
     t("error.request.timeout", { timeoutMs: Number(error.params?.timeoutMs ?? 0) }),
@@ -265,7 +265,7 @@ function displayName(provider: string): string {
 
 /** What the provider lacks to be called: its key, or an endpoint's address. */
 function describeMissingConfiguration(
-  { params }: ReqraftError,
+  { params }: RequigamiError,
   t: Translator,
   advice: ProviderAdvice,
 ): UiError {
@@ -285,7 +285,7 @@ function describeMissingConfiguration(
 }
 
 /** A key that the keychain holds: there is nothing to add, on any surface. */
-function describeLockedKey({ params }: ReqraftError, t: Translator): UiError {
+function describeLockedKey({ params }: RequigamiError, t: Translator): UiError {
   const provider = displayName(String(params?.provider ?? ""));
   return {
     title: t("error.keyLocked.title"),
@@ -294,8 +294,8 @@ function describeLockedKey({ params }: ReqraftError, t: Translator): UiError {
   };
 }
 
-function describeReqraftError(
-  error: ReqraftError,
+function describeRequigamiError(
+  error: RequigamiError,
   provider: string,
   t: Translator,
   advice: ProviderAdvice,
@@ -320,7 +320,7 @@ function describeReqraftError(
   return nextAction === undefined ? described : { ...described, nextAction };
 }
 
-function nextActionFor(error: ReqraftError, advice: ProviderAdvice): string | undefined {
+function nextActionFor(error: RequigamiError, advice: ProviderAdvice): string | undefined {
   if (error.errorCode === "profile.unknown") return advice.notInList?.("profiles");
   if (error.errorCode === "provider.unsupported") return advice.notInList?.("providers");
   // A project's file and a profile's raise the same error, and neither
@@ -338,7 +338,7 @@ function describeMissingTarget(
   t: Translator,
   advice: ProviderAdvice,
 ): UiError | undefined {
-  if (!(error instanceof ReqraftError)) return undefined;
+  if (!(error instanceof RequigamiError)) return undefined;
   if (error.errorCode === "provider.model_unknown") {
     const model = String(error.params?.model ?? "");
     return {
@@ -369,7 +369,7 @@ function describeMissingTarget(
  * limit nor an output limit has a status of its own.
  */
 function describeReadRefusal(
-  errorCode: ReqraftErrorCode | undefined,
+  errorCode: RequigamiErrorCode | undefined,
   status: number,
   providerName: string,
   t: Translator,
@@ -421,7 +421,7 @@ function describeHttpError(
   t: Translator,
   advice: ProviderAdvice,
 ): UiError {
-  const errorCode = error instanceof ReqraftError ? error.errorCode : undefined;
+  const errorCode = error instanceof RequigamiError ? error.errorCode : undefined;
   // A compatible endpoint's error carries the name the person gave it.
   const providerName = displayName(providerNamedBy(error) ?? provider);
   const read =
@@ -484,8 +484,8 @@ export function describeUiError(
     return describeHttpError(error, status, provider, t, advice);
   }
 
-  if (error instanceof ReqraftError) {
-    return describeReqraftError(error, provider, t, advice);
+  if (error instanceof RequigamiError) {
+    return describeRequigamiError(error, provider, t, advice);
   }
 
   return createBasicError(t("error.internal.unexpected"), t);
@@ -498,7 +498,7 @@ export function describeUiError(
  * error that reaches the top of the CLI — so the advice names a real one.
  */
 export function providerNamedBy(error: unknown): string | undefined {
-  const provider = error instanceof ReqraftError ? error.params?.provider : undefined;
+  const provider = error instanceof RequigamiError ? error.params?.provider : undefined;
   return typeof provider === "string" ? provider : undefined;
 }
 

@@ -10,7 +10,7 @@ import {
   type EditDependencies,
 } from "@/apps/cli/commands/edit.js";
 import { readKey, type Key } from "@/apps/cli/commands/keys.js";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import { createTranslator } from "@/i18n/translate.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 
@@ -43,7 +43,7 @@ function setup(options: {
     writeText: (file, text) => {
       if (options.protectedFile === true) {
         return Promise.reject(
-          new ReqraftError("input.file_unwritable", EXIT_CODES.INVALID_INPUT, {
+          new RequigamiError("input.file_unwritable", EXIT_CODES.INVALID_INPUT, {
             params: { path: file },
           }),
         );
@@ -168,7 +168,7 @@ describe("rp edit, l'éditeur que l'agent ouvre", () => {
     expect(commit.rewrites()).toBe(0);
   });
 
-  it("prend EDITOR comme éditeur de repli, sauf s'il désigne Reqraft", () => {
+  it("prend EDITOR comme éditeur de repli, sauf s'il désigne Requigami", () => {
     expect(fallbackEditor({ EDITOR: "nvim" }, "darwin")).toBe("nvim");
     expect(fallbackEditor({ EDITOR: "rp edit" }, "darwin")).toBe("vi");
     expect(fallbackEditor({ EDITOR: "reprompt edit" }, "win32")).toBe("notepad");
@@ -180,7 +180,7 @@ describe("rp edit, l'éditeur que l'agent ouvre", () => {
     expect(await runEdit(FILE, {}, t, kept.deps)).toBe(EXIT_CODES.SUCCESS);
     expect(kept.files[FILE]).toBe("depuis la capsule");
     expect(kept.rewrites()).toBe(0);
-    expect(kept.screen.join("")).toContain("Relecture dans l'app Reqraft");
+    expect(kept.screen.join("")).toContain("Relecture dans l'app Requigami");
 
     const closed = setup({ app: { result: "cancelled" } });
     expect(await runEdit(FILE, {}, t, closed.deps)).toBe(EXIT_CODES.SUCCESS);

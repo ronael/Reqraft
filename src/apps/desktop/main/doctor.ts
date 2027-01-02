@@ -226,6 +226,7 @@ function checkShortcuts(state: ShortcutStateInfo, platform: NodeJS.Platform): Do
     checkShortcutIntent(state, "input"),
     checkShortcutIntent(state, "popover"),
     checkShortcutIntent(state, "replace"),
+    checkShortcutIntent(state, "choose"),
   ];
 
   checks.push({
@@ -239,7 +240,7 @@ function checkShortcuts(state: ShortcutStateInfo, platform: NodeJS.Platform): Do
   });
 
   // Séparé du refus système : ici personne d'autre ne tient la combinaison,
-  // c'est Reqraft qui l'a demandée deux fois. Envoyer vers les Réglages système
+  // c'est Requigami qui l'a demandée deux fois. Envoyer vers les Réglages système
   // pour la libérer ne mènerait nulle part.
   checks.push({
     id: "shortcuts:conflicts",
@@ -318,7 +319,7 @@ export function formatDoctorReport(
   report: DoctorReport,
   context: DoctorReportContext = {},
 ): string {
-  const lines = ["Reqraft diagnostic"];
+  const lines = ["Requigami diagnostic"];
   if (context.version !== undefined && context.version !== "") {
     lines.push(`version: ${context.version}`);
   }

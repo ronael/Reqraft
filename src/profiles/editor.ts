@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import process from "node:process";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 
 /**
@@ -57,7 +57,7 @@ export async function openInEditor(file: string, options: OpenInEditorOptions = 
   try {
     await (options.launch ?? launchDetached)(systemOpenCommand(file, options.platform));
   } catch (error) {
-    throw new ReqraftError("profile.not_opened", EXIT_CODES.GENERAL_ERROR, {
+    throw new RequigamiError("profile.not_opened", EXIT_CODES.GENERAL_ERROR, {
       params: { path: file },
       cause: error,
     });

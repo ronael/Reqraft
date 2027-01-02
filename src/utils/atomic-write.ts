@@ -26,7 +26,7 @@ export interface WriteAtomicFileOptions {
    */
   flush?: boolean;
   /**
-   * For a file that belongs to the person rather than to Reqraft: the new one
+   * For a file that belongs to the person rather than to Requigami: the new one
    * takes the permissions and the owner of the one it replaces, `mode` being
    * for a file that does not exist yet, and one they made read-only is refused.
    */

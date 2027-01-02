@@ -1,6 +1,6 @@
 # Providers
 
-Reqraft uses native `fetch` and a small adapter layer so you can switch providers without changing the core logic.
+Requigami uses native `fetch` and a small adapter layer so you can switch providers without changing the core logic.
 
 Provider metadata lives in `src/providers/catalog.ts`. That catalog is the
 single source of truth for built-in ids, public labels, API-key environment
@@ -43,7 +43,7 @@ Presets are recommendations, not hardcoded defaults. The registry is dated and c
 | ----------- | --------- | ------------------ |
 | Recommended | Anthropic | claude-haiku-4-5   |
 | Budget      | DeepSeek  | deepseek-v4-flash  |
-| OpenAI      | OpenAI    | gpt-4.1-mini       |
+| OpenAI      | OpenAI    | gpt-6.2-sol        |
 | European    | Mistral   | mistral-small-2603 |
 | Quality     | Anthropic | claude-sonnet-5    |
 

@@ -4,9 +4,7 @@ import {
   CAPTURE_SENTINEL_FOR_TESTS,
   captureSelection,
   replaceSelection,
-  type CaptureClipboard,
   type CaptureDependencies,
-  type ClipboardSnapshot,
 } from "@/apps/desktop/main/capture.js";
 import { CaptureService } from "@/apps/desktop/main/capture-service.js";
 import { releaseKeyboard } from "@/apps/desktop/main/focus.js";
@@ -15,96 +13,19 @@ import {
   createUnsupportedBridge,
   type DesktopNativeBridge,
 } from "@/apps/desktop/main/native-bridge.js";
+import {
+  createBridge,
+  createDeps,
+  FakeClipboard,
+  PLAIN_TEXT,
+  SourceApp,
+} from "./desktop-capture-harness.js";
 
 const SENTINEL = CAPTURE_SENTINEL_FOR_TESTS;
-const PLAIN_TEXT = "public.utf8-plain-text";
-
-/** Clipboard fake: `appCopy(text)` simulates the target app answering ⌘C. */
-class FakeClipboard implements CaptureClipboard {
-  private content = "";
-  private formats: string[] = [];
-  readonly writes: string[] = [];
-  /** Writes that will be ignored: another program holds the clipboard. */
-  heldFor = 0;
-  /** Windows gives back what comes before the first NUL: nothing, for the sentinel. */
-  stopsAtNul = false;
-
-  readText(): string {
-    return this.stopsAtNul ? (this.content.split("\u0000")[0] ?? "") : this.content;
-  }
-
-  writeText(text: string): void {
-    if (this.isHeld()) return;
-    this.writes.push(text);
-    this.content = text;
-    this.formats = [PLAIN_TEXT];
-  }
-
-  private isHeld(): boolean {
-    if (this.heldFor === 0) return false;
-    this.heldFor -= 1;
-    return true;
-  }
-
-  availableFormats(): string[] {
-    return this.formats;
-  }
-
-  snapshot(): ClipboardSnapshot {
-    const content = this.content;
-    const formats = [...this.formats];
-    return {
-      text: content,
-      restore: () => {
-        if (this.isHeld()) return;
-        this.content = content;
-        this.formats = formats;
-      },
-    };
-  }
-
-  seedImage(): void {
-    this.content = "";
-    this.formats = ["public.png"];
-  }
-
-  /** Rich text, as Word or a web page copies it: plain text plus HTML. */
-  seedRichText(text: string): void {
-    this.content = text;
-    this.formats = [PLAIN_TEXT, "public.html"];
-  }
-
-  appCopy(text: string): void {
-    this.content = text;
-  }
-
-  get currentText(): string {
-    return this.content;
-  }
-}
-
-function immediateWait(): Promise<void> {
-  return Promise.resolve();
-}
-
-function createDeps(clipboard: FakeClipboard): CaptureDependencies & {
-  sentKeystrokes: string[];
-} {
-  const sentKeystrokes: string[] = [];
-  return {
-    clipboard,
-    sentKeystrokes,
-    sendKeystroke: (letter) => {
-      sentKeystrokes.push(letter);
-      return Promise.resolve();
-    },
-    activateApp: () => Promise.resolve(true),
-    wait: immediateWait,
-    copyTimeoutMs: 50,
-    pollIntervalMs: 1,
-    pasteSettleMs: 1,
-  };
-}
+/** Ce que la capture avait lu, par une copie. */
+const CAPTURED = { text: "texte d'origine", exposed: null };
+/** Une capsule ouverte sans sélection : le résultat va au curseur. */
+const NOTHING = { text: "", exposed: null };
 
 describe("captureSelection (DESKTOP.md §5.1)", () => {
   it("capture la sélection et restaure le presse-papiers", async () => {
@@ -133,6 +54,20 @@ describe("captureSelection (DESKTOP.md §5.1)", () => {
     const outcome = await captureSelection(deps);
 
     expect(outcome).toEqual({
+      empty: true,
+      reason: "no selection",
+      clipboardText: "contenu original",
+    });
+    expect(clipboard.currentText).toBe("contenu original");
+  });
+
+  it("ne prend pas pour une sélection la ligne que VS Code copie quand rien n'est choisi", async () => {
+    const clipboard = new FakeClipboard();
+    clipboard.writeText("contenu original");
+    clipboard.copiedWholeLine = true;
+    const deps = createDeps(clipboard, new SourceApp(clipboard, "  const ligne = entière;\n"));
+
+    await expect(captureSelection(deps)).resolves.toEqual({
       empty: true,
       reason: "no selection",
       clipboardText: "contenu original",
@@ -195,7 +130,7 @@ describe("captureSelection (DESKTOP.md §5.1)", () => {
   });
 
   it("la sentinelle est encadrée de NUL pour ne jamais entrer en collision", () => {
-    expect(SENTINEL).toBe("\u0000reqraft-desktop-sentinel\u0000");
+    expect(SENTINEL).toBe("\u0000requigami-desktop-sentinel\u0000");
   });
 });
 
@@ -211,7 +146,8 @@ describe("lecture directe de la sélection, la copie en secours", () => {
 
     // Les espaces et le retour final font partie de la sélection : le
     // remplacement doit les rendre, donc la capture ne les retire pas.
-    expect(outcome).toEqual({ text: "  texte lu tel quel\n" });
+    const text = "  texte lu tel quel\n";
+    expect(outcome).toEqual({ text, exposed: text });
     expect(deps.sentKeystrokes).toEqual([]);
     expect(clipboard.writes).toEqual([]);
   });
@@ -223,7 +159,7 @@ describe("lecture directe de la sélection, la copie en secours", () => {
     const deps = createDeps(new FakeClipboard());
     deps.readSelection = () => Promise.resolve(selection);
 
-    await expect(captureSelection(deps)).resolves.toEqual({ text: "un\ndeux\n" });
+    await expect(captureSelection(deps)).resolves.toMatchObject({ text: "un\ndeux\n" });
   });
 
   it.each([
@@ -246,7 +182,7 @@ describe("lecture directe de la sélection, la copie en secours", () => {
 
     const outcome = await captureSelection(deps);
 
-    expect(outcome).toEqual({ text: "sélection copiée" });
+    expect(outcome).toMatchObject({ text: "sélection copiée" });
     expect(deps.sentKeystrokes).toEqual(["c"]);
   });
 
@@ -266,7 +202,7 @@ describe("lecture directe de la sélection, la copie en secours", () => {
     const deps = createDeps(clipboard);
     deps.readSelection = () => Promise.resolve("à demain \uFFFC!");
 
-    await expect(captureSelection(deps)).resolves.toEqual({ text: "à demain !" });
+    await expect(captureSelection(deps)).resolves.toMatchObject({ text: "à demain !" });
   });
 
   it("ne rend pas une image seule comme du texte", async () => {
@@ -345,37 +281,44 @@ describe("un presse-papiers qu'un autre programme tient", () => {
   it("ne colle jamais l'ancien contenu à la place du résultat", async () => {
     const clipboard = new FakeClipboard();
     clipboard.writeText("copié ce matin");
-    const deps = createDeps(clipboard);
+    const source = new SourceApp(clipboard, CAPTURED.text);
+    const deps = createDeps(clipboard, source);
+    const refused = async (): Promise<void> => {
+      await expect(replaceSelection("résultat", "Word", deps, CAPTURED)).rejects.toThrow(
+        "another program is using the clipboard",
+      );
+    };
     clipboard.heldFor = Infinity;
+    await refused();
 
-    await expect(replaceSelection("résultat", "Word", deps)).resolves.toEqual({
-      applied: false,
-      reason: "another program is using the clipboard",
-    });
-    expect(deps.sentKeystrokes).toEqual([]);
+    // Pris seulement après la vérification, au moment d'y écrire le résultat.
+    clipboard.heldFor = 0;
+    const write = clipboard.writeText.bind(clipboard);
+    clipboard.writeText = (text) => {
+      if (text !== "résultat") write(text);
+    };
+    await refused();
+
+    expect(source.pasted).toEqual([]);
   });
 });
 
 describe("replaceSelection (DESKTOP.md §5.2)", () => {
-  it("écrit, réactive, confirme, colle, puis restaure", async () => {
+  it("réactive, confirme, relit la sélection, colle dessus, puis restaure", async () => {
     const clipboard = new FakeClipboard();
     clipboard.writeText("presse-papiers utilisateur");
-    const deps = createDeps(clipboard);
-    const order: string[] = [];
-    deps.sendKeystroke = (letter) => {
-      order.push(`keystroke:${letter}`);
-      return Promise.resolve();
-    };
+    const source = new SourceApp(clipboard, CAPTURED.text);
+    const deps = createDeps(clipboard, source);
     deps.activateApp = (name) => {
-      order.push(`activate:${name}`);
-      expect(clipboard.currentText).toBe("résultat reformulé");
+      source.typed.push(name);
       return Promise.resolve(true);
     };
 
-    const outcome = await replaceSelection("résultat reformulé", "TextEdit", deps);
+    const outcome = await replaceSelection("résultat reformulé", "TextEdit", deps, CAPTURED);
 
     expect(outcome).toEqual({ applied: true });
-    expect(order).toEqual(["activate:TextEdit", "keystroke:v"]);
+    expect(source.typed).toEqual(["TextEdit", "c", "v"]);
+    expect(source.pasted).toEqual([{ over: CAPTURED.text, text: "résultat reformulé" }]);
     expect(clipboard.currentText).toBe("presse-papiers utilisateur");
   });
 
@@ -383,7 +326,7 @@ describe("replaceSelection (DESKTOP.md §5.2)", () => {
     const clipboard = new FakeClipboard();
     clipboard.writeText("presse-papiers utilisateur");
 
-    await replaceSelection("un\r\ndeux", "TextEdit", createDeps(clipboard));
+    await replaceSelection("un\r\ndeux", "TextEdit", createDeps(clipboard), NOTHING);
 
     expect(clipboard.writes.at(-1)).toBe("un\ndeux");
     expect(clipboard.currentText).toBe("presse-papiers utilisateur");
@@ -394,7 +337,7 @@ describe("replaceSelection (DESKTOP.md §5.2)", () => {
     clipboard.seedRichText("texte mis en forme");
     const deps = createDeps(clipboard);
 
-    await replaceSelection("résultat", "TextEdit", deps);
+    await replaceSelection("résultat", "TextEdit", deps, NOTHING);
 
     expect(clipboard.currentText).toBe("texte mis en forme");
     expect(clipboard.availableFormats()).toEqual([PLAIN_TEXT, "public.html"]);
@@ -423,7 +366,7 @@ describe("replaceSelection (DESKTOP.md §5.2)", () => {
     };
     deps.activateSettleMs = 7;
 
-    await replaceSelection("résultat", "TextEdit", deps);
+    await replaceSelection("résultat", "TextEdit", deps, NOTHING);
 
     expect(order.slice(0, 3)).toEqual(["activate", "wait:7", "keystroke"]);
   });
@@ -434,12 +377,12 @@ describe("replaceSelection (DESKTOP.md §5.2)", () => {
     const clipboard = new FakeClipboard();
     clipboard.writeText("presse-papiers utilisateur");
     const deps = createDeps(clipboard);
-    deps.sendKeystroke = () => {
-      clipboard.writeText("copié pendant le collage");
+    deps.sendKeystroke = (letter) => {
+      if (letter === "v") clipboard.writeText("copié pendant le collage");
       return Promise.resolve();
     };
 
-    const outcome = await replaceSelection("résultat", "TextEdit", deps);
+    const outcome = await replaceSelection("résultat", "TextEdit", deps, NOTHING);
 
     expect(outcome).toEqual({ applied: true });
     expect(clipboard.currentText).toBe("copié pendant le collage");
@@ -451,32 +394,33 @@ describe("replaceSelection (DESKTOP.md §5.2)", () => {
     const deps = createDeps(clipboard);
     deps.activateApp = () => Promise.resolve(false);
 
-    const outcome = await replaceSelection("résultat", "AppInjouable", deps);
-
-    expect(outcome).toEqual({
-      applied: false,
-      reason: "source app did not come back to the front",
-    });
+    await expect(replaceSelection("résultat", "AppInjouable", deps, CAPTURED)).rejects.toThrow(
+      "source app did not come back to the front",
+    );
     expect(deps.sentKeystrokes).toEqual([]);
-    // Fallback gracieux : le texte reste disponible pour un collage manuel.
-    expect(clipboard.currentText).toBe("résultat");
+    // C'est la capsule qui copie le résultat, quand elle revient avec la raison.
+    expect(clipboard.currentText).toBe("presse-papiers utilisateur");
   });
 
   describe("quand l'application laisse lire la sélection après le collage", () => {
     async function replaceReading(
       reads: (string | null)[],
-      { captured = "texte d'origine", result = "résultat" } = {},
+      { captured = "texte d'origine", result = "résultat", lent = vi.fn() } = {},
     ): Promise<{ outcome: unknown; reads: number; clipboard: string }> {
       const clipboard = new FakeClipboard();
       clipboard.writeText("presse-papiers utilisateur");
       const deps = createDeps(clipboard);
       let done = 0;
       deps.readSelection = () => {
+        // Une fois avant de coller, et c'est encore la même.
+        if (deps.sentKeystrokes.length === 0) return Promise.resolve(captured);
         expect(deps.sentKeystrokes).toEqual(["v"]);
         done += 1;
         return Promise.resolve(reads[done - 1] ?? null);
       };
-      const outcome = await replaceSelection(result, "Safari", deps, captured);
+      deps.later = lent;
+      const selection = { text: captured, exposed: captured };
+      const outcome = await replaceSelection(result, "Safari", deps, selection);
       return { outcome, reads: done, clipboard: clipboard.currentText };
     }
 
@@ -492,19 +436,34 @@ describe("replaceSelection (DESKTOP.md §5.2)", () => {
     it("laisse le temps d'insérer un long texte avant de conclure", async () => {
       const { outcome, reads } = await replaceReading(["texte d'origine", ""]);
 
-      expect(outcome).toEqual({ applied: true });
+      expect(outcome).toEqual({ applied: true, confirmed: true });
       expect(reads).toBe(2);
     });
 
     it.each([
       ["le curseur suit le texte collé", ""],
-      ["l'application ne donne pas sa sélection", null],
       ["autre chose est sélectionné", "résultat"],
     ])("confirme quand %s", async (_label, read) => {
-      const { outcome, reads } = await replaceReading([read]);
+      const { outcome, reads, clipboard } = await replaceReading([read]);
+
+      expect(outcome).toEqual({ applied: true, confirmed: true });
+      expect(reads).toBe(1);
+      expect(clipboard).toBe("presse-papiers utilisateur");
+    });
+
+    it.each([
+      { when: "à la première question", reads: [null] },
+      { when: "à la seconde", reads: ["texte d'origine", null] },
+    ])("ne confirme rien quand l'application ne répond pas $when", async ({ reads }) => {
+      // Occupée, elle n'a pas encore collé : annoncé comme fait, le
+      // remplacement lui reprenait le résultat avant qu'elle ne le lise.
+      const lent = vi.fn();
+
+      const { outcome, clipboard } = await replaceReading(reads, { lent });
 
       expect(outcome).toEqual({ applied: true });
-      expect(reads).toBe(1);
+      expect(lent).toHaveBeenCalledOnce();
+      expect(clipboard).toBe("résultat");
     });
 
     it("confirme sans relire un résultat identique au texte d'origine", async () => {
@@ -519,21 +478,6 @@ describe("replaceSelection (DESKTOP.md §5.2)", () => {
   });
 });
 
-function createBridge(clipboard: FakeClipboard): DesktopNativeBridge {
-  return {
-    frontmostApp: () => Promise.resolve("TextEdit"),
-    activateApp: () => Promise.resolve(true),
-    readSelection: () => Promise.resolve(null),
-    sendKeystroke: (letter) => {
-      if (letter === "c") {
-        clipboard.appCopy("sélection");
-      }
-      return Promise.resolve();
-    },
-    probe: () => Promise.resolve(),
-  };
-}
-
 describe("CaptureService", () => {
   it("trigger mémorise l'app source AVANT la capture, puis conserve le résultat", async () => {
     const clipboard = new FakeClipboard();
@@ -542,7 +486,10 @@ describe("CaptureService", () => {
     const stashed = await service.trigger();
 
     expect(stashed).toEqual({ text: "sélection", sourceApp: "TextEdit" });
-    expect(service.consumeStashed()).toEqual({ text: "sélection", sourceApp: "TextEdit" });
+    await expect(service.selection()).resolves.toEqual({
+      text: "sélection",
+      sourceApp: "TextEdit",
+    });
     expect(service.sourceApp).toBe("TextEdit");
   });
 
@@ -596,13 +543,13 @@ describe("CaptureService", () => {
     });
   });
 
-  it("sans trigger, consumeStashed annonce une capsule en saisie libre", () => {
+  it("sans trigger, annonce une capsule en saisie libre", async () => {
     const service = new CaptureService({
       bridge: createBridge(new FakeClipboard()),
       clipboard: new FakeClipboard(),
     });
 
-    expect(service.consumeStashed()).toEqual({ empty: true, sourceApp: null });
+    await expect(service.selection()).resolves.toEqual({ empty: true, sourceApp: null });
   });
 
   it("replace refuse quand l'app source est inconnue", async () => {
@@ -648,8 +595,6 @@ describe("CaptureService", () => {
       applied: false,
       reason: "replacement failed: TextEdit n'existe plus",
     });
-    // Le résultat reste à coller à la main.
-    expect(clipboard.currentText).toBe("résultat");
   });
 
   it("un remplacement refusé par macOS nomme le réglage à ouvrir", async () => {
@@ -756,19 +701,18 @@ describe("CaptureService : une capture et un collage ne se mêlent pas", () => {
 
     const replacing = service.replace("résultat");
     await vi.waitFor(() => {
-      expect(keystrokes).toEqual(["v"]);
+      expect(keystrokes).toEqual(["c", "v"]);
     });
     const capturing = service.trigger();
     const settled = service.settled().then(() => keystrokes.push("settled"));
     await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(keystrokes).toEqual(["v"]);
+    expect(keystrokes).toEqual(["c", "v"]);
 
     paste.finish();
     await expect(replacing).resolves.toEqual({ applied: true });
     await expect(capturing).resolves.toEqual({ text: "sélection", sourceApp: "TextEdit" });
     await settled;
-    expect(keystrokes[0]).toBe("v");
-    expect(keystrokes).toContain("c");
+    expect(keystrokes.filter((key) => key !== "settled")).toEqual(["c", "v", "c"]);
     expect(clipboard.currentText).toBe("contenu utilisateur");
   });
 
@@ -813,18 +757,17 @@ describe("permission manquante : dégradation, jamais de rejet nu", () => {
     "36:68: execution error: Erreur dans System Events : osascript n’est pas autorisé à envoyer de saisies. (1002)",
   );
 
+  function refusing(clipboard: FakeClipboard, error = PERMISSION_ERROR): CaptureDependencies {
+    return { ...createDeps(clipboard), sendKeystroke: () => Promise.reject(error) };
+  }
+
   it("rend une capture vide au lieu de rejeter", async () => {
     // Sans ce catch, le raccourci global ne faisait rien : la promesse
     // remontait non gérée et la capsule ne s'ouvrait jamais.
     const clipboard = new FakeClipboard();
     clipboard.appCopy("contenu utilisateur");
 
-    const outcome = await captureSelection({
-      clipboard,
-      sendKeystroke: () => Promise.reject(PERMISSION_ERROR),
-      activateApp: () => Promise.resolve(true),
-      wait: () => Promise.resolve(),
-    });
+    const outcome = await captureSelection(refusing(clipboard));
 
     expect(outcome).toMatchObject({ empty: true });
   });
@@ -833,12 +776,7 @@ describe("permission manquante : dégradation, jamais de rejet nu", () => {
     const clipboard = new FakeClipboard();
     clipboard.appCopy("contenu utilisateur");
 
-    const outcome = await captureSelection({
-      clipboard,
-      sendKeystroke: () => Promise.reject(PERMISSION_ERROR),
-      activateApp: () => Promise.resolve(true),
-      wait: () => Promise.resolve(),
-    });
+    const outcome = await captureSelection(refusing(clipboard));
 
     const reason = "reason" in outcome ? outcome.reason : "";
     // « osascript » ne veut rien dire pour quelqu'un qui n'a jamais lancé ce
@@ -853,12 +791,7 @@ describe("permission manquante : dégradation, jamais de rejet nu", () => {
     const clipboard = new FakeClipboard();
     clipboard.appCopy("contenu utilisateur");
 
-    const outcome = await captureSelection({
-      clipboard,
-      sendKeystroke: () => Promise.reject(PERMISSION_ERROR),
-      activateApp: () => Promise.resolve(true),
-      wait: () => Promise.resolve(),
-    });
+    const outcome = await captureSelection(refusing(clipboard));
 
     expect(outcome).toMatchObject({ clipboardText: "contenu utilisateur" });
   });
@@ -867,12 +800,7 @@ describe("permission manquante : dégradation, jamais de rejet nu", () => {
     const clipboard = new FakeClipboard();
     clipboard.appCopy("contenu utilisateur");
 
-    await captureSelection({
-      clipboard,
-      sendKeystroke: () => Promise.reject(PERMISSION_ERROR),
-      activateApp: () => Promise.resolve(true),
-      wait: () => Promise.resolve(),
-    });
+    await captureSelection(refusing(clipboard));
 
     expect(clipboard.readText()).toBe("contenu utilisateur");
   });
@@ -880,12 +808,7 @@ describe("permission manquante : dégradation, jamais de rejet nu", () => {
   it("rapporte une panne quelconque sans la masquer", async () => {
     const clipboard = new FakeClipboard();
 
-    const outcome = await captureSelection({
-      clipboard,
-      sendKeystroke: () => Promise.reject(new Error("panne inattendue")),
-      activateApp: () => Promise.resolve(true),
-      wait: () => Promise.resolve(),
-    });
+    const outcome = await captureSelection(refusing(clipboard, new Error("panne inattendue")));
 
     const reason = "reason" in outcome ? outcome.reason : "";
     expect(reason).toContain("panne inattendue");
@@ -932,6 +855,7 @@ describe("la raison d'un échec remonte jusqu'à la capsule", () => {
         activateApp: () => Promise.resolve(true),
         readSelection: () => Promise.resolve(null),
         sendKeystroke: () => Promise.reject(new Error("execution error: ... (-1743)")),
+        copiesToCheck: true,
         probe: () => Promise.resolve(),
       },
       clipboard: new FakeClipboard(),
@@ -945,52 +869,104 @@ describe("la raison d'un échec remonte jusqu'à la capsule", () => {
   });
 });
 
-describe("le panneau rend le clavier avant une capture", () => {
-  /** Un panneau qui tient le clavier, et qui le rend ou non quand on le cache. */
-  function panel(options: { focused: boolean; blursWhenHidden: boolean }) {
-    const events = new EventEmitter();
-    let focused = options.focused;
-    const hide = vi.fn(() => {
-      if (options.blursWhenHidden && focused) {
-        focused = false;
-        events.emit("blur");
-      }
+describe("Requigami rend le clavier à l'application", () => {
+  /**
+   * La capsule et le panneau, sur un écran où une seule fenêtre a le clavier.
+   * Cachée, celle qui l'avait le laisse à l'autre si elle est restée ouverte et
+   * qu'elle l'accepte : c'est ce que macOS fait, mesuré avec de vraies fenêtres.
+   */
+  function screen({ open, blurs = true }: { open: readonly string[]; blurs?: boolean }) {
+    const desk = { keyboard: open.at(-1) ?? "app" };
+    const panels = ["capsule", "panel"].map((name) => {
+      const events = new EventEmitter();
+      const state = { visible: open.includes(name), focusable: true };
+      const hide = vi.fn(() => {
+        state.visible = false;
+        if (desk.keyboard !== name || !blurs) return;
+        const heir = panels.find((other) => other.state.visible && other.state.focusable);
+        desk.keyboard = heir?.name ?? "app";
+        // Electron le dit quelques millisecondes après, jamais dans l'appel.
+        setTimeout(() => events.emit("blur"), 2);
+      });
+      const window = {
+        isDestroyed: () => false,
+        isVisible: () => state.visible,
+        isFocused: () => desk.keyboard === name,
+        setFocusable: (focusable: boolean) => {
+          state.focusable = focusable;
+        },
+        once: (event: "blur", listener: () => void) => events.once(event, listener),
+        removeListener: (event: "blur", listener: () => void) =>
+          events.removeListener(event, listener),
+      };
+      return { name, state, window, hide, events };
     });
-    const holder = {
-      isDestroyed: () => false,
-      isFocused: () => focused,
-      hide,
-      once: (event: "blur", listener: () => void) => events.once(event, listener),
-      removeListener: (event: "blur", listener: () => void) =>
-        events.removeListener(event, listener),
-    };
-    return { holder, hide, listeners: () => events.listenerCount("blur") };
+    return { desk, panels };
   }
 
-  it("cache le panneau qui tient le clavier, et attend qu'il l'ait rendu", async () => {
-    const { holder, hide, listeners } = panel({ focused: true, blursWhenHidden: true });
+  function shown(panels: ReturnType<typeof screen>["panels"]): string[] {
+    return panels.filter(({ state }) => state.visible).map(({ name }) => name);
+  }
 
-    await releaseKeyboard(holder);
+  it("cache la fenêtre qui tient le clavier, et attend qu'elle l'ait rendu", async () => {
+    const { desk, panels } = screen({ open: ["panel"] });
 
-    expect(hide).toHaveBeenCalledOnce();
-    expect(holder.isFocused()).toBe(false);
-    expect(listeners()).toBe(0);
+    await releaseKeyboard(panels);
+
+    expect(desk.keyboard).toBe("app");
+    expect(shown(panels)).toEqual([]);
+    expect(panels.map(({ events }) => events.listenerCount("blur"))).toEqual([0, 0]);
   });
 
   it("laisse ouvert un panneau qui n'a pas le clavier", async () => {
-    const { holder, hide } = panel({ focused: false, blursWhenHidden: true });
+    const { desk, panels } = screen({ open: ["panel"] });
+    desk.keyboard = "app";
 
-    await releaseKeyboard(holder);
+    await releaseKeyboard(panels);
 
-    expect(hide).not.toHaveBeenCalled();
+    expect(shown(panels)).toEqual(["panel"]);
   });
 
-  it("n'attend pas au-delà de la limite un panneau qui ne dit rien", async () => {
-    const { holder, hide, listeners } = panel({ focused: true, blursWhenHidden: false });
+  it("sur macOS, l'autre fenêtre restée ouverte ne le prend pas au passage", async () => {
+    // Le panneau resté ouvert recevait le clavier de la capsule : ⌘V partait
+    // dans Requigami, et le remplacement était annoncé comme fait.
+    const { desk, panels } = screen({ open: ["panel", "capsule"] });
 
-    await releaseKeyboard(holder, 5);
+    await releaseKeyboard(panels, { platform: "darwin" });
 
-    expect(hide).toHaveBeenCalledOnce();
-    expect(listeners()).toBe(0);
+    expect(desk.keyboard).toBe("app");
+    expect(shown(panels)).toEqual(["panel"]);
+    // Et il accepte de nouveau le clavier : on peut encore y écrire.
+    expect(panels.every(({ state }) => state.focusable)).toBe(true);
+  });
+
+  it("ailleurs, où refuser le clavier n'a pas été vérifié, cache aussi celle qui l'a reçu", async () => {
+    const { desk, panels } = screen({ open: ["panel", "capsule"] });
+
+    await releaseKeyboard(panels, { platform: "win32" });
+
+    expect(desk.keyboard).toBe("app");
+    expect(shown(panels)).toEqual([]);
+  });
+
+  it("ne cache pas de nouveau une fenêtre rouverte pendant ce temps", async () => {
+    const { desk, panels } = screen({ open: ["capsule"] });
+
+    const releasing = releaseKeyboard(panels);
+    // La capsule revient avec la raison d'un échec : elle disparaissait avec.
+    const [capsule] = panels;
+    if (capsule !== undefined) capsule.state.visible = true;
+    desk.keyboard = "capsule";
+    await releasing;
+
+    expect(shown(panels)).toEqual(["capsule"]);
+  });
+
+  it("n'attend pas au-delà de la limite une fenêtre qui ne dit rien", async () => {
+    const { panels } = screen({ open: ["panel"], blurs: false });
+
+    await releaseKeyboard(panels, { timeoutMs: 5 });
+
+    expect(panels.map(({ events }) => events.listenerCount("blur"))).toEqual([0, 0]);
   });
 });

@@ -22,7 +22,7 @@ function installBridge(): {
       Promise.resolve({ registered: [], rejected: [], conflicts: [], suspended: false }),
     ),
   };
-  Object.defineProperty(window, "reqraft", {
+  Object.defineProperty(window, "requigami", {
     configurable: true,
     value: bridge,
   });

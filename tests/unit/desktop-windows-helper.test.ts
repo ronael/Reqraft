@@ -82,7 +82,7 @@ describe("l'assistant Windows", () => {
     const { ask, started } = startFakeHelper();
     const [powershell] = started as [FakePowershell];
     powershell.isReady();
-    const refused = ask("press", { held: 0x11, pressed: 0x43 });
+    const refused = ask("press", { held: 0x11, pressed: 0x43, window: 1 });
     await powershell.received();
     powershell.says({ id: 1, error: "Accès refusé" });
 
@@ -175,6 +175,12 @@ describe.runIf(process.platform === "win32")("l'assistant Windows réel", () => 
     await expect(ask("activate", absent)).resolves.toBe(false);
   });
 
+  it("n'envoie aucune touche quand une autre fenêtre est devant", async () => {
+    const elsewhere = { held: 0x10, pressed: 0x10, window: 1 };
+
+    await expect(ask("press", elsewhere)).resolves.toBe("elsewhere");
+  });
+
   // Ailleurs, ce serait lire le texte de quelqu'un.
   it.runIf(process.env.CI === "true")("répond aussi quand aucun texte n'est lisible", async () => {
     const selection = await ask("selection", { limit: 800 });
@@ -182,7 +188,7 @@ describe.runIf(process.platform === "win32")("l'assistant Windows réel", () => 
     expect(selection === null || typeof selection === "string").toBe(true);
   });
 
-  it("part quand Reqraft n'est plus là pour lui parler", async () => {
+  it("part quand Requigami n'est plus là pour lui parler", async () => {
     const left = once(powershell, "exit");
     powershell.stdin.end();
 

@@ -30,7 +30,7 @@ import type { Config } from "@/config/schema.js";
  * projet.
  *
  * Une application lancée depuis le Dock hérite du `cwd` de macOS ; laisser un
- * `.reqraft` qui s'y trouve décider de ses réglages serait un effet de bord que
+ * `.requigami` qui s'y trouve décider de ses réglages serait un effet de bord que
  * personne n'a demandé. Le contexte projet appartient au CLI et à la TUI, qui
  * eux sont lancés depuis un dossier choisi.
  */
@@ -40,8 +40,8 @@ import type { LaunchKeys } from "@/auth/launch-keys.js";
 import type { CaptureClipboard } from "./capture.js";
 import { createCaptureClipboard } from "./capture-clipboard.js";
 import { CaptureService } from "./capture-service.js";
-import { copyWithinOwnWindows } from "./focus.js";
-import { configChanges, finishChangesBeforeQuit } from "./config-changes.js";
+import { createFrontReturn, guardOwnWindows, type FrontReturn } from "./focus.js";
+import { configChanges } from "./config-changes.js";
 import { applyCrashReportPolicy } from "./crash-report.js";
 import { preferPostQuantumKeyExchange } from "./post-quantum-tls.js";
 import { loadProfileCatalog } from "@/profiles/catalog.js";
@@ -80,11 +80,13 @@ import {
   type ShortcutHandlers,
   type ShortcutResolution,
 } from "./shortcuts.js";
+import { holdQuitUntilFinished } from "./quit.js";
 import { createOnboardingOpener } from "./windows/onboarding.js";
 import { createTray, type TrayController } from "./tray.js";
 import { DesktopUpdateService } from "./update-service.js";
 import { isMicrosoftStorePackage } from "./microsoft-store.js";
 import { identifyWindowsApp } from "./windows-app-id.js";
+import { formerUserData, WINDOWS_CREDENTIALS_FILE } from "./former-user-data.js";
 import {
   createDesktopCredentialEnvironment,
   hydrateDesktopCredentials,
@@ -97,8 +99,9 @@ import {
 } from "./windows-credential-store.js";
 import { version } from "@/version.js";
 import { createRunTrayState } from "./tray-icon.js";
-import { CAPSULE_WIDTH, createCapsuleWindow, type CapsuleWindow } from "./windows/capsule.js";
-import { createPopoverWindow, type PopoverWindow } from "./windows/popover.js";
+import { CAPSULE_WIDTH, type CapsuleWindow } from "./windows/capsule.js";
+import { createPanels } from "./windows/panels.js";
+import type { PopoverWindow } from "./windows/popover.js";
 import { createReplaceNoticeWindow } from "./windows/replace-notice.js";
 import { ReplaceNotice } from "./replace-notice.js";
 import {
@@ -108,7 +111,6 @@ import {
 } from "./windows/app-window.js";
 import { appWindowIpc } from "./ipc-app-window.js";
 import { createHiddenWindows } from "./windows/hidden-windows.js";
-import { closeWindowsWithoutPage } from "./windows/lost-pages.js";
 import { createSettingsOpener } from "./windows/settings.js";
 import { revealExistingWindow } from "./windows/reveal.js";
 import { answerRelaunches, createStartupGate, type StartupGate } from "./startup-gate.js";
@@ -136,9 +138,9 @@ import type {
   E2eScenarioReport,
 } from "@/apps/desktop/shared/e2e-report.js";
 
-const OPEN_SETTINGS_ARG_PREFIX = "--reqraft-open-settings=";
+const OPEN_SETTINGS_ARG_PREFIX = "--requigami-open-settings=";
 const SETTINGS_TAB_AFTER_RELAUNCH = "preferences";
-const DESKTOP_PRODUCT_NAME = "Reqraft";
+const DESKTOP_PRODUCT_NAME = "Requigami";
 
 /**
  * Desktop bootstrap. Order matters:
@@ -152,6 +154,9 @@ const DESKTOP_PRODUCT_NAME = "Reqraft";
  *    left running with nothing on screen.
  */
 app.setName(DESKTOP_PRODUCT_NAME);
+// Before anything reads the data folder, Chromium included.
+const formerData = formerUserData(app.getPath("userData"));
+if (formerData !== undefined) app.setPath("userData", formerData);
 identifyWindowsApp(app);
 applyCrashReportPolicy(crashReporter);
 
@@ -182,7 +187,7 @@ function applyLocale(configuredLocale: string | undefined): void {
   try {
     setMainLocale(resolveMainLocale(configuredLocale));
   } catch (error) {
-    console.error("Reqraft: could not resolve the interface language:", error);
+    console.error("Requigami: could not resolve the interface language:", error);
   }
 }
 
@@ -281,7 +286,7 @@ function replaceNoticeScenarioTargets(
   };
 }
 
-/** The Reqraft window, as the e2e scenarios reach it. */
+/** The Requigami window, as the e2e scenarios reach it. */
 function appWindowScenarioTargets(
   appWindow: AppWindowController,
 ): Pick<E2eScenarioTargets, "openAppWindow" | "appWindow" | "dockVisible"> {
@@ -309,12 +314,12 @@ const systemScenarioTargets = {
  */
 async function preloadProfileCatalog(): Promise<void> {
   // Sans couche projet : le `cwd` d'une application lancée depuis le Dock est
-  // celui d'où macOS l'a lancée, et laisser un `.reqraft` qui s'y trouve
+  // celui d'où macOS l'a lancée, et laisser un `.requigami` qui s'y trouve
   // décider des profils serait un effet de bord que personne n'a demandé.
   const catalog = await loadProfileCatalog({ projectProfilesDir: null });
   for (const problem of catalog.problems) {
     const reason = JSON.stringify(problem.reason);
-    console.error(`Reqraft: local profile ignored (${problem.path}): ${reason}`);
+    console.error(`Requigami: local profile ignored (${problem.path}): ${reason}`);
   }
 }
 
@@ -398,7 +403,7 @@ async function reportDesktopE2eReadiness(options: {
   // Quitter une fois la ligne partie : sous Windows, un tube s'écrit de façon
   // asynchrone, et un long relevé pouvait être coupé par la sortie.
   await new Promise<void>((resolve) => {
-    process.stdout.write(`REQRAFT_DESKTOP_E2E_READY ${JSON.stringify(payload)}\n`, () => {
+    process.stdout.write(`REQUIGAMI_DESKTOP_E2E_READY ${JSON.stringify(payload)}\n`, () => {
       resolve();
     });
   });
@@ -435,7 +440,7 @@ function replaceConfiguredShortcuts(
     electronShortcutRegistry,
     register,
     handlers,
-    process.env.REQRAFT_SHORTCUT,
+    process.env.REQUIGAMI_SHORTCUT,
     preferred,
   );
 }
@@ -490,7 +495,7 @@ function createDesktopUpdateController(tray: TrayController): {
     return state;
   };
   const checkAtStartup = (): void => {
-    if (!app.isPackaged && process.env.REQRAFT_DESKTOP_UPDATE_CHECK !== "1") return;
+    if (!app.isPackaged && process.env.REQUIGAMI_DESKTOP_UPDATE_CHECK !== "1") return;
     void check()
       .then(async (state) => {
         if (
@@ -520,7 +525,7 @@ function createDesktopUpdateController(tray: TrayController): {
         }));
       })
       .catch((error: unknown) => {
-        console.error("Reqraft: could not announce the available update:", error);
+        console.error("Requigami: could not announce the available update:", error);
       });
   };
   return { service, check, openDownload, checkAtStartup };
@@ -607,13 +612,13 @@ function installApplicationMenu(): void {
 function reportRejectedShortcuts(resolution: ShortcutResolution): void {
   if (resolution.registered.length > 0) return;
   console.error(
-    `Reqraft: no global shortcut available (rejected: ${resolution.rejected.join(", ")})`,
+    `Requigami: no global shortcut available (rejected: ${resolution.rejected.join(", ")})`,
   );
 }
 
 /** What the menu-bar icon and a second launch reach, once start-up has built it. */
 interface DesktopSurfaces {
-  readonly popover: PopoverWindow;
+  readonly togglePopover: (anchorBounds: Electron.Rectangle) => void;
   readonly openAppWindow: () => void;
   readonly openSettings: () => void;
   /** The capture shortcut actually registered, as its menu label, or null. */
@@ -631,7 +636,7 @@ interface DesktopSurfaces {
 function createMainTray(startup: StartupGate<DesktopSurfaces>): TrayController {
   return createTray({
     onTogglePopover: (bounds) => {
-      startup.current()?.popover.toggle(bounds);
+      startup.current()?.togglePopover(bounds);
     },
     onOpenAppWindow: () => {
       startup.whenReady((surfaces) => {
@@ -656,7 +661,7 @@ function captureShortcutLabel(resolution: ShortcutResolution): string | null {
 }
 
 /**
- * Ouvrir Reqraft à l'ouverture de session, sur ce système et dans cette
+ * Ouvrir Requigami à l'ouverture de session, sur ce système et dans cette
  * édition : voir `login-item.ts`.
  */
 function createLoginItemController(): NonNullable<DesktopIpcDependencies["loginItem"]> {
@@ -699,7 +704,7 @@ async function initializeDesktopCredentials(config: Config): Promise<{
  * A variable only development and the end-to-end tests set.
  *
  * The installed app ignores it: a program that sets one for the whole session
- * must not choose the page Reqraft's windows load, nor play a scenario in
+ * must not choose the page Requigami's windows load, nor play a scenario in
  * them. Only the readiness probe, and holding the app open after it, stay
  * readable: the tests that launch the packaged app need them.
  */
@@ -717,7 +722,7 @@ function createWindowEnvironment(): {
 } {
   const mainDir = path.dirname(fileURLToPath(import.meta.url));
   registerRendererProtocol(path.join(mainDir, "../renderer"));
-  const devServerUrl = developmentVariable("REQRAFT_DESKTOP_DEV_SERVER");
+  const devServerUrl = developmentVariable("REQUIGAMI_DESKTOP_DEV_SERVER");
   const isOwnPage = ownPages(devServerUrl);
   keepOnOwnPages(app, isOwnPage);
   return {
@@ -730,7 +735,7 @@ function createWindowEnvironment(): {
 type WithSurface = ReturnType<typeof createWindowEnvironment>["withSurface"];
 
 /**
- * The Reqraft window, wired to the runs and to the panel.
+ * The Requigami window, wired to the runs and to the panel.
  *
  * Opening it puts the panel away: the panel floats above every window, and
  * would cover the one just asked for. Its size is kept beside the
@@ -761,7 +766,7 @@ function createDesktopAppWindow(
 }
 
 function windowsCredentialFile(): string {
-  return path.join(app.getPath("userData"), "credentials.v1.json");
+  return path.join(app.getPath("userData"), WINDOWS_CREDENTIALS_FILE);
 }
 
 function openWindowsCredentialStore(): WindowsCredentialStore {
@@ -865,13 +870,12 @@ function createReplaceNotice(
  */
 function createPasteHooks(
   capsule: () => CapsuleWindow,
+  hideCapsule: () => Promise<void>,
   captureService: CaptureService,
   notice: ReplaceNotice,
 ): Pick<DesktopIpcDependencies, "hideCapsule" | "showCapsule" | "replaceNotice"> {
   return {
-    hideCapsule: () => {
-      capsule().hide();
-    },
+    hideCapsule,
     showCapsule: () => {
       capsule().reveal();
     },
@@ -879,8 +883,8 @@ function createPasteHooks(
       pending: () => {
         notice.pending(capsule().placement(), captureService.sourceApp);
       },
-      done: () => {
-        notice.done();
+      done: (confirmed) => {
+        notice.done(confirmed);
       },
       dismiss: () => {
         notice.dismiss();
@@ -914,17 +918,21 @@ function createCaptureBridge(platform: NodeJS.Platform): DesktopNativeBridge {
  */
 function createCaptureRuntime(): {
   bridge: DesktopNativeBridge;
+  giveFrontBack: FrontReturn;
   captureService: CaptureService;
   systemClipboard: CaptureClipboard;
   permissionsProbe: ReturnType<typeof createSystemPermissionsProbe>;
 } {
-  const bridge = copyWithinOwnWindows(createCaptureBridge(process.platform), () =>
+  const bridge = guardOwnWindows(createCaptureBridge(process.platform), () =>
     BrowserWindow.getFocusedWindow(),
   );
   const systemClipboard = createCaptureClipboard(clipboard);
+  const giveFrontBack: FrontReturn =
+    process.platform === "darwin" ? createFrontReturn(bridge, app) : () => Promise.resolve();
   return {
     bridge,
-    captureService: new CaptureService({ bridge, clipboard: systemClipboard }),
+    giveFrontBack,
+    captureService: new CaptureService({ bridge, clipboard: systemClipboard, giveFrontBack }),
     systemClipboard,
     permissionsProbe: createSystemPermissionsProbe(
       systemPreferences,
@@ -945,7 +953,7 @@ function hideDockOnMacos(): void {
 }
 
 /**
- * Makes Reqraft the active application before a start-up dialog.
+ * Makes Requigami the active application before a start-up dialog.
  *
  * It has no Dock icon, and it may have been started at login without becoming
  * the active application: on macOS its dialog could open behind the window in
@@ -979,7 +987,7 @@ async function readStartupConfig(): Promise<Config | null> {
     if (choice === "show-file") shell.showItemInFolder(file);
     if (choice !== "start-over") return null;
     const backup = await setInvalidFileAside(file);
-    console.error(`Reqraft: the unreadable settings file was set aside as ${backup}`);
+    console.error(`Requigami: the unreadable settings file was set aside as ${backup}`);
     return await loadConfig();
   }
 }
@@ -992,7 +1000,7 @@ async function readStartupConfig(): Promise<Config | null> {
  * quit in silence.
  */
 function quitAfterStartupFailure(error: unknown): void {
-  console.error("Reqraft: start-up failed:", error);
+  console.error("Requigami: start-up failed:", error);
   activateForStartupDialog();
   const { title, content } = startupFailureBox(error, t);
   dialog.showErrorBox(title, content);
@@ -1019,7 +1027,7 @@ function bootstrap(): void {
     })
     .catch((error: unknown) => {
       // Even the failure dialog failed: leave anyway rather than linger unseen.
-      console.error("Reqraft: could not report the start-up failure:", error);
+      console.error("Requigami: could not report the start-up failure:", error);
       app.exit(1);
     });
 
@@ -1031,6 +1039,27 @@ function bootstrap(): void {
   });
 }
 
+function createRepromptService(
+  tray: TrayController,
+  launchKeys: LaunchKeys,
+  credentials: DesktopCredentialRuntime,
+): RepromptService {
+  const trayStateAfter = createRunTrayState();
+  const service = new RepromptService({
+    executeReprompt: withDesktopKeys(launchKeys, credentials),
+    loadConfig,
+    loadProfiles: () => loadProfileCatalog({ projectProfilesDir: null }),
+    env: launchKeys.env,
+    onRunEvent: (event) => {
+      tray.setState(trayStateAfter(event));
+    },
+  });
+  app.once("will-quit", () => {
+    service.stopAll();
+  });
+  return service;
+}
+
 async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void> {
   // The system's language, until the configuration says otherwise.
   applyLocale(undefined);
@@ -1039,13 +1068,13 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
   installApplicationMenu();
 
   // The menu-bar icon before anything that can fail or wait: it is the only
-  // sign that Reqraft runs, and its menu can quit it.
+  // sign that Requigami runs, and its menu can quit it.
   const tray = createMainTray(startup);
   app.once("will-quit", () => {
     globalShortcut.unregisterAll();
     tray.destroy();
   });
-  finishChangesBeforeQuit(app);
+  holdQuitUntilFinished(app);
 
   const config = await readStartupConfig();
   if (config === null) {
@@ -1061,7 +1090,9 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
   const { runtime: credentialRuntime, launchKeys, providerStatuses } = credentials;
 
   const relaunchApp = createRelauncher();
-  const { bridge, captureService, systemClipboard, permissionsProbe } = createCaptureRuntime();
+  const { bridge, giveFrontBack, captureService, systemClipboard, permissionsProbe } =
+    createCaptureRuntime();
+  app.once("will-quit", () => void captureService.giveBackClipboard());
 
   const { withSurface, windowDefaults, isOwnPage } = createWindowEnvironment();
   const keepOpen = createKeepOpenPreference(config);
@@ -1073,37 +1104,10 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
       hiddenWindows.keepAway();
     },
   };
-  const capsuleOptions = {
-    ...panelOptions,
-    rendererUrl: rqRendererUrl(),
-    devServerUrl: withSurface(),
-  };
-  let capsule = createCapsuleWindow(capsuleOptions);
-
-  /*
-   * Recrée la capsule si elle a été détruite.
-   *
-   * Elle est censée se cacher et non mourir, mais le garde-fou repose sur un
-   * verrou `quitting` à sens unique : une fois `before-quit` déclenché, il ne
-   * redescend jamais — et sur macOS l'application survit sans fenêtre. À
-   * partir de là chaque fermeture détruisait la fenêtre pour de bon, et tous
-   * les déclenchements suivants levaient « Object has been destroyed ».
-   *
-   * Plutôt que de parier sur le verrou, on répare : un raccourci doit ouvrir
-   * une capsule, pas échouer en silence.
-   */
-  const liveCapsule = (): typeof capsule => {
-    if (capsule.window.isDestroyed()) {
-      capsule = createCapsuleWindow(capsuleOptions);
-    }
-    return capsule;
-  };
-  const popover = createPopoverWindow({
-    ...panelOptions,
-    rendererUrl: rqRendererUrl("popover"),
-    devServerUrl: withSurface("popover"),
+  const panels = createPanels(panelOptions, withSurface, (surface) => {
+    void giveFrontBack(surface === "capsule" ? captureService.sourceApp : null);
   });
-  closeWindowsWithoutPage(popover.window);
+  const { currentCapsule, liveCapsule, popover, hideCapsule, closeCapsule } = panels;
   const replaceNotice = createReplaceNotice(windowDefaults, withSurface);
 
   const settings = createSettingsOpener(windowDefaults.preloadPath, (params) => ({
@@ -1130,7 +1134,12 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     trayBounds: () => tray.getBounds(),
     cursor: () => screen.getCursorScreenPoint(),
   });
-  const agentReview = createCapsuleReview(shortcutHandlers, () => capsule, bridge, captureService);
+  const agentReview = createCapsuleReview(
+    shortcutHandlers,
+    () => void hideCapsule(),
+    bridge,
+    captureService,
+  );
 
   // Begun below; read through IPC by the settings Shortcuts tab (§5.5: a taken
   // shortcut is visible, never silent).
@@ -1140,16 +1149,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     config.desktopShortcuts,
   );
 
-  const trayStateAfter = createRunTrayState();
-  const repromptService = new RepromptService({
-    executeReprompt: withDesktopKeys(launchKeys, credentialRuntime),
-    loadConfig,
-    loadProfiles: () => loadProfileCatalog({ projectProfilesDir: null }),
-    env: launchKeys.env,
-    onRunEvent: (event) => {
-      tray.setState(trayStateAfter(event));
-    },
-  });
+  const repromptService = createRepromptService(tray, launchKeys, credentialRuntime);
 
   const otherWindows = () =>
     [settings.current(), onboarding.current()].filter((window) => window !== null);
@@ -1159,7 +1159,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     repromptService,
     popover,
   );
-  // The setup first: while it is open, nothing else is of use. Then the Reqraft
+  // The setup first: while it is open, nothing else is of use. Then the Requigami
   // window, which is where one works once it is open.
   const openWindows = () => [onboarding.current(), appWindow.current(), settings.current()];
   const hiddenWindows = createHiddenWindows(openWindows);
@@ -1197,9 +1197,10 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     loginItem: createLoginItemController(),
     openInputCapsule: shortcutHandlers.onInput,
     capsulePending: () => ouvertures.pending(),
-    resizeCapsule: createCapsuleResizer(() => capsule),
-    capsulePainted: createCapsuleUnveiler(() => capsule, ouvertures),
-    ...createPasteHooks(() => capsule, captureService, replaceNotice.controller),
+    resizeCapsule: createCapsuleResizer(currentCapsule),
+    capsulePainted: createCapsuleUnveiler(currentCapsule, ouvertures),
+    closeCapsule,
+    ...createPasteHooks(currentCapsule, hideCapsule, captureService, replaceNotice.controller),
     // Applique immédiatement un raccourci changé dans les réglages, au lieu
     // d'attendre le prochain lancement.
     onShortcutsChanged: shortcuts.choose,
@@ -1225,7 +1226,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
   // The windows and their channels exist: what the menu-bar icon or a second
   // launch asked for in the meantime is served now.
   startup.open({
-    popover,
+    togglePopover: shortcutHandlers.onTrayClick,
     openAppWindow: () => {
       appWindow.open();
     },
@@ -1235,7 +1236,8 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
     captureShortcutLabel: () => captureShortcutLabel(shortcuts.current()),
     revealForSecondLaunch: () => {
       if (hiddenWindows.bringBack()) return;
-      revealExistingWindow([...openWindows(), popover.window, capsule.window], openSettings);
+      const panelWindows = [popover.window, currentCapsule().window];
+      revealExistingWindow([...openWindows(), ...panelWindows], openSettings);
     },
   });
 
@@ -1246,7 +1248,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
       openSettings,
     });
   } catch (error) {
-    console.error("Reqraft: could not determine the setup state:", error);
+    console.error("Requigami: could not determine the setup state:", error);
   }
 
   await learnAltGrLetters();
@@ -1264,7 +1266,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
 
   if (process.env[DESKTOP_E2E_PROBE] === "1") {
     await reportDesktopE2eReadiness({
-      capsule: capsule.window,
+      capsule: currentCapsule().window,
       popover: popover.window,
       settings: settings.current(),
       onboarding: onboarding.current(),
@@ -1273,7 +1275,7 @@ async function startDesktop(startup: StartupGate<DesktopSurfaces>): Promise<void
       scenarioTargets: {
         repromptService,
         shortcutHandlers,
-        ...windowScenarioTargets({ currentCapsule: () => capsule, liveCapsule, popover }),
+        ...windowScenarioTargets(panels),
         ...appWindowScenarioTargets(appWindow),
         capsulePending: () => ouvertures.pending(),
         settingsWindow: () => requireSettingsWindow(settings.current()),

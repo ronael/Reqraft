@@ -1,6 +1,6 @@
-# Reqraft Terminal Design
+# Requigami Terminal Design
 
-Reqraft uses a terminal-first visual language built around precision, calm and
+Requigami uses a terminal-first visual language built around precision, calm and
 fast keyboard use. The interactive interface is rendered with OpenTUI in
 `src/opentui/`, while product state and formatting rules remain in shared
 modules under `src/ui/`.

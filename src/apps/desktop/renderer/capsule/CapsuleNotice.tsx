@@ -41,7 +41,7 @@ export function CapsuleNoticeView({
 
   const open = (): void => {
     setOpening(true);
-    window.reqraft
+    window.requigami
       .openPermissionSettings(notice.pane)
       .then(onSettingsOpened)
       .catch((cause: unknown) => {

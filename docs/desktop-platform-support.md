@@ -24,7 +24,7 @@ reads the selection through UI Automation when the application exposes it,
 otherwise sends `Ctrl+C` once the shortcut's keys are released, and brings back
 that exact window before pasting with `Ctrl+V`. A terminal gets `Ctrl+Insert`
 and `Shift+Insert` instead: `Ctrl+C` would stop the running command. A hidden
-PowerShell does this work. It starts and stops with Reqraft, because starting it
+PowerShell does this work. It starts and stops with Requigami, because starting it
 for each step took seconds. The complete installed product path has not yet been
 validated on a clean machine.
 
@@ -41,7 +41,7 @@ application the shortcut was pressed in.
 Shipping them silently alongside the macOS build would imply parity that does
 not exist, so the marker is carried in two places that survive separately:
 
-- **the file name** — `Reqraft-0.3.0-win-x64-experimental.exe` still says it
+- **the file name** — `Requigami-0.7.0-win-x64-experimental.exe` still says it
   once the download is sitting in a folder, long after the page is closed;
 - **the release notes** — a table stating what each platform is worth, added
   automatically by `.github/workflows/desktop.yml`.

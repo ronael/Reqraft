@@ -15,7 +15,7 @@ import {
 } from "@/profiles/local-store.js";
 import type { CustomProfile } from "@/profiles/custom.js";
 import { AUTO_PROFILE_ID, BUILTIN_PROFILE_IDS } from "@/profiles/profile-ids.js";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import { createTranslator } from "@/i18n/translate.js";
 import { describeUiError } from "@/shared/errors.js";
 
@@ -64,68 +64,68 @@ describe("local profile store - id validation and path safety", () => {
   it("rejects empty or non-string ids", () => {
     expect(() => {
       validateCustomProfileId("");
-    }).toThrow(ReqraftError);
+    }).toThrow(RequigamiError);
     expect(() => {
       validateCustomProfileId("   ");
-    }).toThrow(ReqraftError);
+    }).toThrow(RequigamiError);
     expect(() => {
       validateCustomProfileId(null as unknown as string);
-    }).toThrow(ReqraftError);
+    }).toThrow(RequigamiError);
   });
 
   it("rejects invalid id formats", () => {
     expect(() => {
       validateCustomProfileId("SupportClient");
-    }).toThrow(ReqraftError);
+    }).toThrow(RequigamiError);
     expect(() => {
       validateCustomProfileId("support_client");
-    }).toThrow(ReqraftError);
+    }).toThrow(RequigamiError);
     expect(() => {
       validateCustomProfileId("-support");
-    }).toThrow(ReqraftError);
+    }).toThrow(RequigamiError);
     expect(() => {
       validateCustomProfileId("support-");
-    }).toThrow(ReqraftError);
+    }).toThrow(RequigamiError);
     expect(() => {
       validateCustomProfileId("support--client");
-    }).toThrow(ReqraftError);
+    }).toThrow(RequigamiError);
   });
 
   it("rejects auto sentinel id", () => {
     expect(() => {
       validateCustomProfileId(AUTO_PROFILE_ID);
-    }).toThrow(ReqraftError);
+    }).toThrow(RequigamiError);
   });
 
   it("rejects all built-in profile ids", () => {
     for (const builtinId of BUILTIN_PROFILE_IDS) {
       expect(() => {
         validateCustomProfileId(builtinId);
-      }).toThrow(ReqraftError);
+      }).toThrow(RequigamiError);
     }
   });
 
   it("derives file path strictly from validated id inside profiles dir", () => {
     const filePath = getCustomProfilePath("support-client", tempDir);
-    expect(filePath).toBe(path.join(tempDir, "support-client.reqraft-profile.json"));
+    expect(filePath).toBe(path.join(tempDir, "support-client.requigami-profile.json"));
   });
 
   it("blocks directory traversal attempts", () => {
     expect(() => {
       getCustomProfilePath("../traversal", tempDir);
-    }).toThrow(ReqraftError);
+    }).toThrow(RequigamiError);
     expect(() => {
       getCustomProfilePath("../../etc/passwd", tempDir);
-    }).toThrow(ReqraftError);
+    }).toThrow(RequigamiError);
     expect(() => {
       getCustomProfilePath("/absolute/path", tempDir);
-    }).toThrow(ReqraftError);
+    }).toThrow(RequigamiError);
     expect(() => {
       getCustomProfilePath("sub/dir", tempDir);
-    }).toThrow(ReqraftError);
+    }).toThrow(RequigamiError);
     expect(() => {
       getCustomProfilePath("..\\windows\\path", tempDir);
-    }).toThrow(ReqraftError);
+    }).toThrow(RequigamiError);
   });
 });
 
@@ -144,7 +144,7 @@ describe("local profile store - atomic creation, permissions, and collision prev
     const targetDir = path.join(tempDir, "sub", "profiles");
     const filePath = await createLocalProfile(SAMPLE_PROFILE, { profilesDir: targetDir });
 
-    expect(filePath).toBe(path.join(targetDir, "support-client.reqraft-profile.json"));
+    expect(filePath).toBe(path.join(targetDir, "support-client.requigami-profile.json"));
 
     const content = await readFile(filePath, "utf8");
     expect(JSON.parse(content)).toEqual(SAMPLE_PROFILE);
@@ -183,24 +183,24 @@ describe("local profile store - atomic creation, permissions, and collision prev
     expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
     for (const result of results) {
       if (result.status === "rejected") {
-        expect(result.reason).toBeInstanceOf(ReqraftError);
-        expect((result.reason as ReqraftError).errorCode).toBe("profile.id_taken");
+        expect(result.reason).toBeInstanceOf(RequigamiError);
+        expect((result.reason as RequigamiError).errorCode).toBe("profile.id_taken");
       }
     }
 
     const stored = await listLocalProfiles(tempDir);
     expect(stored).toHaveLength(1);
     expect(stored[0]?.id).toBe("support-client");
-    expect(await readdir(tempDir)).toEqual(["support-client.reqraft-profile.json"]);
+    expect(await readdir(tempDir)).toEqual(["support-client.requigami-profile.json"]);
   });
 
   it("leaves no temporary file behind after a rejected collision", async () => {
     await createLocalProfile(SAMPLE_PROFILE, { profilesDir: tempDir });
     await expect(createLocalProfile(SAMPLE_PROFILE, { profilesDir: tempDir })).rejects.toThrow(
-      ReqraftError,
+      RequigamiError,
     );
 
-    expect(await readdir(tempDir)).toEqual(["support-client.reqraft-profile.json"]);
+    expect(await readdir(tempDir)).toEqual(["support-client.requigami-profile.json"]);
   });
 
   it("refuses to create a profile whose id is reserved or built-in", async () => {
@@ -232,23 +232,23 @@ describe("local profile store - reading, listing, and persistence", () => {
     expect(loaded).toEqual(SAMPLE_PROFILE);
   });
 
-  it("throws ReqraftError(profile.unknown) when reading non-existent profile", async () => {
+  it("throws RequigamiError(profile.unknown) when reading non-existent profile", async () => {
     await expect(readLocalProfile("non-existent", tempDir)).rejects.toThrow("profile.unknown");
   });
 
-  it("throws ReqraftError(config.invalid) when reading corrupted JSON file", async () => {
-    const filePath = path.join(tempDir, "broken-profile.reqraft-profile.json");
+  it("throws RequigamiError(config.invalid) when reading corrupted JSON file", async () => {
+    const filePath = path.join(tempDir, "broken-profile.requigami-profile.json");
     await writeFile(filePath, "invalid json {", "utf8");
 
     await expect(readLocalProfile("broken-profile", tempDir)).rejects.toThrow("config.invalid");
   });
 
-  it("throws ReqraftError(config.invalid) when profile id inside file does not match filename", async () => {
+  it("throws RequigamiError(config.invalid) when profile id inside file does not match filename", async () => {
     const mismatched: CustomProfile = {
       ...SAMPLE_PROFILE,
       id: "different-id",
     };
-    const filePath = path.join(tempDir, "support-client.reqraft-profile.json");
+    const filePath = path.join(tempDir, "support-client.requigami-profile.json");
     await writeFile(filePath, JSON.stringify(mismatched), "utf8");
 
     await expect(readLocalProfile("support-client", tempDir)).rejects.toThrow("config.invalid");
@@ -286,9 +286,9 @@ describe("local profile store - reading, listing, and persistence", () => {
     expect(list[0]?.id).toBe("support-client");
   });
 
-  it("throws ReqraftError(config.invalid) when a stored profile declares an unsupported schemaVersion", async () => {
+  it("throws RequigamiError(config.invalid) when a stored profile declares an unsupported schemaVersion", async () => {
     await writeFile(
-      path.join(tempDir, "support-client.reqraft-profile.json"),
+      path.join(tempDir, "support-client.requigami-profile.json"),
       JSON.stringify({ ...SAMPLE_PROFILE, schemaVersion: 2 }),
       "utf8",
     );
@@ -297,23 +297,71 @@ describe("local profile store - reading, listing, and persistence", () => {
     await expect(listLocalProfiles(tempDir)).rejects.toThrow("config.invalid");
   });
 
-  it("throws ReqraftError(config.invalid) for a json file whose name is not a valid profile id", async () => {
+  it("throws RequigamiError(config.invalid) for a json file whose name is not a valid profile id", async () => {
     await createLocalProfile(SAMPLE_PROFILE, { profilesDir: tempDir });
-    await writeFile(path.join(tempDir, "Not A Profile.reqraft-profile.json"), "{}", "utf8");
+    await writeFile(path.join(tempDir, "Not A Profile.requigami-profile.json"), "{}", "utf8");
 
     const error = await listLocalProfiles(tempDir).catch((caught: unknown) => caught);
-    expect(error).toBeInstanceOf(ReqraftError);
-    expect((error as ReqraftError).errorCode).toBe("config.invalid");
-    expect((error as ReqraftError).params?.path).toBe(
-      path.join(tempDir, "Not A Profile.reqraft-profile.json"),
+    expect(error).toBeInstanceOf(RequigamiError);
+    expect((error as RequigamiError).errorCode).toBe("config.invalid");
+    expect((error as RequigamiError).params?.path).toBe(
+      path.join(tempDir, "Not A Profile.requigami-profile.json"),
     );
   });
 
   it("fails with config.invalid if any profile file in directory is corrupted", async () => {
     await createLocalProfile(SAMPLE_PROFILE, { profilesDir: tempDir });
-    await writeFile(path.join(tempDir, "corrupted.reqraft-profile.json"), "invalid json", "utf8");
+    await writeFile(path.join(tempDir, "corrupted.requigami-profile.json"), "invalid json", "utf8");
 
     await expect(listLocalProfiles(tempDir)).rejects.toThrow("config.invalid");
+  });
+});
+
+describe("a profile saved when Requigami was called Reqraft", () => {
+  const FORMER_FILE = "support-client.reqraft-profile.json";
+  let tempDir: string;
+
+  beforeEach(async () => {
+    tempDir = await mkdtemp(path.join(os.tmpdir(), "rp-test-profiles-"));
+    await writeFile(path.join(tempDir, FORMER_FILE), JSON.stringify(SAMPLE_PROFILE), "utf8");
+  });
+
+  afterEach(async () => {
+    await rm(tempDir, { recursive: true, force: true }).catch(() => undefined);
+  });
+
+  it("is listed and read", async () => {
+    expect(await listLocalProfiles(tempDir)).toEqual([SAMPLE_PROFILE]);
+    expect(await readLocalProfile("support-client", tempDir)).toEqual(SAMPLE_PROFILE);
+  });
+
+  it("keeps its identifier and its file when it changes", async () => {
+    await expect(
+      createLocalProfile(SAMPLE_PROFILE, { profilesDir: tempDir }),
+    ).rejects.toMatchObject({ errorCode: "profile.id_taken" });
+
+    await updateLocalProfile({ ...SAMPLE_PROFILE, name: "Support" }, { profilesDir: tempDir });
+
+    expect(await readdir(tempDir)).toEqual([FORMER_FILE]);
+    expect((await readLocalProfile("support-client", tempDir)).name).toBe("Support");
+  });
+
+  it("can be deleted", async () => {
+    await deleteLocalProfile("support-client", tempDir);
+
+    expect(await readdir(tempDir)).toEqual([]);
+  });
+
+  it("leaves its place to a file of the same identifier under the new name", async () => {
+    const newer = { ...SAMPLE_PROFILE, name: "Support, newer" };
+    await writeFile(
+      path.join(tempDir, "support-client.requigami-profile.json"),
+      JSON.stringify(newer),
+      "utf8",
+    );
+
+    expect(await listLocalProfiles(tempDir)).toEqual([newer]);
+    expect(await readLocalProfile("support-client", tempDir)).toEqual(newer);
   });
 });
 
@@ -338,14 +386,14 @@ describe("local profile store - deletion", () => {
     await expect(readLocalProfile("support-client", tempDir)).rejects.toThrow("profile.unknown");
   });
 
-  it("throws ReqraftError(profile.unknown) when deleting non-existent profile", async () => {
+  it("throws RequigamiError(profile.unknown) when deleting non-existent profile", async () => {
     await expect(deleteLocalProfile("non-existent", tempDir)).rejects.toThrow("profile.unknown");
   });
 
   it("refuses to delete auto or built-in profile ids", async () => {
-    await expect(deleteLocalProfile(AUTO_PROFILE_ID, tempDir)).rejects.toThrow(ReqraftError);
+    await expect(deleteLocalProfile(AUTO_PROFILE_ID, tempDir)).rejects.toThrow(RequigamiError);
     for (const builtinId of BUILTIN_PROFILE_IDS) {
-      await expect(deleteLocalProfile(builtinId, tempDir)).rejects.toThrow(ReqraftError);
+      await expect(deleteLocalProfile(builtinId, tempDir)).rejects.toThrow(RequigamiError);
     }
   });
 });

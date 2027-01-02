@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { LoginItemState, ReqraftBridge } from "@/apps/desktop/shared/ipc-contract.js";
+import type { LoginItemState, RequigamiBridge } from "@/apps/desktop/shared/ipc-contract.js";
 import { DESKTOP_EN as EN } from "@/i18n/desktop/en.js";
 import { comeBack, openSettings } from "./desktop-settings-harness.js";
 
@@ -21,7 +21,7 @@ const OFF: LoginItemState = {
 };
 const ON: LoginItemState = { ...OFF, enabled: true };
 
-async function chooseOpen(overrides: Partial<ReqraftBridge>) {
+async function chooseOpen(overrides: Partial<RequigamiBridge>) {
   const user = openSettings("preferences", {
     loginItemState: () => Promise.resolve(OFF),
     ...overrides,

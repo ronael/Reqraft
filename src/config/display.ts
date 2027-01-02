@@ -1,7 +1,5 @@
-import { isKeyVariableName } from "@/providers/endpoint-rules.js";
+import { HIDDEN_VALUE, isKeyVariableName } from "@/providers/endpoint-rules.js";
 import type { Config } from "./schema.js";
-
-const HIDDEN = "***";
 
 /**
  * The configuration as a terminal prints it, without what may hold a key.
@@ -19,12 +17,12 @@ export function withoutSecrets(config: Config): Config {
         ...provider,
         ...(apiKeyEnv === undefined
           ? {}
-          : { apiKeyEnv: isKeyVariableName(apiKeyEnv) ? apiKeyEnv : HIDDEN }),
+          : { apiKeyEnv: isKeyVariableName(apiKeyEnv) ? apiKeyEnv : HIDDEN_VALUE }),
         ...(customHeaders === undefined
           ? {}
           : {
               customHeaders: Object.fromEntries(
-                Object.keys(customHeaders).map((name) => [name, HIDDEN]),
+                Object.keys(customHeaders).map((name) => [name, HIDDEN_VALUE]),
               ),
             }),
       },

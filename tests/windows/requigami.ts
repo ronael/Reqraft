@@ -18,7 +18,7 @@ import type { WindowsDriver } from "./driver.js";
  * The application as people install it, in a profile of its own: the settings
  * and the keys of the person at this computer stay out of reach.
  */
-export class Reqraft {
+export class Requigami {
   private constructor(
     private readonly driver: WindowsDriver,
     private readonly child: DesktopProcess,
@@ -28,13 +28,13 @@ export class Reqraft {
     readonly popover: DebuggedPage,
   ) {}
 
-  static async start(driver: WindowsDriver): Promise<Reqraft> {
+  static async start(driver: WindowsDriver): Promise<Requigami> {
     const home = await createIsolatedHome();
     await writeConfig(home, MOCK_CONFIG);
     const child = spawnDesktop(
       home,
       path.join(home, "electron"),
-      { REQRAFT_DESKTOP_E2E_PROBE: "1", REQRAFT_DESKTOP_E2E_HOLD: "1" },
+      { REQUIGAMI_DESKTOP_E2E_PROBE: "1", REQUIGAMI_DESKTOP_E2E_HOLD: "1" },
       { args: ["--remote-debugging-port=0"], executable: packagedApp() },
     );
     try {
@@ -42,7 +42,7 @@ export class Reqraft {
         waitForReadiness(child),
         debuggingAddress(child.stderr),
       ]);
-      return new Reqraft(
+      return new Requigami(
         driver,
         child,
         address,
@@ -56,25 +56,25 @@ export class Reqraft {
     }
   }
 
-  /** Which windows are Reqraft's. */
+  /** Which windows are Requigami's. */
   get processId(): number {
-    if (this.child.pid === undefined) throw new Error("Reqraft did not start.");
+    if (this.child.pid === undefined) throw new Error("Requigami did not start.");
     return this.child.pid;
   }
 
   /**
-   * Presses, on the real keyboard, the shortcut Reqraft registered for this.
+   * Presses, on the real keyboard, the shortcut Requigami registered for this.
    * `hold` keeps it down that long, in milliseconds.
    */
   async press(intent: ShortcutIntent, hold?: number): Promise<void> {
     const shortcut = this.shortcuts.find((candidate) => candidate.intent === intent);
-    if (shortcut === undefined) throw new Error(`Reqraft registered no shortcut for ${intent}.`);
+    if (shortcut === undefined) throw new Error(`Requigami registered no shortcut for ${intent}.`);
     await this.driver.ask("press", { keys: keysOf(shortcut.accelerator), hold });
   }
 
   /** Opens the settings, as their button does, and gives their page. */
   async openSettings(): Promise<DebuggedPage> {
-    await this.capsule.evaluate("window.reqraft.openSettings()");
+    await this.capsule.evaluate("window.requigami.openSettings()");
     return await openSurface(this.address, "settings");
   }
 

@@ -13,7 +13,7 @@ import type {
   ProviderTestResponse,
 } from "@/apps/desktop/shared/ipc-contract.js";
 import type { Config } from "@/config/schema.js";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import type { ProviderAdapter } from "@/core/types.js";
 import {
   getProviderEnvName,
@@ -138,6 +138,7 @@ async function start(
       try {
         await rewriteWithKeys({
           input: "un texte",
+          origin: "app",
           profileId: "auto",
           level: "standard",
           providerId: "openai",
@@ -147,7 +148,7 @@ async function start(
         });
         return "ok";
       } catch (error) {
-        return error instanceof ReqraftError ? error.errorCode : error;
+        return error instanceof RequigamiError ? error.errorCode : error;
       }
     },
     /** The answer of the Models tab for OpenAI. */

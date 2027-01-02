@@ -20,7 +20,7 @@ describe("CLI update notifier", () => {
   });
 
   it("prints an available version once and persists its cache", async () => {
-    const directory = await mkdtemp(path.join(tmpdir(), "reqraft-update-test-"));
+    const directory = await mkdtemp(path.join(tmpdir(), "requigami-update-test-"));
     onTestFinished(() => rm(directory, { recursive: true, force: true }));
     const cachePath = path.join(directory, "update-check.json");
     const output = { error: vi.fn() };
@@ -53,7 +53,7 @@ describe("CLI update notifier", () => {
   });
 
   it("asks a registry that does not answer once a day, not at every command", async () => {
-    const directory = await mkdtemp(path.join(tmpdir(), "reqraft-update-test-"));
+    const directory = await mkdtemp(path.join(tmpdir(), "requigami-update-test-"));
     onTestFinished(() => rm(directory, { recursive: true, force: true }));
     const cachePath = path.join(directory, "update-check.json");
     const output = { error: vi.fn() };
@@ -81,7 +81,7 @@ describe("CLI update notifier", () => {
   });
 
   it("keeps the version it knows when the registry stops answering", async () => {
-    const directory = await mkdtemp(path.join(tmpdir(), "reqraft-update-test-"));
+    const directory = await mkdtemp(path.join(tmpdir(), "requigami-update-test-"));
     onTestFinished(() => rm(directory, { recursive: true, force: true }));
     const cachePath = path.join(directory, "update-check.json");
     await writeFile(cachePath, JSON.stringify({ checkedAt: 0, latestVersion: "0.6.0" }), "utf8");

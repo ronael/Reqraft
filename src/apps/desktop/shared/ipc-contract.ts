@@ -13,19 +13,30 @@ import {
   CUSTOM_PROFILE_ID_REGEX,
   isValidCustomProfileId,
 } from "@/profiles/custom.js";
-import { AUTO_PROFILE_ID, BUILTIN_PROFILE_IDS, isTakenByReqraft } from "@/profiles/profile-ids.js";
+import {
+  AUTO_PROFILE_ID,
+  BUILTIN_PROFILE_IDS,
+  isTakenByRequigami,
+} from "@/profiles/profile-ids.js";
 import {
   BUILTIN_PROVIDER_IDS,
   CREDENTIAL_PROVIDER_IDS,
   OPENAI_COMPATIBLE_PROVIDER_ID,
 } from "@/providers/catalog.js";
-import { isEndpointAddress, isEndpointId, isKeyVariableName } from "@/providers/endpoint-rules.js";
+import {
+  HIDDEN_VALUE,
+  isEndpointAddress,
+  isEndpointId,
+  isKeyVariableName,
+} from "@/providers/endpoint-rules.js";
 import type { SetupBlocker } from "@/config/setup.js";
 import {
   FIDELITY_MODE_IDS,
   REPROMPT_LEVEL_IDS,
   type FidelityModeId,
 } from "@/shared/reprompt-contract.js";
+import { USAGE_MONTH } from "@/usage/record.js";
+import type { UsageSummary } from "@/usage/summary.js";
 
 /**
  * Re-exported so the renderer can recognise the `auto` sentinel without
@@ -34,10 +45,10 @@ import {
 export { AUTO_PROFILE_ID };
 
 /** The rule `WritableProfileIdSchema` applies, for the form to say it first. */
-export { isTakenByReqraft, isValidCustomProfileId };
+export { isTakenByRequigami, isValidCustomProfileId };
 
 /** What an endpoint's settings may hold, for the forms to say it first. */
-export { isEndpointAddress, isEndpointId, isKeyVariableName };
+export { HIDDEN_VALUE, isEndpointAddress, isEndpointId, isKeyVariableName };
 
 /**
  * IPC contract (DESKTOP.md §8.1): payload types and the Zod schemas validating
@@ -148,11 +159,11 @@ export function isKeyPageProvider(id: string): id is ProviderKeyPageRequest["pro
   return (CREDENTIAL_PROVIDER_IDS as readonly string[]).includes(id);
 }
 
-/** `login-item:set` : ouvrir Reqraft à l'ouverture de session, ou non. */
+/** `login-item:set` : ouvrir Requigami à l'ouverture de session, ou non. */
 export const LoginItemSetRequestSchema = z.object({ enabled: z.boolean() }).strict();
 
 /**
- * Ouvrir Reqraft à l'ouverture de session : qui le gère, et où il en est.
+ * Ouvrir Requigami à l'ouverture de session : qui le gère, et où il en est.
  *
  * `system` : l'édition Microsoft Store, dont Windows gère la tâche de
  * démarrage déclarée dans le paquet. `needsApproval` : macOS a pris la demande
@@ -174,6 +185,7 @@ export const SETTINGS_TAB_IDS = [
   "profiles",
   "providers",
   "models",
+  "costs",
   "agents",
   "preferences",
   "updates",
@@ -188,7 +200,7 @@ export const WindowOpenSettingsRequestSchema = z
   .optional();
 
 /**
- * Le plafond du texte que le panneau confie à la fenêtre Reqraft.
+ * Le plafond du texte que le panneau confie à la fenêtre Requigami.
  *
  * Le prompt de départ n'a pas d'autre borne que celle du moteur, et le refuser
  * ici laisserait un texte coincé dans le panneau. Le plafond ne refuse que
@@ -197,7 +209,7 @@ export const WindowOpenSettingsRequestSchema = z
 export const APP_WINDOW_DRAFT_MAX_LENGTH = 1_000_000;
 
 /**
- * Ce que le panneau confie à la fenêtre Reqraft : le texte en cours, le profil,
+ * Ce que le panneau confie à la fenêtre Requigami : le texte en cours, le profil,
  * le niveau, et le résultat tel qu'il a été repris s'il l'a été.
  *
  * Le résultat lui-même ne voyage pas : le processus principal le détient déjà,
@@ -241,7 +253,7 @@ export type LastRun = { runId: string } & (
   { result: RepromptResult; partial?: undefined } | { partial: string; result?: undefined }
 );
 
-/** Ce que la fenêtre Reqraft reprend en s'ouvrant. */
+/** Ce que la fenêtre Requigami reprend en s'ouvrant. */
 export interface AppWindowSession {
   input: string;
   profileId?: string;
@@ -285,10 +297,10 @@ export type LocaleReadRequest = z.infer<typeof LocaleReadRequestSchema>;
  * annoncée, fournisseurs à lire dans le trousseau).
  *
  * La liste ci-dessous est celle des champs que les écrans Desktop passent
- * réellement à `window.reqraft.writeConfig` : `ModelsTab` (fournisseur, modèle,
- * niveau), `ProfilesTab` (profil par défaut), `PreferencesTab` (fidélité,
- * langue de sortie, délai, tokens maximum, fenêtres gardées ouvertes) et
- * `SettingsApp` (langue de l'interface, raccourcis). Les autres réglages du fichier restent au CLI, et
+ * réellement à `window.requigami.writeConfig` : `ModelsTab` (fournisseur, modèle,
+ * niveau), `ProfilesTab` (profil par défaut), `CostsTab` (trace des requêtes),
+ * `PreferencesTab` (fidélité, langue de sortie, délai, tokens maximum, fenêtres
+ * gardées ouvertes) et `SettingsApp` (langue de l'interface, raccourcis). Les autres réglages du fichier restent au CLI, et
  * les fournisseurs gardent leurs canaux dédiés (`providers:save`,
  * `providers:delete`), qui savent, eux, préserver les en-têtes.
  *
@@ -306,6 +318,7 @@ export const ConfigWriteRequestSchema = ConfigFieldsSchema.pick({
   timeoutMs: true,
   maxOutputTokens: true,
   uiLocale: true,
+  usageLog: true,
   desktopKeepOpenOnBlur: true,
   desktopReviewAgentDrafts: true,
 })
@@ -386,7 +399,8 @@ export interface ResultAcceptResponse {
  * `Config` as the renderer is allowed to see it: custom provider definitions
  * keep their name and URL but never their headers, which may carry an
  * Authorization token. API keys never appear in `Config` at all — they live
- * in the environment and the keychain (DESKTOP.md §2.2).
+ * in the environment and the keychain (DESKTOP.md §2.2). `apiKeyEnv` reads
+ * `***` when the saved name might be a key.
  *
  * Built with `Pick` over the known keys: `Config` is a passthrough schema
  * (string index signature), and `Omit` would widen every field to `unknown`.
@@ -402,7 +416,7 @@ export type SafeConfig = Pick<Config, ConfigKey> & {
    * `rp config set desktopShortcuts` would mean nothing. Named here instead,
    * the way `providers` is.
    */
-  desktopShortcuts?: { capture?: string; input?: string; popover?: string; replace?: string };
+  desktopShortcuts?: NonNullable<Config["desktopShortcuts"]>;
   /** Same reason: desktop preferences, not something `rp config` edits. */
   desktopKeepOpenOnBlur?: boolean;
   desktopReviewAgentDrafts?: boolean;
@@ -458,7 +472,7 @@ export interface DesktopUpdateState {
  * Décidé par le processus principal, pas par le renderer : lui seul sait sur
  * quelle plateforme il tourne, si Wayland refuse l'injection par conception, et
  * si une combinaison est refusée par une autre application ou réclamée deux
- * fois par Reqraft. Le renderer devrait sinon deviner tout cela à partir d'un
+ * fois par Requigami. Le renderer devrait sinon deviner tout cela à partir d'un
  * `detail` traduit, ce qui casse à la première reformulation.
  *
  * Un identifiant stable, jamais une phrase : la phrase est traduite en face,
@@ -479,7 +493,7 @@ export const DOCTOR_REMEDIES = [
   "pick-shortcut",
   /** Une autre application détient la combinaison : la libérer ou en changer. */
   "free-shortcut",
-  /** Deux commandes Reqraft se disputent la même combinaison. */
+  /** Deux commandes Requigami se disputent la même combinaison. */
   "resolve-shortcut-conflict",
   /** Les raccourcis globaux sont suspendus : les reprendre. */
   "resume-shortcuts",
@@ -627,10 +641,20 @@ const EndpointAddressSchema = z
   .refine(isEndpointAddress, { error: "The base URL must start with http:// or https://." });
 
 /** The message never repeats the value: it may be the key itself. */
+const KEY_VARIABLE_ERROR = "The name of the variable is expected, not the key.";
+
 const KeyVariableSchema = z
   .string()
   .trim()
-  .refine(isKeyVariableName, { error: "The name of the variable is expected, not the key." });
+  .refine(isKeyVariableName, { error: KEY_VARIABLE_ERROR });
+
+/** The name typed in the form, or what stood for the saved one, left as it was. */
+const SavedKeyVariableSchema = z
+  .string()
+  .trim()
+  .refine((name) => name === HIDDEN_VALUE || isKeyVariableName(name), {
+    error: KEY_VARIABLE_ERROR,
+  });
 
 const PROFILE_ID_ERROR =
   "A profile identifier must be normalised: lowercase letters, digits and hyphens only.";
@@ -718,6 +742,13 @@ export const MACOS_SHORTCUT_PRESETS = {
     "Command+Control+Shift+G",
     "Command+Control+Shift+B",
   ],
+  // And plus Option: the same gesture, with a question first.
+  choose: [
+    "Command+Control+Alt+R",
+    "Command+Control+Alt+J",
+    "Command+Control+Alt+G",
+    "Command+Control+Alt+B",
+  ],
 } as const;
 
 export const SHORTCUT_PRESETS = {
@@ -745,6 +776,13 @@ export const SHORTCUT_PRESETS = {
     "CommandOrControl+Alt+Shift+G",
     "CommandOrControl+Alt+Shift+B",
   ],
+  // Alt is already in every combination here, so this one has its own letters.
+  choose: [
+    "CommandOrControl+Alt+C",
+    "CommandOrControl+Alt+H",
+    "CommandOrControl+Alt+W",
+    "CommandOrControl+Alt+X",
+  ],
 } as const;
 
 export type ShortcutIntent = keyof typeof SHORTCUT_PRESETS;
@@ -762,9 +800,11 @@ export function shortcutPresets(
  * `popover` is the third one: the menu-bar panel used to be reachable by
  * clicking the tray icon alone, which leaves someone working entirely from the
  * keyboard without any way in. `replace` is the fourth: the capture flow, which
- * applies the result as soon as it is ready instead of waiting for ⏎. The lists
- * above are disjoint by construction — the settings must never offer the same
- * combination for two intents, because only one of them could answer.
+ * applies the result as soon as it is ready instead of waiting for ⏎. `choose`
+ * is the fifth: the capture flow again, which asks for the profile and the
+ * level before it sends anything. The lists above are disjoint by construction
+ * — the settings must never offer the same combination for two intents,
+ * because only one of them could answer.
  */
 /** Registered/rejected global shortcuts, for the settings Shortcuts tab. */
 export interface ShortcutStateInfo {
@@ -772,11 +812,11 @@ export interface ShortcutStateInfo {
   /** Accelerators whose registration returned false — already taken (§5.5). */
   rejected: string[];
   /**
-   * Accelerators refused because another Reqraft intent already holds them.
+   * Accelerators refused because another Requigami intent already holds them.
    *
    * Kept apart from `rejected`: that list means "another application owns it",
    * and the answer is to free it up elsewhere. This one means the two choices
-   * collide inside Reqraft, and the answer is to change one of them here — the
+   * collide inside Requigami, and the answer is to change one of them here — the
    * same message for both would send the user to the wrong place.
    */
   conflicts: string[];
@@ -796,7 +836,7 @@ export const ProviderSaveRequestSchema = z
     id: SavedEndpointIdSchema,
     name: z.string().trim().min(1).optional(),
     baseUrl: EndpointAddressSchema,
-    apiKeyEnv: KeyVariableSchema.optional(),
+    apiKeyEnv: SavedKeyVariableSchema.optional(),
   })
   .strict();
 export type ProviderSaveRequest = z.infer<typeof ProviderSaveRequestSchema>;
@@ -1203,6 +1243,8 @@ export interface CapsuleOpenedPayload {
    * `renderer/capsule/auto-apply.ts` for when it is not.
    */
   autoApply?: boolean;
+  /** The profile and the level are asked for before the captured text is sent. */
+  asksFirst?: boolean;
 }
 
 /**
@@ -1210,12 +1252,14 @@ export interface CapsuleOpenedPayload {
  *
  * `pending` dès que la capsule se cache pour coller, `done` quand la frappe
  * est partie, `leaving` pour le fondu de sortie. `app` est le nom que la
- * capsule affichait déjà pour la sélection, ou `null` s'il est inconnu. Dans un
- * `terminal`, le texte s'ajoute à l'invite : rien n'est remplacé ni à annuler.
+ * capsule affichait déjà pour la sélection, ou `null` s'il est inconnu.
+ * `confirmed` quand la sélection a été vue remplacée : sinon le texte est
+ * seulement collé, autant que Requigami le sache. Dans un `terminal`, il s'ajoute
+ * à l'invite : rien n'est remplacé ni à annuler.
  */
 export type ReplaceNoticePayload =
   | { phase: "pending" }
-  | { phase: "done"; app: string | null; terminal: boolean }
+  | { phase: "done"; app: string | null; confirmed: boolean; terminal: boolean }
   | { phase: "leaving" };
 
 /**
@@ -1280,7 +1324,7 @@ export class NotImplementedIpcError extends Error {
 export type Unsubscribe = () => void;
 
 /**
- * The exact surface `preload/index.ts` exposes as `window.reqraft`: named
+ * The exact surface `preload/index.ts` exposes as `window.requigami`: named
  * functions only, one per channel. `ipcRenderer` and any generic `invoke`
  * never cross the context bridge (DESKTOP.md §2.3).
  */
@@ -1309,7 +1353,7 @@ export interface DesktopAgentStatus {
   /** Where it was found, `~` for the home directory; null when not installed. */
   path: string | null;
   enabled: boolean;
-  /** False when the agent has no external editor Reqraft could stand in for. */
+  /** False when the agent has no external editor Requigami could stand in for. */
   supported: boolean;
   /** Why it is not turned on or off from the app, worded for the user; null when it is. */
   reason: string | null;
@@ -1330,7 +1374,7 @@ export interface DesktopAgentsState {
         updateCommand: string | null;
       }
     | { installed: false; installCommand: string };
-  /** Null when the shell is not one Reqraft can write for. */
+  /** Null when the shell is not one Requigami can write for. */
   shell: { name: string; file: string } | null;
   /** What "Copy for your agent" puts on the clipboard. */
   agentPrompt: string;
@@ -1339,7 +1383,22 @@ export interface DesktopAgentsState {
   alsoSupported: string[];
 }
 
-export interface ReqraftBridge {
+/** `usage:read`: this month's requests, or those of the month asked for. */
+export const UsageReadRequestSchema = z
+  .object({ month: z.string().regex(USAGE_MONTH).optional() })
+  .strict();
+
+export interface DesktopUsage {
+  /** `2027-01` */
+  month: string;
+  /** The months with something to show, the current one and this one. Oldest first. */
+  months: string[];
+  summary: UsageSummary;
+  /** The day the prices were read: every cost is an estimate made with them. */
+  pricesUpdatedAt: string;
+}
+
+export interface RequigamiBridge {
   /** Platform resolved by the trusted preload, used for shortcut presentation. */
   platform: DesktopPlatform;
   startReprompt(request: RepromptStartRequest): Promise<RepromptStartResponse>;
@@ -1388,12 +1447,12 @@ export interface ReqraftBridge {
   announcements(): Promise<AnnouncementId[]>;
   dismissAnnouncement(id: AnnouncementId): Promise<void>;
   /**
-   * Ouvre la fenêtre Reqraft, ou la ramène devant. Le brouillon est celui du
+   * Ouvre la fenêtre Requigami, ou la ramène devant. Le brouillon est celui du
    * panneau : une fenêtre qui s'ouvre le reprend, une fenêtre déjà ouverte
    * garde le sien.
    */
   openAppWindow(draft?: AppWindowDraft): Promise<WindowOpenAppResponse>;
-  /** Ce que la fenêtre Reqraft reprend en s'ouvrant, une seule fois. */
+  /** Ce que la fenêtre Requigami reprend en s'ouvrant, une seule fois. */
   appWindowPending(): Promise<AppWindowPendingResponse>;
   /** Answers an offer of the panel, and returns what the window takes over by accepting. */
   answerAppWindowOffer(accept: boolean): Promise<AppWindowPendingResponse>;
@@ -1419,12 +1478,16 @@ export interface ReqraftBridge {
   deleteProvider(id: string): Promise<ProviderMutationResponse>;
   testProvider(request: ProviderTestRequest): Promise<ProviderTestResponse>;
   listModels(request: ModelsListRequest): Promise<ModelsListResponse>;
+  /** What the requests of a month used and cost; of the current one by default. */
+  readUsage(month?: string): Promise<DesktopUsage>;
+  /** Erases the requests of every month. */
+  clearUsage(): Promise<void>;
   completeOnboarding(request: OnboardingCompleteRequest): Promise<OnboardingCompleteResponse>;
   onRunDelta(listener: (payload: RunDeltaPayload) => void): Unsubscribe;
   onRunDone(listener: (payload: RunDonePayload) => void): Unsubscribe;
   onRunError(listener: (payload: RunErrorPayload) => void): Unsubscribe;
   onRunCancelled(listener: (payload: RunCancelledPayload) => void): Unsubscribe;
-  /** The panel offers its text to the Reqraft window, already there. */
+  /** The panel offers its text to the Requigami window, already there. */
   onAppWindowOffered(listener: () => void): Unsubscribe;
   /** The profiles changed, whatever changed them: the new catalogue. */
   onProfilesChanged(listener: (payload: ProfileCatalogResponse) => void): Unsubscribe;

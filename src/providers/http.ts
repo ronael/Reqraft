@@ -13,8 +13,14 @@ const NO_SILENCE_LIMIT = { timeout: false };
  *
  * A cancellation keeps its own error. So does the time limit of a generation:
  * the engine looks at its signal, not at what was thrown.
+ *
+ * `hasAnswered` is for the reads of an answer: lost there, it may be billed.
  */
-export async function overNetwork<T>(providerName: string, step: () => Promise<T>): Promise<T> {
+export async function overNetwork<T>(
+  providerName: string,
+  step: () => Promise<T>,
+  hasAnswered = false,
+): Promise<T> {
   try {
     return await step();
   } catch (error) {
@@ -22,7 +28,7 @@ export async function overNetwork<T>(providerName: string, step: () => Promise<T
       throw error;
     }
 
-    throw networkError(providerName, error);
+    throw networkError(providerName, error, hasAnswered);
   }
 }
 
@@ -34,9 +40,14 @@ export function providerFetch(
   return overNetwork(providerName, () => fetch(url, { ...init, ...NO_SILENCE_LIMIT }));
 }
 
-/** The whole body of an answer. */
+/** The whole body of an answer, or of a refusal. */
 export function readBody(providerName: string, response: Response): Promise<string> {
-  return overNetwork(providerName, () => response.text());
+  return overNetwork(providerName, () => response.text(), response.ok);
+}
+
+/** A count of tokens, or nothing: a gateway can answer `null` for one it does not keep. */
+export function tokenCount(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 
 /** The JSON object a provider answers with, as a whole body or as one event of a stream. */

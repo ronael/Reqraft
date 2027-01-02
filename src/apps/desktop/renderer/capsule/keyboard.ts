@@ -60,6 +60,10 @@ function normaliser(key: string): string {
   return key.length === 1 ? key.toLowerCase() : key;
 }
 
+function levelStep(stroke: CapsuleKeyStroke): CapsuleIntent {
+  return stroke.shiftKey === true ? "level-previous" : "level-next";
+}
+
 function resoudreCommande(
   key: string,
   stroke: CapsuleKeyStroke,
@@ -75,7 +79,7 @@ function resoudreCommande(
   }
   if (key === "Enter") return "accept";
   if (key === "Alt") return "hold-comparison";
-  if (key === "Tab") return stroke.shiftKey === true ? "level-previous" : "level-next";
+  if (key === "Tab") return levelStep(stroke);
   return null;
 }
 
@@ -125,6 +129,9 @@ function commandeDeLaFrappe(
   if (context.state === "error" && key === "Enter" && context.canOpenSettings === true) {
     return "open-settings";
   }
+  // Le profil se choisit dans la liste, qui a le curseur ; ⇥ y règle le niveau,
+  // comme devant un résultat.
+  if (context.state === "choosing" && key === "Tab") return levelStep(stroke);
   if (context.editing || !commandable(context.state)) return null;
   return resoudreCommande(key, stroke, platform);
 }
@@ -187,7 +194,7 @@ export function preventsBrowserDefault(
     const key = normaliser(stroke.key);
     // Le champ garde ses commandes de texte (⌘C notamment), mais ni le
     // rechargement de la fenêtre ni le signet du navigateur ne doivent prendre
-    // le relais quand les commandes Reqraft sont suspendues pendant l'édition.
+    // le relais quand les commandes Requigami sont suspendues pendant l'édition.
     if (key === "r" || key === "d") return true;
   }
   const intent = commandeDeLaFrappe(stroke, context, platform);

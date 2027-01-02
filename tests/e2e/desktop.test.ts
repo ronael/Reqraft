@@ -32,7 +32,7 @@ import {
 const isCodexSeatbelt = process.env.CODEX_SANDBOX === "seatbelt";
 const hasLinuxDisplay =
   process.env.DISPLAY !== undefined || process.env.WAYLAND_DISPLAY !== undefined;
-const forceElectron = process.env.REQRAFT_DESKTOP_E2E_FORCE === "1";
+const forceElectron = process.env.REQUIGAMI_DESKTOP_E2E_FORCE === "1";
 function canRunElectronSuite(): boolean {
   if (!forceElectron && process.env.npm_lifecycle_event !== "test:desktop:e2e") return false;
   if (isCodexSeatbelt && !forceElectron) return false;
@@ -82,20 +82,20 @@ async function attemptedShortcuts(): Promise<string[]> {
 }
 
 /**
- * La page des Réglages dans une fenêtre de 900 × 640.
+ * La page des Réglages dans une fenêtre de 900 × 680.
  *
  * macOS lui donne toute la fenêtre. Ailleurs, la barre de titre et les bords en
  * prennent une part, et c'est dans ce qui reste que les réglages doivent tenir.
  */
 function expectSettingsPage(page: { width: number; height: number }): void {
   if (process.platform === "darwin") {
-    expect(page).toEqual({ width: 900, height: 640 });
+    expect(page).toEqual({ width: 900, height: 680 });
     return;
   }
   expect(page.width).toBeGreaterThan(860);
   expect(page.width).toBeLessThanOrEqual(900);
-  expect(page.height).toBeGreaterThan(560);
-  expect(page.height).toBeLessThanOrEqual(640);
+  expect(page.height).toBeGreaterThan(600);
+  expect(page.height).toBeLessThanOrEqual(680);
 }
 
 async function runDesktopProbe(
@@ -114,7 +114,7 @@ async function runDesktopProbe(
 
   const child = spawnDesktop(home, path.join(home, "electron"), {
     ...extraEnv,
-    REQRAFT_DESKTOP_E2E_PROBE: "1",
+    REQUIGAMI_DESKTOP_E2E_PROBE: "1",
   });
   const payload = await waitForReadiness(child);
   await waitForExit(child);
@@ -128,7 +128,7 @@ describeElectron("desktop Electron smoke", () => {
       const payload = await runDesktopProbe();
 
       expect(payload.ready).toBe(true);
-      expect(payload.appName).toBe("Reqraft");
+      expect(payload.appName).toBe("Requigami");
       expect(payload.windowCount).toBeGreaterThanOrEqual(2);
       expect(payload.windows).toEqual(
         expect.arrayContaining([
@@ -140,7 +140,7 @@ describeElectron("desktop Electron smoke", () => {
         payload.shortcuts.registered
           .map((shortcut) => shortcut.intent)
           .sort((a, b) => a.localeCompare(b)),
-      ).toEqual(["capture", "input", "popover", "replace"]);
+      ).toEqual(["capture", "choose", "input", "popover", "replace"]);
       expect(payload.shortcuts.conflicts).toEqual([]);
       expect(payload.permissions.message.length).toBeGreaterThan(0);
     },
@@ -150,7 +150,10 @@ describeElectron("desktop Electron smoke", () => {
   it(
     "keeps the capsule and the popover on screen when they lose the focus",
     async () => {
-      const payload = await runDesktopProbe({ REQRAFT_DESKTOP_E2E_SCENARIO: "blur" }, MOCK_CONFIG);
+      const payload = await runDesktopProbe(
+        { REQUIGAMI_DESKTOP_E2E_SCENARIO: "blur" },
+        MOCK_CONFIG,
+      );
 
       expect(payload.scenario?.error).toBeUndefined();
       expect(payload.scenario?.capsuleVisible).toBe(true);
@@ -163,7 +166,7 @@ describeElectron("desktop Electron smoke", () => {
     "hides them on focus loss when the preference asks for it",
     async () => {
       const payload = await runDesktopProbe(
-        { REQRAFT_DESKTOP_E2E_SCENARIO: "blur" },
+        { REQUIGAMI_DESKTOP_E2E_SCENARIO: "blur" },
         { ...MOCK_CONFIG, desktopKeepOpenOnBlur: false },
       );
 
@@ -177,7 +180,7 @@ describeElectron("desktop Electron smoke", () => {
   it(
     "toggles the popover through its global shortcut handler",
     async () => {
-      const payload = await runDesktopProbe({ REQRAFT_DESKTOP_E2E_SCENARIO: "popover" });
+      const payload = await runDesktopProbe({ REQUIGAMI_DESKTOP_E2E_SCENARIO: "popover" });
 
       expect(payload.scenario?.error).toBeUndefined();
       expect(payload.scenario?.popoverVisible).toBe(true);
@@ -189,7 +192,7 @@ describeElectron("desktop Electron smoke", () => {
   it(
     "suspends and resumes every registered global shortcut",
     async () => {
-      const payload = await runDesktopProbe({ REQRAFT_DESKTOP_E2E_SCENARIO: "suspension" });
+      const payload = await runDesktopProbe({ REQUIGAMI_DESKTOP_E2E_SCENARIO: "suspension" });
 
       expect(payload.scenario?.error).toBeUndefined();
       expect(payload.scenario?.shortcutsSuspended).toBe(true);
@@ -207,7 +210,7 @@ describeElectron("desktop Electron smoke", () => {
       // configuration s'ouvre au démarrage et, si elle se montre après la
       // capsule, lui prend le focus.
       const payload = await runDesktopProbe(
-        { REQRAFT_DESKTOP_E2E_SCENARIO: "capsule" },
+        { REQUIGAMI_DESKTOP_E2E_SCENARIO: "capsule" },
         MOCK_CONFIG,
       );
 
@@ -224,7 +227,7 @@ describeElectron("desktop Electron smoke", () => {
     "runs a full reprompt through the real main-process service",
     async () => {
       const payload = await runDesktopProbe(
-        { REQRAFT_DESKTOP_E2E_SCENARIO: "run" },
+        { REQUIGAMI_DESKTOP_E2E_SCENARIO: "run" },
         {
           defaultProvider: "mock",
           defaultModel: "mock-model",
@@ -246,7 +249,7 @@ describeElectron("desktop Electron smoke", () => {
     "keeps a key encrypted by Windows, gives it back, and erases it",
     async () => {
       const payload = await runDesktopProbe({
-        REQRAFT_DESKTOP_E2E_SCENARIO: "windows-credentials",
+        REQUIGAMI_DESKTOP_E2E_SCENARIO: "windows-credentials",
       });
 
       expect(payload.scenario).toEqual({
@@ -294,8 +297,8 @@ describeElectron("desktop Electron smoke", () => {
     const home = await createIsolatedHome();
     const userDataDir = path.join(home, "electron");
     const first = spawnDesktop(home, userDataDir, {
-      REQRAFT_DESKTOP_E2E_PROBE: "1",
-      REQRAFT_DESKTOP_E2E_HOLD: "1",
+      REQUIGAMI_DESKTOP_E2E_PROBE: "1",
+      REQUIGAMI_DESKTOP_E2E_HOLD: "1",
     });
     try {
       // La disponibilité prouve que la première a pris le verrou et terminé son
@@ -303,13 +306,13 @@ describeElectron("desktop Electron smoke", () => {
       await waitForReadiness(first);
       expect(first.exitCode, "la première instance ne doit pas avoir quitté").toBeNull();
 
-      const second = spawnDesktop(home, userDataDir, { REQRAFT_DESKTOP_E2E_PROBE: "1" });
+      const second = spawnDesktop(home, userDataDir, { REQUIGAMI_DESKTOP_E2E_PROBE: "1" });
       const outcome = await waitForExit(second);
 
       expect(outcome.code).toBe(0);
       // Elle quitte avant `bootstrap` : aucune ligne de disponibilité, donc
       // aucune fenêtre ni raccourci enregistré.
-      expect(outcome.stdout).not.toContain("REQRAFT_DESKTOP_E2E_READY");
+      expect(outcome.stdout).not.toContain("REQUIGAMI_DESKTOP_E2E_READY");
     } finally {
       await terminate(first);
     }
@@ -318,7 +321,7 @@ describeElectron("desktop Electron smoke", () => {
   it(
     "surfaces rejected global shortcuts without crashing startup",
     async () => {
-      const payload = await runDesktopProbe({ REQRAFT_DESKTOP_E2E_REJECT_SHORTCUTS: "1" });
+      const payload = await runDesktopProbe({ REQUIGAMI_DESKTOP_E2E_REJECT_SHORTCUTS: "1" });
 
       expect(payload.ready).toBe(true);
       expect(payload.shortcuts.registered).toEqual([]);
@@ -332,12 +335,12 @@ describeElectron("desktop Electron smoke", () => {
 
 describeElectron("settings diagnostic — vraie fenêtre", () => {
   it(
-    "garde les corrections et la relance visibles à 900 × 640",
+    "garde les corrections et la relance visibles à 900 × 680",
     async () => {
       const payload = await runDesktopProbe(
         {
-          REQRAFT_DESKTOP_E2E_SCENARIO: "settings-diagnostic",
-          REQRAFT_DESKTOP_E2E_SHOTS: process.env.REQRAFT_DESKTOP_E2E_SHOTS ?? "",
+          REQUIGAMI_DESKTOP_E2E_SCENARIO: "settings-diagnostic",
+          REQUIGAMI_DESKTOP_E2E_SHOTS: process.env.REQUIGAMI_DESKTOP_E2E_SHOTS ?? "",
         },
         // Les autorisations qui manquent souvent sur macOS n'existent pas ailleurs.
         MISSING_KEY_CONFIG,
@@ -360,12 +363,12 @@ describeElectron("settings diagnostic — vraie fenêtre", () => {
 
 describeElectron("settings preferences — vraie fenêtre", () => {
   it(
-    "garde les réglages de génération alignés à 900 × 640",
+    "garde les réglages de génération alignés à 900 × 680",
     async () => {
       const payload = await runDesktopProbe(
         {
-          REQRAFT_DESKTOP_E2E_SCENARIO: "settings-preferences",
-          REQRAFT_DESKTOP_E2E_SHOTS: process.env.REQRAFT_DESKTOP_E2E_SHOTS ?? "",
+          REQUIGAMI_DESKTOP_E2E_SCENARIO: "settings-preferences",
+          REQUIGAMI_DESKTOP_E2E_SHOTS: process.env.REQUIGAMI_DESKTOP_E2E_SHOTS ?? "",
         },
         MOCK_CONFIG,
       );
@@ -405,14 +408,15 @@ describeElectron("capsule — géométrie et clavier dans la vraie fenêtre", ()
   let campagne: Promise<{ ui: CapsuleUiReport; menuAccelerators: string[] }> | null = null;
 
   function releve(): Promise<{ ui: CapsuleUiReport; menuAccelerators: string[] }> {
-    campagne ??= runDesktopProbe({ REQRAFT_DESKTOP_E2E_SCENARIO: "capsule-ui" }, MOCK_CONFIG).then(
-      (payload) => {
-        expect(payload.scenario?.error).toBeUndefined();
-        const ui = payload.scenario?.ui;
-        if (ui === undefined) throw new Error("le scénario n'a rendu aucune mesure");
-        return { ui, menuAccelerators: payload.scenario?.menuAccelerators ?? [] };
-      },
-    );
+    campagne ??= runDesktopProbe(
+      { REQUIGAMI_DESKTOP_E2E_SCENARIO: "capsule-ui" },
+      MOCK_CONFIG,
+    ).then((payload) => {
+      expect(payload.scenario?.error).toBeUndefined();
+      const ui = payload.scenario?.ui;
+      if (ui === undefined) throw new Error("le scénario n'a rendu aucune mesure");
+      return { ui, menuAccelerators: payload.scenario?.menuAccelerators ?? [] };
+    });
     return campagne;
   }
 
@@ -424,7 +428,7 @@ describeElectron("capsule — géométrie et clavier dans la vraie fenêtre", ()
     "corrects only from comparison through the real IPC and engine",
     async () => {
       const payload = await runDesktopProbe(
-        { REQRAFT_DESKTOP_E2E_SCENARIO: "capsule-correction" },
+        { REQUIGAMI_DESKTOP_E2E_SCENARIO: "capsule-correction" },
         MOCK_CONFIG,
       );
       expect(payload.scenario?.error).toBeUndefined();
@@ -606,7 +610,7 @@ describeElectron("capsule — géométrie et clavier dans la vraie fenêtre", ()
     "resserre aussi l'écran d'erreur, plutôt que de l'étaler sur la hauteur de travail",
     async () => {
       const payload = await runDesktopProbe(
-        { REQRAFT_DESKTOP_E2E_SCENARIO: "capsule-error" },
+        { REQUIGAMI_DESKTOP_E2E_SCENARIO: "capsule-error" },
         MISSING_KEY_CONFIG,
       );
 
@@ -649,8 +653,8 @@ describeElectron("popover — géométrie et clavier dans la vraie fenêtre", ()
   function releve(): Promise<PopoverUiReport> {
     campagne ??= runDesktopProbe(
       {
-        REQRAFT_DESKTOP_E2E_SCENARIO: "popover-ui",
-        REQRAFT_DESKTOP_E2E_SHOTS: process.env.REQRAFT_DESKTOP_E2E_SHOTS ?? "",
+        REQUIGAMI_DESKTOP_E2E_SCENARIO: "popover-ui",
+        REQUIGAMI_DESKTOP_E2E_SHOTS: process.env.REQUIGAMI_DESKTOP_E2E_SHOTS ?? "",
       },
       MOCK_CONFIG,
     ).then((payload) => {
@@ -795,7 +799,7 @@ describeElectron("popover — géométrie et clavier dans la vraie fenêtre", ()
     "garde le pied visible quand le fournisseur refuse",
     async () => {
       const payload = await runDesktopProbe(
-        { REQRAFT_DESKTOP_E2E_SCENARIO: "popover-error" },
+        { REQUIGAMI_DESKTOP_E2E_SCENARIO: "popover-error" },
         MISSING_KEY_CONFIG,
       );
 
@@ -829,8 +833,8 @@ describeElectron("bandeau du remplacement — dans la vraie fenêtre", () => {
     async () => {
       const payload = await runDesktopProbe(
         {
-          REQRAFT_DESKTOP_E2E_SCENARIO: "replace-notice",
-          REQRAFT_DESKTOP_E2E_SHOTS: process.env.REQRAFT_DESKTOP_E2E_SHOTS ?? "",
+          REQUIGAMI_DESKTOP_E2E_SCENARIO: "replace-notice",
+          REQUIGAMI_DESKTOP_E2E_SHOTS: process.env.REQUIGAMI_DESKTOP_E2E_SHOTS ?? "",
         },
         { ...MOCK_CONFIG, uiLocale: "fr" },
       );
@@ -876,21 +880,21 @@ describeElectron("bandeau du remplacement — dans la vraie fenêtre", () => {
 });
 
 /**
- * La fenêtre Reqraft, mesurée dans la vraie fenêtre.
+ * La fenêtre Requigami, mesurée dans la vraie fenêtre.
  *
  * Le panneau y confie son texte et son résultat ; elle se redimensionne,
  * retrouve sa taille après fermeture, pose ses deux volets côte à côte ou l'un
  * sous l'autre selon la place, et sous macOS paraît dans le Dock le temps
  * qu'elle est ouverte. Une seule campagne pour tous les cas, comme le popover.
  */
-describeElectron("fenêtre Reqraft — du panneau à une fenêtre ordinaire", () => {
+describeElectron("fenêtre Requigami — du panneau à une fenêtre ordinaire", () => {
   let campagne: Promise<AppWindowUiReport> | null = null;
 
   function releve(): Promise<AppWindowUiReport> {
     campagne ??= runDesktopProbe(
       {
-        REQRAFT_DESKTOP_E2E_SCENARIO: "app-window-ui",
-        REQRAFT_DESKTOP_E2E_SHOTS: process.env.REQRAFT_DESKTOP_E2E_SHOTS ?? "",
+        REQUIGAMI_DESKTOP_E2E_SCENARIO: "app-window-ui",
+        REQUIGAMI_DESKTOP_E2E_SHOTS: process.env.REQUIGAMI_DESKTOP_E2E_SHOTS ?? "",
       },
       MOCK_CONFIG,
     ).then((payload) => {

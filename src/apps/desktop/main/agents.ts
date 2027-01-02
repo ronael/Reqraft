@@ -21,7 +21,7 @@ import {
 } from "@/apps/desktop/shared/ipc-contract.js";
 import type { Config } from "@/config/schema.js";
 import { IPC_CHANNELS } from "@/apps/desktop/shared/ipc-channels.js";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import { createDesktopTranslator, type DesktopMessageKey } from "@/i18n/desktop/index.js";
 import type { UiLocale } from "@/i18n/locale.js";
 import { createTranslator } from "@/i18n/translate.js";
@@ -47,7 +47,12 @@ import type { IpcMainLike } from "./ipc.js";
 
 const run = promisify(execFile);
 
-export const CLI_INSTALL_COMMAND = "npm install -g @reqraft/cli";
+const INSTALL_COMMAND = "npm install -g requigami";
+/**
+ * For an `rp` from before `rp edit`: it is Reqraft's, Requigami's former name,
+ * and npm refuses to install a second package that provides the same command.
+ */
+const REPLACE_COMMAND = `npm uninstall -g @reqraft/cli; ${INSTALL_COMMAND}`;
 
 /** What a terminal knows, and an application opened from the Finder does not. */
 export interface TerminalVariables {
@@ -104,12 +109,12 @@ export function createDesktopAgents(deps: DesktopAgentsDependencies): DesktopAge
     return {
       cli:
         rp === null
-          ? { installed: false, installCommand: CLI_INSTALL_COMMAND }
+          ? { installed: false, installCommand: INSTALL_COMMAND }
           : {
               installed: true,
               path: displayPath(rp, deps.home),
               version,
-              updateCommand: lacksEdit(version) ? CLI_INSTALL_COMMAND : null,
+              updateCommand: lacksEdit(version) ? REPLACE_COMMAND : null,
             },
       shell:
         status.shell === null
@@ -154,14 +159,14 @@ export function createDesktopAgents(deps: DesktopAgentsDependencies): DesktopAge
     async copy(request) {
       const text = textToCopy(request, await this.state());
       if (text === null) {
-        throw new ReqraftError("agents.unknown", EXIT_CODES.INVALID_INPUT, {
+        throw new RequigamiError("agents.unknown", EXIT_CODES.INVALID_INPUT, {
           params: { agent: request.what === "line" ? request.id : request.what },
         });
       }
       if (!(await writeClipboard(deps.clipboard, text))) {
-        throw new ReqraftError("clipboard.write_failed", EXIT_CODES.GENERAL_ERROR);
+        throw new RequigamiError("clipboard.write_failed", EXIT_CODES.GENERAL_ERROR);
       }
-      // Reqraft put it there: the next capture must not take it for a selection.
+      // Requigami put it there: the next capture must not take it for a selection.
       deps.captureService.rememberCopy(text);
     },
   };
@@ -200,12 +205,14 @@ function whyNot(
 }
 
 function textToCopy(request: AgentCopyRequest, state: DesktopAgentsState): string | null {
-  if (request.what === "install") return CLI_INSTALL_COMMAND;
+  if (request.what === "install") {
+    return (state.cli.installed ? state.cli.updateCommand : null) ?? INSTALL_COMMAND;
+  }
   if (request.what === "prompt") return state.agentPrompt;
   return state.agents.find((agent) => agent.id === request.id)?.line ?? null;
 }
 
-const MARKER = "__REQRAFT__";
+const MARKER = "__REQUIGAMI__";
 const ASKED = ["PATH", "ZDOTDIR", "XDG_CONFIG_HOME"] as const;
 
 /**

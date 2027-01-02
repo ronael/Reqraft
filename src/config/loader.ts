@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { ConfigSchema, refusedConfigKeys, type Config } from "./schema.js";
 import { getConfigPath } from "./paths.js";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 import { writeAtomicFile } from "@/utils/atomic-write.js";
 import { parseJsonFile } from "@/utils/json-file.js";
@@ -32,7 +32,7 @@ export async function loadUserConfig(replacements: Partial<Config> = {}): Promis
     const isObject = typeof parsed === "object" && parsed !== null && !Array.isArray(parsed);
     return ConfigSchema.parse(isObject ? { ...parsed, ...replacements } : parsed);
   } catch (error) {
-    throw new ReqraftError("config.invalid", EXIT_CODES.INVALID_CONFIGURATION, {
+    throw new RequigamiError("config.invalid", EXIT_CODES.INVALID_CONFIGURATION, {
       params: { path: configPath, keys: refusedConfigKeys(error) },
       cause: error,
     });

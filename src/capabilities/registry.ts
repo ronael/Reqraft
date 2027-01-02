@@ -150,4 +150,13 @@ export const CAPABILITIES: Capability[] = [
     description: "Annuler la génération en cours.",
     surfaces: ["tui", "desktop"],
   },
+  {
+    // Ni « cli » ni « tui » : `rp` écrit dans le même journal (src/usage/), et
+    // dit déjà le coût d'une reformulation avec --stats. Le suivi par mois se
+    // lit dans les Réglages de l'application.
+    id: "track-costs",
+    label: "Suivre les coûts",
+    description: "Voir, mois par mois, les requêtes envoyées et ce qu'elles ont coûté.",
+    surfaces: ["desktop"],
+  },
 ];

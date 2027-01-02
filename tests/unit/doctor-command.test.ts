@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { runDoctor } from "@/apps/cli/commands/doctor.js";
 import { DEFAULT_CONFIG } from "@/config/loader.js";
 import type { Config } from "@/config/schema.js";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import type { ProviderAdapter, ProviderRequest, ProviderResponse } from "@/core/types.js";
 import { createTranslator } from "@/i18n/translate.js";
 import type { BuiltinProvider } from "@/providers/catalog.js";
@@ -52,14 +52,14 @@ describe("doctor command", () => {
       output,
       env: { OPENAI_API_KEY: "redacted" },
       loadConfig: () => Promise.resolve({ ...DEFAULT_CONFIG, defaultProvider: "openai" }),
-      configPath: () => "/home/reqraft/.config/reqraft/config.json",
+      configPath: () => "/home/requigami/.config/requigami/config.json",
       hydrateCredentials: () => Promise.resolve(),
       createProvider: (id) => createHealthyProvider(id),
     });
 
     const report = logs.join("\n");
-    expect(report).toContain("reqraft doctor");
-    expect(report).toContain("/home/reqraft/.config/reqraft/config.json");
+    expect(report).toContain("requigami doctor");
+    expect(report).toContain("/home/requigami/.config/requigami/config.json");
     expect(report).toContain("Provider");
     expect(report).toContain("openai");
     expect(report).toContain("OpenAI     : configuré");
@@ -69,7 +69,7 @@ describe("doctor command", () => {
 
   it.each([
     { defaultProvider: "openai", defaultModel: "claude-haiku-4-5", warns: true },
-    { defaultProvider: "openai", defaultModel: "gpt-5-mini", warns: false },
+    { defaultProvider: "openai", defaultModel: "gpt-6-luna", warns: false },
     // A dated or unknown identifier may well be the provider's own.
     { defaultProvider: "openai", defaultModel: "gpt-7-preview", warns: false },
     // A gateway serves the models of several providers.
@@ -100,7 +100,7 @@ describe("doctor command", () => {
 describe("rp doctor, when no request can succeed", () => {
   /** The real providers, with no key but those given, and no keychain. */
   async function diagnose(
-    config: Partial<Config> | ReqraftError,
+    config: Partial<Config> | RequigamiError,
     dependencies: DoctorDependencies = {},
   ): Promise<{ code: number; report: string; errors: string[] }> {
     const { output, logs, errors } = captureOutput();
@@ -108,9 +108,9 @@ describe("rp doctor, when no request can succeed", () => {
       {
         output,
         env: {},
-        configPath: () => "/home/reqraft/config.json",
+        configPath: () => "/home/requigami/config.json",
         loadConfig: () =>
-          config instanceof ReqraftError
+          config instanceof RequigamiError
             ? Promise.reject(config)
             : Promise.resolve({ ...DEFAULT_CONFIG, ...config }),
         hydrateCredentials: () => Promise.resolve(),
@@ -211,8 +211,8 @@ describe("rp doctor, when no request can succeed", () => {
   });
 
   it("shows the keys when the configuration file is refused", async () => {
-    const refused = new ReqraftError("config.invalid", EXIT_CODES.INVALID_CONFIGURATION, {
-      params: { path: "/home/reqraft/config.json", keys: ["defaultProvider"] },
+    const refused = new RequigamiError("config.invalid", EXIT_CODES.INVALID_CONFIGURATION, {
+      params: { path: "/home/requigami/config.json", keys: ["defaultProvider"] },
     });
 
     const { code, report, errors } = await diagnose(refused, {
@@ -220,10 +220,10 @@ describe("rp doctor, when no request can succeed", () => {
     });
 
     expect(errors).toEqual([
-      "Error: This version of Reqraft cannot read defaultProvider in the configuration file: /home/reqraft/config.json.",
+      "Error: This version of Requigami cannot read defaultProvider in the configuration file: /home/requigami/config.json.",
     ]);
     expect(code).toBe(EXIT_CODES.INVALID_CONFIGURATION);
-    expect(report).toContain("/home/reqraft/config.json");
+    expect(report).toContain("/home/requigami/config.json");
     expect(report).toContain("OpenAI     : configured");
     expect(report).toContain("OpenAI               : OK");
     // Its address may be in the file that cannot be read.
@@ -236,7 +236,7 @@ describe("rp doctor, when no request can succeed", () => {
       {
         hydrateCredentials: () =>
           Promise.reject(
-            new ReqraftError("credential.placeholder", EXIT_CODES.INVALID_CONFIGURATION, {
+            new RequigamiError("credential.placeholder", EXIT_CODES.INVALID_CONFIGURATION, {
               params: { envName: "ANTHROPIC_API_KEY" },
             }),
           ),

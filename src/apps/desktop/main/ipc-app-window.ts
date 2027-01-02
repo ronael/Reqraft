@@ -11,10 +11,10 @@ import type { IpcMainLike } from "./ipc.js";
 import type { RunEventSender } from "./reprompt-service.js";
 import type { AppWindowController } from "./windows/app-window.js";
 
-/** Ce que les canaux de la fenêtre Reqraft demandent au processus principal. */
+/** Ce que les canaux de la fenêtre Requigami demandent au processus principal. */
 export interface AppWindowIpcDependencies {
   /**
-   * Opens the Reqraft window, or brings it back. `draft` is the panel's, and
+   * Opens the Requigami window, or brings it back. `draft` is the panel's, and
    * `from` the window that sent it: its last result goes along with it.
    */
   openAppWindow?: (
@@ -22,7 +22,7 @@ export interface AppWindowIpcDependencies {
     from: RunEventSender,
   ) => WindowOpenAppResponse | Promise<WindowOpenAppResponse>;
   /**
-   * What the Reqraft window takes over as it opens, answered to that window
+   * What the Requigami window takes over as it opens, answered to that window
    * only: the preload is the same for every surface, and the panel's text must
    * not reach another one.
    */
@@ -32,7 +32,7 @@ export interface AppWindowIpcDependencies {
 }
 
 /**
- * La fenêtre Reqraft : l'ouvrir, et lui donner ce que le panneau lui confie.
+ * La fenêtre Requigami : l'ouvrir, et lui donner ce que le panneau lui confie.
  *
  * Sans fenêtre câblée (les tests du contrat), rien n'est déplacé et rien n'est
  * en attente : le panneau garde alors son texte, ce qui est la réponse sûre.
@@ -60,7 +60,7 @@ export function registerAppWindowHandlers(
 /**
  * The handlers' dependencies, read from the window's controller.
  *
- * A draft comes with the window that sent it, whose run the Reqraft window
+ * A draft comes with the window that sent it, whose run the Requigami window
  * takes over; a request without one opens the window as it is.
  */
 export function appWindowIpc(

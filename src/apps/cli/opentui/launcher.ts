@@ -3,7 +3,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import type { RepromptCliOptions } from "@/apps/cli/commands/reprompt.js";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import type { UiLocale } from "@/i18n/locale.js";
 import { accountHome } from "@/shell/detector.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
@@ -25,16 +25,16 @@ export function runOpenTuiAppLauncher(
 ): number {
   const entry = resolveStandaloneEntry();
   if (!entry) {
-    throw new ReqraftError("interactive.entry_missing", EXIT_CODES.GENERAL_ERROR);
+    throw new RequigamiError("interactive.entry_missing", EXIT_CODES.GENERAL_ERROR);
   }
   const bun = resolveBunBinary();
   if (!bun) {
-    throw new ReqraftError("interactive.bun_missing", EXIT_CODES.GENERAL_ERROR);
+    throw new RequigamiError("interactive.bun_missing", EXIT_CODES.GENERAL_ERROR);
   }
 
   const handedOver = [JSON.stringify(options), ...(draftFile === undefined ? [] : [draftFile])];
   const result = spawnSync(bun, [entry, ...handedOver], {
-    env: uiLocale ? { ...process.env, REQRAFT_UI_LOCALE: uiLocale } : process.env,
+    env: uiLocale ? { ...process.env, REQUIGAMI_UI_LOCALE: uiLocale } : process.env,
     stdio: "inherit",
   });
 

@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import process from "node:process";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import { EXIT_CODES } from "./exit-codes.js";
 
 /** The encoding a file announces with its first two bytes, UTF-8 otherwise. */
@@ -42,7 +42,7 @@ export async function readStdin(): Promise<string> {
 
   const text = decodeText(bytes);
   if (text === undefined) {
-    throw new ReqraftError("input.not_text", EXIT_CODES.INVALID_INPUT);
+    throw new RequigamiError("input.not_text", EXIT_CODES.INVALID_INPUT);
   }
   return text.trim();
 }
@@ -52,7 +52,7 @@ export async function readFileContent(path: string): Promise<string> {
   try {
     bytes = await readFile(path);
   } catch (error) {
-    throw new ReqraftError("input.file_unreadable", EXIT_CODES.INVALID_INPUT, {
+    throw new RequigamiError("input.file_unreadable", EXIT_CODES.INVALID_INPUT, {
       params: { path },
       cause: error,
     });
@@ -60,7 +60,7 @@ export async function readFileContent(path: string): Promise<string> {
 
   const text = decodeText(bytes);
   if (text === undefined) {
-    throw new ReqraftError("input.not_text", EXIT_CODES.INVALID_INPUT, { params: { path } });
+    throw new RequigamiError("input.not_text", EXIT_CODES.INVALID_INPUT, { params: { path } });
   }
   return text.trim();
 }

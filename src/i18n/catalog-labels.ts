@@ -14,10 +14,8 @@ const PROFILE_DESCRIPTION_KEYS = {
 } as const;
 
 const MODEL_DESCRIPTION_KEYS = {
-  "gpt-4.1-mini": "model.gpt-4.1-mini.description",
-  "gpt-5-mini": "model.gpt-5-mini.description",
-  "gpt-5-nano": "model.gpt-5-nano.description",
-  "gpt-5.1": "model.gpt-5.1.description",
+  "gpt-6.2-sol": "model.gpt-6.2-sol.description",
+  "gpt-6-luna": "model.gpt-6-luna.description",
   "claude-haiku-4-5": "model.claude-haiku-4-5.description",
   "claude-sonnet-5": "model.claude-sonnet-5.description",
   "deepseek-v4-flash": "model.deepseek-v4-flash.description",

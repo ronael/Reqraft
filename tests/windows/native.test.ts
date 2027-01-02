@@ -19,7 +19,7 @@ import { DebuggedPage, debuggingAddress } from "./devtools.js";
 import { REPORT, RESULT, rewritten, SOON, windowsLines, WindowsSession } from "./session.js";
 
 /**
- * Reqraft used on Windows as a person uses it: real keys, real windows, the
+ * Requigami used on Windows as a person uses it: real keys, real windows, the
  * real clipboard.
  *
  * It takes the keyboard, the mouse and the clipboard of the computer for a few
@@ -55,6 +55,7 @@ const WEB_PAGES = [
 ];
 
 const FREE_INPUT = `document.querySelector("textarea.capsule-input")?.value`;
+const CHOSEN_LEVEL = `document.querySelector(".level-option[aria-pressed=true]")?.textContent`;
 
 const run = promisify(execFile);
 
@@ -121,13 +122,51 @@ describeWindows("a selection, rewritten and put back", () => {
 
       // Still down, Ctrl and Alt would turn the Ctrl+C of the capture into
       // another shortcut of the application.
-      await session.reqraft.press("replace", 600);
+      await session.requigami.press("replace", 600);
       const read = (): Promise<string> => session.driver.ask("field", { window });
       await session.timed("direct shortcut to pasted text", () =>
         expect.poll(read, SOON).toBe(rewritten(text)),
       );
       await session.expectKeyboardIn(window);
       await session.expectGivenBack(copied);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "once the profile and the level asked for first are chosen",
+    async () => {
+      const { driver, requigami } = session;
+      const text = "choisir, puis envoyer";
+      const window = await session.openField(text);
+
+      await requigami.press("choose");
+      const capsule = await session.requigamiInFront();
+      await expect.poll(() => requigami.capsule.evaluate(CHOSEN_LEVEL), SOON).toBe("standard");
+      await session.screenshot(capsule.window, "capsule-choice");
+      await driver.ask("press", { keys: "tab" });
+      await expect.poll(() => requigami.capsule.evaluate(CHOSEN_LEVEL), SOON).toBe("complete");
+      await driver.ask("press", { keys: "enter" });
+      await expect.poll(() => requigami.capsule.evaluate(RESULT), SOON).toBe(rewritten(text));
+
+      const read = (): Promise<string> => driver.ask("field", { window });
+      await session.replace("chosen profile", read, rewritten(text));
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "with the panel left open behind the capsule",
+    async () => {
+      const text = "panneau resté ouvert";
+      await session.requigami.press("popover");
+      await session.requigamiInFront();
+      const window = await session.openField(text);
+
+      await session.capture("panel open", text);
+      const read = (): Promise<string> => session.driver.ask("field", { window });
+      await session.replace("panel open", read, rewritten(text));
+      await session.expectKeyboardIn(window);
     },
     TEST_TIMEOUT_MS,
   );
@@ -249,17 +288,17 @@ describeWindows("the clipboard", () => {
   it(
     "is offered when nothing is selected, and its rewrite goes where the cursor was",
     async () => {
-      const { driver, reqraft } = session;
+      const { driver, requigami } = session;
       const text = "copié plus tôt\nsur deux lignes";
       const copied = await session.copy({ text: windowsLines(text) });
       const window = await session.openField("avant : ", { kind: "slow", selection: "nothing" });
 
-      await reqraft.press("capture");
-      await session.reqraftInFront();
-      await expect.poll(() => reqraft.capsule.evaluate(FREE_INPUT), SOON).toBe(text);
+      await requigami.press("capture");
+      await session.requigamiInFront();
+      await expect.poll(() => requigami.capsule.evaluate(FREE_INPUT), SOON).toBe(text);
 
       await driver.ask("press", { keys: "ctrl+enter" });
-      await expect.poll(() => reqraft.capsule.evaluate(RESULT), SOON).toBe(rewritten(text));
+      await expect.poll(() => requigami.capsule.evaluate(RESULT), SOON).toBe(rewritten(text));
       const read = (): Promise<string> => driver.ask("field", { window });
       await session.replace("copied text", read, windowsLines(`avant : ${rewritten(text)}`));
       await session.expectKeyboardIn(window);
@@ -285,37 +324,37 @@ describeWindows("the clipboard", () => {
 });
 
 describeWindows("the capsule and the panel", () => {
-  it("have their shortcut, four in all", () => {
-    expect(new Set(session.reqraft.shortcuts.map(({ intent }) => intent))).toEqual(
-      new Set(["capture", "input", "popover", "replace"]),
+  it("have their shortcut, five in all", () => {
+    expect(new Set(session.requigami.shortcuts.map(({ intent }) => intent))).toEqual(
+      new Set(["capture", "input", "popover", "replace", "choose"]),
     );
   });
 
   it(
     "take what is typed, compare while Alt is held, and copy",
     async () => {
-      const { driver, reqraft } = session;
+      const { driver, requigami } = session;
       const text = "écrire à l'équipe";
       await session.openField("derrière la capsule");
-      await reqraft.press("input");
-      const capsule = await session.reqraftInFront();
+      await requigami.press("input");
+      const capsule = await session.requigamiInFront();
       session.expectOnScreen(capsule);
 
       // Over the draft of an earlier test, if any: the capsule keeps drafts.
       await driver.ask("press", { keys: "ctrl+a" });
       await driver.ask("type", { text });
-      await expect.poll(() => reqraft.capsule.evaluate(FREE_INPUT), SOON).toBe(text);
+      await expect.poll(() => requigami.capsule.evaluate(FREE_INPUT), SOON).toBe(text);
       await session.screenshot(capsule.window, "capsule-free-input");
       await driver.ask("press", { keys: "ctrl+enter" });
-      await expect.poll(() => reqraft.capsule.evaluate(RESULT), SOON).toBe(rewritten(text));
+      await expect.poll(() => requigami.capsule.evaluate(RESULT), SOON).toBe(rewritten(text));
 
       // Alt alone opens the menu of most Windows applications: here it must
       // compare, then leave the keyboard to the capsule.
       const comparing = `document.querySelector(".capsule-diff") !== null`;
       const held = driver.ask("press", { keys: "alt", hold: 1500 });
-      await expect.poll(() => reqraft.capsule.evaluate(comparing), SOON).toBe(true);
+      await expect.poll(() => requigami.capsule.evaluate(comparing), SOON).toBe(true);
       await held;
-      await expect.poll(() => reqraft.capsule.evaluate(comparing), SOON).toBe(false);
+      await expect.poll(() => requigami.capsule.evaluate(comparing), SOON).toBe(false);
 
       await driver.ask("press", { keys: "ctrl+c" });
       await session.expectClipboard({ text: rewritten(text) });
@@ -326,19 +365,19 @@ describeWindows("the capsule and the panel", () => {
   it(
     "open near the clock, and close, with the same shortcut",
     async () => {
-      const { driver, reqraft } = session;
+      const { driver, requigami } = session;
       const text = "deux mots depuis le panneau";
       const behind = await session.openField("derrière le panneau");
-      await reqraft.press("popover");
-      const panel = await session.reqraftInFront();
+      await requigami.press("popover");
+      const panel = await session.requigamiInFront();
       session.expectOnScreen(panel);
 
       await driver.ask("type", { text });
       await driver.ask("press", { keys: "ctrl+enter" });
-      await expect.poll(() => reqraft.popover.evaluate(RESULT), SOON).toBe(rewritten(text));
+      await expect.poll(() => requigami.popover.evaluate(RESULT), SOON).toBe(rewritten(text));
       await session.screenshot(panel.window, "popover");
 
-      const copy = await reqraft.popover.evaluate<{ x: number; y: number }>(`(() => {
+      const copy = await requigami.popover.evaluate<{ x: number; y: number }>(`(() => {
         const button = document.querySelector(".popover-copy").getBoundingClientRect();
         return {
           x: Math.round((button.left + button.width / 2) * devicePixelRatio),
@@ -348,7 +387,7 @@ describeWindows("the capsule and the panel", () => {
       await driver.ask("click", { window: panel.window, ...copy });
       await session.expectClipboard({ text: rewritten(text) });
 
-      await reqraft.press("popover");
+      await requigami.press("popover");
       await session.expectKeyboardIn(behind);
     },
     TEST_TIMEOUT_MS,
@@ -381,11 +420,11 @@ describeWindows("a command running in a terminal, which Ctrl+C would stop", () =
     it.skipIf(file === undefined)(
       `goes on in ${name}`,
       async () => {
-        const { driver, reqraft } = session;
+        const { driver, requigami } = session;
         const folder = await createIsolatedHome();
         const script = path.join(folder, "command.cjs");
         const log = path.join(folder, "log.txt");
-        const title = `reqraft-${randomUUID()}`;
+        const title = `requigami-${randomUUID()}`;
         await writeFile(script, COMMAND);
         await driver.ask("launch", {
           file: file ?? "",
@@ -397,8 +436,8 @@ describeWindows("a command running in a terminal, which Ctrl+C would stop", () =
           (await readFile(log, "utf8")).split("\n").filter((line) => line === entry).length;
 
         await driver.ask("activate", titleBar);
-        await reqraft.press("capture");
-        await session.reqraftInFront();
+        await requigami.press("capture");
+        await session.requigamiInFront();
         const beats = await count("beat");
         await expect.poll(() => count("beat"), SOON).toBeGreaterThan(beats + 5);
         expect(await count("interrupted")).toBe(0);
@@ -419,7 +458,7 @@ describeWindows("the applications people use", () => {
     "get $name rewritten in a web page, in Edge",
     async ({ name, text, field }) => {
       const folder = await createIsolatedHome();
-      const title = `reqraft-${randomUUID()}`;
+      const title = `requigami-${randomUUID()}`;
       const page = path.join(folder, "page.html");
       await writeFile(page, `<!doctype html><meta charset="utf-8"><title>${title}</title>${field}`);
       const edge = spawn(
@@ -468,7 +507,7 @@ describeWindows("the applications people use", () => {
       const { driver } = session;
       const text = letterFrom("Notepad");
       const folder = await createIsolatedHome();
-      const name = `reqraft-${randomUUID()}`;
+      const name = `requigami-${randomUUID()}`;
       const file = path.join(folder, `${name}.txt`);
       await writeFile(file, windowsLines(text));
       await driver.ask("launch", { file: "notepad.exe", arguments: `"${file}"` });
@@ -489,7 +528,7 @@ describeWindows("the applications people use", () => {
       await session.capture("Notepad", text);
       await driver.ask("press", { keys: "enter" });
       await session.expectKeyboardIn(window);
-      // Reqraft has finished with the keyboard: its keys and ours would mix.
+      // Requigami has finished with the keyboard: its keys and ours would mix.
       await session.expectGivenBack(copied);
       await save(rewritten(text));
       await press("ctrl+z");
@@ -506,7 +545,7 @@ describeWindows("the applications people use", () => {
       const lines = Array.from({ length: 60 }, (_, index) => `ligne ${String(index + 1)} : é`);
       const text = lines.join("\n");
       const folder = await createIsolatedHome();
-      const name = `reqraft-${randomUUID()}.txt`;
+      const name = `requigami-${randomUUID()}.txt`;
       const file = path.join(folder, name);
       await writeFile(file, windowsLines(text));
       const settings = path.join(folder, "data", "User", "settings.json");
@@ -563,10 +602,10 @@ describeWindows("the settings", () => {
   it(
     "show no menu when Alt is pressed",
     async () => {
-      const { driver, reqraft } = session;
-      const settings = await reqraft.openSettings();
+      const { driver, requigami } = session;
+      const settings = await requigami.openSettings();
       const title = await settings.evaluate<string>("document.title");
-      const window = await session.windowTitled(title, reqraft.processId);
+      const window = await session.windowTitled(title, requigami.processId);
       await driver.ask("activate", { window });
       await session.screenshot(window, "settings");
 
@@ -580,7 +619,7 @@ describeWindows("the settings", () => {
   );
 
   it(
-    "open Reqraft at login, and leave nothing behind once told not to",
+    "open Requigami at login, and leave nothing behind once told not to",
     async ({ skip }) => {
       const key = String.raw`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`;
       const entry = (): Promise<string | null> =>
@@ -588,10 +627,10 @@ describeWindows("the settings", () => {
           ({ stdout }) => stdout,
           () => null,
         );
-      skip((await entry()) !== null, "Reqraft already opens at login here");
+      skip((await entry()) !== null, "Requigami already opens at login here");
 
       const turn = (on: boolean): Promise<unknown> =>
-        session.reqraft.capsule.evaluate(`window.reqraft.setLoginItem(${String(on)})`);
+        session.requigami.capsule.evaluate(`window.requigami.setLoginItem(${String(on)})`);
       try {
         expect(await turn(true)).toMatchObject({ enabled: true });
         expect(await entry()).toContain(packagedApp());

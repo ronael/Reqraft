@@ -32,7 +32,7 @@ import {
  *
  * Le couple « Copier le rapport / Relancer » est monté dans l'en-tête de
  * section et non dans un pied : treize lignes plus un bloc d'action par échec
- * dépassent la fenêtre de 640 px, et une relance sous la ligne de flottaison
+ * dépassent la fenêtre, et une relance sous la ligne de flottaison
  * n'est pas une relance évidente.
  */
 
@@ -67,7 +67,7 @@ export function DiagnosticTab({
     // Aucun argument, et surtout aucun texte : le processus principal
     // reconstruit le rapport, le formate et l'écrit lui-même dans le
     // presse-papiers. Le renderer ne fait que demander.
-    void window.reqraft
+    void window.requigami
       .copyDoctorReport()
       .then(() => {
         annoncer(t("settings.reportCopied"));
@@ -225,19 +225,19 @@ export function DiagnosticTab({
 async function performAction(kind: DiagnosticActionKind): Promise<string> {
   const pane = permissionPaneOf(kind);
   if (pane !== null) {
-    await window.reqraft.openPermissionSettings(pane);
+    await window.requigami.openPermissionSettings(pane);
     // Le remède qui porte ce bouton n'est produit que sur macOS : ailleurs les
     // permissions passent, ou Wayland les remplace par le mode plancher.
     return "settings.remedy.systemSettingsOpened";
   }
   if (kind === "request-permissions") {
-    await window.reqraft.requestPermissions();
+    await window.requigami.requestPermissions();
     // macOS n'affiche l'invite qu'une fois : après un refus, elle ne revient
     // pas. L'annonce le dit plutôt que de laisser croire à un clic sans effet.
     return "settings.remedy.permissionRequested";
   }
   if (kind === "resume-shortcuts") {
-    await window.reqraft.resumeShortcuts();
+    await window.requigami.resumeShortcuts();
     return "settings.remedy.shortcutsResumed";
   }
   // Les navigations sont traitées avant `performAction`. Garder l'échec
@@ -384,6 +384,7 @@ export function diagnosticCheckLabel(id: string, t: Translate): string {
     "shortcuts:input": "settings.inputShortcut",
     "shortcuts:popover": "settings.popoverShortcut",
     "shortcuts:replace": "settings.replaceShortcut",
+    "shortcuts:choose": "settings.chooseShortcut",
     "shortcuts:rejected": "settings.diagnosticRejectedShortcuts",
     "shortcuts:conflicts": "settings.diagnosticShortcutConflicts",
     "shortcuts:suspended": "settings.diagnosticShortcutState",

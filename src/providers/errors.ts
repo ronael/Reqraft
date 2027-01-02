@@ -1,9 +1,14 @@
 import { REPROMPT_POLICY } from "@/core/reprompt-policy.js";
-import { ReqraftError, type ReqraftErrorCode } from "@/core/errors.js";
+import { RequigamiError, type RequigamiErrorCode } from "@/core/errors.js";
+import type { TokenUsage } from "@/core/types.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 
-export class ProviderError extends ReqraftError {
+export class ProviderError extends RequigamiError {
   readonly httpStatus?: number;
+  /** What the request used all the same: an answer without a text is billed too. */
+  readonly usage?: TokenUsage;
+  /** The provider had the request, and its answer never came whole: it may bill it. */
+  readonly isAnswerLost: boolean;
 
   constructor(
     message: string,
@@ -12,9 +17,11 @@ export class ProviderError extends ReqraftError {
     options: {
       httpStatus?: number;
       provider?: string;
-      errorCode?: ReqraftErrorCode;
+      errorCode?: RequigamiErrorCode;
       model?: string;
       reason?: string;
+      usage?: TokenUsage;
+      isAnswerLost?: boolean;
     } = {},
   ) {
     const { httpStatus, model, reason } = options;
@@ -30,10 +37,12 @@ export class ProviderError extends ReqraftError {
     this.name = "ProviderError";
     this.message = message;
     this.httpStatus = httpStatus;
+    this.usage = options.usage;
+    this.isAnswerLost = options.isAnswerLost ?? false;
   }
 }
 
-function providerErrorCode(status: number | undefined): ReqraftErrorCode {
+function providerErrorCode(status: number | undefined): RequigamiErrorCode {
   if (status === 401) return "provider.authentication_failed";
   if (status === 402) return "provider.insufficient_credit";
   if (status === 403) return "provider.access_denied";
@@ -47,29 +56,47 @@ function providerErrorCode(status: number | undefined): ReqraftErrorCode {
  * An exchange that failed: no connection, one lost along the way, or an answer
  * that is not the provider's, such as the sign-in page of a public network.
  */
-export function requestFailedError(provider: string, cause?: unknown): ProviderError {
+export function requestFailedError(
+  provider: string,
+  cause?: unknown,
+  isAnswerLost = false,
+): ProviderError {
   return new ProviderError("provider.request_failed", EXIT_CODES.PROVIDER_NETWORK, cause, {
     provider,
+    isAnswerLost,
   });
 }
 
 /** What Node's fetch throws when nothing came for five minutes. */
 const SILENCE_CODES = new Set(["UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT"]);
 
+/** What Node, then Bun, throw when the other side closes once it has the request. */
+const CLOSED_CODES = new Set(["UND_ERR_SOCKET", "ECONNRESET"]);
+
 /**
- * A read of the network that failed.
+ * A read of the network that failed, before the answer or in the middle of it.
  *
  * Node gives up on a silent connection after five minutes, whatever the time
  * limit of the request, and only its `undici` package can change that. The
  * provider was reached, so the person is not sent to check their network.
  */
-export function networkError(provider: string, cause: unknown): ProviderError {
-  const { code } = ((cause as Error | undefined)?.cause ?? {}) as { code?: string };
-  if (code === undefined || !SILENCE_CODES.has(code)) return requestFailedError(provider, cause);
-  return new ProviderError("provider.silent", EXIT_CODES.PROVIDER_NETWORK, cause, {
-    provider,
-    errorCode: "provider.silent",
-  });
+export function networkError(
+  provider: string,
+  cause: unknown,
+  hasAnswered: boolean,
+): ProviderError {
+  // Node puts the reason in the cause, Bun in the error itself.
+  const reason = (cause as Error | undefined)?.cause ?? cause;
+  const { code = "", syscall } = (reason ?? {}) as NodeJS.ErrnoException;
+  if (SILENCE_CODES.has(code)) {
+    return new ProviderError("provider.silent", EXIT_CODES.PROVIDER_NETWORK, cause, {
+      provider,
+      errorCode: "provider.silent",
+      isAnswerLost: true,
+    });
+  }
+  const wasConnected = CLOSED_CODES.has(code) || syscall === "read" || syscall === "write";
+  return requestFailedError(provider, cause, hasAnswered || wasConnected);
 }
 
 /**
@@ -78,10 +105,15 @@ export function networkError(provider: string, cause: unknown): ProviderError {
  * It was reached and it replied, so this is no transport failure: the person
  * is told the result came back empty rather than to check their network.
  */
-export function emptyAnswerError(provider: string, message: string): ProviderError {
+export function emptyAnswerError(
+  provider: string,
+  message: string,
+  usage?: TokenUsage,
+): ProviderError {
   return new ProviderError(message, EXIT_CODES.PARSING_ERROR, undefined, {
     provider,
     errorCode: "result.empty",
+    usage,
   });
 }
 
@@ -89,7 +121,7 @@ export function emptyAnswerError(provider: string, message: string): ProviderErr
  * Maps a refusal to a CLI exit code: a refused key has its own, which asks to
  * sign in again, and every other refusal shares PROVIDER_NETWORK.
  */
-function resolveExitCode(errorCode: ReqraftErrorCode): number {
+function resolveExitCode(errorCode: RequigamiErrorCode): number {
   return errorCode === "provider.authentication_failed"
     ? EXIT_CODES.AUTHENTICATION
     : EXIT_CODES.PROVIDER_NETWORK;
@@ -219,7 +251,7 @@ function lacksPermission(error: Record<string, unknown> | undefined): boolean {
  * Whether the provider says that it has no such model.
  *
  * OpenAI answers 403 with the same code for a model the project may not use.
- * At the address of a provider, which Reqraft wrote, a page not found is always
+ * At the address of a provider, which Requigami wrote, a page not found is always
  * the model's; at an address the person typed, only when the answer speaks of
  * a model. A web page does not count: its menu may link to the models.
  */
@@ -241,7 +273,7 @@ function codeOfMissingTarget(
   error: Record<string, unknown> | undefined,
   text: string,
   { model, isCustomAddress = false }: RefusedRequest,
-): ReqraftErrorCode | undefined {
+): RequigamiErrorCode | undefined {
   if (model === undefined || status === 401) return undefined;
   if (isModelUnknown(status, error, text, isCustomAddress)) return "provider.model_unknown";
   return isCustomAddress && (status === 404 || status === 405)
@@ -262,7 +294,7 @@ function codeOfMissingTarget(
 function codeFromBody(
   status: number,
   error: Record<string, unknown> | undefined,
-): ReqraftErrorCode | undefined {
+): RequigamiErrorCode | undefined {
   if (lacksPermission(error)) return "provider.access_denied";
   if (error === undefined || status === 401) return undefined;
   // Before the credit: OpenAI gives both the type `insufficient_quota`.
@@ -326,7 +358,7 @@ function codeOfRefusal(
   error: Record<string, unknown> | undefined,
   text: string,
   request: RefusedRequest,
-): ReqraftErrorCode {
+): RequigamiErrorCode {
   const isRequestAtFault = status !== undefined && status >= 400 && status < 500;
   const code = isRequestAtFault
     ? (codeOfMissingTarget(status, error, text, request) ?? codeFromBody(status, error))

@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import { BrowserWindow, app, screen } from "electron";
 import {
   EDGE_MARGIN,
@@ -41,6 +42,8 @@ export interface CapsuleWindowOptions {
   keepOpenOnBlur?: () => boolean;
   /** See `HiddenWindows.keepAway`. */
   beforeShow?: () => void;
+  /** What ⌘W does, which has to hide the capsule. Absent: only that. */
+  onClose?: () => void;
 }
 
 export interface CapsuleWindow {
@@ -63,8 +66,18 @@ export interface CapsuleWindow {
    * de travail de §4.3. Sans cette distinction la fenêtre apparaîtrait à 380
    * puis rétrécirait au premier rendu du renderer — le seul saut que
    * l'adaptation ne peut pas absorber, puisqu'il précède toute mesure.
+   *
+   * `withoutKeyboard` leaves the keyboard where it is until `focus()`: the
+   * capsule is then on screen as soon as the shortcut is pressed, while the
+   * selection is still being read in the application that has the keyboard.
    */
-  show(anchor: CapsuleAnchor, mode: "capture" | "input"): void;
+  show(
+    anchor: CapsuleAnchor,
+    mode: "capture" | "input",
+    options?: { withoutKeyboard?: boolean },
+  ): void;
+  /** Takes the keyboard, if the capsule is still on screen. */
+  focus(): void;
   /**
    * The page has drawn the opening `show` was called for: macOS shows the
    * window veiled until then (`veil.ts`).
@@ -94,6 +107,16 @@ export interface CapsuleWindow {
    */
   placement(): CapsulePlacement | null;
   hide(): void;
+  /**
+   * Calls `listener` once Requigami puts the capsule away, or when it is
+   * destroyed; what it returns stops waiting.
+   *
+   * Electron's "hide" does not tell it. On macOS it means "no longer seen": it
+   * comes when the screen turns off over an open capsule or when ⌘H hides
+   * Requigami, which comes back with its capsule, and never for a capsule closed
+   * before macOS showed it.
+   */
+  whenGone(listener: () => void): () => void;
   /**
    * Vrai quand la capsule, visible, a le clavier. Si elle travaille déjà sur une
    * sélection, le raccourci de capture est alors ignoré ; sinon il lui reprend
@@ -133,6 +156,16 @@ export function createCapsuleWindow(options: CapsuleWindowOptions): CapsuleWindo
     },
   });
 
+  const life = new EventEmitter();
+  const gone = (): void => {
+    life.emit("gone");
+  };
+  const putAway = (): void => {
+    window.hide();
+    gone();
+  };
+  window.on("closed", gone);
+
   // Visible on every macOS space, like a HUD panel.
   window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
 
@@ -143,7 +176,7 @@ export function createCapsuleWindow(options: CapsuleWindowOptions): CapsuleWindo
   // `hideCapsule` in `ipc.ts`).
   window.on("blur", () => {
     if (!window.webContents.isDevToolsOpened() && options.keepOpenOnBlur?.() !== true) {
-      window.hide();
+      putAway();
     }
   });
 
@@ -157,7 +190,7 @@ export function createCapsuleWindow(options: CapsuleWindowOptions): CapsuleWindo
   window.on("close", (event) => {
     if (!quitting) {
       event.preventDefault();
-      window.hide();
+      (options.onClose ?? putAway)();
     }
   });
 
@@ -191,7 +224,7 @@ export function createCapsuleWindow(options: CapsuleWindowOptions): CapsuleWindo
       }
       window.webContents.send(channel, payload);
     },
-    show(anchor, mode) {
+    show(anchor, mode, { withoutKeyboard = false } = {}) {
       if (window.isDestroyed()) {
         return;
       }
@@ -218,8 +251,17 @@ export function createCapsuleWindow(options: CapsuleWindowOptions): CapsuleWindo
       if (process.platform === "darwin") veil.lower();
       apply(frame);
       options.beforeShow?.();
+      // Nothing is read on Linux, where a window may only get the keyboard as
+      // it shows.
+      if (withoutKeyboard && process.platform !== "linux") {
+        window.showInactive();
+        return;
+      }
       window.show();
       window.focus();
+    },
+    focus() {
+      if (!window.isDestroyed() && window.isVisible()) window.focus();
     },
     unveil() {
       veil.lift();
@@ -250,8 +292,14 @@ export function createCapsuleWindow(options: CapsuleWindowOptions): CapsuleWindo
     },
     hide() {
       if (!window.isDestroyed()) {
-        window.hide();
+        putAway();
       }
+    },
+    whenGone(listener) {
+      life.once("gone", listener);
+      return () => {
+        life.removeListener("gone", listener);
+      };
     },
     isFocused() {
       return !window.isDestroyed() && window.isVisible() && window.isFocused();

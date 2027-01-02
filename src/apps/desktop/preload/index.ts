@@ -5,7 +5,7 @@ import type {
   DesktopPlatform,
   ProfileCatalogResponse,
   ReplaceNoticePayload,
-  ReqraftBridge,
+  RequigamiBridge,
   RunCancelledPayload,
   RunDeltaPayload,
   RunDonePayload,
@@ -33,7 +33,7 @@ function subscribe(channel: string, listener: (payload: unknown) => void): Unsub
 const platform: DesktopPlatform =
   process.platform === "darwin" || process.platform === "win32" ? process.platform : "linux";
 
-const bridge: ReqraftBridge = {
+const bridge: RequigamiBridge = {
   platform,
   startReprompt: (request) => ipcRenderer.invoke(IPC_CHANNELS.repromptStart, request),
   cancelReprompt: (runId) => ipcRenderer.invoke(IPC_CHANNELS.repromptCancel, { runId }),
@@ -82,6 +82,9 @@ const bridge: ReqraftBridge = {
   hideCapsule: () => ipcRenderer.invoke(IPC_CHANNELS.capsuleHide),
   openSettings: (tab) =>
     ipcRenderer.invoke(IPC_CHANNELS.windowOpenSettings, tab === undefined ? undefined : { tab }),
+  readUsage: (month) =>
+    ipcRenderer.invoke(IPC_CHANNELS.usageRead, month === undefined ? {} : { month }),
+  clearUsage: () => ipcRenderer.invoke(IPC_CHANNELS.usageClear),
   agentsState: () => ipcRenderer.invoke(IPC_CHANNELS.agentsState),
   setAgentEnabled: (id, enabled) => ipcRenderer.invoke(IPC_CHANNELS.agentsSet, { id, enabled }),
   copyAgentText: (request) => ipcRenderer.invoke(IPC_CHANNELS.agentsCopy, request),
@@ -153,4 +156,4 @@ const bridge: ReqraftBridge = {
     }),
 };
 
-contextBridge.exposeInMainWorld("reqraft", bridge);
+contextBridge.exposeInMainWorld("requigami", bridge);

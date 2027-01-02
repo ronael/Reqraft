@@ -23,7 +23,7 @@ export function PanelNews(): React.JSX.Element | null {
 
   useEffect(() => {
     const read = (): void => {
-      showRead(window.reqraft.announcements().then(([first]) => first)).catch(() => undefined);
+      showRead(window.requigami.announcements().then(([first]) => first)).catch(() => undefined);
     };
     read();
     window.addEventListener("focus", read);
@@ -36,7 +36,7 @@ export function PanelNews(): React.JSX.Element | null {
 
   const close = (): void => {
     showSaved(undefined);
-    void window.reqraft.dismissAnnouncement(news).catch(() => undefined);
+    void window.requigami.dismissAnnouncement(news).catch(() => undefined);
   };
 
   return (
@@ -49,7 +49,7 @@ export function PanelNews(): React.JSX.Element | null {
         <Button
           onClick={() => {
             close();
-            void window.reqraft.openSettings("agents").catch(() => undefined);
+            void window.requigami.openSettings("agents").catch(() => undefined);
           }}
         >
           {t("popover.agentsSetup")}

@@ -28,7 +28,8 @@ export interface ShortcutCandidate {
   accelerator: string;
   /**
    * What the shortcut opens: capture-first capsule, free-input capsule, the
-   * menu-bar popover, or the capture-first capsule that replaces on its own.
+   * menu-bar popover, or the capture-first capsule that replaces on its own, or
+   * that asks for the profile and the level first.
    */
   intent: ShortcutIntent;
 }
@@ -55,7 +56,7 @@ export const EXCLUDED_ACCELERATORS: readonly string[] = [
   "Command+Control+F",
   "Command+Control+Q",
   "Command+Control+D",
-  // Claimed by the launchers people run alongside Reqraft.
+  // Claimed by the launchers people run alongside Requigami.
   "Alt+Space",
   "Alt+Shift+Space",
 ];
@@ -76,10 +77,12 @@ export const SHORTCUT_CANDIDATES: ShortcutCandidate[] = [
   { accelerator: "Command+Control+N", intent: "input" },
   { accelerator: "Command+Control+O", intent: "popover" },
   { accelerator: "Command+Control+Shift+R", intent: "replace" },
+  { accelerator: "Command+Control+Alt+R", intent: "choose" },
   { accelerator: "Command+Control+J", intent: "capture" },
   { accelerator: "Command+Control+K", intent: "input" },
   { accelerator: "Command+Control+T", intent: "popover" },
   { accelerator: "Command+Control+Shift+J", intent: "replace" },
+  { accelerator: "Command+Control+Alt+J", intent: "choose" },
 ];
 
 export const PORTABLE_SHORTCUT_CANDIDATES: ShortcutCandidate[] = [
@@ -87,10 +90,12 @@ export const PORTABLE_SHORTCUT_CANDIDATES: ShortcutCandidate[] = [
   { accelerator: "CommandOrControl+Alt+N", intent: "input" },
   { accelerator: "CommandOrControl+Alt+O", intent: "popover" },
   { accelerator: "CommandOrControl+Alt+Shift+R", intent: "replace" },
+  { accelerator: "CommandOrControl+Alt+C", intent: "choose" },
   { accelerator: "CommandOrControl+Alt+J", intent: "capture" },
   { accelerator: "CommandOrControl+Alt+K", intent: "input" },
   { accelerator: "CommandOrControl+Alt+T", intent: "popover" },
   { accelerator: "CommandOrControl+Alt+Shift+J", intent: "replace" },
+  { accelerator: "CommandOrControl+Alt+H", intent: "choose" },
 ];
 
 function desktopPlatform(platform: NodeJS.Platform): DesktopPlatform {
@@ -142,7 +147,8 @@ export function typesWithAltGr(accelerator: string, letters: AltGrLetters): bool
  * recours seulement, Ctrl+Maj, que Microsoft conseille parce qu'il n'est jamais
  * AltGr — au prix d'un raccourci d'application qu'il éclipse, d'où sa place.
  * Rien pour le remplacement direct : sans Alt, il n'aurait plus de quoi se
- * distinguer de la capture.
+ * distinguer de la capture. Ni pour le choix du profil : Ctrl+Maj+C copie dans
+ * les terminaux.
  */
 function windowsCandidates(letters: AltGrLetters): ShortcutCandidate[] {
   const ranks = [0, 1, 2, 3] as const;
@@ -230,7 +236,7 @@ export function prettyAccelerator(
 }
 
 /** The intents, in the order they are served. */
-export const SHORTCUT_INTENTS = ["capture", "input", "popover", "replace"] as const;
+export const SHORTCUT_INTENTS = ["capture", "input", "popover", "replace", "choose"] as const;
 
 export interface ShortcutHandlers {
   onCapture: () => void;
@@ -239,6 +245,8 @@ export interface ShortcutHandlers {
   onPopover: () => void;
   /** Captures like `onCapture`, then applies the result without waiting for ⏎. */
   onReplace: () => void;
+  /** Captures like `onCapture`, then asks for the profile and the level. */
+  onChoose: () => void;
 }
 
 export type PreferredShortcuts = Partial<Record<ShortcutIntent, string>>;
@@ -251,9 +259,9 @@ export interface ShortcutRegistryController {
 
 /**
  * Registers one shortcut per intent (capture, free input, popover, direct
- * replace), walking the candidate list in order.
+ * replace, choice first), walking the candidate list in order.
  *
- * `forced` (env `REQRAFT_SHORTCUT` in dev) pins a single accelerator for the
+ * `forced` (env `REQUIGAMI_SHORTCUT` in dev) pins a single accelerator for the
  * capture intent: an explicit choice that fails must be visible, not silently
  * worked around. It leaves the other intents unregistered, which is the point —
  * it is a development override for one combination, not a keymap.
@@ -298,7 +306,11 @@ export function registerShortcuts(
       if (claimed.has(candidate.accelerator)) {
         conflicts.push(candidate.accelerator);
       } else if (
-        tryRegister(register, candidate.accelerator, handlerFor(candidate.intent, handlers))
+        tryRegister(
+          register,
+          candidate.accelerator,
+          onceAwake(handlerFor(candidate.intent, handlers)),
+        )
       ) {
         registered.push({
           accelerator: candidate.accelerator,
@@ -356,14 +368,29 @@ function tryRegister(
   try {
     return register(accelerator, handler);
   } catch (error) {
-    console.error(`Reqraft: could not register the shortcut ${accelerator}:`, error);
+    console.error(`Requigami: could not register the shortcut ${accelerator}:`, error);
     return false;
   }
+}
+
+/**
+ * Runs a handler once the main process is awake, not inside the key press.
+ *
+ * The system calls a global shortcut outside Electron's own tasks, and Electron
+ * only goes on with promises at the end of one. Whatever the handler awaited
+ * then waited for something else to happen: up to 3.4 s, with nothing on
+ * screen. `setImmediate` is one of the few calls Electron wakes up for.
+ */
+function onceAwake(handler: () => void): () => void {
+  return () => {
+    setImmediate(handler);
+  };
 }
 
 function handlerFor(intent: ShortcutIntent, handlers: ShortcutHandlers): () => void {
   if (intent === "capture") return handlers.onCapture;
   if (intent === "input") return handlers.onInput;
   if (intent === "replace") return handlers.onReplace;
+  if (intent === "choose") return handlers.onChoose;
   return handlers.onPopover;
 }

@@ -31,7 +31,7 @@ vi.mock("node:child_process", async (importOriginal) => {
 function keychain(stored: Readonly<Record<string, string>>, waitingOn?: string): void {
   vi.spyOn(process, "platform", "get").mockReturnValue("darwin");
   system.execFile.mockImplementation((_file, args) => {
-    const provider = args.find((arg) => arg.startsWith("reqraft:"))?.slice("reqraft:".length);
+    const provider = args.find((arg) => arg.startsWith("requigami:"))?.slice("requigami:".length);
     if (provider !== undefined && provider === waitingOn) {
       return Promise.reject(
         Object.assign(new Error("Command failed: security"), {
@@ -145,7 +145,7 @@ describe("desktop credential environment", () => {
     });
     expect(system.execFile).toHaveBeenCalledWith(
       "security",
-      ["find-generic-password", "-s", "reqraft:openai", "-w"],
+      ["find-generic-password", "-s", "requigami:openai", "-w"],
       { timeout: 10_000 },
     );
   });

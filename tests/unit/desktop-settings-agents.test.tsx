@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   DesktopAgentsState,
   DesktopAgentStatus,
-  ReqraftBridge,
+  RequigamiBridge,
   SafeConfig,
 } from "@/apps/desktop/shared/ipc-contract.js";
 import { DEFAULT_CONFIG } from "@/config/loader.js";
@@ -29,12 +29,13 @@ const CODEX: DesktopAgentStatus = {
   line: 'function codex { VISUAL="rp edit" command codex "$@"; }',
 };
 
-const INSTALL = "npm install -g @reqraft/cli";
+const INSTALL = "npm install -g requigami";
+const REPLACE = "npm uninstall -g @reqraft/cli; npm install -g requigami";
 
 /** The `rp` command: one that knows Ctrl+G, one that came before it, or none. */
 const CLI = {
   ready: { installed: true, version: "0.7.0", path: "~/bin/rp", updateCommand: null },
-  outdated: { installed: true, version: "0.6.5", path: "~/bin/rp", updateCommand: INSTALL },
+  outdated: { installed: true, version: "0.6.5", path: "~/bin/rp", updateCommand: REPLACE },
   missing: { installed: false, installCommand: INSTALL },
 } satisfies Record<string, DesktopAgentsState["cli"]>;
 
@@ -45,13 +46,13 @@ function agentsState(
   return {
     cli,
     shell: { name: "zsh", file: "~/.zshrc" },
-    agentPrompt: "Set Reqraft up.",
+    agentPrompt: "Set Requigami up.",
     agents: [{ ...CODEX, ...codex }],
     alsoSupported: [],
   };
 }
 
-function open(overrides: Partial<ReqraftBridge> = {}) {
+function open(overrides: Partial<RequigamiBridge> = {}) {
   return openSettings("agents", {
     agentsState: () => Promise.resolve(agentsState()),
     ...overrides,
@@ -81,16 +82,19 @@ describe("Settings › AI agents", () => {
     {
       rp: "a missing rp",
       cli: CLI.missing,
+      command: INSTALL,
       said: EN["settings.agents.cliMissing"],
       needed: EN["settings.agents.needsCli"],
     },
     {
       rp: "an rp older than Ctrl+G",
       cli: CLI.outdated,
+      command: REPLACE,
       said: EN["settings.agents.cliOutdated"],
       needed: EN["settings.agents.needsNewerCli"],
     },
-  ])("writes nothing for $rp, and gives the command to run", async ({ cli, said, needed }) => {
+  ])("writes nothing for $rp, and gives the command to run", async (example) => {
+    const { cli, command, said, needed } = example;
     const copyAgentText = vi.fn(() => Promise.resolve());
     const user = open({ agentsState: () => Promise.resolve(agentsState({}, cli)), copyAgentText });
 
@@ -98,7 +102,7 @@ describe("Settings › AI agents", () => {
     expect(screen.queryByText(EN["settings.agents.installedBadge"])).toBeNull();
     expect(button(EN["settings.agents.enable"]).disabled).toBe(true);
     expect(button(EN["settings.agents.enable"]).title).toBe(needed);
-    expect(screen.getByText(INSTALL)).toBeDefined();
+    expect(screen.getByText(command)).toBeDefined();
     await user.click(button(EN["settings.agents.copyCommand"]));
     expect(copyAgentText).toHaveBeenCalledWith({ what: "install" });
   });
@@ -140,7 +144,7 @@ describe("Settings › AI agents", () => {
     expect(await screen.findByText(reason)).toBeDefined();
     expect(screen.queryByRole("button", { name: EN["settings.agents.enable"] })).toBeNull();
     expect(screen.queryByRole("button", { name: EN["settings.agents.copyLine"] })).toBeNull();
-    // Reqraft knows how to work with it: only this definition is in the way.
+    // Requigami knows how to work with it: only this definition is in the way.
     expect(screen.queryByText(EN["settings.agents.unsupportedBadge"])).toBeNull();
   });
 

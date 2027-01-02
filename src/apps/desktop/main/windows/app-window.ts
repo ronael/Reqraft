@@ -20,7 +20,7 @@ import { bringForward } from "./bring-forward.js";
 import type { Point, Size, SizeOnScreen } from "./placement.js";
 
 /**
- * La fenêtre Reqraft : le contenu du panneau, dans une fenêtre ordinaire.
+ * La fenêtre Requigami : le contenu du panneau, dans une fenêtre ordinaire.
  *
  * Le panneau tient en 320 × 260, s'accroche à l'icône et se cache quand on
  * clique ailleurs, selon la préférence. Pour écrire ou relire un texte long,
@@ -32,7 +32,7 @@ import type { Point, Size, SizeOnScreen } from "./placement.js";
  * réflexe — ⌘W, le bouton rouge — ne doit pas les jeter, ni le résultat que
  * l'on vient de payer. Elle quitte le Dock et la barre des tâches, son run en
  * cours s'arrête, et la rouvrir montre ce qu'elle contenait. Tout cela tient en
- * mémoire : rien n'est écrit sur le disque, et quitter Reqraft l'oublie. Sa
+ * mémoire : rien n'est écrit sur le disque, et quitter Requigami l'oublie. Sa
  * taille, elle, est gardée d'un lancement à l'autre.
  */
 
@@ -117,7 +117,7 @@ export function createAppWindowController(options: AppWindowOptions): AppWindowC
     // le service doit lâcher ce qu'elle avait lancé.
     const contents = created.webContents;
     // L'icône du Dock d'abord, pendant que le renderer se charge : macOS la
-    // pose aussitôt tant que Reqraft n'est pas l'application active, et la
+    // pose aussitôt tant que Requigami n'est pas l'application active, et la
     // fenêtre ne doit pas l'activer avant.
     const docked = showInDock();
     created.once("ready-to-show", () => {
@@ -127,7 +127,7 @@ export function createAppWindowController(options: AppWindowOptions): AppWindowC
     });
     created.on("close", (event) => {
       keepSize(options.sizeFile, openedSize, created.getNormalBounds());
-      // Quitter, éteindre l'ordinateur ou relancer Reqraft ferme pour de bon :
+      // Quitter, éteindre l'ordinateur ou relancer Requigami ferme pour de bon :
       // une fenêtre qui s'y opposerait retiendrait l'application.
       if (quitting) return;
       event.preventDefault();
@@ -370,6 +370,6 @@ function keepSize(file: string, opened: Size | null, { width, height }: Size): v
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, JSON.stringify({ width, height }));
   } catch (error) {
-    console.error("Reqraft: could not keep the window size:", error);
+    console.error("Requigami: could not keep the window size:", error);
   }
 }

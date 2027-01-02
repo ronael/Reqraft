@@ -18,7 +18,7 @@ import { defineConfig } from "tsup";
  *
  * Output lives under `release/`, never under `dist/`: `dist/` is what the npm
  * package publishes (`files: ["dist"]`), and nothing Electron belongs in
- * `@reqraft/cli`. Keeping the two trees physically apart makes that leak
+ * `requigami`. Keeping the two trees physically apart makes that leak
  * impossible by construction rather than by a cleanup step.
  *
  * The internal `main/` `preload/` `renderer/` layout is load-bearing: the main

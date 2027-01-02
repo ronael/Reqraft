@@ -1,16 +1,29 @@
 import type { Config } from "@/config/schema.js";
 import { hydrateCredentials, isCredentialStored, type StoredKeyCheck } from "@/auth/credentials.js";
 import { rewrite, type EngineOptions } from "@/core/engine.js";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError, RequestCancelledError } from "@/core/errors.js";
 import { prepareRewriteOptions } from "@/core/rewrite-options.js";
 import type { FidelityMode, ProviderAdapter, RepromptLevel, RepromptResult } from "@/core/types.js";
 import { resolveProfile } from "@/profiles/registry.js";
-import { isCredentialProvider, type BuiltinProvider } from "@/providers/catalog.js";
+import {
+  getProviderDefinition,
+  isCredentialProvider,
+  type BuiltinProvider,
+} from "@/providers/catalog.js";
 import {
   resolveProviderRuntime,
   type ProviderRuntime,
   type ProviderRuntimeInput,
 } from "@/providers/runtime.js";
+import { PRICE_CURRENCY } from "@/models/pricing.js";
+import { recordUsage } from "@/usage/log.js";
+import { meterRequest, outcomeOf, type RequestMeter } from "@/usage/meter.js";
+import {
+  localTimestamp,
+  type UsageOrigin,
+  type UsageOutcome,
+  type UsageRecord,
+} from "@/usage/record.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 
 interface ExecuteRepromptDependencies {
@@ -18,10 +31,14 @@ interface ExecuteRepromptDependencies {
   isCredentialStored: StoredKeyCheck;
   resolveProviderRuntime(input: ProviderRuntimeInput): ProviderRuntime;
   rewrite(options: EngineOptions): Promise<RepromptResult>;
+  /** Keeps what the request used. It must not fail the rewrite. */
+  recordUsage(record: UsageRecord): Promise<void>;
 }
 
 export interface ExecuteRepromptInput {
   input: string;
+  /** The application asking, for the usage log. */
+  origin: UsageOrigin;
   profileId: string;
   level: RepromptLevel;
   providerId: string;
@@ -52,6 +69,7 @@ const DEFAULT_DEPENDENCIES: ExecuteRepromptDependencies = {
   isCredentialStored,
   resolveProviderRuntime,
   rewrite,
+  recordUsage,
 };
 
 /**
@@ -73,17 +91,17 @@ export async function requireConfiguration(
 ): Promise<void> {
   const health = await provider.validateConfiguration();
   if (health.code === "invalid_configuration") {
-    throw new ReqraftError("provider.endpoint_invalid", EXIT_CODES.INVALID_CONFIGURATION, {
+    throw new RequigamiError("provider.endpoint_invalid", EXIT_CODES.INVALID_CONFIGURATION, {
       params: { provider: providerId },
     });
   }
   if (health.code !== "missing_configuration") return;
   if (isCredentialProvider(providerId) && (await isStored(providerId)) === true) {
-    throw new ReqraftError("credential.storage_locked", EXIT_CODES.INVALID_CONFIGURATION, {
+    throw new RequigamiError("credential.storage_locked", EXIT_CODES.INVALID_CONFIGURATION, {
       params: { provider: providerId },
     });
   }
-  throw new ReqraftError(
+  throw new RequigamiError(
     "provider.missing_configuration",
     isCredentialProvider(providerId) ? EXIT_CODES.AUTHENTICATION : EXIT_CODES.INVALID_CONFIGURATION,
     { params: { provider: providerId, missing: health.missingConfiguration?.join(", ") ?? "" } },
@@ -113,25 +131,78 @@ export async function executeReprompt(
     config: input.config,
   });
   await requireConfiguration(providerId, provider, dependencies.isCredentialStored);
+  // Stopped while the keys were read: nothing was sent, and nothing will be.
+  if (input.signal?.aborted) throw new RequestCancelledError();
 
-  const result = await dependencies.rewrite(
-    prepareRewriteOptions({
-      input: input.input,
-      profile,
-      level: input.level,
-      provider,
-      model,
-      stream: input.stream,
-      reasoningEffort,
-      fidelityMode: input.fidelityMode,
-      timeoutMs: input.timeoutMs,
-      maxOutputTokens: input.maxOutputTokens,
-      outputLanguage: input.outputLanguage,
-      fallbackLanguage: input.fallbackLanguage,
-      signal: input.signal,
-      onDelta: input.onDelta,
-    }),
-  );
+  const meter = meterRequest(provider, { providerId, model });
+  let outcome: UsageOutcome = "done";
+  try {
+    const result = await dependencies.rewrite(
+      prepareRewriteOptions({
+        input: input.input,
+        profile,
+        level: input.level,
+        provider: meter.provider,
+        model,
+        stream: input.stream,
+        reasoningEffort,
+        fidelityMode: input.fidelityMode,
+        timeoutMs: input.timeoutMs,
+        maxOutputTokens: input.maxOutputTokens,
+        outputLanguage: input.outputLanguage,
+        fallbackLanguage: input.fallbackLanguage,
+        signal: input.signal,
+        onDelta: input.onDelta,
+      }),
+    );
+    return { result: withCost(result, meter.costUsd()), detectedProfile: detected };
+  } catch (error) {
+    outcome = outcomeOf(meter.sent());
+    throw error;
+  } finally {
+    const record = usageRecord({ input, providerId, model, meter, outcome });
+    if (record !== undefined) await dependencies.recordUsage(record);
+  }
+}
 
-  return { result, detectedProfile: detected };
+function withCost(result: RepromptResult, costUsd: number | undefined): RepromptResult {
+  if (costUsd === undefined) return result;
+  return {
+    ...result,
+    usage: { ...result.usage, estimatedCost: costUsd, currency: PRICE_CURRENCY },
+  };
+}
+
+interface FinishedRequest {
+  input: ExecuteRepromptInput;
+  providerId: BuiltinProvider;
+  model: string;
+  meter: RequestMeter;
+  outcome: UsageOutcome;
+}
+
+/**
+ * What the log keeps of a request: nothing when none was sent, or for the test
+ * provider, which nobody pays.
+ */
+function usageRecord(finished: FinishedRequest): UsageRecord | undefined {
+  const { input, providerId, model, meter, outcome } = finished;
+  const sent = meter.sent();
+  if (sent === undefined || getProviderDefinition(providerId).isTest) return undefined;
+
+  return {
+    at: localTimestamp(sent.at),
+    origin: input.origin,
+    provider: providerId,
+    model,
+    profile: input.profileId,
+    level: input.level,
+    outcome,
+    durationMs: sent.durationMs,
+    inputTokens: sent.usage?.inputTokens,
+    cachedInputTokens: sent.usage?.cachedInputTokens,
+    cacheWriteTokens: sent.usage?.cacheWriteTokens,
+    outputTokens: sent.usage?.outputTokens,
+    costUsd: meter.costUsd(),
+  };
 }

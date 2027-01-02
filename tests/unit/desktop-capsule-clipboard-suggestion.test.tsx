@@ -67,7 +67,7 @@ describe("suggestion du texte copié", () => {
   });
 
   it("dit aussi pourquoi la capture a échoué quand une permission manque", async () => {
-    const reason = "Accessibility access denied: allow Reqraft in System Settings";
+    const reason = "Accessibility access denied: allow Requigami in System Settings";
     monterCapsule({
       capture: {
         empty: true,

@@ -2,7 +2,7 @@ import type { HandlerRegistry } from "./ipc-failures.js";
 import { RQ_RENDERER_HOST, RQ_SCHEME } from "./protocol.js";
 
 /**
- * Which pages are Reqraft's own, and what every other page is refused.
+ * Which pages are Requigami's own, and what every other page is refused.
  *
  * The preload hands a page the whole IPC contract: the captured text, the
  * replacement, the providers and their keys. Nothing in the renderer leads
@@ -26,7 +26,7 @@ interface PageEvent {
   readonly senderFrame: { readonly url: string } | null;
 }
 
-/** `ipcMain`, answering Reqraft's own pages only. */
+/** `ipcMain`, answering Requigami's own pages only. */
 export function answerOwnPages<Event extends PageEvent>(
   ipcMain: HandlerRegistry<Event>,
   isOwnPage: OwnPages,
@@ -35,7 +35,7 @@ export function answerOwnPages<Event extends PageEvent>(
     handle(channel, listener) {
       ipcMain.handle(channel, (event, payload) => {
         if (event.senderFrame === null || !isOwnPage(event.senderFrame.url)) {
-          throw new Error(`Reqraft: ${channel} was called from a page that is not its own.`);
+          throw new Error(`Requigami: ${channel} was called from a page that is not its own.`);
         }
         return listener(event, payload);
       });
@@ -52,7 +52,7 @@ interface GuardedContents {
   setWindowOpenHandler(handler: () => { action: "deny" }): void;
 }
 
-/** Keeps every window on Reqraft's own pages, and lets none open another. */
+/** Keeps every window on Requigami's own pages, and lets none open another. */
 export function keepOnOwnPages(
   app: {
     on(

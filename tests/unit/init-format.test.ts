@@ -11,8 +11,8 @@ const COLOR = { color: true, unicode: true } as const;
 
 describe("init visual hierarchy", () => {
   it("gives the wizard an accented identity and a quiet subtitle", () => {
-    expect(formatInitHeading("reqraft init", "Configuration guidée", COLOR)).toBe(
-      "\u001b[1;38;2;167;139;250mreqraft init\u001b[0m\n\u001b[2mConfiguration guidée\u001b[0m\n\u001b[2m────────────────────────────────────────\u001b[0m",
+    expect(formatInitHeading("requigami init", "Configuration guidée", COLOR)).toBe(
+      "\u001b[1;38;2;167;139;250mrequigami init\u001b[0m\n\u001b[2mConfiguration guidée\u001b[0m\n\u001b[2m────────────────────────────────────────\u001b[0m",
     );
   });
 

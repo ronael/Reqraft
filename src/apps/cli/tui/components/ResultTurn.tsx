@@ -32,7 +32,7 @@ function turnLabel(state: ResultState, view: ResultViewMode, t: Translator): str
     case "success":
       return successLabel(view, t);
     default:
-      return t("tui.turn.reqraft");
+      return t("tui.turn.requigami");
   }
 }
 
@@ -207,7 +207,7 @@ export function ResultTurn({
     <Rail color={markColor}>
       <text fg={color.textMuted}>
         <span attributes={TextAttributes.BOLD} fg={tone === "error" ? color.error : color.text}>
-          {t("tui.turn.reqraft")}
+          {t("tui.turn.requigami")}
         </span>
         <span> </span>
         <span>{label}</span>

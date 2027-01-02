@@ -23,7 +23,7 @@ vi.mock("@/utils/atomic-write.js", () => ({ writeAtomicFile: () => Promise.resol
 let home = "";
 
 beforeEach(async () => {
-  home = await mkdtemp(path.join(os.tmpdir(), "reqraft-lost-save-"));
+  home = await mkdtemp(path.join(os.tmpdir(), "requigami-lost-save-"));
   for (const name of ["HOME", "USERPROFILE", "APPDATA", "XDG_CONFIG_HOME"]) {
     vi.stubEnv(name, home);
   }

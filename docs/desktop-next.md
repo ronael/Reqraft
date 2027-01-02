@@ -15,6 +15,7 @@ Référence normative : `docs/internal/DESKTOP.md`. Journal : `docs/internal/WOR
 | Global | `⌘⌃N` (repli `⌘⌃K`) | capsule en saisie libre, centrée |
 | Global | `⌘⌃O` (repli `⌘⌃T`) | ouvrir ou fermer le popover |
 | Global | `⌘⌃⇧R` (repli `⌘⌃⇧J`) | capture, reformule et remplace sans `⏎` |
+| Global | `⌘⌃⌥R` (repli `⌘⌃⌥J`) | capture, demande le profil et le niveau, puis reformule |
 | Capsule | `⏎` | remplacer (copie en mode plancher) |
 | Capsule | `⌥` maintenu | comparaison avant/après, le temps de l'appui |
 | Capsule | `⌘D` | comparaison avant/après épinglée (bascule) |
@@ -24,9 +25,11 @@ Référence normative : `docs/internal/DESKTOP.md`. Journal : `docs/internal/WOR
 | Capsule | `⇧⇥` | niveau précédent |
 | Capsule | `⌘.` | interrompre |
 | Capsule | `esc` | fermer |
+| Choix du profil | `↑` `↓`, `⇥` `⇧⇥` | changer de profil, de niveau |
+| Choix du profil | `⏎` | reformuler |
 | Saisie libre | `⌘⏎` | valider |
 | Popover | `⌘⏎` | reformuler |
-| Réglages | menus déroulants | changer les quatre raccourcis globaux, à chaud |
+| Réglages | menus déroulants | changer les cinq raccourcis globaux, à chaud |
 | Menu tray | case à cocher | suspendre/reprendre les raccourcis globaux |
 
 ### Manquants
@@ -42,6 +45,20 @@ Référence normative : `docs/internal/DESKTOP.md`. Journal : `docs/internal/WOR
   fenêtre suffit). Sinon la capsule reste sur le résultat, dit pourquoi, et `⏎`
   remplace comme d'habitude.
   La règle vit dans `renderer/capsule/auto-apply.ts`, un module pur.
+
+- **Profil demandé d'abord (`⌘⌃⌥R`)** — la capture habituelle, puis la liste des
+  profils, ouverte sur celui par défaut, et les trois niveaux. Rien ne part avant
+  `⏎`, et `esc` ferme tout : ni le texte ni le presse-papiers n'ont changé. Le
+  choix ne vaut que pour cette capsule. Sous Windows et Linux, où `Alt` est déjà
+  dans chaque combinaison, c'est `Ctrl+Alt+C` (repli `Ctrl+Alt+H`).
+
+- **Capsule affichée dès l'appui** — elle se montre sans prendre le clavier, lit
+  la sélection dans l'application qui l'a encore, puis le prend. Au moment de
+  coller, le clavier revient à l'application même si le popover est resté ouvert,
+  et la sélection est relue : si elle a changé, rien n'est collé et le résultat est
+  copié. Deux cas ne se vérifient pas : sous Windows, une application qui ne donne
+  pas sa sélection ; et partout, un texte écrit dans la capsule sans rien de
+  sélectionné, qui va au curseur de l'application.
 
 - **Fenêtres gardées ouvertes** — la capsule et le popover ne disparaissent
   plus quand ils perdent le focus : cliquer ailleurs pour relire ou copier
@@ -63,11 +80,11 @@ Référence normative : `docs/internal/DESKTOP.md`. Journal : `docs/internal/WOR
 - **Raccourci global du popover** — `⌘⌃O` ouvre et referme le même panneau que
   l'icône de la barre de menus, avec `⌘⌃T` en repli. Le choix est configurable
   dans Préférences et réenregistré immédiatement. Les collisions entre deux
-  commandes Reqraft sont distinguées des raccourcis détenus par une autre app,
+  commandes Requigami sont distinguées des raccourcis détenus par une autre app,
   pour ne pas envoyer l'utilisateur vers le mauvais correctif.
 
 - **Suspension temporaire** — la case « Suspendre les raccourcis globaux » du
-  menu tray coupe les trois commandes sans oublier leurs enregistrements. Une
+  menu tray coupe toutes les commandes sans oublier leurs enregistrements. Une
   infobulle et le Diagnostic rendent cet état visible. Changer une combinaison
   pendant la suspension reprend brièvement le registre Electron, remplace les
   raccourcis puis restaure la suspension, afin que la reprise ne laisse aucune
@@ -144,7 +161,7 @@ Référence normative : `docs/internal/DESKTOP.md`. Journal : `docs/internal/WOR
 
 ### Diagnostic
 
-- L'état des permissions et des trois raccourcis est inclus ; il reste à
+- L'état des permissions et des raccourcis est inclus ; il reste à
   améliorer l'action corrective depuis chaque échec.
 - ~~Bouton « Copier le rapport » (pour les issues GitHub)~~ — livré. Les
   garanties, dans l'ordre où elles tiennent :
@@ -189,7 +206,7 @@ Référence normative : `docs/internal/DESKTOP.md`. Journal : `docs/internal/WOR
    contenu, pied dans la fenêtre, débordement du corps, position de l'annonce.
    Il vérifie aussi qu'un `⌘R` envoyé à la fenêtre pendant l'édition ne la
    recharge pas, et inventorie les accélérateurs du menu applicatif réel.
-   `REQRAFT_DESKTOP_E2E_SHOTS=<dossier>` dépose une capture PNG par état, pour
+   `REQUIGAMI_DESKTOP_E2E_SHOTS=<dossier>` dépose une capture PNG par état, pour
    la relecture humaine ; la suite n'écrit rien par défaut.
 
    **Défaut trouvé et corrigé au passage :** Electron installe un menu par
@@ -285,7 +302,7 @@ Référence normative : `docs/internal/DESKTOP.md`. Journal : `docs/internal/WOR
 
 ### Outillage
 
-7. **Mode démo** (`REQRAFT_DEMO=1` avec captures PNG) porté du POC — utile
+7. **Mode démo** (`REQUIGAMI_DEMO=1` avec captures PNG) porté du POC — utile
    pour la landing page et les tests visuels.
 8. **Canal de mise à jour** : la détection GitHub Release, la notification
    native, le tray et l'onglet Réglages sont branchés. Ajouter

@@ -75,7 +75,7 @@ export const IPC_CHANNELS = {
   capsuleHide: "capsule:hide",
   windowOpenSettings: "window:open-settings",
   windowOpenWelcomeTour: "window:open-welcome-tour",
-  // La fenêtre Reqraft, le contenu du panneau dans une fenêtre ordinaire. Le
+  // La fenêtre Requigami, le contenu du panneau dans une fenêtre ordinaire. Le
   // panneau l'ouvre en lui confiant son texte ; la fenêtre le reprend en se
   // montant, par une demande et non par un message poussé, qui se perdrait
   // tant que son renderer n'écoute pas encore — la leçon de `capsule:pending`.
@@ -116,6 +116,10 @@ export const IPC_CHANNELS = {
   // modèle sorti depuis. La requête ne nomme qu'un fournisseur ; les
   // credentials restent hydratés et utilisés dans le processus principal.
   modelsList: "models:list",
+  // Settings › Costs: what the requests of a month used and cost, and a way to
+  // erase it all. No text goes through here: the log never had any.
+  usageRead: "usage:read",
+  usageClear: "usage:clear",
   // Réglages › Agents IA : quels agents du terminal confient leur brouillon à
   // `rp edit`, et la ligne du fichier de démarrage qui les y conduit. Le
   // renderer ne nomme qu'un agent ou un texte par son identifiant : le fichier,
@@ -133,7 +137,7 @@ export const IPC_CHANNELS = {
   // window, the main process does not.
   settingsDrafts: "settings:drafts",
   settingsKeepDrafts: "settings:keep-drafts",
-  // Ouvrir Reqraft à l'ouverture de session (main/login-item.ts).
+  // Ouvrir Requigami à l'ouverture de session (main/login-item.ts).
   loginItemState: "login-item:state",
   loginItemSet: "login-item:set",
   loginItemOpenSystemSettings: "login-item:open-system-settings",
@@ -144,7 +148,7 @@ export const IPC_CHANNELS = {
   runDone: "run:done",
   runError: "run:error",
   runCancelled: "run:cancelled",
-  // The panel offers its text to a Reqraft window that already exists: only its
+  // The panel offers its text to a Requigami window that already exists: only its
   // page knows whether someone wrote in it. Carries no text: the window gets it
   // in return for accepting.
   appWindowOffered: "app-window:offered",
@@ -210,6 +214,8 @@ export const REQUEST_CHANNELS = [
   IPC_CHANNELS.providerDelete,
   IPC_CHANNELS.providerTest,
   IPC_CHANNELS.modelsList,
+  IPC_CHANNELS.usageRead,
+  IPC_CHANNELS.usageClear,
   IPC_CHANNELS.agentsState,
   IPC_CHANNELS.agentsSet,
   IPC_CHANNELS.agentsCopy,

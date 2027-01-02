@@ -6,7 +6,7 @@
  * unpackaged copy next to the Store one.
  */
 
-/** Product reserved in Partner Center (Reqraft › Product identity). */
+/** Product reserved in Partner Center (Requigami › Product identity). */
 export const MICROSOFT_STORE_PRODUCT_ID = "9MWXSCJH1WT7";
 
 /** Opens the product page in the Microsoft Store app rather than in a browser. */

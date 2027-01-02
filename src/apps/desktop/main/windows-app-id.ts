@@ -1,7 +1,7 @@
 import { isMicrosoftStorePackage, type ProcessLike } from "./microsoft-store.js";
 
 /**
- * Who Reqraft is, for Windows.
+ * Who Requigami is, for Windows.
  *
  * The installer gives its Start menu and desktop shortcuts this id (`appId` in
  * electron-builder.yml). The running application has to claim the same one:
@@ -9,7 +9,7 @@ import { isMicrosoftStorePackage, type ProcessLike } from "./microsoft-store.js"
  * for two applications, and the open-at-login entry is filed under a name the
  * uninstaller does not know (build/installer.nsh).
  */
-export const WINDOWS_APP_ID = "fr.reqraft.desktop";
+export const WINDOWS_APP_ID = "com.requigami.desktop";
 
 /**
  * Claims the installer's id. Call it before any window opens.

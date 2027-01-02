@@ -130,7 +130,7 @@ describe("les Réglages", () => {
 });
 
 describe.each([
-  { name: "les Réglages", size: { width: 900, height: 640 }, create: opener },
+  { name: "les Réglages", size: { width: 900, height: 680 }, create: opener },
   {
     name: "la première configuration",
     size: { width: 680, height: 600 },
@@ -150,7 +150,7 @@ describe.each([
     expect(lastWindow().options).toMatchObject({ height: 464, minHeight: 464 });
   });
 
-  // Un clic dans le menu de l'icône ne rend pas Reqraft actif : la fenêtre
+  // Un clic dans le menu de l'icône ne rend pas Requigami actif : la fenêtre
   // s'ouvrait derrière celle où l'on travaille.
   it("prend le clavier à l'application active sur macOS, ouverte ou redemandée", () => {
     vi.spyOn(process, "platform", "get").mockReturnValue("darwin");

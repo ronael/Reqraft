@@ -66,6 +66,7 @@ const DEFAULT_CHOICES = {
   timeoutMs: 30000,
   showStats: false,
   fidelityMode: "balanced",
+  usageLog: true,
   telemetry: false,
   uiLocale: "auto",
   outputLanguage: "auto",
@@ -84,6 +85,7 @@ const EXISTING_CONFIG = {
   showChanges: true,
   showStats: true,
   fidelityMode: "strict",
+  usageLog: false,
   telemetry: false,
   uiLocale: "fr",
   outputLanguage: "de",
@@ -299,7 +301,7 @@ describe("rp init, existing configuration", () => {
 
     const session = await runSetup([...KEEP_EXISTING_ANSWERS, SAVE, NO], { env: ANTHROPIC_ENV });
 
-    expect(session.transcript).toContain("Une configuration Reqraft existe déjà.");
+    expect(session.transcript).toContain("Une configuration Requigami existe déjà.");
     expect(session.transcript).not.toContain("Configure ton provider");
     expect(session.prompts).toContain("Langue de sortie (de) : ");
     expect(session.prompts).toContain("Timeout en millisecondes (45000) : ");
@@ -378,7 +380,7 @@ describe("rp init, existing configuration", () => {
     });
 
     expect(session.prompts[0]).toBe(
-      "Une configuration Reqraft existe déjà. Confirmer l'écrasement avec les valeurs par défaut ? (o/N) : ",
+      "Une configuration Requigami existe déjà. Confirmer l'écrasement avec les valeurs par défaut ? (o/N) : ",
     );
     expect(session.transcript).not.toContain("Modifier la configuration existante");
     expect(await readSavedConfig()).toEqual(DEFAULT_CHOICES);
@@ -864,7 +866,7 @@ describe("rp init, unusable environment", () => {
     });
 
     expect(session.prompts[0]).toBe(
-      "Une configuration Reqraft existe déjà. Confirmer l'écrasement avec les valeurs par défaut ? (o/N) : ",
+      "Une configuration Requigami existe déjà. Confirmer l'écrasement avec les valeurs par défaut ? (o/N) : ",
     );
     expect(await readSavedConfig()).toEqual(DEFAULT_CHOICES);
   });

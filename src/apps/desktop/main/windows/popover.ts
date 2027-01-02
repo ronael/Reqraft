@@ -24,6 +24,8 @@ export interface PopoverWindowOptions {
   keepOpenOnBlur?: () => boolean;
   /** See `HiddenWindows.keepAway`. */
   beforeShow?: () => void;
+  /** The person closed it, and it had the keyboard: see `createFrontReturn`. */
+  onClosed?: () => void;
 }
 
 export interface PopoverWindow {
@@ -65,8 +67,14 @@ export function createPopoverWindow(options: PopoverWindowOptions): PopoverWindo
     }
   });
 
+  const close = (): void => {
+    const hadKeyboard = window.isFocused();
+    window.hide();
+    if (hadKeyboard) options.onClosed?.();
+  };
+
   // Same rule as the capsule: closing means hiding, so the window stays
-  // reusable (esc in the popover, programmatic closes).
+  // reusable (⌘W, programmatic closes).
   let quitting = false;
   app.on("before-quit", () => {
     quitting = true;
@@ -74,7 +82,7 @@ export function createPopoverWindow(options: PopoverWindowOptions): PopoverWindo
   window.on("close", (event) => {
     if (!quitting) {
       event.preventDefault();
-      window.hide();
+      close();
     }
   });
 
@@ -85,7 +93,7 @@ export function createPopoverWindow(options: PopoverWindowOptions): PopoverWindo
       // Même faille que la capsule : `quitting` ne redescend jamais, et sur
       // macOS l'application survit sans fenêtre. Sortir en silence laisserait
       // l'icône de la barre de menus sans effet, sans rien dire.
-      console.error("Reqraft: the popover was destroyed, restart the application.");
+      console.error("Requigami: the popover was destroyed, restart the application.");
       return;
     }
     const anchor = anchorBounds(trayBounds);
@@ -113,7 +121,7 @@ export function createPopoverWindow(options: PopoverWindowOptions): PopoverWindo
         return;
       }
       if (window.isVisible()) {
-        window.hide();
+        close();
         return;
       }
       if (Date.now() - hiddenByBlurAt > SAME_CLICK_MS) show(trayBounds);

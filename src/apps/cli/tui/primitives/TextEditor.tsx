@@ -36,7 +36,7 @@ export interface TextEditorProps {
  * appending a block character to the string — produces an editor that looks
  * right until someone types an accent or pastes a line.
  *
- * The surface exposed here is only what Reqraft needs; the OpenTUI options
+ * The surface exposed here is only what Requigami needs; the OpenTUI options
  * stay behind it so screens never learn the renderer's vocabulary. Two such
  * details are handled here rather than by callers:
  *

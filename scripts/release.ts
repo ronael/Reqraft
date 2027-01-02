@@ -211,7 +211,7 @@ export async function release(version: string, deps: ReleaseDependencies): Promi
     "create",
     tag,
     "--title",
-    `Reqraft ${tag}`,
+    `Requigami ${tag}`,
     "--generate-notes",
     "--verify-tag",
     isPrerelease ? "--prerelease" : "--latest",

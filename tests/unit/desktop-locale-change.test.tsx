@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { setMainLocale } from "@/apps/desktop/main/i18n.js";
 import { RepromptService } from "@/apps/desktop/main/reprompt-service.js";
 import { TranslationProvider, useT } from "@/apps/desktop/renderer/shared/i18n.js";
-import type { ReqraftBridge } from "@/apps/desktop/shared/ipc-contract.js";
+import type { RequigamiBridge } from "@/apps/desktop/shared/ipc-contract.js";
 import { DEFAULT_CONFIG } from "@/config/loader.js";
 import { DESKTOP_EN } from "@/i18n/desktop/en.js";
 import { DESKTOP_FR } from "@/i18n/desktop/fr.js";
@@ -36,10 +36,10 @@ describe("a language change while the windows are open", () => {
   it("is read again by a window that is already there, until it goes away", async () => {
     let locale: UiLocale = "en";
     const listeners = new Set<() => void>();
-    window.reqraft = {
+    window.requigami = {
       platform: "darwin",
       readLocale: () => Promise.resolve({ locale, messages: DESKTOP_MESSAGES[locale] }),
-    } satisfies Partial<ReqraftBridge> as unknown as ReqraftBridge;
+    } satisfies Partial<RequigamiBridge> as unknown as RequigamiBridge;
 
     const { unmount } = render(
       <TranslationProvider

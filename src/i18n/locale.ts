@@ -33,7 +33,7 @@ export function normalizeSystemLocale(value: string | undefined): UiLocale | und
 }
 
 export function resolveUiLocale(input: LocaleResolutionInput): UiLocale {
-  // `REQRAFT_UI_LOCALE= rp` asks for nothing: a variable left empty is not set.
+  // `REQUIGAMI_UI_LOCALE= rp` asks for nothing: a variable left empty is not set.
   const env = input.env === "" ? undefined : input.env;
   for (const value of [input.cli, input.config, env]) {
     const preference = parseExplicitPreference(value);
@@ -45,6 +45,14 @@ export function resolveUiLocale(input: LocaleResolutionInput): UiLocale {
     if (locale) return locale;
   }
   return "en";
+}
+
+/**
+ * The language asked for by variable. `REQRAFT_UI_LOCALE` was its name up to
+ * version 0.6.5, when Requigami was called Reqraft: a shell that sets it is heard.
+ */
+export function uiLocaleVariable(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return [env.REQUIGAMI_UI_LOCALE, env.REQRAFT_UI_LOCALE].find(Boolean);
 }
 
 export function systemLocaleCandidates(

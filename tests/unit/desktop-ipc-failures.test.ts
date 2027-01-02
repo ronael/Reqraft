@@ -18,9 +18,9 @@ import {
  * What a failing channel sends the window.
  *
  * Electron hands the renderer `error.toString()` behind the channel's name.
- * Reqraft's own errors are codes, not sentences: a configuration file that no
- * longer parses makes `loadUserConfig` throw `ReqraftError("config.invalid")`,
- * which a window would show as "ReqraftError: config.invalid". Every channel
+ * Requigami's own errors are codes, not sentences: a configuration file that no
+ * longer parses makes `loadUserConfig` throw `RequigamiError("config.invalid")`,
+ * which a window would show as "RequigamiError: config.invalid". Every channel
  * words such an error before it leaves the main process. `credential:save`
  * also names the provider it was asked about: see `desktop-onboarding-ipc`.
  */
@@ -95,7 +95,7 @@ describe("a value the contract refuses", () => {
 });
 
 describe("a channel that fails for another reason", () => {
-  it("words Reqraft's other codes the same way", async () => {
+  it("words Requigami's other codes the same way", async () => {
     await isolerLeDossierPersonnel();
     const invoke = joindreProcessusPrincipal(dependancesSansTrousseau());
 

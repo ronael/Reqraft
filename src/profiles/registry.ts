@@ -1,5 +1,5 @@
 import type { PromptProfile } from "./types.js";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 import { getBuiltinProfile, getBuiltinProfileByAlias } from "./builtins.js";
 import { getLocalProfile, getProfileCatalog } from "./catalog.js";
@@ -42,7 +42,7 @@ export function resolveProfile(requested: string): {
   }
   const profile = getProfile(requested);
   if (!profile) {
-    throw new ReqraftError("profile.unknown", EXIT_CODES.INVALID_INPUT, {
+    throw new RequigamiError("profile.unknown", EXIT_CODES.INVALID_INPUT, {
       params: { profile: requested },
     });
   }

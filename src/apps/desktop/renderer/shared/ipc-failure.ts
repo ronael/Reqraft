@@ -1,5 +1,5 @@
 /**
- * The sentence a rejected `window.reqraft` call carries, without Electron's frame.
+ * The sentence a rejected `window.requigami` call carries, without Electron's frame.
  *
  * `ipcRenderer.invoke` rejects with "Error invoking remote method '<channel>':
  * <error.toString()>". The main process words every failure before it leaves

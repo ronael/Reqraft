@@ -37,7 +37,7 @@ export function ReplaceNoticeApp(): React.JSX.Element {
 
   useEffect(
     () =>
-      window.reqraft.onReplaceNotice((payload) => {
+      window.requigami.onReplaceNotice((payload) => {
         if (payload.phase === "leaving") {
           setState((previous) => ({ ...previous, visible: false, morph: false }));
           return;
@@ -91,31 +91,22 @@ function NoticeContent({ shown }: Readonly<{ shown: Shown }>): React.JSX.Element
       </>
     );
   }
-  if (shown.terminal && shown.app !== null) {
-    return <Confirmation label={t("replaceNotice.pastedIn", { app: shown.app })} />;
-  }
-  return (
-    <>
-      <Confirmation
-        label={
-          shown.app === null
-            ? t("replaceNotice.done")
-            : t("replaceNotice.doneIn", { app: shown.app })
-        }
-      />
-      <span className="replace-notice-hint" aria-hidden>
-        ·
-      </span>
-      <span className="replace-notice-hint">{t("replaceNotice.undo")}</span>
-    </>
-  );
-}
-
-function Confirmation({ label }: Readonly<{ label: string }>): React.JSX.Element {
+  const { app, confirmed, terminal } = shown;
+  const label = confirmed ? "replaceNotice.doneIn" : "replaceNotice.pastedIn";
   return (
     <>
       <CircleCheck size={14} className="replace-notice-icon" aria-hidden />
-      <span className="replace-notice-text">{label}</span>
+      <span className="replace-notice-text">
+        {app === null ? t("replaceNotice.done") : t(label, { app })}
+      </span>
+      {terminal ? null : (
+        <>
+          <span className="replace-notice-hint" aria-hidden>
+            ·
+          </span>
+          <span className="replace-notice-hint">{t("replaceNotice.undo")}</span>
+        </>
+      )}
     </>
   );
 }

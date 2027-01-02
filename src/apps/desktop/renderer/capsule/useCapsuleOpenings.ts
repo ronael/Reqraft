@@ -17,13 +17,13 @@ export function useCapsuleOpenings(open: (opening: CapsuleOpenedPayload) => void
       latest.current = opening.id;
       open(opening);
     };
-    void window.reqraft
+    void window.requigami
       .capsulePending()
       .then((pending) => {
         if (pending !== null) receive(pending);
       })
       .catch(() => undefined);
-    return window.reqraft.onCapsuleOpened(receive);
+    return window.requigami.onCapsuleOpened(receive);
   }, [open]);
 }
 
@@ -39,7 +39,7 @@ export function useFirstPaint(openingId: number | null): void {
   useEffect(() => {
     if (openingId === null) return undefined;
     const tell = (): void => {
-      void window.reqraft.capsulePainted(openingId).catch(() => undefined);
+      void window.requigami.capsulePainted(openingId).catch(() => undefined);
     };
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(tell);

@@ -9,7 +9,7 @@ import { sizeOnScreen, type Size } from "./placement.js";
  * pane and status bar, which needs real width rather than the old compact tab
  * surface.
  */
-const SETTINGS_SIZE: Size = { width: 900, height: 640 };
+const SETTINGS_SIZE: Size = { width: 900, height: 680 };
 const SETTINGS_MIN_SIZE: Size = { width: 760, height: 540 };
 
 export interface SettingsWindowOptions {

@@ -156,7 +156,7 @@ function windowMenu(): MenuTemplateItem {
   };
 }
 
-/** Les rôles qu'aucun menu Reqraft ne doit porter, quelle que soit la plateforme. */
+/** Les rôles qu'aucun menu Requigami ne doit porter, quelle que soit la plateforme. */
 export const FORBIDDEN_MENU_ROLES: readonly string[] = [
   "reload",
   "forceReload",

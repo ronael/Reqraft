@@ -11,7 +11,7 @@ import {
   OPENAI_COMPATIBLE_PROVIDER_ID,
 } from "@/providers/catalog.js";
 import { UI_LOCALES } from "@/i18n/locale.js";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 
 export const DEFAULT_PROFILE_ID = AUTO_PROFILE_ID;
@@ -55,6 +55,8 @@ export const DesktopShortcutsConfigSchema = z.object({
   popover: z.string().trim().min(1).optional(),
   /** Capture, reformulate and replace in one go, without confirming with ⏎. */
   replace: z.string().trim().min(1).optional(),
+  /** Capture, then ask for the profile and the level before reformulating. */
+  choose: z.string().trim().min(1).optional(),
 });
 
 export const ConfigSchema = z
@@ -68,6 +70,11 @@ export const ConfigSchema = z
     timeoutMs: IntegerSchema.positive().default(REPROMPT_POLICY.runtime.defaultTimeoutMs),
     maxOutputTokens: IntegerSchema.positive().optional(),
     showStats: BooleanConfigSchema.default(false),
+    /**
+     * Whether Requigami keeps, on this computer, what each request used and cost
+     * (`usage/log.ts`). Never what it said.
+     */
+    usageLog: BooleanConfigSchema.default(true),
     fidelityMode: z.enum(FIDELITY_MODES).default(DEFAULT_FIDELITY_MODE),
     telemetry: z.boolean().default(false),
     uiLocale: z.enum(["auto", ...UI_LOCALES]).default("auto"),
@@ -135,6 +142,7 @@ const CONFIG_KEYS = [
   "timeoutMs",
   "maxOutputTokens",
   "showStats",
+  "usageLog",
   "fidelityMode",
   "telemetry",
   "uiLocale",
@@ -145,6 +153,7 @@ const BOOLEAN_CONFIG_KEYS = [
   "copyAfterGeneration",
   "stream",
   "showStats",
+  "usageLog",
   "telemetry",
 ] as const satisfies readonly ConfigKey[];
 
@@ -224,8 +233,8 @@ function parseConfigNumber(key: ConfigKey, value: string): number | undefined {
   );
 }
 
-export function invalidConfigValue(key: ConfigKey, expected: string): ReqraftError {
-  return new ReqraftError("config.value_invalid", EXIT_CODES.INVALID_CONFIGURATION, {
+export function invalidConfigValue(key: ConfigKey, expected: string): RequigamiError {
+  return new RequigamiError("config.value_invalid", EXIT_CODES.INVALID_CONFIGURATION, {
     params: { key, expected },
   });
 }

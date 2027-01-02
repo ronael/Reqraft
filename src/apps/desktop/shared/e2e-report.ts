@@ -4,7 +4,7 @@ import type { ShortcutIntent } from "./ipc-contract.js";
  * Ce que la sonde e2e du processus principal écrit sur `stdout`, décrit une
  * seule fois.
  *
- * La ligne `REQRAFT_DESKTOP_E2E_READY` est un format entre deux processus : le
+ * La ligne `REQUIGAMI_DESKTOP_E2E_READY` est un format entre deux processus : le
  * bundle Electron l'écrit, la suite `tests/e2e/desktop.test.ts` la relit. Les
  * deux côtés en portaient chacun leur propre description — l'un dans
  * `main/e2e-probe.ts`, l'autre recopié en tête du fichier de test — et rien ne
@@ -104,13 +104,13 @@ export interface PopoverUiReport {
   promptAfterRerun: string;
 }
 
-/** Un volet de la fenêtre Reqraft : sa boîte, bords gauche et droit compris. */
+/** Un volet de la fenêtre Requigami : sa boîte, bords gauche et droit compris. */
 export interface PaneRect extends Rect {
   left: number;
   right: number;
 }
 
-/** Ce qu'un état de la fenêtre Reqraft occupe réellement à l'écran. */
+/** Ce qu'un état de la fenêtre Requigami occupe réellement à l'écran. */
 export interface AppWindowMeasure {
   name: string;
   /** La taille que le système donne à la fenêtre, cadre compris. */
@@ -277,7 +277,7 @@ export interface DesktopE2ePermissionsInfo {
   message: string;
 }
 
-/** La ligne `REQRAFT_DESKTOP_E2E_READY`, en entier. */
+/** La ligne `REQUIGAMI_DESKTOP_E2E_READY`, en entier. */
 export interface DesktopE2eReadyPayload {
   ready: boolean;
   platform: NodeJS.Platform;

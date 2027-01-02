@@ -20,6 +20,7 @@ import type {
 } from "@/apps/desktop/shared/ipc-contract.js";
 import { mainLocale, t as desktopT } from "./i18n.js";
 import { describeDesktopRunError } from "./provider-advice.js";
+import { finishBeforeQuit } from "./quit.js";
 
 /** Minimal slice of `WebContents`, injected so the service stays testable. */
 export interface RunEventSender {
@@ -114,7 +115,8 @@ export class RepromptService {
     const { profile } = resolveProfile(profileId);
 
     this.schedule(() => {
-      void this.execute(runId, request, sender, controller, config);
+      // Stopped as the application leaves, it still has its line to write in the usage log.
+      finishBeforeQuit(this.execute(runId, request, sender, controller, config));
     });
     return {
       runId,
@@ -145,7 +147,7 @@ export class RepromptService {
    * Passes a window's last run to another window: its result, or what it had
    * shown before it was interrupted.
    *
-   * The panel continues in the Reqraft window, and the text it shows must stay
+   * The panel continues in the Requigami window, and the text it shows must stay
    * copyable there: the run now belongs to the window that shows it, and the
    * panel lets go of it, as it does when it starts another run. Null when there
    * is nothing to pass — a run still in flight keeps talking to the window that
@@ -178,6 +180,11 @@ export class RepromptService {
   stop(sender: RunEventSender): void {
     const runId = this.latestRuns.get(sender);
     if (runId !== undefined) this.cancel(runId);
+  }
+
+  /** The application leaves: no window is left to receive anything. */
+  stopAll(): void {
+    for (const controller of this.controllers.values()) controller.abort();
   }
 
   /**
@@ -240,6 +247,7 @@ export class RepromptService {
       const profileId = request.profileId ?? config.defaultProfile;
       const { result } = await this.dependencies.executeReprompt({
         input,
+        origin: "app",
         profileId,
         // Same precedence as the CLI (`profiles/level.ts`): what the capsule
         // asked for wins, then the chosen profile's own level, then the

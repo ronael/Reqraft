@@ -4,7 +4,7 @@ import process from "node:process";
 
 export const KNOWN_SHELLS = ["zsh", "bash", "fish", "powershell"] as const;
 
-/** A shell whose file Reqraft knows how to find, read and write. */
+/** A shell whose file Requigami knows how to find, read and write. */
 export type KnownShell = (typeof KNOWN_SHELLS)[number];
 export type ShellType = KnownShell | "unknown";
 
@@ -103,7 +103,7 @@ function bashConfigPath(home: string, platform: NodeJS.Platform): string {
 const POWERSHELL_PROFILE = "Microsoft.PowerShell_profile.ps1";
 
 /**
- * The profile of the PowerShell that started Reqraft.
+ * The profile of the PowerShell that started Requigami.
  *
  * Windows PowerShell 5.1, which every Windows has, and PowerShell 7 read two
  * different folders, under a Documents folder that OneDrive may have moved.
@@ -126,7 +126,7 @@ function windowsPowershellProfile(environment: ShellEnvironment): string | null 
   return home === undefined ? null : `${home}/Documents/WindowsPowerShell/${POWERSHELL_PROFILE}`;
 }
 
-/** The file a shell reads in every new window, where Reqraft writes its lines. */
+/** The file a shell reads in every new window, where Requigami writes its lines. */
 export function getShellConfigPath(
   shell: ShellType,
   environment = currentShellEnvironment(),

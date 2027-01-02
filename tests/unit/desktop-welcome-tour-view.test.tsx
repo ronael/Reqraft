@@ -8,7 +8,7 @@ import {
   WelcomeTour,
 } from "@/apps/desktop/renderer/onboarding/WelcomeTour.js";
 import { TranslationProvider } from "@/apps/desktop/renderer/shared/i18n.js";
-import type { DesktopPlatform, ReqraftBridge } from "@/apps/desktop/shared/ipc-contract.js";
+import type { DesktopPlatform, RequigamiBridge } from "@/apps/desktop/shared/ipc-contract.js";
 import { createDesktopTranslator, DESKTOP_MESSAGES } from "@/i18n/desktop/index.js";
 
 /**
@@ -47,10 +47,10 @@ interface Visite {
 /** Monte la visite et attend le premier écran, libellés compris. */
 async function monterVisite(platform: DesktopPlatform = "darwin"): Promise<Visite> {
   // La visite ne lit du pont que la plateforme, et ses libellés.
-  window.reqraft = {
+  window.requigami = {
     platform,
     readLocale: () => Promise.resolve({ locale: "en", messages: DESKTOP_MESSAGES.en }),
-  } as unknown as ReqraftBridge;
+  } as unknown as RequigamiBridge;
   const onContinue = vi.fn<() => void>();
   render(
     <TranslationProvider>
@@ -115,7 +115,7 @@ describe("la visite de bienvenue, à la souris", () => {
     expect(onContinue).not.toHaveBeenCalled();
   });
 
-  it("finit sur « Configurer Reqraft », qui rend la main à l'onboarding", async () => {
+  it("finit sur « Configurer Requigami », qui rend la main à l'onboarding", async () => {
     const { onContinue, user } = await monterVisite();
 
     await user.click(point(WELCOME_TOUR_SLIDES.length));

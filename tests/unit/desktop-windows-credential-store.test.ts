@@ -46,7 +46,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 const directories: string[] = [];
 
 async function fixture(available = true) {
-  const directory = await mkdtemp(path.join(os.tmpdir(), "reqraft-windows-credentials-"));
+  const directory = await mkdtemp(path.join(os.tmpdir(), "requigami-windows-credentials-"));
   directories.push(directory);
   const filePath = path.join(directory, "credentials.json");
   const safeStorage = {
@@ -104,7 +104,7 @@ describe("Windows desktop credential store", () => {
     disk.held = { readFile: "EBUSY" };
     expect(await store.has("anthropic")).toBeUndefined();
 
-    // Encrypted for another Windows account: Reqraft cannot use that key.
+    // Encrypted for another Windows account: Requigami cannot use that key.
     const foreign = createWindowsCredentialStore({
       filePath,
       safeStorage: {

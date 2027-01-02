@@ -15,7 +15,7 @@ import type {
   ProfileDetail,
   ProfileDraft,
   ProfileMutationResponse,
-  ReqraftBridge,
+  RequigamiBridge,
 } from "@/apps/desktop/shared/ipc-contract.js";
 import { DEFAULT_CONFIG } from "@/config/loader.js";
 import { DESKTOP_EN as EN } from "@/i18n/desktop/en.js";
@@ -126,7 +126,7 @@ function TabInItsWindow(
   );
 }
 
-type ProfileBridge = { [Channel in ProfileChannel]: Mock<ReqraftBridge[Channel]> };
+type ProfileBridge = { [Channel in ProfileChannel]: Mock<RequigamiBridge[Channel]> };
 
 interface ProfilesHarness {
   bridge: ProfileBridge;
@@ -136,31 +136,33 @@ interface ProfilesHarness {
 
 interface RenderOptions {
   defaultProfile?: string;
-  catalog?: ReqraftBridge["profileCatalog"];
+  catalog?: RequigamiBridge["profileCatalog"];
 }
 
 /** Monte l'onglet et attend ses libellés, qui arrivent par le pont. */
 async function renderTab(options: RenderOptions = {}): Promise<ProfilesHarness> {
   const bridge: ProfileBridge = {
-    profileCatalog: vi.fn<ReqraftBridge["profileCatalog"]>(
+    profileCatalog: vi.fn<RequigamiBridge["profileCatalog"]>(
       options.catalog ?? (() => Promise.resolve(FULL)),
     ),
-    readProfile: vi.fn<ReqraftBridge["readProfile"]>(() => Promise.resolve(SUPPORT_DETAIL)),
-    saveProfile: vi.fn<ReqraftBridge["saveProfile"]>(() => Promise.resolve({ catalog: FULL })),
-    duplicateProfile: vi.fn<ReqraftBridge["duplicateProfile"]>(() =>
+    readProfile: vi.fn<RequigamiBridge["readProfile"]>(() => Promise.resolve(SUPPORT_DETAIL)),
+    saveProfile: vi.fn<RequigamiBridge["saveProfile"]>(() => Promise.resolve({ catalog: FULL })),
+    duplicateProfile: vi.fn<RequigamiBridge["duplicateProfile"]>(() =>
       Promise.resolve({ catalog: FULL }),
     ),
-    deleteProfile: vi.fn<ReqraftBridge["deleteProfile"]>(() => Promise.resolve({ catalog: FULL })),
-    exportProfile: vi.fn<ReqraftBridge["exportProfile"]>(() =>
+    deleteProfile: vi.fn<RequigamiBridge["deleteProfile"]>(() =>
+      Promise.resolve({ catalog: FULL }),
+    ),
+    exportProfile: vi.fn<RequigamiBridge["exportProfile"]>(() =>
       Promise.resolve({ path: "profile.json" }),
     ),
   };
-  const preload: Pick<ReqraftBridge, "platform" | "readLocale" | ProfileChannel> = {
+  const preload: Pick<RequigamiBridge, "platform" | "readLocale" | ProfileChannel> = {
     platform: "darwin",
     readLocale: () => Promise.resolve({ locale: "en", messages: EN }),
     ...bridge,
   };
-  window.reqraft = preload as ReqraftBridge;
+  window.requigami = preload as RequigamiBridge;
   const onSelectDefault = vi.fn<(id: string) => void>();
   render(
     <TranslationProvider>

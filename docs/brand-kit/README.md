@@ -1,4 +1,4 @@
-# Reqraft — geometric rq identity
+# Requigami — geometric rq identity
 
 The selected logo has been redrawn as editable vector geometry from
 `reqraft-logo-proposal.png`. That PNG remains the original concept reference.
@@ -7,9 +7,9 @@ small sizes.
 
 ## Editable files
 
-- Master: `src/apps/desktop/renderer/assets/brand/reqraft-mark.svg`.
-- Published identical copy: `docs/assets/reqraft-mark.svg`.
-- Symbol without background or frame: `docs/brand-kit/reqraft-monogram.svg`.
+- Master: `src/apps/desktop/renderer/assets/brand/requigami-mark.svg`.
+- Published identical copy: `docs/assets/requigami-mark.svg`.
+- Symbol without background or frame: `docs/brand-kit/requigami-monogram.svg`.
 
 The master contains named groups (`background`, `frame`, `monogram`) and
 separate paths (`letter-r`, `letter-q`). There are no linked images or fonts.

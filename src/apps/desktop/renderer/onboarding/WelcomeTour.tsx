@@ -182,7 +182,7 @@ interface WelcomeTourProps {
   onContinue(): void;
   /**
    * Why leaving the tour failed. Shown above the buttons that tried: without
-   * it, "Skip" and "Set up Reqraft" would seem to do nothing.
+   * it, "Skip" and "Set up Requigami" would seem to do nothing.
    */
   error?: string | null;
 }
@@ -200,7 +200,7 @@ export function WelcomeTour({
   error = null,
 }: Readonly<WelcomeTourProps>): React.JSX.Element {
   const t = useT();
-  const platform = window.reqraft.platform;
+  const platform = window.requigami.platform;
   const [index, setIndex] = useState(0);
   const [direction, setDirection] = useState<TourDirection>("forward");
   const [animationRun, setAnimationRun] = useState(0);
@@ -393,7 +393,7 @@ function useCaptureAccelerator(platform: DesktopPlatform): string {
   useEffect(() => {
     let current = true;
     Promise.resolve()
-      .then(() => window.reqraft.shortcutsState())
+      .then(() => window.requigami.shortcutsState())
       .then((state) => {
         const capture = state.registered.find((shortcut) => shortcut.intent === "capture");
         if (current && capture !== undefined) setRegistered(capture.accelerator);
@@ -574,7 +574,7 @@ function ChatVisual({
               </span>
               <span className="tour-chat-model-name">
                 <b>{activeBrand.name}</b>
-                <small>GPT-5.1</small>
+                <small>GPT-6.2 Sol</small>
               </span>
               <ChevronDown size={10} />
               <div
@@ -741,14 +741,14 @@ function ProductSettingsFrame({
     <div className="tour-product-settings">
       <div className="tour-product-settings-titlebar">
         <WindowControls platform={platform} />
-        <strong>Reqraft</strong>
+        <strong>Requigami</strong>
         <em>{t("settings.ready")}</em>
       </div>
       <div className="tour-product-settings-shell">
         <aside className="tour-product-settings-sidebar">
           <div className="tour-product-settings-brand">
             <BrandMark />
-            <strong>reqraft</strong>
+            <strong>requigami</strong>
             <small>{version}</small>
             <p>{t("settings.tagline")}</p>
           </div>

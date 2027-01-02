@@ -11,6 +11,7 @@ import { getFallbackModelForProvider } from "@/models/presets.js";
 import { listProfiles } from "@/profiles/registry.js";
 import { BUILTIN_PROVIDER_IDS } from "@/providers/catalog.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
+import { JOINED_NAMES } from "./key-variable-names.js";
 
 function captureOutput(): {
   output: { log(message: string): void; error(message: string): void };
@@ -112,6 +113,20 @@ describe("config, without a key", () => {
       },
     });
   });
+
+  it.each(JOINED_NAMES)("names the variable %s of an endpoint", async (apiKeyEnv) => {
+    const baseUrl = "https://gateway.example.test/v1";
+    await mkdir(path.dirname(configPath()), { recursive: true });
+    await writeFile(
+      configPath(),
+      JSON.stringify({ providers: { gateway: { type: "openai-compatible", baseUrl, apiKeyEnv } } }),
+    );
+    const { output, logs } = captureOutput();
+
+    expect(await runConfig(undefined, undefined, undefined, output)).toBe(EXIT_CODES.SUCCESS);
+
+    expect(JSON.parse(logs.join("\n"))).toMatchObject({ providers: { gateway: { apiKeyEnv } } });
+  });
 });
 
 describe("config set", () => {
@@ -203,10 +218,10 @@ describe("config set", () => {
   );
 
   it("keeps a model chosen for the new provider beforehand", async () => {
-    await set("defaultModel", "gpt-5-mini");
+    await set("defaultModel", "gpt-6-luna");
 
     expect(await set("defaultProvider", "openai")).toEqual(["defaultProvider = openai"]);
-    expect((await loadUserConfig()).defaultModel).toBe("gpt-5-mini");
+    expect((await loadUserConfig()).defaultModel).toBe("gpt-6-luna");
   });
 
   it("keeps a model typed by hand when the provider does not change", async () => {
@@ -236,9 +251,9 @@ describe("config set", () => {
   });
 
   it("says that a model belongs to another provider", async () => {
-    expect(await set("defaultModel", "gpt-5-mini")).toEqual([
-      "defaultModel = gpt-5-mini",
-      `gpt-5-mini is a model of OpenAI, and the provider is Anthropic. Change one of them with “${commandName()} config set defaultProvider openai” or “${commandName()} config set defaultModel claude-haiku-4-5”.`,
+    expect(await set("defaultModel", "gpt-6-luna")).toEqual([
+      "defaultModel = gpt-6-luna",
+      `gpt-6-luna is a model of OpenAI, and the provider is Anthropic. Change one of them with “${commandName()} config set defaultProvider openai” or “${commandName()} config set defaultModel claude-haiku-4-5”.`,
     ]);
   });
 });
@@ -275,17 +290,17 @@ describe("a configuration file with a value this version does not know", () => {
     [
       "names the key, and the command that sets it",
       '{"defaultProvider":"gemini"}',
-      `This version of Reqraft cannot read defaultProvider in the configuration file: PATH. Set it again with “${command} config set defaultProvider <value>”, or start over with “${command} init --reset”.`,
+      `This version of Requigami cannot read defaultProvider in the configuration file: PATH. Set it again with “${command} config set defaultProvider <value>”, or start over with “${command} init --reset”.`,
     ],
     [
       "names every key, and the way to start over",
       '{"defaultProvider":"gemini","defaultLevel":"max"}',
-      `This version of Reqraft cannot read defaultProvider, defaultLevel in the configuration file: PATH. Correct the file, or start over with “${command} init --reset”.`,
+      `This version of Requigami cannot read defaultProvider, defaultLevel in the configuration file: PATH. Correct the file, or start over with “${command} init --reset”.`,
     ],
     [
       "names a key inside another",
       '{"providers":{"local":{"type":"openai-compatible","baseUrl":""}}}',
-      `This version of Reqraft cannot read providers.local.baseUrl in the configuration file: PATH. Correct the file, or start over with “${command} init --reset”.`,
+      `This version of Requigami cannot read providers.local.baseUrl in the configuration file: PATH. Correct the file, or start over with “${command} init --reset”.`,
     ],
     [
       "says how to start over when nothing can be read",

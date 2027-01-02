@@ -108,7 +108,7 @@ body {
  * son contour à l'intérieur. `outline` ne prend pas de place : la géométrie de
  * la capsule, calculée au pixel, ne bouge pas.
  *
- * La fenêtre Reqraft n'est pas concernée : opaque partout, elle a le cadre de
+ * La fenêtre Requigami n'est pas concernée : opaque partout, elle a le cadre de
  * son système, et un contour de plus le doublerait.
  */
 :root:not([data-platform="darwin"]) :is(.capsule, .popover:not(.popover-window)) {
@@ -633,6 +633,11 @@ button:disabled {
   font-size: 12px;
 }
 
+/* Rien à dire pendant la lecture de la sélection : sa marge faisait une bande vide. */
+.capsule-verdict:empty {
+  display: none;
+}
+
 .capsule-verdict-result {
   display: grid;
   align-items: initial;
@@ -991,7 +996,7 @@ kbd {
   outline-offset: 1px;
 }
 
-/* ── Fenêtre Reqraft : le panneau, dans une fenêtre ordinaire ─────────── */
+/* ── Fenêtre Requigami : le panneau, dans une fenêtre ordinaire ─────────── */
 
 /*
  * Le même composant que le panneau, mis en page pour une fenêtre.
@@ -1513,7 +1518,7 @@ kbd {
   font-size: 12px;
 }
 
-/* Reqraft-owned select: native option popups differ sharply on Windows. */
+/* Requigami-owned select: native option popups differ sharply on Windows. */
 .design-select {
   position: relative;
   width: 100%;
@@ -2548,11 +2553,11 @@ kbd {
 }
 
 .onboarding-tour-header > p:last-child {
-  max-width: 520px;
-  margin: 5px auto 0;
+  margin: 5px 0 0;
   color: #92929d;
   font-size: 12px;
   line-height: 17px;
+  text-wrap: balance;
 }
 
 .onboarding-tour-scene {
@@ -3920,7 +3925,8 @@ kbd {
 
 .onboarding-tour-actions {
   display: grid;
-  grid-template-columns: minmax(70px, 1fr) auto minmax(254px, 1fr);
+  /* The last step's two buttons, in French, are the widest; the dots never move. */
+  grid-template-columns: minmax(70px, 1fr) auto minmax(272px, 1fr);
   align-items: center;
   gap: 12px;
   width: 100%;
@@ -4845,6 +4851,15 @@ kbd {
   color: #c4b5fd;
 }
 
+/* The same words without the way back: the list is the first screen. */
+.profile-sheet-question {
+  min-height: 22px;
+  color: #e4e4e7;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
 .profile-sheet-count {
   font-size: 10px;
   color: #52525b;
@@ -5142,6 +5157,47 @@ kbd {
 }
 
 /*
+ * The three levels while one is being asked for, under the list of profiles.
+ * The one in use wears the same chip as a profile; the others keep its size,
+ * so that nothing moves from one to the next.
+ */
+.level-choice {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.level-choice-label {
+  margin: 0 4px 0 3px;
+  font-size: 11px;
+}
+
+.level-option {
+  min-height: 0;
+  padding: 2px 7px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #a1a1aa;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  font-weight: 400;
+  transition:
+    background-color 90ms ease-out,
+    color 90ms ease-out;
+}
+
+.level-option:hover {
+  color: #ddd6fe;
+}
+
+.level-option[aria-pressed="true"] {
+  border-color: rgba(167, 139, 250, 0.2);
+  background: rgba(139, 92, 246, 0.1);
+  color: #ddd6fe;
+}
+
+/*
  * Settings › AI agents (design branch). Rows reuse the provider list; only the
  * pasteable command and the "on" badge are new.
  */
@@ -5313,4 +5369,246 @@ kbd {
 
 .agents-prompt .settings-row-detail {
   margin-top: 6px;
+}
+
+/*
+ * The eight tabs of Settings and what follows them, in a window made shorter or
+ * on a small screen: the slogan gives its place up.
+ */
+@media (max-height: 660px) {
+  .settings-brand p {
+    display: none;
+  }
+}
+
+/*
+ * Settings › Costs: a month, what it cost day by day and model by model, and
+ * the requests themselves.
+ *
+ * The bars wear the accent, one hue for one measure; figures stay in the text
+ * colours, and share the width of their digits so that a column of them reads
+ * straight down.
+ */
+.costs-month {
+  margin: 0;
+  color: #eeeeef;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* A month or a weekday has no capital in French, but a title does. */
+.costs-month::first-letter,
+.costs-day-name::first-letter {
+  text-transform: uppercase;
+}
+
+.costs-none {
+  padding: 18px 14px;
+}
+
+.costs-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 16px 14px;
+  color: #a1a1aa;
+  font-size: 12px;
+}
+
+.costs-total strong {
+  color: #ffffff;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 32px;
+}
+
+.costs-chart {
+  padding: 18px 14px 12px;
+}
+
+.costs-plot {
+  position: relative;
+  display: flex;
+  height: 88px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+/* The whole column answers to the pointer, not only the bar at its foot. */
+.costs-slot,
+.costs-ticks span {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.costs-slot {
+  padding: 0 1px;
+}
+
+.costs-bar {
+  width: 100%;
+  max-width: 24px;
+  /* A day that cost next to nothing is still a day with a request. */
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+  background: var(--rq-accent-strong);
+  transition: background 120ms ease;
+}
+
+.costs-slot-named .costs-bar {
+  background: #c4b5fd;
+}
+
+/*
+ * Above the bars, at one height: it only slides sideways. Shifted by the share
+ * of its own width that its day is of the month, it never leaves the plot.
+ */
+.costs-callout {
+  position: absolute;
+  bottom: 100%;
+  left: var(--costs-at);
+  margin-bottom: 8px;
+  color: #a1a1aa;
+  font-size: 11px;
+  line-height: 16px;
+  pointer-events: none;
+  transform: translateX(calc(var(--costs-at) * -1));
+  white-space: nowrap;
+}
+
+.costs-callout strong {
+  color: #eeeeef;
+  font-weight: 600;
+}
+
+.costs-ticks {
+  display: flex;
+  margin-top: 5px;
+  font-size: 10px;
+  line-height: 14px;
+}
+
+.costs-estimate {
+  margin: 0;
+}
+
+.costs-amount {
+  color: #e4e4e7;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/*
+ * The details are what one comes here to read: lighter than the hints of the
+ * other tabs.
+ */
+.costs-none .settings-row-detail,
+.costs-model .settings-row-detail,
+.costs-request .settings-row-detail,
+.costs-amount-unknown,
+.costs-day-head,
+.costs-estimate,
+.costs-ticks,
+.costs-time {
+  color: #8b8b96;
+}
+
+/* The amount stays beside its model, at the widths where controls go under. */
+.settings-group-row.costs-model {
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+}
+
+.costs-share {
+  display: block;
+  min-width: 3px;
+  height: 3px;
+  margin-top: 8px;
+  border-radius: 2px;
+  background: var(--rq-accent-strong);
+}
+
+.costs-day + .costs-day {
+  border-top: 1px solid rgba(255, 255, 255, 0.065);
+}
+
+.costs-day-head {
+  display: grid;
+  min-height: 44px;
+  grid-template-columns: 14px max-content minmax(0, 1fr) minmax(84px, auto);
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  cursor: pointer;
+  list-style: none;
+  transition: background 160ms ease;
+}
+
+.costs-day-head::-webkit-details-marker {
+  display: none;
+}
+
+.costs-day-head:hover {
+  background: rgba(255, 255, 255, 0.022);
+}
+
+/* Inside: the group cuts what goes past its rounded corners. */
+.costs-day-head:focus-visible {
+  outline: 2px solid var(--rq-accent, #8b5cf6);
+  outline-offset: -2px;
+}
+
+.costs-day-head svg {
+  transition: transform 160ms ease;
+}
+
+.costs-day[open] > .costs-day-head svg {
+  transform: rotate(90deg);
+}
+
+.costs-day-count {
+  font-size: 11px;
+  text-align: right;
+}
+
+.costs-requests {
+  margin: 0;
+  padding: 0;
+  background: rgba(0, 0, 0, 0.1);
+  list-style: none;
+}
+
+.costs-request {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  gap: 10px;
+  padding: 9px 14px 9px 38px;
+  border-top: 1px solid rgba(255, 255, 255, 0.045);
+}
+
+.costs-time {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 20px;
+}
+
+.costs-more {
+  padding: 8px 14px 10px 100px;
+  border-top: 1px solid rgba(255, 255, 255, 0.045);
+}
+
+.settings-group-foot-split > .costs-erase-question {
+  color: rgba(253, 230, 138, 0.9);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .costs-bar,
+  .costs-day-head,
+  .costs-day-head svg {
+    transition: none;
+  }
 }

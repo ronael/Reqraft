@@ -17,7 +17,7 @@ import type { AppWindowDraft } from "@/apps/desktop/shared/ipc-contract.js";
 import { FAKE_RESULT } from "./desktop-ipc-harness.js";
 
 /**
- * La fenêtre Reqraft : le contenu du panneau dans une fenêtre ordinaire.
+ * La fenêtre Requigami : le contenu du panneau dans une fenêtre ordinaire.
  *
  * Ce qu'on en attend : une seule fenêtre à la fois, qu'un second appel ramène
  * au lieu d'en ouvrir une autre ; le texte du panneau repris une fois, par
@@ -135,7 +135,7 @@ const { FakeWindow, created, fakeApp, fakeScreen } = vi.hoisted(() => {
     on: vi.fn((event: string, handler: () => void) => {
       appHandlers.set(event, handler);
     }),
-    getName: () => "Reqraft",
+    getName: () => "Requigami",
     focus: vi.fn(),
     dock: {
       show: vi.fn(() => Promise.resolve()),
@@ -178,7 +178,7 @@ function lastWindow(): InstanceType<typeof FakeWindow> {
 const realPlatform = process.platform;
 let folder = "";
 beforeEach(() => {
-  folder = mkdtempSync(path.join(tmpdir(), "reqraft-app-window-"));
+  folder = mkdtempSync(path.join(tmpdir(), "requigami-app-window-"));
   created.length = 0;
   vi.clearAllMocks();
   fakeApp.dock.isVisible.mockReturnValue(false);
@@ -266,7 +266,7 @@ describe("la géométrie de la fenêtre", () => {
   });
 });
 
-describe("la fenêtre Reqraft", () => {
+describe("la fenêtre Requigami", () => {
   it("range le panneau avant de s'ouvrir, et avant de revenir devant", () => {
     const { windows, beforeOpen } = controller();
 
@@ -611,7 +611,7 @@ describe("le texte du panneau, pour une fenêtre qui existe déjà", () => {
   });
 });
 
-describe("la fenêtre Reqraft dans le Dock (macOS)", () => {
+describe("la fenêtre Requigami dans le Dock (macOS)", () => {
   beforeEach(() => {
     Object.defineProperty(process, "platform", { value: "darwin" });
     vi.useFakeTimers();

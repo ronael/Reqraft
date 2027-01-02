@@ -16,7 +16,7 @@ export const en = {
   "cli.help.commands": () => "Commands",
   "cli.description": () => "Turn a rough request into a clear, actionable prompt.",
   "cli.update.available": ({ current, latest }) =>
-    `Reqraft ${latest} is available (installed: ${current}). Update with npm install -g @reqraft/cli@latest.`,
+    `Requigami ${latest} is available (installed: ${current}). Update with npm install -g requigami@latest.`,
   "cli.argument.text": () => "Text to rewrite",
   "cli.option.profile": () => "Rewriting profile",
   "cli.option.level": () => "Transformation level (minimal, standard, complete)",
@@ -100,21 +100,21 @@ export const en = {
   "list.profiles.invalid": () => "Local files not used",
   "profiles.invalidFile": ({ path, detail }) => `Local profile skipped: ${path} — ${detail}`,
   "profiles.problem.builtin": ({ id }) =>
-    `The name “${id}” is taken by one of Reqraft's own profiles, so this file is not used. To keep it, rename it and change the “id” written inside as well. Otherwise, it can be deleted.`,
+    `The name “${id}” is taken by one of Requigami's own profiles, so this file is not used. To keep it, rename it and change the “id” written inside as well. Otherwise, it can be deleted.`,
   "profiles.problem.fileName": ({ ending }) =>
-    `Reqraft does not accept this file name. It takes lowercase letters, digits and dashes, as in “support-client${ending}”, and the same name in the “id” written inside.`,
+    `Requigami does not accept this file name. It takes lowercase letters, digits and dashes, as in “support-client${ending}”, and the same name in the “id” written inside.`,
   "profiles.problem.ending": ({ ending }) =>
-    `This file holds a profile, but its name has to end with “${ending}” for Reqraft to use it.`,
+    `This file holds a profile, but its name has to end with “${ending}” for Requigami to use it.`,
   "profiles.problem.mismatch": ({ id, declared }) =>
     `This file is named “${id}”, but the “id” written inside is “${declared}”. It has to be the same name in both places.`,
   "profiles.problem.fields": ({ fields }) =>
-    `Reqraft cannot use this file. To correct or complete inside it: ${fields}.`,
+    `Requigami cannot use this file. To correct or complete inside it: ${fields}.`,
   "profiles.problem.content": () =>
-    "Reqraft cannot read this file. A brace, a comma or a quotation mark may be missing.",
+    "Requigami cannot read this file. A brace, a comma or a quotation mark may be missing.",
   "profiles.problem.encoding": () =>
     "This file is not saved as UTF-8, and its accents would be lost. Save it as UTF-8.",
   "profiles.problem.access": () =>
-    "Reqraft could not open this file or folder. Its permissions need checking.",
+    "Requigami could not open this file or folder. Its permissions need checking.",
   "profiles.problem.project": ({ id }) =>
     `This project has its own “${id}” profile, and it is the one used here.`,
   "tui.command.profileSave": () => "save",
@@ -180,10 +180,10 @@ export const en = {
   "profiles.edit.usage": () => `Usage: ${commandName()} profiles edit <id>`,
   "profiles.edit.builtin": ({ id }) =>
     `“${id}” is a built-in profile and cannot be edited. Duplicate it with “${commandName()} profiles duplicate ${id} <new-id>”.`,
-  "profiles.edit.project": ({ id }: { id: string }) =>
-    `"${id}" belongs to this project (.reqraft/profiles). Edit the file in the repository, or duplicate it to get a personal copy.`,
-  "profiles.remove.project": ({ id }: { id: string }) =>
-    `"${id}" belongs to this project (.reqraft/profiles). Delete the file in the repository instead.`,
+  "profiles.edit.project": ({ id, folder }: { id: string; folder: string }) =>
+    `"${id}" belongs to this project (${folder}). Edit the file in the repository, or duplicate it to get a personal copy.`,
+  "profiles.remove.project": ({ id, folder }: { id: string; folder: string }) =>
+    `"${id}" belongs to this project (${folder}). Delete the file in the repository instead.`,
   "list.profiles.project": () => "Project profiles",
   "list.profiles.shadowed": () => "Shadowed by this project",
   "profiles.edit.unknown": ({ id }) => `No local profile “${id}”.`,
@@ -293,7 +293,7 @@ export const en = {
   "auth.source.notConfigured": () => "not configured",
   "auth.placeholder": () => "This value looks like a placeholder, not a real API key.",
   "auth.placeholderEnv": ({ envName }) =>
-    `${envName} contains an invalid placeholder. Correct or remove it before restarting Reqraft.`,
+    `${envName} contains an invalid placeholder. Correct or remove it before restarting Requigami.`,
   "alias.shellUnknown": () => "Unrecognized shell. Supported shells: Bash, Zsh, Fish, PowerShell.",
   "alias.configUnknown": () => "Unable to determine the shell configuration file.",
   "alias.setUsage": () => `Usage: ${commandName()} alias set <name>`,
@@ -310,9 +310,9 @@ export const en = {
   "alias.dryRun": () => "\n[--dry-run] No changes applied.",
   "alias.plannedContent": () => "Planned content:",
   "alias.confirmApply": () => "Apply the change? (y/N) ",
-  "cli.agents.description": () => "Connect Reqraft to Codex and Claude Code (Ctrl+G)",
+  "cli.agents.description": () => "Connect Requigami to Codex and Claude Code (Ctrl+G)",
   "cli.agents.enable": () => "Enable the installed, supported agents",
-  "cli.agents.disable": () => "Remove Reqraft's lines from the shell file",
+  "cli.agents.disable": () => "Remove Requigami's lines from the shell file",
   "cli.agents.print": () => "Print the lines to paste yourself",
   "cli.agents.prompt": () => "Print the instructions to give your agent",
   "cli.agents.yes": () => "Do not ask for confirmation",
@@ -324,13 +324,13 @@ export const en = {
   "agents.heading": ({ shell, file }) => `AI agents · ${shell} shell (${file})`,
   "agents.headingNoShell": () => "AI agents",
   "agents.shellUnknown": () =>
-    "Unrecognized shell: Reqraft can write for zsh, bash, fish and PowerShell. Name it with --shell.",
+    "Unrecognized shell: Requigami can write for zsh, bash, fish and PowerShell. Name it with --shell.",
   "agents.notFound": () => "not found",
   "agents.on": () => "enabled",
   "agents.off": () => "not enabled",
   "agents.defined": ({ line }) => `already defined on line ${String(line)}`,
   "agents.connectedByOwn": ({ command, path, line }) =>
-    `“${command}” already goes through Reqraft, by its definition on line ${String(line)} of ${path}.`,
+    `“${command}” already goes through Requigami, by its definition on line ${String(line)} of ${path}.`,
   "agents.reason.noEditor": () => "not supported: opens no external editor",
   "agents.reason.sendsDirectly": () =>
     "not supported: its editor sends the prompt instead of handing it back",
@@ -347,7 +347,7 @@ export const en = {
   "agents.enabledDone": ({ agents, file }) => `✓ ${agents}: enabled in ${file}.`,
   "agents.howTo": ({ shortcut }) =>
     `Open a new terminal tab, type your text in the agent, then press ${shortcut}.`,
-  "agents.disabledDone": ({ file }) => `Reqraft's lines removed from ${file}.`,
+  "agents.disabledDone": ({ file }) => `Requigami's lines removed from ${file}.`,
   "agents.nothingToEnable": () =>
     "Nothing to enable: no supported agent is installed, or they are already enabled.",
   "agents.pasteHint": ({ file }) =>
@@ -359,14 +359,14 @@ export const en = {
     `New: Ctrl+G in Codex and Claude Code. Turn it on with “${commandName()} agents”.`,
   "agents.setupPrompt": ({ version }) =>
     [
-      "Set up Reqraft's Ctrl+G on this machine:",
-      `1. Check \`${commandName()} --version\`; if it is missing or older than ${version}, install it with \`npm install -g @reqraft/cli\`.`,
+      "Set up Requigami's Ctrl+G on this machine:",
+      `1. Check \`${commandName()} --version\`. If it is missing, install it with \`npm install -g requigami\`. If it is older than ${version}, it is Reqraft, the former name: run \`npm uninstall -g @reqraft/cli\` first.`,
       `2. Run \`${commandName()} agents --enable --yes\`, then show me its output.`,
       "Change nothing else.",
     ].join("\n"),
-  "edit.rewriting": () => "Reqraft is rewriting your draft…",
+  "edit.rewriting": () => "Requigami is rewriting your draft…",
   "edit.inApp": () =>
-    "Reviewing in the Reqraft app. Esc, here or in the capsule, leaves your draft as it was.",
+    "Reviewing in the Requigami app. Esc, here or in the capsule, leaves your draft as it was.",
   "edit.before": () => "before",
   "edit.after": () => "after",
   "edit.keep": () => "keep",
@@ -394,7 +394,7 @@ export const en = {
   "init.userPermanent": () => "Permanent user configuration",
   "init.restartTerminal": () => "Restart your terminal to apply the permanent configuration.",
   "init.placeholderKey": () => "your-key",
-  "init.summary": () => "Reqraft configuration",
+  "init.summary": () => "Requigami configuration",
   "init.apiKey": () => "API key",
   "init.copyAuto": () => "Auto copy",
   "init.streaming": () => "Streaming",
@@ -413,7 +413,7 @@ export const en = {
   "init.envAlternative": () => "Environment variable alternative:",
   "init.cancelled": () => "Setup cancelled.",
   "init.overwriteDefaults": () =>
-    "A Reqraft configuration already exists. Overwrite it with default values?",
+    "A Requigami configuration already exists. Overwrite it with default values?",
   "init.overwrite": () => "Confirm overwriting the existing configuration?",
   "init.nextAction": () => "What would you like to do?",
   "init.save": () => "Save configuration",
@@ -425,7 +425,7 @@ export const en = {
   "init.backProvider": () => "Go back to provider selection",
   "init.copyQuestion": () => "Automatically copy the result to the clipboard?",
   "init.uiLanguage": () => "Interface language",
-  "init.uiLanguageQuestion": () => "Which language should Reqraft use for its interface?",
+  "init.uiLanguageQuestion": () => "Which language should Requigami use for its interface?",
   "init.outputLanguage": () => "Generated language",
   "init.outputLanguageQuestion": () => "Which language should generated prompts use?",
   "init.outputLanguageAuto": () => "Auto - preserve the input language",
@@ -439,7 +439,7 @@ export const en = {
   "init.intro": () => "Configure your provider, model and local preferences.",
   "init.security": () => "No prompt or API key will be written to config.json.",
   "init.existingTitle": () => "Existing configuration",
-  "init.existing": () => "A Reqraft configuration already exists.",
+  "init.existing": () => "A Requigami configuration already exists.",
   "init.modifyExisting": () => "Modify the existing configuration",
   "init.resetDefaults": () => "Start again with default values",
   "init.showConfig": () => "Show configuration",
@@ -482,7 +482,7 @@ export const en = {
   "tui.loading": () => "loading",
   "tui.configuration": () => "Configuration",
   "tui.loadingConfig": () => "loading",
-  "tui.loadingConfigBody": () => "Loading Reqraft configuration...",
+  "tui.loadingConfigBody": () => "Loading Requigami configuration...",
   "tui.originalPrompt": () => "Original prompt",
   "tui.improvedPrompt": () => "Improved prompt",
   "tui.generation": () => "Generation",
@@ -518,7 +518,7 @@ export const en = {
   "tui.shortcut.reset": () => "^R Reset",
   "tui.shortcut.focus": () => "Tab Focus",
   "tui.tagline": () => " prompt workshop",
-  "tui.helpTitle": () => "Reqraft Help",
+  "tui.helpTitle": () => "Requigami Help",
   "tui.helpGenerate": () => "Ctrl+G generates. Ctrl+C cancels a generation or exits.",
   "tui.helpPickers": () => "Ctrl+P, Ctrl+L, Ctrl+I and Ctrl+O open pickers.",
   "tui.helpViews": () => "Ctrl+D shows the diff. Ctrl+E shows explanations.",
@@ -610,10 +610,10 @@ export const en = {
   "error.input.fileNotText": ({ path }) =>
     `${path} is not a text file, or is not saved as UTF-8. Nothing was sent. Save it as UTF-8, then try again.`,
   "error.input.stdinNotText": () =>
-    "What Reqraft received is not text in UTF-8. Nothing was sent. Save your text as UTF-8 in a file, then give it with --file.",
+    "What Requigami received is not text in UTF-8. Nothing was sent. Save your text as UTF-8 in a file, then give it with --file.",
   "error.config.invalid": ({ path }) => `The configuration file is invalid: ${path}.`,
   "error.config.invalidKeys": ({ keys, path }) =>
-    `This version of Reqraft cannot read ${keys} in the configuration file: ${path}.`,
+    `This version of Requigami cannot read ${keys} in the configuration file: ${path}.`,
   "error.config.setAgain": ({ key }) =>
     `Set it again with “${commandName()} config set ${key} <value>”, or start over with “${commandName()} init --reset”.`,
   "error.config.correct": () =>
@@ -631,17 +631,17 @@ export const en = {
     `“${name}” is already defined on line ${String(line)} of ${path}: ${text}\nChoose another name, or remove that definition.`,
   "error.alias.notFound": ({ name, path }) => `The alias “${name}” does not exist in ${path}.`,
   "error.agents.shellUnknown": () =>
-    "Unrecognized shell: Reqraft can write for zsh, bash, fish and PowerShell.",
+    "Unrecognized shell: Requigami can write for zsh, bash, fish and PowerShell.",
   "error.agents.unknown": ({ agent }) => `Unknown agent: ${agent}.`,
-  "error.agents.unsupported": ({ agent }) => `Reqraft does not support ${agent} yet.`,
+  "error.agents.unsupported": ({ agent }) => `Requigami does not support ${agent} yet.`,
   "error.agents.commandDefined": ({ command, variable, path, line }) =>
-    `“${command}” is already defined on line ${String(line)} of ${path}. Reqraft leaves it alone: to hook into it, that definition has to set ${variable} to “${commandName()} edit”.`,
+    `“${command}” is already defined on line ${String(line)} of ${path}. Requigami leaves it alone: to hook into it, that definition has to set ${variable} to “${commandName()} edit”.`,
   "error.shell.fileEncoding": ({ path, line }) =>
     `${path} is not saved as UTF-8 (see line ${String(line)}), and changing it would garble it. Save it as UTF-8, then try again.`,
   "error.shell.fileUnwritable": ({ path }) =>
     `Cannot write to ${path}. Nothing was changed: check that you may edit this file, then try again.`,
   "error.shell.blockDamaged": ({ path, line, begin, end }) =>
-    `A Reqraft block in ${path} is damaged: see line ${String(line)}. It must start with “${begin}”, end with “${end}” and appear only once. Nothing was changed: correct the file, then try again.`,
+    `A Requigami block in ${path} is damaged: see line ${String(line)}. It must start with “${begin}”, end with “${end}” and appear only once. Nothing was changed: correct the file, then try again.`,
   "error.profile.unknown": ({ profile }) => `Unknown profile: ${profile}.`,
   "error.profile.unusable": ({ path, reason }) => `The profile ${path} cannot be used. ${reason}`,
   "error.profile.fileExists": ({ path }) =>
@@ -658,14 +658,14 @@ export const en = {
   "error.provider.network": ({ provider }) =>
     `${provider} is unreachable. Check the network connection and provider base URL, then retry.`,
   "error.provider.silent": ({ provider }) =>
-    `${provider} sent nothing for 5 minutes. Reqraft cannot wait longer than that, whatever time limit is set. Choose a faster model, or shorten the text.`,
+    `${provider} sent nothing for 5 minutes. Requigami cannot wait longer than that, whatever time limit is set. Choose a faster model, or shorten the text.`,
   "error.credential.placeholder": () => "This value looks like a placeholder, not a real API key.",
   "error.credential.controlCharacter": () =>
     "This key contains a line break or another invisible character. Copy it again, then retry.",
   "error.credential.controlCharacterEnv": ({ envName }) =>
     `The key in ${envName} contains a line break or another invisible character. Copy it again, then retry.`,
   "error.credential.placeholderEnv": ({ envName }) =>
-    `${envName} contains an invalid placeholder. Correct or remove it before restarting Reqraft.`,
+    `${envName} contains an invalid placeholder. Correct or remove it before restarting Requigami.`,
   "error.credential.storage": ({ provider, envName }) =>
     `Secure credential storage is unavailable for ${provider}. Use the ${envName} environment variable instead.`,
   "error.credential.storageTimeout": ({ provider, seconds }) =>
@@ -686,11 +686,8 @@ export const en = {
   "profile.web-design.description": () =>
     "Optimized for visual design, landing pages and interfaces.",
   "profile.writing.description": () => "Rewrites general text: emails, messages and documents.",
-  "model.gpt-4.1-mini.description": () => "Fast and effective for everyday prompt rewriting.",
-  "model.gpt-5-mini.description": () =>
-    "A strong speed and intelligence balance for complex cases.",
-  "model.gpt-5-nano.description": () => "The fastest and most economical GPT-5 model.",
-  "model.gpt-5.1.description": () => "Advanced model for code and agentic tasks.",
+  "model.gpt-6.2-sol.description": () => "For everyday work. It thinks a little before it answers.",
+  "model.gpt-6-luna.description": () => "Economical: it answers at once, without thinking first.",
   "model.claude-haiku-4-5.description": () => "Fast and reliable, with immediately visible output.",
   "model.claude-sonnet-4-5.description": () => "High-quality alternative.",
   "model.mistral-small-latest.description": () => "Economical, with non-thinking mode by default.",
@@ -783,7 +780,7 @@ export const en = {
   "tui.field.provider": () => "provider",
   "tui.field.model": () => "model",
   "tui.turn.you": () => "you",
-  "tui.turn.reqraft": () => "reqraft",
+  "tui.turn.requigami": () => "requigami",
   "tui.turn.user": () => "prompt",
   "tui.turn.result": () => "result",
   "tui.turn.diff": () => "diff",
@@ -801,7 +798,7 @@ export const en = {
   "tui.secret.action": () =>
     `Remove it from the prompt, or open the interface with “${commandName()} --redact-secrets” to mask secrets before they are sent.`,
   "tui.tooSmall.title": () => "Terminal too small",
-  "tui.tooSmall.body": () => "Reqraft needs a little more space to render the editor reliably.",
+  "tui.tooSmall.body": () => "Requigami needs a little more space to render the editor reliably.",
   "tui.picker.current": () => "current",
   "tui.picker.search": () => "search:",
   "tui.picker.searchHint": () => "type to filter",

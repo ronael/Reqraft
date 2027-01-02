@@ -31,7 +31,7 @@ import {
   formatInitSection,
   formatInitStatus,
 } from "@/apps/cli/ui/init-format.js";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import { DEFAULT_REPROMPT_LEVEL, REPROMPT_LEVELS } from "@/core/levels.js";
 import { REPROMPT_POLICY } from "@/core/reprompt-policy.js";
 import { listProfiles } from "@/profiles/registry.js";
@@ -46,7 +46,14 @@ import {
   listProviderDefinitions,
   OPENAI_COMPATIBLE_PROVIDER_ID,
 } from "@/providers/catalog.js";
-import { isEndpointAddress, isEndpointId, isKeyVariableName } from "@/providers/endpoint-rules.js";
+import {
+  HIDDEN_VALUE,
+  isEndpointAddress,
+  isEndpointId,
+  isKeyVariableName,
+  keptKeyVariable,
+  shownKeyVariable,
+} from "@/providers/endpoint-rules.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
 import { modelDescription } from "@/i18n/catalog-labels.js";
 import type { UiLocalePreference } from "@/i18n/locale.js";
@@ -233,7 +240,7 @@ export function buildSummary(
       0,
       formatInitMetric(
         t("init.keyVariable"),
-        compatible.apiKeyEnv ?? t("init.none"),
+        shownKeyVariable(compatible.apiKeyEnv) ?? t("init.none"),
         "text",
         visual,
       ),
@@ -259,7 +266,8 @@ export function buildPostInitSecurityNote(
   visual: AnsiStyleOptions = {},
   t: Translator = DEFAULT_TRANSLATOR,
 ): string {
-  if (!keyStatus.envName || keyStatus.detected) {
+  // No command can be written for a name that is not shown.
+  if (!keyStatus.envName || keyStatus.envName === HIDDEN_VALUE || keyStatus.detected) {
     return "";
   }
   const credentialProvider = credentialProviderFromEnvName(keyStatus.envName);
@@ -530,7 +538,7 @@ async function collectConfig(
 }
 
 function writeIntro(io: InitIo): void {
-  io.write(`${formatInitHeading("reqraft init", io.t("init.subtitle"), io.visual)}\n\n`);
+  io.write(`${formatInitHeading("requigami init", io.t("init.subtitle"), io.visual)}\n\n`);
   io.write(`${io.t("init.intro")}\n`);
   io.write(`${io.t("init.security")}\n\n`);
 }
@@ -566,7 +574,7 @@ async function askProvider(io: InitIo, defaults: Config): Promise<InitProviderCh
   );
   const fallback = choices[0];
   if (!fallback) {
-    throw new ReqraftError("provider.none_available", EXIT_CODES.GENERAL_ERROR);
+    throw new RequigamiError("provider.none_available", EXIT_CODES.GENERAL_ERROR);
   }
   return choices[index] ?? fallback;
 }
@@ -599,12 +607,12 @@ async function askCompatibleProvider(
     accepts: isEndpointAddress,
     refusal: io.t("init.baseUrlInvalid"),
   });
-  const savedVariable = existing?.apiKeyEnv ?? "";
+  // An earlier version saved a key typed here: proposing it would show it.
+  const savedVariable = shownKeyVariable(existing?.apiKeyEnv) ?? "";
   const apiKeyEnv = await askValidText(io, {
     question: io.t("init.apiKeyEnv"),
-    // An earlier version saved a key typed here: proposing it would show it.
-    proposed: isKeyVariableName(savedVariable) ? savedVariable : "",
-    accepts: (answer) => answer === "" || isKeyVariableName(answer),
+    proposed: savedVariable,
+    accepts: (answer) => answer === savedVariable || isKeyVariableName(answer),
     refusal: io.t("init.apiKeyEnvInvalid"),
   });
   const customHeaders = await askCustomHeaders(io, existing?.customHeaders);
@@ -612,7 +620,7 @@ async function askCompatibleProvider(
     id,
     name: name ? name : undefined,
     baseUrl,
-    apiKeyEnv: apiKeyEnv ? apiKeyEnv : undefined,
+    apiKeyEnv: apiKeyEnv === savedVariable ? keptKeyVariable(existing?.apiKeyEnv) : apiKeyEnv,
     customHeaders,
   };
 }
@@ -742,7 +750,7 @@ async function verifySavedConfig(
     saved.defaultProfile !== expected.defaultProfile ||
     saved.defaultLevel !== expected.defaultLevel
   ) {
-    throw new ReqraftError("config.not_saved", EXIT_CODES.GENERAL_ERROR);
+    throw new RequigamiError("config.not_saved", EXIT_CODES.GENERAL_ERROR);
   }
 
   io.write(`\n${formatInitStatus(io.t("init.saved"), "success", io.visual)}\n\n`);
@@ -814,7 +822,7 @@ async function checkConnection(config: Config, env: NodeJS.ProcessEnv): Promise<
       // Several adapters always ask for JSON output, which OpenAI refuses when
       // no message mentions JSON.
       systemPrompt: 'Réponds uniquement avec cet objet JSON : {"ok":true}',
-      userPrompt: "Test de connexion Reqraft.",
+      userPrompt: "Test de connexion Requigami.",
       model: config.defaultModel,
       temperature: REPROMPT_POLICY.runtime.connectionCheckTemperature,
       maxOutputTokens: REPROMPT_POLICY.runtime.connectionCheckMaxOutputTokens,
@@ -824,7 +832,7 @@ async function checkConnection(config: Config, env: NodeJS.ProcessEnv): Promise<
       ),
     });
   } catch (error) {
-    if (error instanceof ReqraftError && error.errorCode === "result.empty") return;
+    if (error instanceof RequigamiError && error.errorCode === "result.empty") return;
     throw error;
   }
 }

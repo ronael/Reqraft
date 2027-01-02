@@ -1,16 +1,16 @@
 import { z } from "zod";
 
-export const NPM_PACKAGE_URL = "https://www.npmjs.com/package/@reqraft/cli";
-export const DESKTOP_RELEASES_URL = "https://github.com/ronael/Reqraft/releases/latest";
+export const NPM_PACKAGE_URL = "https://www.npmjs.com/package/requigami";
+export const DESKTOP_RELEASES_URL = "https://github.com/ronael/Requigami/releases/latest";
 
-const NPM_LATEST_ENDPOINT = "https://registry.npmjs.org/@reqraft%2fcli/latest";
+const NPM_LATEST_ENDPOINT = "https://registry.npmjs.org/requigami/latest";
 const GITHUB_LATEST_RELEASE_ENDPOINT =
-  "https://api.github.com/repos/ronael/Reqraft/releases/latest";
+  "https://api.github.com/repos/ronael/Requigami/releases/latest";
 
 const NpmLatestSchema = z.object({ version: z.string() });
 const GitHubReleaseUrlSchema = z.url().refine((value) => {
   const url = new URL(value);
-  return url.hostname === "github.com" && url.pathname.startsWith("/ronael/Reqraft/releases/");
+  return url.hostname === "github.com" && url.pathname.startsWith("/ronael/Requigami/releases/");
 });
 const GitHubLatestReleaseSchema = z.object({
   tag_name: z.string(),
@@ -66,7 +66,7 @@ export async function checkDesktopUpdate(
   const payload = GitHubLatestReleaseSchema.parse(
     await requestJson(GITHUB_LATEST_RELEASE_ENDPOINT, dependencies, {
       Accept: "application/vnd.github+json",
-      "User-Agent": `Reqraft/${currentVersion}`,
+      "User-Agent": `Requigami/${currentVersion}`,
       "X-GitHub-Api-Version": "2022-11-28",
     }),
   );

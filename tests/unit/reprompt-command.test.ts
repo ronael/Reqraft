@@ -22,7 +22,7 @@ import {
 import { DEFAULT_CONFIG } from "@/config/loader.js";
 import { getConfigPath } from "@/config/paths.js";
 import type { Config } from "@/config/schema.js";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import type { ProviderRequest, ProviderResponse } from "@/core/types.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
 import { listCredentialProviders } from "@/providers/catalog.js";
@@ -349,7 +349,7 @@ describe("rp <text>: where the request comes from", () => {
       `Erreur : ${file} n'est pas un fichier texte, ou n'est pas enregistré en UTF-8. Rien n'a été envoyé. Enregistre-le en UTF-8, puis recommence.`,
     ]);
     expect(fromStdin.stderr).toEqual([
-      "Erreur : Ce que Reqraft a reçu n'est pas du texte en UTF-8. Rien n'a été envoyé. Enregistre ton texte en UTF-8 dans un fichier, puis donne-le avec --file.",
+      "Erreur : Ce que Requigami a reçu n'est pas du texte en UTF-8. Rien n'a été envoyé. Enregistre ton texte en UTF-8 dans un fichier, puis donne-le avec --file.",
     ]);
     expect(JSON.parse(asJson.stdout[0] ?? "")).toMatchObject({
       ok: false,
@@ -1021,7 +1021,7 @@ describe("rp <text>: provider failures", () => {
 
   it("names an unreachable provider, with the technical detail only under --verbose", async () => {
     mockProviderFailure(
-      new ReqraftError("provider.request_failed", EXIT_CODES.PROVIDER_NETWORK, {
+      new RequigamiError("provider.request_failed", EXIT_CODES.PROVIDER_NETWORK, {
         params: { provider: "Mock" },
         detail: "getaddrinfo ENOTFOUND api.example.invalid",
       }),
@@ -1074,6 +1074,49 @@ describe("rp <text>: provider failures", () => {
     expect(stderr).toEqual([
       `Erreur : La clé API Mock a été refusée. Lance « ${commandName()} auth login mock » ou vérifie la variable d’environnement correspondante.`,
     ]);
+  });
+});
+
+describe("rp <text>: Ctrl+C during the request", () => {
+  /** A request that Ctrl+C reaches, and the count of listeners it leaves behind. */
+  function pressCtrlC(): { listeners: number[] } {
+    const listeners = [process.listenerCount("SIGINT")];
+    vi.spyOn(MockProvider.prototype, "generate").mockImplementation(
+      ({ signal }) =>
+        new Promise((_resolve, reject) => {
+          signal?.addEventListener("abort", () => {
+            reject(new DOMException("This operation was aborted", "AbortError"));
+          });
+          listeners.push(process.listenerCount("SIGINT"));
+          process.emit("SIGINT");
+          listeners.push(process.listenerCount("SIGINT"));
+        }),
+    );
+    return { listeners };
+  }
+
+  it.each([{}, { json: true }])(
+    "stops it, then ends the process as the signal does: %j",
+    async (options) => {
+      const kill = vi.spyOn(process, "kill").mockReturnValue(true);
+      const { listeners } = pressCtrlC();
+      const { code, stdout, stderr } = await run({ text: "relance le client", ...options });
+
+      expect({ code, stdout, stderr }).toEqual({ code: 130, stdout: [], stderr: [] });
+      expect(kill.mock.calls).toEqual([[process.pid, "SIGINT"]]);
+      // The second Ctrl+C finds no one in its way: it ends the process at once.
+      const [before = 0] = listeners;
+      expect(listeners).toEqual([before, before + 1, before]);
+    },
+  );
+
+  it("leaves the process alone when nobody pressed it", async () => {
+    const kill = vi.spyOn(process, "kill").mockReturnValue(true);
+    const before = process.listenerCount("SIGINT");
+    await run({ text: "relance le client" });
+
+    expect(kill).not.toHaveBeenCalled();
+    expect(process.listenerCount("SIGINT")).toBe(before);
   });
 });
 

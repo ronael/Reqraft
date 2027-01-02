@@ -20,7 +20,7 @@ import { MOCK_CONFIG, setup } from "./desktop-ipc-harness.js";
  * les écrans Desktop écrivent réellement.
  */
 
-/** Les seuls champs que les écrans Desktop passent à `window.reqraft.writeConfig`. */
+/** Les seuls champs que les écrans Desktop passent à `window.requigami.writeConfig`. */
 const WRITABLE_FIELDS = [
   // ModelsTab
   "defaultProvider",
@@ -28,6 +28,8 @@ const WRITABLE_FIELDS = [
   "defaultLevel",
   // ProfilesTab
   "defaultProfile",
+  // CostsTab
+  "usageLog",
   // PreferencesTab
   "fidelityMode",
   "outputLanguage",
@@ -76,6 +78,7 @@ describe("contrat config:write", () => {
       defaultModel: "gpt-4o-mini",
       defaultLevel: "complete",
       defaultProfile: "writing",
+      usageLog: false,
       fidelityMode: "strict",
       outputLanguage: "fr",
       timeoutMs: 45_000,

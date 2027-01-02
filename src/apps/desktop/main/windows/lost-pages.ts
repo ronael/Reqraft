@@ -4,7 +4,7 @@ import { BrowserWindow, app } from "electron";
  * Closes a window whose page stopped, for want of memory or in a crash.
  *
  * Nothing brings such a page back, and nothing in it answers, not even Escape:
- * the capsule opened empty until Reqraft was restarted. Every window is built
+ * the capsule opened empty until Requigami was restarted. Every window is built
  * again when it is next asked for, except the panel. That one is only hidden,
  * and loads its page again as it opens: Windows quits an application that has
  * no window left.

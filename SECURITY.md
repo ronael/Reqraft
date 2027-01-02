@@ -1,6 +1,6 @@
 # Security Policy
 
-Reqraft is designed to be local-first and privacy-respecting. This document
+Requigami is designed to be local-first and privacy-respecting. This document
 describes the security model and how to report issues.
 
 ## Supported Versions
@@ -10,18 +10,20 @@ deprecated on npm when a fix changes security, privacy or provider behavior.
 
 ## Data Handling
 
-- Prompts are not stored by Reqraft.
+- Prompts are not stored by Requigami. It keeps a local log of its requests (date,
+  model, tokens, estimated cost), never their text nor the result, which can be
+  turned off and erased: see [docs/privacy.md](docs/privacy.md).
 - Telemetry is disabled by default.
 - API keys are read from environment variables or the system credential manager.
 - API keys are never written to `config.json` or normal logs.
 - Clipboard access happens only when requested with `--clipboard`, `--copy` or
   the equivalent interactive action.
 - Provider calls are made directly from the local machine with native `fetch`.
-  Reqraft does not proxy prompts through a Reqraft-operated server.
+  Requigami does not proxy prompts through a Requigami-operated server.
 
 ## Secret Detection
 
-Before sending text to a provider, Reqraft runs a local pattern-based detector
+Before sending text to a provider, Requigami runs a local pattern-based detector
 for common secrets:
 
 - GitHub tokens, classic and fine-grained;

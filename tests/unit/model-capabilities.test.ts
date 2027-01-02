@@ -34,11 +34,16 @@ describe("model capabilities", () => {
     },
   );
 
-  it("supports the explicit none reasoning mode for GPT-5.1", () => {
-    const capabilities = resolveModelCapabilities("openai", "gpt-5.1");
+  it.each([
+    { model: "gpt-5.1", takesNone: true },
+    { model: "gpt-6-luna", takesNone: true },
+    // OpenAI answers HTTP 400 when it is told not to reason.
+    { model: "gpt-6.2-sol", takesNone: false },
+  ])("knows whether $model can be told not to reason", ({ model, takesNone }) => {
+    const capabilities = resolveModelCapabilities("openai", model);
 
     expect(capabilities.supportsTemperature).toBe(false);
-    expect(capabilities.reasoningEfforts).toContain("none");
+    expect(capabilities.reasoningEfforts.includes("none")).toBe(takesNone);
   });
 });
 
@@ -69,7 +74,9 @@ describe("Anthropic model capabilities", () => {
     { model: "claude-haiku-5-5", expected: THINKING_DISABLED },
     { model: "claude-sonnet-5-5", expected: THINKING_BETWEEN_TOOLS },
     { model: "claude-sonnet-5-5-20261201", expected: THINKING_BETWEEN_TOOLS },
+    { model: "claude-sonnet-5-6", expected: ALWAYS_THINKING },
     { model: "claude-opus-5-5", expected: ALWAYS_THINKING },
+    { model: "claude-opus-5-6", expected: ALWAYS_THINKING },
     { model: "claude-fable-5-2", expected: ALWAYS_THINKING },
     { model: "claude-mythos-5-1", expected: ALWAYS_THINKING },
   ])("knows what $model accepts", ({ model, expected }) => {

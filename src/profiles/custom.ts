@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { RepromptLevelSchema } from "@/core/levels.js";
 import { parseJsonFile } from "@/utils/json-file.js";
-import { BUILTIN_PROFILE_IDS, isTakenByReqraft } from "./profile-ids.js";
+import { BUILTIN_PROFILE_IDS, isTakenByRequigami } from "./profile-ids.js";
 import { PROFILE_PURPOSES, type PromptProfile } from "./types.js";
 
 export const CUSTOM_PROFILE_SCHEMA_VERSION = 1 as const;
@@ -27,7 +27,7 @@ export function isValidCustomProfileId(id: unknown): boolean {
   if (typeof id !== "string") return false;
   if (id.length > CUSTOM_PROFILE_ID_MAX_LENGTH) return false;
   if (!CUSTOM_PROFILE_ID_REGEX.test(id)) return false;
-  return !isTakenByReqraft(id) && !RESERVED_DEVICE_ID_REGEX.test(id);
+  return !isTakenByRequigami(id) && !RESERVED_DEVICE_ID_REGEX.test(id);
 }
 
 export const CustomProfileSchema = z

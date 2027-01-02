@@ -71,6 +71,8 @@ describe("contrat IPC desktop (DESKTOP.md §8.1)", () => {
       providerDelete: "providers:delete",
       providerTest: "providers:test",
       modelsList: "models:list",
+      usageRead: "usage:read",
+      usageClear: "usage:clear",
       agentsState: "agents:state",
       agentsSet: "agents:set",
       agentsCopy: "agents:copy",
@@ -93,7 +95,7 @@ describe("contrat IPC desktop (DESKTOP.md §8.1)", () => {
       replaceNotice: "replace:notice",
       localeChanged: "locale:changed",
     });
-    expect(REQUEST_CHANNELS).toHaveLength(56);
+    expect(REQUEST_CHANNELS).toHaveLength(58);
     expect(PUSH_CHANNELS).toHaveLength(9);
   });
 
@@ -165,16 +167,16 @@ describe("locale:read", () => {
 describe("capsule:hide", () => {
   it("hides the window: closed by its page, it would be destroyed", async () => {
     const harness = setup({});
-    const hideCapsule = vi.fn();
+    const closeCapsule = vi.fn();
     registerIpcHandlers({
       ipcMain: harness.ipcMain,
       clipboard: harness.clipboard,
-      hideCapsule,
+      closeCapsule,
     });
 
     await harness.ipcMain.invoke(IPC_CHANNELS.capsuleHide, undefined, harness.sender);
 
-    expect(hideCapsule).toHaveBeenCalledTimes(1);
+    expect(closeCapsule).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -590,7 +592,7 @@ describe("providers:status", () => {
     });
     // The catalogue rides along so the settings can offer real models; it is
     // identity and wording, never a credential.
-    expect(byId.get("openai")?.models.some((model) => model.id === "gpt-5.1")).toBe(true);
+    expect(byId.get("openai")?.models.some((model) => model.id === "gpt-6.2-sol")).toBe(true);
     expect(byId.get("deepseek")).toMatchObject({
       id: "deepseek",
       configured: false,
@@ -612,9 +614,9 @@ describe("canaux capture et permissions (lot 2)", () => {
     expect(response).toEqual({ empty: true, sourceApp: null });
   });
 
-  it("capture:selection relaie le stash du service quand il existe", async () => {
+  it("capture:selection attend la sélection que lit le service", async () => {
     const captureService = {
-      consumeStashed: () => ({ text: "sélection", sourceApp: "TextEdit" }),
+      selection: () => Promise.resolve({ text: "sélection", sourceApp: "TextEdit" }),
       replace: () => Promise.resolve({ applied: true }),
     };
     const harness = setup({});
@@ -879,7 +881,11 @@ describe("doctor:copy", () => {
     const runDoctorReport = vi.fn(() =>
       Promise.resolve({
         checks: [
-          { id: "config:file", ok: true, detail: "/Users/prenom.nom/.config/reqraft/config.json" },
+          {
+            id: "config:file",
+            ok: true,
+            detail: "/Users/prenom.nom/.config/requigami/config.json",
+          },
           { id: "provider:openai", ok: false, detail: "OPENAI_API_KEY" },
         ],
       }),
@@ -908,7 +914,7 @@ describe("doctor:copy", () => {
     expect(runDoctorReport).toHaveBeenCalledTimes(2);
     const copied = harness.clipboard.writeText.mock.calls[0]?.[0] ?? "";
     for (const check of shown.checks) expect(copied).toContain(check.id);
-    expect(copied).toContain("- [ok] config:file: ~/.config/reqraft/config.json");
+    expect(copied).toContain("- [ok] config:file: ~/.config/requigami/config.json");
     expect(copied).toContain("- [fail] provider:openai: OPENAI_API_KEY");
     // Le dossier personnel ne part pas dans une issue publique.
     expect(copied).not.toContain("prenom.nom");
@@ -946,7 +952,7 @@ describe("doctor:copy", () => {
   it("n'écrit rien d'autre que le rapport formaté, sentinelles d'environnement comprises", async () => {
     const env = {
       OPENAI_API_KEY: "sk-sentinelle-de-cle",
-      REQRAFT_CUSTOM_HEADER: "x-sentinelle-header",
+      REQUIGAMI_CUSTOM_HEADER: "x-sentinelle-header",
     };
     const harness = setup({ env });
     const report = { checks: [{ id: "provider:openai", ok: false, detail: "OPENAI_API_KEY" }] };

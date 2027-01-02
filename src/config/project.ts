@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { z } from "zod";
 import { ConfigFieldsSchema, ConfigSchema, refusedConfigKeys, type Config } from "./schema.js";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 import { parseJsonFile } from "@/utils/json-file.js";
 
@@ -13,7 +13,7 @@ import { parseJsonFile } from "@/utils/json-file.js";
  * Deux projets doivent pouvoir appliquer des conventions différentes — un
  * profil par défaut, un niveau, une langue de sortie — sans que chaque personne
  * ait à reconfigurer sa machine en changeant de dossier. Le fichier vit dans
- * `.reqraft/`, à la racine du projet, et se trouve en remontant depuis le
+ * `.requigami/`, à la racine du projet, et se trouve en remontant depuis le
  * dossier courant, comme `.git` ou `.eslintrc`.
  *
  * Priorité : options de la ligne de commande, puis ce fichier, puis la
@@ -22,7 +22,9 @@ import { parseJsonFile } from "@/utils/json-file.js";
  * et seulement pour les clés qu'il déclare.
  */
 
-export const PROJECT_DIRECTORY = ".reqraft";
+export const PROJECT_DIRECTORY = ".requigami";
+/** Son nom jusqu'à la 0.6.5, quand Requigami s'appelait Reqraft : un dépôt qui l'a encore s'en sert. */
+const FORMER_PROJECT_DIRECTORY = ".reqraft";
 export const PROJECT_CONFIG_FILE = "config.json";
 export const PROJECT_PROFILES_DIRECTORY = "profiles";
 
@@ -43,6 +45,7 @@ export const PERSONAL_CONFIG_KEYS = [
   "timeoutMs",
   "maxOutputTokens",
   "showStats",
+  "usageLog",
   "telemetry",
   "uiLocale",
   "providers",
@@ -69,7 +72,7 @@ export const ProjectConfigSchema = ConfigFieldsSchema.pick({
 export type ProjectConfig = z.infer<typeof ProjectConfigSchema>;
 
 export interface ProjectContext {
-  /** Le dossier qui contient `.reqraft/`. */
+  /** Le dossier qui contient `.requigami/`. */
   root: string;
   directory: string;
   configPath: string;
@@ -79,7 +82,7 @@ export interface ProjectContext {
 /**
  * Le projet auquel appartient un dossier, ou rien.
  *
- * Remonte jusqu'à la racine du système de fichiers. Le premier `.reqraft/`
+ * Remonte jusqu'à la racine du système de fichiers. Le premier `.requigami/`
  * rencontré gagne : un dépôt imbriqué décide pour lui-même, ce qui est la
  * seule règle qui ne demande pas de deviner l'intention.
  */
@@ -87,8 +90,10 @@ export function findProjectContext(startDirectory: string = process.cwd()): Proj
   let current = path.resolve(startDirectory);
 
   for (;;) {
-    const directory = path.join(current, PROJECT_DIRECTORY);
-    if (existsSync(directory)) {
+    const directory = [PROJECT_DIRECTORY, FORMER_PROJECT_DIRECTORY]
+      .map((name) => path.join(current, name))
+      .find((candidate) => existsSync(candidate));
+    if (directory !== undefined) {
       return {
         root: current,
         directory,
@@ -120,7 +125,7 @@ export async function loadProjectConfig(
     const content = await readFile(context.configPath, "utf8");
     return { context, values: ProjectConfigSchema.parse(parseJsonFile(content)) };
   } catch (error) {
-    throw new ReqraftError("config.invalid", EXIT_CODES.INVALID_CONFIGURATION, {
+    throw new RequigamiError("config.invalid", EXIT_CODES.INVALID_CONFIGURATION, {
       params: { path: context.configPath, keys: refusedConfigKeys(error) },
       cause: error,
     });

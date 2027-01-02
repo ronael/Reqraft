@@ -7,7 +7,7 @@
  * texte, son opacité, sa place — et qu'aucune fenêtre de l'application n'a pris
  * le clavier, sans quoi la frappe du collage partirait au mauvais endroit.
  *
- * Il ne s'exécute que sous `REQRAFT_DESKTOP_E2E_PROBE`.
+ * Il ne s'exécute que sous `REQUIGAMI_DESKTOP_E2E_PROBE`.
  */
 
 import { mkdir, writeFile } from "node:fs/promises";
@@ -141,7 +141,7 @@ export async function runReplaceNoticeScenario(
   await settle();
   measures.push(await measure(targets, "pending"));
 
-  targets.controller.done();
+  targets.controller.done(true);
   await settle();
   measures.push(await measure(targets, "done"));
 

@@ -68,7 +68,7 @@ export function Transcript({
           <Rail color={color.border}>
             <text fg={color.textMuted}>
               <span attributes={TextAttributes.BOLD} fg={color.text}>
-                {t("tui.turn.reqraft")}
+                {t("tui.turn.requigami")}
               </span>
               <span> </span>
               <span>{t("tui.transcript.empty")}</span>
