@@ -55,7 +55,7 @@ describe("website download platform", () => {
       <div data-platform-row="windows"><a data-platform-link></a></div>
       <div data-platform-row="linux"><a data-platform-link></a></div>
     </body></html>`,
-      { url: "https://ronael.github.io/Requigami/" },
+      { url: "https://requigami.com/" },
     );
 
     const platform = platformModule.applyPlatformDownloads(dom.window.document, {
@@ -105,4 +105,19 @@ it("keeps a useful installation notice without JavaScript", () => {
   expect(dom.window.document.querySelector("[data-install-detail]")?.textContent).toContain(
     "unsigned",
   );
+});
+
+it("gives one address on the page, its share card and the package", () => {
+  const { homepage } = JSON.parse(readFileSync("package.json", "utf8")) as { homepage: string };
+  const { document } = new JSDOM(readFileSync("index.html", "utf8")).window;
+  const meta = (name: string) =>
+    document
+      .querySelector(`meta[property="${name}"], meta[name="${name}"]`)
+      ?.getAttribute("content");
+  const shareImage = `${homepage}docs/assets/requigami-social.png`;
+
+  expect(document.querySelector("link[rel=canonical]")?.getAttribute("href")).toBe(homepage);
+  expect(meta("og:url")).toBe(homepage);
+  expect(meta("og:image")).toBe(shareImage);
+  expect(meta("twitter:image")).toBe(shareImage);
 });

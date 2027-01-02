@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://ronael.github.io/Requigami/docs/assets/requigami-readme.png" alt="Requigami — Shape the request. Keep the intent." width="100%" />
+  <img src="https://requigami.com/docs/assets/requigami-readme.png" alt="Requigami — Shape the request. Keep the intent." width="100%" />
 </p>
 
 <p align="center">
@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://github.com/ronael/Requigami">GitHub</a> ·
   <a href="https://www.npmjs.com/package/requigami">npm</a> ·
-  <a href="https://ronael.github.io/Requigami/">Website</a>
+  <a href="https://requigami.com/">Website</a>
 </p>
 
 ```bash

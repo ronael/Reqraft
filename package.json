@@ -73,7 +73,7 @@
   "bugs": {
     "url": "https://github.com/ronael/Requigami/issues"
   },
-  "homepage": "https://ronael.github.io/Requigami/",
+  "homepage": "https://requigami.com/",
   "publishConfig": {
     "access": "public",
     "provenance": true

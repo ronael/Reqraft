@@ -32,11 +32,14 @@ pnpm site:sync        # point the website downloads at a published release
    `main`.
 3. Run `pnpm release`.
 4. Once the desktop workflow has attached the installers to the GitHub Release,
-   run `pnpm site:sync`, then commit and push the change to `main` to publish
-   the website. The command first checks that the release contains every
-   installer the website offers, and writes nothing otherwise. Until then the
-   website keeps offering the previous release rather than missing files.
-   `pnpm site:sync <version>` points it at another published release.
+   run `pnpm site:sync`, then commit and push the change to `main`. The command
+   first checks that the release contains every installer the website offers,
+   and writes nothing otherwise. Until then the website keeps offering the
+   previous release rather than missing files. `pnpm site:sync <version>`
+   points it at another published release.
+5. Deploy `index.html` and `docs/assets/` to requigami.com, which Cloudflare
+   serves. GitHub Pages publishes the same page at its former address, which
+   sends visitors there.
 
 The release command requires a clean `main`, reads the version from
 `package.json` and pushes `main`. It then waits for the CI workflow to pass on
