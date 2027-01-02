@@ -1,20 +1,15 @@
 import { z } from "zod";
 
 export const NPM_PACKAGE_URL = "https://www.npmjs.com/package/requigami";
-export const DESKTOP_RELEASES_URL = "https://github.com/ronael/Requigami/releases/latest";
+const DESKTOP_RELEASES_URL = "https://github.com/ronael/Requigami/releases";
 
 const NPM_LATEST_ENDPOINT = "https://registry.npmjs.org/requigami/latest";
 const GITHUB_LATEST_RELEASE_ENDPOINT =
   "https://api.github.com/repos/ronael/Requigami/releases/latest";
 
 const NpmLatestSchema = z.object({ version: z.string() });
-const GitHubReleaseUrlSchema = z.url().refine((value) => {
-  const url = new URL(value);
-  return url.hostname === "github.com" && url.pathname.startsWith("/ronael/Requigami/releases/");
-});
 const GitHubLatestReleaseSchema = z.object({
   tag_name: z.string(),
-  html_url: GitHubReleaseUrlSchema,
   published_at: z.string().optional(),
 });
 
@@ -74,8 +69,12 @@ export async function checkDesktopUpdate(
   return {
     currentVersion,
     latestVersion,
+    // Throws on a tag that is not a version: the address below only takes one.
     available: isVersionNewer(latestVersion, currentVersion),
-    url: payload.html_url,
+    // Not the address in the answer, which takes the repository's new name after a rename: the
+    // installed copies refused it, and could no longer learn of any version. GitHub sends this
+    // one to wherever the repository went.
+    url: `${DESKTOP_RELEASES_URL}/tag/${payload.tag_name}`,
     ...(payload.published_at === undefined ? {} : { publishedAt: payload.published_at }),
   };
 }
