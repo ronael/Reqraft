@@ -20,7 +20,7 @@ pnpm dev:desktop      # build and start the desktop app
 pnpm test:desktop:e2e # drive the real Electron bundle; its windows take the focus
 pnpm test:windows     # use the packaged app on Windows; takes the keyboard and mouse
 pnpm benchmark        # run benchmark
-pnpm release          # push main, wait for green CI, create and push the version tag
+pnpm release          # push main, wait for green CI, sign the macOS files, tag and publish
 pnpm site:sync        # point the website downloads at a published release
 ```
 
@@ -30,7 +30,9 @@ pnpm site:sync        # point the website downloads at a published release
    the application reference (`src/version.ts`).
 2. Add the matching section to `CHANGELOG.md` and commit these changes on
    `main`.
-3. Run `pnpm release`.
+3. On a Mac that can sign, run `pnpm release` with `REQUIGAMI_MAC_IDENTITY` and
+   `APPLE_KEYCHAIN_PROFILE` set
+   ([desktop-platform-support.md](desktop-platform-support.md#macos)).
 4. Once the desktop workflow has attached the installers to the GitHub Release,
    run `pnpm site:sync`, then commit and push the change to `main`. The command
    first checks that the release contains every installer the website offers,
@@ -41,15 +43,21 @@ pnpm site:sync        # point the website downloads at a published release
    serves. GitHub Pages publishes the same page at its former address, which
    sends visitors there.
 
-The release command requires a clean `main`, reads the version from
-`package.json` and pushes `main`. It then waits for the CI workflow to pass on
-that exact commit. If no run appears within two minutes, or the run fails, is
-cancelled or is still going after 45 minutes, the command stops before any tag
-exists and can be run again once CI is green. Otherwise it creates and pushes
-the annotated version tag on that commit, then creates the corresponding GitHub
-Release with generated notes. The tag starts the publish workflow, which runs
-the quality gate again and publishes the package to npm. The command requires
-an authenticated GitHub CLI (`gh auth status`).
+The release command requires a clean `main` and an authenticated GitHub CLI
+(`gh auth status`). It reads the version from `package.json`, refuses one that is
+already out, and pushes `main`. It then waits for the CI workflow to pass on that
+exact commit, and gives up if no run appears within two minutes, or if the run
+fails, is cancelled or is still going after 45 minutes. Next it builds, signs and
+checks the macOS files, and publishes a GitHub Release for that commit with those
+files and generated notes.
+
+GitHub creates the version tag as the release goes out, once it has every file.
+The tag starts the publish workflow, which runs the quality gate again and
+publishes the package to npm. Whatever stops the command before that, nothing is
+public: run it again.
+
+A prerelease has no signed files. `pnpm release --unsigned` leaves them out of a
+normal release too: the copies already installed then have to be replaced by hand.
 
 ## Architecture
 

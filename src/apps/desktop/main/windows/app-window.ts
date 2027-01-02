@@ -17,6 +17,7 @@ import {
   parseSavedSize,
 } from "./app-window-geometry.js";
 import { bringForward } from "./bring-forward.js";
+import { watchLeaving } from "./leaving.js";
 import type { Point, Size, SizeOnScreen } from "./placement.js";
 
 /**
@@ -100,10 +101,7 @@ export function createAppWindowController(options: AppWindowOptions): AppWindowC
   let putAway = false;
   /** Its size as it opened, read from the window: the system may have rounded it. */
   let openedSize: Size | null = null;
-  let quitting = false;
-  app.on("before-quit", () => {
-    quitting = true;
-  });
+  const leaving = watchLeaving();
 
   const kept = (): Electron.BrowserWindow | null =>
     window === null || window.isDestroyed() ? null : window;
@@ -129,7 +127,7 @@ export function createAppWindowController(options: AppWindowOptions): AppWindowC
       keepSize(options.sizeFile, openedSize, created.getNormalBounds());
       // Quitter, éteindre l'ordinateur ou relancer Requigami ferme pour de bon :
       // une fenêtre qui s'y opposerait retiendrait l'application.
-      if (quitting) return;
+      if (leaving()) return;
       event.preventDefault();
       if (putAway) return;
       putAway = true;

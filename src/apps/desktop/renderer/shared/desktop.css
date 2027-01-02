@@ -4438,6 +4438,46 @@ kbd {
   min-width: 0;
 }
 
+/*
+ * A new version on its way: the line that separates the versions from the
+ * message fills, like the bar of the capsule, and nothing moves around it.
+ */
+.update-foot {
+  position: relative;
+}
+
+.update-line {
+  position: absolute;
+  inset: -1px 0 auto;
+  height: 2px;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 240ms ease-in-out;
+}
+
+.update-line-filling {
+  opacity: 1;
+}
+
+.update-line > span {
+  display: block;
+  height: 100%;
+  background: var(--rq-accent);
+  transform-origin: left;
+}
+
+.update-line-filling > span {
+  transition: transform 200ms linear;
+}
+
+/* Beside the button, which stays where it is while the figure grows. */
+.update-percent {
+  align-self: center;
+  color: #a1a1aa;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
 .settings-messages {
   display: flex;
   flex-direction: column;
@@ -4813,7 +4853,8 @@ kbd {
     animation-duration: 1ms;
   }
 
-  .inline-message {
+  .inline-message,
+  .update-line-filling > span {
     transition: none;
   }
 

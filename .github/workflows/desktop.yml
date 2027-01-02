@@ -57,85 +57,31 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
 
-      # An absent secret evaluates to an empty string, and an empty `CSC_LINK`
-      # is not the same as no `CSC_LINK`: electron-builder treats it as "a
+      # The macOS files made here are never signed: `pnpm release` signs them on
+      # the Mac of whoever publishes, and its files are the ones that stay
+      # (docs/desktop-platform-support.md).
+      #
+      # An absent secret evaluates to an empty string, and an empty `WIN_CSC_LINK`
+      # is not the same as no `WIN_CSC_LINK`: electron-builder treats it as "a
       # certificate was configured", then fails resolving it as a path. So the
       # signing variables are only exported when they actually hold something.
       - name: Configure code signing
         shell: bash
         env:
-          MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
-          MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
-          APPLE_ID_SECRET: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD_SECRET: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID_SECRET: ${{ secrets.APPLE_TEAM_ID }}
           WIN_CSC_LINK_SECRET: ${{ secrets.WIN_CSC_LINK }}
           WIN_CSC_KEY_PASSWORD_SECRET: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          signed=no
-
-          if [ -n "${MAC_CSC_LINK}" ]; then
-            {
-              echo "CSC_LINK=${MAC_CSC_LINK}"
-              echo "CSC_KEY_PASSWORD=${MAC_CSC_KEY_PASSWORD}"
-              echo "APPLE_ID=${APPLE_ID_SECRET}"
-              echo "APPLE_APP_SPECIFIC_PASSWORD=${APPLE_APP_SPECIFIC_PASSWORD_SECRET}"
-              echo "APPLE_TEAM_ID=${APPLE_TEAM_ID_SECRET}"
-            } >> "$GITHUB_ENV"
-            signed=yes
-          else
-            # Stops electron-builder from picking up a keychain identity that
-            # happens to be on the runner.
-            echo "CSC_IDENTITY_AUTO_DISCOVERY=false" >> "$GITHUB_ENV"
-          fi
+          # Stops electron-builder from picking up a keychain identity that
+          # happens to be on the runner.
+          echo "CSC_IDENTITY_AUTO_DISCOVERY=false" >> "$GITHUB_ENV"
 
           if [ -n "${WIN_CSC_LINK_SECRET}" ]; then
             {
               echo "WIN_CSC_LINK=${WIN_CSC_LINK_SECRET}"
               echo "WIN_CSC_KEY_PASSWORD=${WIN_CSC_KEY_PASSWORD_SECRET}"
             } >> "$GITHUB_ENV"
-            signed=yes
-          fi
-
-          echo "Code signing configured: ${signed}"
-
-      # Until a Developer ID is configured, every release is unsigned, as the
-      # release guide and docs/desktop-platform-support.md say: the installers
-      # are still built and published, this run says so, and the release notes
-      # warn whoever downloads them. A partial configuration is what stops here:
-      # someone started setting up signing, and the release would not be what
-      # they expect.
-      - name: Check macOS signing for a public release
-        if: runner.os == 'macOS' && (github.ref_type == 'tag' || inputs.attach_to_release)
-        shell: bash
-        env:
-          MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
-          MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
-          APPLE_ID_SECRET: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD_SECRET: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID_SECRET: ${{ secrets.APPLE_TEAM_ID }}
-        run: |
-          set -euo pipefail
-          missing=()
-          for secret in \
-            MAC_CSC_LINK \
-            MAC_CSC_KEY_PASSWORD \
-            APPLE_ID_SECRET \
-            APPLE_APP_SPECIFIC_PASSWORD_SECRET \
-            APPLE_TEAM_ID_SECRET; do
-            if [ -z "${!secret}" ]; then
-              missing+=("${secret}")
-            fi
-          done
-
-          if [ ${#missing[@]} -eq 5 ]; then
-            echo "::warning::No macOS signing secret is configured: the installers are unsigned and not notarised, and the release notes say so."
-          elif [ ${#missing[@]} -gt 0 ]; then
-            printf -v missing_names '%s, ' "${missing[@]}"
-            printf '::error::macOS signing is only partly configured. Missing: %s\n' \
-              "${missing_names%, }"
-            exit 1
+            echo "Windows signing configured."
           fi
 
       - name: Build installer
@@ -231,7 +177,12 @@ jobs:
           echo "tag=${tag}" >> "$GITHUB_OUTPUT"
           echo "Target release: ${tag}"
 
+      # `pnpm release` publishes the release with its signed macOS files. Installed
+      # copies update from them: the unsigned ones made here must not take their
+      # place. GitHub says who sent each file: macOS files that did not come from
+      # this workflow are signed ones.
       - name: Upload the installers
+        id: upload
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -241,6 +192,12 @@ jobs:
           if ! gh release view "$tag" >/dev/null 2>&1; then
             echo "::error::No GitHub Release for ${tag}. Create it first — this job attaches assets, it does not decide what a release is."
             exit 1
+          fi
+          mac_signed=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${tag}" \
+            --jq 'any(.assets[]; (.name | contains("-mac-")) and .uploader.login != "github-actions[bot]")')
+          echo "mac_signed=${mac_signed}" >> "$GITHUB_OUTPUT"
+          if [ "$mac_signed" = "true" ]; then
+            rm installers/Requigami-*-mac-*
           fi
           ls -la installers/
           gh release upload "$tag" installers/* --clobber
@@ -267,20 +224,15 @@ jobs:
 
           { printf '%s\n\n' "$body"; cat "$note_file"; } | gh release edit "$tag" --notes-file -
 
-      # The build's signing check, seen from the release: without a Developer
-      # ID the macOS installer is unsigned and macOS refuses to open it, so the
-      # warning goes first, where someone about to download reads it.
+      # macOS refuses to open an unsigned installer, so the warning goes first,
+      # where someone about to download reads it.
       - name: Warn that the macOS installer is unsigned
+        if: steps.upload.outputs.mac_signed != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
         shell: bash
         run: |
           set -euo pipefail
-          if [ -n "${MAC_CSC_LINK}" ]; then
-            echo "macOS signing is configured: no unsigned warning."
-            exit 0
-          fi
           tag="${{ steps.target.outputs.tag }}"
           note_file=.github/desktop-unsigned-note.md
           marker="## Unsigned macOS installer"

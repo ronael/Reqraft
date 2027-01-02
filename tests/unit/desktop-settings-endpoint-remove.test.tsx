@@ -34,6 +34,8 @@ function installerPont(locale: UiLocale): void {
     permissionsState: () =>
       Promise.resolve({ accessibility: true, canReplace: true, permissionMissing: false }),
     updatesState: () => Promise.resolve({ status: "idle", currentVersion: "0.0.0" }),
+    onUpdatesChanged: () => () => undefined,
+    onSettingsTabAsked: () => () => undefined,
     settingsDrafts: () => Promise.resolve({ profile: null, endpoint: null }),
     keepSettingsDrafts: () => Promise.resolve(),
   } satisfies Partial<RequigamiBridge>;

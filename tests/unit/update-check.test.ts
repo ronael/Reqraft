@@ -41,16 +41,23 @@ describe("update checks", () => {
     expect(result).toMatchObject({ latestVersion: "0.6.0", available: true });
   });
 
-  it("refuses to open a release URL outside the Requigami GitHub repository", async () => {
+  it.each([
+    ["the repository took a new name", "https://github.com/ronael/Renamed/releases/tag/v0.6.0"],
+    ["the answer names a foreign address", "https://example.test/fake-release"],
+  ])("opens the release page it knows when %s", async (_case, page) => {
+    const result = await checkDesktopUpdate("0.5.0", {
+      fetcher: () => Promise.resolve(response({ tag_name: "v0.6.0", html_url: page })),
+    });
+    expect(result).toMatchObject({
+      available: true,
+      url: "https://github.com/ronael/Requigami/releases/tag/v0.6.0",
+    });
+  });
+
+  it("rejects a release whose tag is not a version", async () => {
     await expect(
       checkDesktopUpdate("0.5.0", {
-        fetcher: () =>
-          Promise.resolve(
-            response({
-              tag_name: "v0.6.0",
-              html_url: "https://example.test/fake-release",
-            }),
-          ),
+        fetcher: () => Promise.resolve(response({ tag_name: "v0.6.0/../../fake" })),
       }),
     ).rejects.toThrow();
   });

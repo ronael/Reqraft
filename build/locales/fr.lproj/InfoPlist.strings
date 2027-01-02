@@ -1,0 +1,2 @@
+/* La question de macOS, dans la langue du système ; l'anglais est dans electron-builder.yml. */
+"NSAppleEventsUsageDescription" = "Requigami copie le texte que vous avez sélectionné et colle le résultat à sa place.";

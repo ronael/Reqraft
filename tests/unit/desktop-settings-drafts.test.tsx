@@ -66,6 +66,8 @@ function installBridge(overrides: Partial<RequigamiBridge> = {}): void {
     permissionsState: () =>
       Promise.resolve({ accessibility: true, canReplace: true, permissionMissing: false }),
     updatesState: () => Promise.resolve({ status: "up-to-date", currentVersion: "0.0.0" }),
+    onUpdatesChanged: () => () => undefined,
+    onSettingsTabAsked: () => () => undefined,
     profileCatalog: () => Promise.resolve({ entries: [], problems: [], defaultProfile: "auto" }),
     onProfilesChanged: () => () => undefined,
     ...draftsOfTheMainProcess(),

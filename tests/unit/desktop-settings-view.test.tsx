@@ -56,6 +56,8 @@ function installerPont(
       Promise.resolve({ registered: [], rejected: [], conflicts: [], suspended: false }),
     permissionsState: () => Promise.resolve(permissions),
     updatesState: () => Promise.resolve({ status: "idle", currentVersion: "0.0.0" }),
+    onUpdatesChanged: () => () => undefined,
+    onSettingsTabAsked: () => () => undefined,
     settingsDrafts: () => Promise.resolve({ profile: null, endpoint: null }),
     keepSettingsDrafts: () => Promise.resolve(),
   } satisfies Partial<RequigamiBridge>;

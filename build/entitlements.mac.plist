@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- Le moteur JavaScript compile en mémoire : sans ce droit, une copie signée s'arrête au démarrage
+	     (« Failed to reserve virtual memory for CodeRange »). Une copie non signée ne montre rien. -->
+	<key>com.apple.security.cs.allow-jit</key>
+	<true/>
 	<!-- Injection clavier via osascript → System Events (capture ⌘C, réinjection ⌘V). -->
 	<key>com.apple.security.automation.apple-events</key>
 	<true/>

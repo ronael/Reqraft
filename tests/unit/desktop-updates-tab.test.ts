@@ -30,6 +30,30 @@ describe("describeUpdateState", () => {
     expect(describeUpdateState(state("error"), t)).toBe(t("settings.updates.error"));
   });
 
+  it("suit l'installation, et nomme la version à chaque étape", () => {
+    const downloading = { ...state("downloading", "0.6.0"), progress: 42 };
+    const shown = [downloading, { ...downloading, progress: 100 }, state("ready", "0.6.0")];
+
+    expect(shown.map((each) => describeUpdateState(each, t))).toEqual([
+      "Téléchargement de Requigami 0.6.0…",
+      "Vérification de Requigami 0.6.0…",
+      "Requigami 0.6.0 est prêt. Il s'installe au redémarrage de l'application, ou quand vous la quittez.",
+    ]);
+    expect(shown.map(updateStateTone)).toEqual(["pending", "pending", "success"]);
+  });
+
+  it("dit ce qui reste à faire après un échec", () => {
+    const failed = (failure: DesktopUpdateState["failure"]): DesktopUpdateState => ({
+      ...state("available", "0.6.0"),
+      failure,
+    });
+
+    expect(describeUpdateState(failed("interrupted"), t)).toContain("réessayez");
+    expect(describeUpdateState(failed("refused"), t)).toContain("Téléchargez Requigami 0.6.0");
+    expect(updateStateTone(failed("interrupted"))).toBe("error");
+    expect(updateStateTone(failed("refused"))).toBe("error");
+  });
+
   it("confie la version du Store au Store, sans parler d'échec", () => {
     expect(describeUpdateState(state("store"), t)).toBe(t("settings.updates.store"));
     expect(updateStateTone(state("store"))).toBe("info");

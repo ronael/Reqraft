@@ -27,7 +27,11 @@ volontairement ni aux permissions, ni aux frappes système, ni au presse-papiers
 ## 1. App packagée macOS
 
 - [ ] Le `.dmg` monte, l'app se copie dans `/Applications`, se lance au premier
-      double-clic (override Gatekeeper attendu tant que non signée/notarisée).
+      double-clic (signée : sans avertissement ; non signée : macOS la refuse
+      jusqu'à la commande des notes de version).
+- [ ] Version signée : depuis la précédente, Réglages › Mises à jour télécharge
+      la nouvelle, « Redémarrer Requigami » revient dessus, et le raccourci
+      marche encore sans redonner l'accès Accessibilité.
 - [ ] Installation vierge : les sept écrans de découverte sont lisibles à la
       taille par défaut, les points de progression suivent la navigation, les
       flèches gauche/droite fonctionnent et « Passer » ouvre la configuration.

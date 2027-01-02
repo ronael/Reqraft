@@ -1,6 +1,7 @@
-import { CloudDownload, ExternalLink, Package, RefreshCw } from "lucide-react";
+import { useState } from "react";
+import { CircleArrowUp, CloudDownload, ExternalLink, Package, RefreshCw } from "lucide-react";
 import type { DesktopUpdateState } from "@/apps/desktop/shared/ipc-contract.js";
-import { useT, type Translate } from "../shared/i18n.js";
+import { useLocale, useT, type Translate } from "../shared/i18n.js";
 import { Button } from "../shared/Button.js";
 import { InlineMessage, type MessageTone } from "../shared/InlineMessage.js";
 
@@ -8,25 +9,103 @@ export interface UpdatesTabProps {
   state: DesktopUpdateState | null;
   onCheck(): void;
   onOpenDownload(): void;
+  /** In a copy that installs its updates itself. */
+  onInstall(): void;
+  onCancel(): void;
+  onRestart(): void;
 }
 
+/** Everything arrived: macOS is checking it, and there is nothing left to cancel. */
+const ARRIVED = 100;
+
 export function describeUpdateState(state: DesktopUpdateState | null, t: Translate): string {
-  if (state === null || state.status === "idle") return t("settings.updates.notChecked");
-  if (state.status === "checking") return t("settings.updates.checking");
-  if (state.status === "available") {
-    return t("settings.updates.available", { version: state.latestVersion ?? "" });
+  const version = state?.latestVersion ?? "";
+  switch (state?.status) {
+    case "checking":
+      return t("settings.updates.checking");
+    case "available":
+      return t(`settings.updates.${state.failure ?? "available"}`, { version });
+    case "downloading":
+      return state.progress === ARRIVED
+        ? t("settings.updates.verifying", { version })
+        : t("settings.updates.downloading", { version });
+    case "ready":
+      return t("settings.updates.ready", { version });
+    case "up-to-date":
+      return t("settings.updates.upToDate");
+    case "store":
+      return t("settings.updates.store");
+    case "error":
+      return t("settings.updates.error");
+    default:
+      return t("settings.updates.notChecked");
   }
-  if (state.status === "up-to-date") return t("settings.updates.upToDate");
-  if (state.status === "store") return t("settings.updates.store");
-  return t("settings.updates.error");
 }
 
 export function updateStateTone(state: DesktopUpdateState | null): MessageTone {
-  if (state === null || state.status === "idle") return "info";
-  if (state.status === "checking") return "pending";
-  if (state.status === "up-to-date") return "success";
-  if (state.status === "error") return "error";
-  return "info";
+  switch (state?.status) {
+    case "checking":
+    case "downloading":
+      return "pending";
+    case "up-to-date":
+    case "ready":
+      return "success";
+    case "error":
+      return "error";
+    default:
+      return state?.failure === undefined ? "info" : "error";
+  }
+}
+
+/**
+ * « Update » and « Cancel » take each other's place under the pointer: the second half of a
+ * double click would undo the first.
+ */
+function onFirstClick(act: () => void): React.MouseEventHandler {
+  return (event) => {
+    if (event.detail < 2) act();
+  };
+}
+
+/** Where a new version comes from: this copy itself, or the download page. */
+function GetUpdate(props: Readonly<UpdatesTabProps>): React.JSX.Element {
+  const t = useT();
+  if (props.state?.installable !== true) {
+    return (
+      <Button className="settings-action-entering" onClick={props.onOpenDownload}>
+        <ExternalLink size={13} aria-hidden /> {t("settings.updates.download")}
+      </Button>
+    );
+  }
+  return (
+    <Button className="settings-action-entering" onClick={onFirstClick(props.onInstall)}>
+      <CircleArrowUp size={13} aria-hidden />
+      {t(props.state.failure === undefined ? "settings.updates.install" : "settings.updates.retry")}
+    </Button>
+  );
+}
+
+/** How far the download is, and the way out of it. */
+function DownloadActions(
+  props: Readonly<{ progress: number; onCancel(): void }>,
+): React.JSX.Element {
+  const t = useT();
+  const { locale } = useLocale();
+  const percent = new Intl.NumberFormat(locale ?? "en", { style: "percent" });
+  return (
+    <div className="settings-actions">
+      <span className="update-percent" aria-hidden>
+        {percent.format(props.progress / ARRIVED)}
+      </span>
+      <Button
+        variant="neutral"
+        disabled={props.progress === ARRIVED}
+        onClick={onFirstClick(props.onCancel)}
+      >
+        {t("settings.cancel")}
+      </Button>
+    </div>
+  );
 }
 
 /**
@@ -35,7 +114,8 @@ export function updateStateTone(state: DesktopUpdateState | null): MessageTone {
  */
 function UpdateActions(props: Readonly<UpdatesTabProps>): React.JSX.Element {
   const t = useT();
-  if (props.state?.status === "store") {
+  const { state } = props;
+  if (state?.status === "store") {
     return (
       <div className="settings-actions">
         <Button variant="neutral" onClick={props.onOpenDownload}>
@@ -44,27 +124,56 @@ function UpdateActions(props: Readonly<UpdatesTabProps>): React.JSX.Element {
       </div>
     );
   }
+  if (state?.status === "ready") {
+    return (
+      <div className="settings-actions">
+        <Button className="settings-action-entering" onClick={props.onRestart}>
+          <RefreshCw size={13} aria-hidden /> {t("settings.updates.restart")}
+        </Button>
+      </div>
+    );
+  }
 
-  const checking = props.state?.status === "checking";
+  const checking = state?.status === "checking";
   return (
     <div className="settings-actions">
       <Button variant="neutral" disabled={checking} aria-busy={checking} onClick={props.onCheck}>
         <RefreshCw size={13} className={checking ? "spin" : undefined} aria-hidden />
         {t("settings.updates.check")}
       </Button>
-      {props.state?.status === "available" && (
-        <Button className="settings-action-entering" onClick={props.onOpenDownload}>
-          <ExternalLink size={13} aria-hidden /> {t("settings.updates.download")}
-        </Button>
-      )}
+      {state?.status === "available" && <GetUpdate {...props} />}
+    </div>
+  );
+}
+
+/** The line above the message: it fills as the file arrives, then fades away. */
+function DownloadLine(
+  props: Readonly<{ progress: number | undefined; label: string }>,
+): React.JSX.Element {
+  // Where the download stood stays drawn while the line fades.
+  const [drawn, setDrawn] = useState(0);
+  if (props.progress !== undefined && props.progress !== drawn) setDrawn(props.progress);
+  const hidden = props.progress === undefined;
+  return (
+    <div
+      className={hidden ? "update-line" : "update-line update-line-filling"}
+      role="progressbar"
+      aria-hidden={hidden}
+      aria-label={props.label}
+      aria-valuenow={drawn}
+    >
+      <span style={{ transform: `scaleX(${String(drawn / ARRIVED)})` }} />
     </div>
   );
 }
 
 export function UpdatesTab(props: Readonly<UpdatesTabProps>): React.JSX.Element {
   const t = useT();
-  const failed = props.state?.status === "error";
-  const fromStore = props.state?.status === "store";
+  const { state } = props;
+  const tone = updateStateTone(state);
+  const message = describeUpdateState(state, t);
+  const fromStore = state?.status === "store";
+  const progress = state?.status === "downloading" ? state.progress : undefined;
 
   return (
     <>
@@ -83,7 +192,7 @@ export function UpdatesTab(props: Readonly<UpdatesTabProps>): React.JSX.Element 
                 <span className="settings-row-detail">{t("settings.updates.currentDetail")}</span>
               </span>
               <span className="settings-row-control">
-                <span className="settings-state mono">{props.state?.currentVersion ?? "—"}</span>
+                <span className="settings-state mono">{state?.currentVersion ?? "—"}</span>
               </span>
             </div>
             {!fromStore && (
@@ -96,22 +205,35 @@ export function UpdatesTab(props: Readonly<UpdatesTabProps>): React.JSX.Element 
                   <span className="settings-row-detail">{t("settings.updates.latestDetail")}</span>
                 </span>
                 <span className="settings-row-control">
-                  <span className="settings-state mono">{props.state?.latestVersion ?? "—"}</span>
+                  <span className="settings-state mono">{state?.latestVersion ?? "—"}</span>
                 </span>
               </div>
             )}
           </div>
 
-          <div className="settings-group-foot settings-group-foot-split">
-            <InlineMessage tone={updateStateTone(props.state)} role={failed ? "alert" : "status"}>
-              {describeUpdateState(props.state, t)}
+          <div className="settings-group-foot settings-group-foot-split update-foot">
+            <DownloadLine progress={progress} label={message} />
+            <InlineMessage tone={tone} role={tone === "error" ? "alert" : "status"}>
+              {message}
             </InlineMessage>
-            <UpdateActions {...props} />
+            {progress === undefined ? (
+              <UpdateActions {...props} />
+            ) : (
+              <DownloadActions progress={progress} onCancel={props.onCancel} />
+            )}
           </div>
         </div>
       </section>
 
-      {!fromStore && <p className="settings-note muted">{t("settings.updates.startupNote")}</p>}
+      {!fromStore && (
+        <p className="settings-note muted">
+          {t(
+            state?.installable === true
+              ? "settings.updates.installNote"
+              : "settings.updates.startupNote",
+          )}
+        </p>
+      )}
     </>
   );
 }

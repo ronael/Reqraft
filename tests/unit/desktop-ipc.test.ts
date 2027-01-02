@@ -38,6 +38,9 @@ describe("contrat IPC desktop (DESKTOP.md §8.1)", () => {
       updatesState: "updates:state",
       updatesCheck: "updates:check",
       updatesOpenDownload: "updates:open-download",
+      updatesInstall: "updates:install",
+      updatesCancel: "updates:cancel",
+      updatesRestart: "updates:restart",
       doctorRun: "doctor:run",
       doctorCopy: "doctor:copy",
       permissionsState: "permissions:state",
@@ -94,16 +97,16 @@ describe("contrat IPC desktop (DESKTOP.md §8.1)", () => {
       capsuleOpened: "capsule:opened",
       replaceNotice: "replace:notice",
       localeChanged: "locale:changed",
+      updatesChanged: "updates:changed",
+      settingsTabAsked: "settings:tab-asked",
     });
-    expect(REQUEST_CHANNELS).toHaveLength(58);
-    expect(PUSH_CHANNELS).toHaveLength(9);
+    expect(REQUEST_CHANNELS).toHaveLength(61);
+    expect(PUSH_CHANNELS).toHaveLength(11);
   });
 
   it("enregistre un handler pour chaque canal requête du contrat", () => {
-    const harness = setup({});
-    for (const channel of REQUEST_CHANNELS) {
-      expect(harness.ipcMain.registeredChannels()).toContain(channel);
-    }
+    const registered = setup({}).ipcMain.registeredChannels();
+    expect(registered).toEqual(expect.arrayContaining([...REQUEST_CHANNELS]));
   });
 });
 

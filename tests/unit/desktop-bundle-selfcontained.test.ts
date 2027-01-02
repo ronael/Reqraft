@@ -28,12 +28,16 @@ const PRELOAD = "release/desktop/bundle/preload/index.cjs";
 /** Module specifiers the runtime is expected to provide. */
 const PROVIDED = new Set(["electron"]);
 
-/** Bare specifiers, i.e. neither relative nor absolute paths. */
+/** `debug`, which electron-updater brings, asks for it in a `try` and does without. */
+const OPTIONAL = new Set(["supports-color"]);
+
+/** Bare specifiers, i.e. neither relative nor absolute paths, nor an expression in a message. */
 function bareSpecifiers(source: string): string[] {
   const found = new Set<string>();
   for (const pattern of [
-    /\bfrom\s*["']([^"'.][^"']*)["']/g,
-    /\brequire\(\s*["']([^"'.][^"']*)["']\s*\)/g,
+    /\bfrom\s*["']([^"'.$][^"']*)["']/g,
+    // `__require` is how esbuild writes the calls of the CommonJS it bundles.
+    /\b(?:__)?require\(\s*["']([^"'.][^"']*)["']\s*\)/g,
     /\bimport\(\s*["']([^"'.][^"']*)["']\s*\)/g,
   ]) {
     for (const match of source.matchAll(pattern)) {
@@ -50,7 +54,8 @@ describe("desktop main bundle", () => {
 
     for (const file of [MAIN, PRELOAD]) {
       const unresolved = bareSpecifiers(readFileSync(file, "utf8")).filter(
-        (specifier) => !isBuiltin(specifier) && !PROVIDED.has(specifier),
+        (specifier) =>
+          !isBuiltin(specifier) && !PROVIDED.has(specifier) && !OPTIONAL.has(specifier),
       );
       expect(unresolved, `${file} expects packages the asar does not contain`).toEqual([]);
     }
@@ -63,5 +68,15 @@ describe("desktop main bundle", () => {
     // dependency also swallowed electron and stubbed it as CommonJS.
     expect(source).not.toContain("require_electron = __commonJS");
     expect(bareSpecifiers(source)).toContain("electron");
+  });
+
+  // Nothing else would show it before a release: electron-updater only loads in
+  // a signed package, at the first check.
+  it("gives a `require` to the CommonJS it carries", () => {
+    expect(existsSync(MAIN), `${MAIN} is missing — run pnpm build:desktop first`).toBe(true);
+
+    expect(readFileSync(MAIN, "utf8")).toMatch(
+      /^import \{ createRequire as \w+ \} from "node:module";/,
+    );
   });
 });

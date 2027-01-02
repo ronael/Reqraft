@@ -4,7 +4,7 @@ Cette roadmap distingue la stabilisation, les capacités produit planifiées et
 la recherche. Les éléments « Exploration » ne constituent pas un engagement de
 livraison.
 
-## Now — stabiliser 0.7.0
+## Now — stabiliser 0.8.0
 
 - Faire du dogfooding réel du CLI, du TUI et du desktop ; ne corriger que les
   régressions concrètement remontées.
@@ -245,10 +245,9 @@ n'est introduite.
 
 ## Later — distribution desktop
 
-- Signature et notarisation macOS, puis téléchargement et installation
-  automatiques. La détection et le lien vers la release sont déjà livrés ; le
-  remplacement automatique du binaire attend un paquet signé et un canal de
-  publication compatible avec l'updater.
+- Depuis la 0.8.0, une copie Mac signée installe elle-même les versions
+  suivantes. Windows et Linux ouvrent encore la page de téléchargement : les
+  signer d'abord.
 - Le bouton principal du site détecte déjà la plateforme et propose le DMG
   macOS, l'EXE Windows ou l'AppImage Linux correspondant. Conserver un choix
   manuel visible et ne jamais proposer un binaire desktop aux plateformes
