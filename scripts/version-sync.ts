@@ -89,7 +89,10 @@ export const VERSION_REFERENCES: readonly VersionReference[] = [
     file: DOWNLOAD_SCRIPT,
     label: ARTEFACT_LABEL,
     scope: "site",
-    pattern: new RegExp(String.raw`(?<=Requigami-)${LAZY_VERSION_TOKEN}(?=-(?:mac|win|linux))`, "g"),
+    pattern: new RegExp(
+      String.raw`(?<=Requigami-)${LAZY_VERSION_TOKEN}(?=-(?:mac|win|linux))`,
+      "g",
+    ),
   },
   {
     file: LANDING_PAGE,
@@ -107,7 +110,10 @@ export const VERSION_REFERENCES: readonly VersionReference[] = [
     file: LANDING_PAGE,
     label: ARTEFACT_LABEL,
     scope: "site",
-    pattern: new RegExp(String.raw`(?<=Requigami-)${LAZY_VERSION_TOKEN}(?=-(?:mac|win|linux))`, "g"),
+    pattern: new RegExp(
+      String.raw`(?<=Requigami-)${LAZY_VERSION_TOKEN}(?=-(?:mac|win|linux))`,
+      "g",
+    ),
   },
   {
     file: LANDING_PAGE,
