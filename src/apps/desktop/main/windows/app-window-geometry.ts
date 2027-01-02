@@ -13,7 +13,7 @@ import {
 } from "./placement.js";
 
 /**
- * La géométrie de la fenêtre Reqraft, et ce qu'elle reprend du panneau.
+ * La géométrie de la fenêtre Requigami, et ce qu'elle reprend du panneau.
  *
  * Module pur, comme `placement.ts` : l'écran et le fichier lu entrent, une
  * taille et une position sortent. Testé sans Electron.

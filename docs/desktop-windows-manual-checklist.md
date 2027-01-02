@@ -45,7 +45,7 @@ mènent nulle part, et tout échoue ensuite sur un « Cannot find package ».
 
 `pnpm test` compile au passage le programme qui tapera et cliquera à l'étape
 suivante (`tests/windows/driver.cs`), et vérifie dans PowerShell qu'un alias
-lance bien Reqraft. La dernière commande produit l'installateur dans
+lance bien Requigami. La dernière commande produit l'installateur dans
 `release/desktop/package/`. Le lint et les tests du terminal, qui demandent Bun,
 sont joués sous Windows par la CI.
 
@@ -104,7 +104,7 @@ seconde, l'attente se sent : le signaler.
       dessus.
 - [ ] La capsule reste entière près des bords, sur chaque écran et à chaque
       échelle (100 %, 125 %, 150 %).
-- [ ] Fenêtre Reqraft, ouverte depuis le menu de l'icône : elle est dans la barre
+- [ ] Fenêtre Requigami, ouverte depuis le menu de l'icône : elle est dans la barre
       des tâches et dans `Alt+Tab`, et tout s'y lit à la plus petite taille comme
       en grand, à 100 % et à 150 %. Fermée, elle quitte la barre des tâches ;
       rouverte, elle a la même taille, le même texte et le même résultat.
@@ -130,25 +130,25 @@ seconde, l'attente se sent : le signaler.
       génération : rien ne se colle, la capsule dit pourquoi, et `Entrée` remplace
       la sélection du moment.
 - [ ] Terminal intégré de VS Code, de Cursor ou de Hyper, une commande en cours et
-      rien de sélectionné : Reqraft n'y reconnaît pas un terminal et lui envoie
+      rien de sélectionné : Requigami n'y reconnaît pas un terminal et lui envoie
       `Ctrl+C`. Noter si la commande s'arrête.
 - [ ] Disposition clavier qui utilise AltGr (polonais programmeurs, tchèque,
       international US) : ses lettres se tapent toujours (ń, ó, {, ]…) pendant que
-      Reqraft tourne, et l'onglet « Réglages » montre les raccourcis retenus à leur
+      Requigami tourne, et l'onglet « Réglages » montre les raccourcis retenus à leur
       place.
 - [ ] Ouvrir les Réglages dès le lancement : les raccourcis montrent « … », puis
       les vrais, jamais « Aucun raccourci global disponible ».
 - [ ] Onglet « Réglages » : changer un raccourci, en choisir un déjà pris,
       suspendre, reprendre et réinitialiser. Le nouveau marche sans relance, et un
       conflit est dit clairement.
-- [ ] Changer la langue : Reqraft se relance sur le même onglet, et le menu de la
+- [ ] Changer la langue : Requigami se relance sur le même onglet, et le menu de la
       zone de notification suit.
 - [ ] Ctrl+G dans Codex ou Claude Code, avec la commande `reprompt` de la même
       version que l'application. Garder une copie du profil PowerShell, puis
       Réglages › Agents IA › « Activer » : la ligne va dans le profil de Windows
       PowerShell 5.1. Dans un terminal ouvert ensuite, `Ctrl+G` montre le brouillon
       dans la capsule ; « Remplacer » le remet dans l'agent, la fermer rend le
-      brouillon. Reqraft quitté, la relecture s'ouvre dans le terminal.
+      brouillon. Requigami quitté, la relecture s'ouvre dans le terminal.
       « Désactiver » laisse le profil comme avant.
 - [ ] La même chose depuis PowerShell 7, où l'activation se fait avec
       `reprompt agents`. Tant que la version n'est pas publiée, `pnpm pack`
@@ -163,7 +163,7 @@ Une clé créée pour l'occasion, avec une limite de dépense, puis révoquée.
 
 - [ ] La saisir dans Réglages › Providers, quitter, relancer, générer. Elle
       n'apparaît ni dans `config.json` ni dans les journaux. La remplacer, puis la
-      retirer : Reqraft propose de réparer, sans rejouer la découverte.
+      retirer : Requigami propose de réparer, sans rejouer la découverte.
 - [ ] Une clé fausse, un modèle qui n'existe pas, un réseau coupé et une génération
       interrompue donnent chacun un message clair, et la génération suivante marche.
 - [ ] Réglages › Coûts montre ces générations, celles de `reprompt` comprises. Le
@@ -187,9 +187,9 @@ session de l'application Claude : elle détournerait aussi ce qu'il installe.
       puis la configuration s'ouvrent, sans terminal. Rouvrir : elles ne se
       rejouent pas.
 - [ ] Un compte dont le nom contient des espaces et des accents marche aussi.
-- [ ] « Ouvrir Reqraft à l'ouverture de session » : fermer la session, la rouvrir,
+- [ ] « Ouvrir Requigami à l'ouverture de session » : fermer la session, la rouvrir,
       l'icône est là.
-- [ ] Désactiver Reqraft dans le Gestionnaire des tâches › Démarrage : les
+- [ ] Désactiver Requigami dans le Gestionnaire des tâches › Démarrage : les
       Réglages disent alors qu'il ne s'ouvrira pas.
 - [ ] Installer la version suivante par-dessus : réglages, profils, clés et
       ouverture avec la session sont gardés, et il n'y a qu'un raccourci et qu'une
@@ -204,7 +204,7 @@ Sans clé API ni texte personnel :
 | Information                                                 | Valeur |
 | ----------------------------------------------------------- | ------ |
 | Date, personne ou agent                                     |        |
-| Version Reqraft, commit                                     |        |
+| Version Requigami, commit                                     |        |
 | Windows : édition, version et build (`winver`)              |        |
 | Disposition clavier, langue, écrans et mise à l'échelle     |        |
 | Tests réussis, échoués et ignorés, suite par suite          |        |

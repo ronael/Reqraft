@@ -6,7 +6,7 @@ import { estimateCost } from "@/models/pricing.js";
 import { monthOf, USAGE_MONTH, UsageRecordSchema, type UsageRecord } from "./record.js";
 
 /**
- * The requests Reqraft sent, one file a month, one line each.
+ * The requests Requigami sent, one file a month, one line each.
  *
  * Plain lines added at the end: the app and `rp` write here side by side, and
  * neither has to read nor lock anything.

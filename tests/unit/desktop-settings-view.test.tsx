@@ -6,7 +6,7 @@ import { TranslationProvider } from "@/apps/desktop/renderer/shared/i18n.js";
 import { IPC_CHANNELS } from "@/apps/desktop/shared/ipc-channels.js";
 import type {
   PermissionsState,
-  ReqraftBridge,
+  RequigamiBridge,
   SafeConfig,
 } from "@/apps/desktop/shared/ipc-contract.js";
 import { createDesktopTranslator, DESKTOP_MESSAGES } from "@/i18n/desktop/index.js";
@@ -21,7 +21,7 @@ import { openSettings } from "./desktop-settings-harness.js";
 
 /**
  * La fenêtre de réglages montée pour de vrai, avec le seul contact qu'elle a
- * avec le dehors : `window.reqraft`.
+ * avec le dehors : `window.requigami`.
  *
  * Ce qui est vérifié est ce que la fenêtre affiche. Les onglets pris un à un
  * ont leurs propres suites ; celle-ci couvre la fenêtre autour d'eux.
@@ -58,10 +58,10 @@ function installerPont(
     updatesState: () => Promise.resolve({ status: "idle", currentVersion: "0.0.0" }),
     settingsDrafts: () => Promise.resolve({ profile: null, endpoint: null }),
     keepSettingsDrafts: () => Promise.resolve(),
-  } satisfies Partial<ReqraftBridge>;
+  } satisfies Partial<RequigamiBridge>;
   // Les autres fonctions du pont restent absentes : un appel inattendu doit
   // échouer bruyamment, pas rendre `undefined`.
-  window.reqraft = pont as unknown as ReqraftBridge;
+  window.requigami = pont as unknown as RequigamiBridge;
 }
 
 afterEach(() => {
@@ -71,7 +71,7 @@ afterEach(() => {
 
 describe("le titre de la fenêtre, celui de la barre des tâches", () => {
   it("dit que ce sont les réglages : la page est la même que pour les autres fenêtres", async () => {
-    document.title = "Reqraft";
+    document.title = "Requigami";
     openSettings("preferences");
 
     await waitFor(() => {
@@ -80,11 +80,11 @@ describe("le titre de la fenêtre, celui de la barre des tâches", () => {
   });
 
   it("reste celui de la page quand les libellés ne viennent pas", async () => {
-    document.title = "Reqraft";
+    document.title = "Requigami";
     openSettings("preferences", { readLocale: () => Promise.reject(new Error("unreadable")) });
 
     await screen.findByText("settings.captureShortcut");
-    expect(document.title).toBe("Reqraft");
+    expect(document.title).toBe("Requigami");
   });
 });
 
@@ -116,7 +116,7 @@ describe("les autorisations de macOS dans les Réglages", () => {
     { missing: "l'Accessibilité", accessibility: false, hint: true },
     { missing: "l'Automatisation", accessibility: true, hint: false },
   ])("disent quoi faire d'une case déjà cochée quand il manque $missing : $hint", async (row) => {
-    // Après une mise à jour, Reqraft est encore coché dans Accessibilité et
+    // Après une mise à jour, Requigami est encore coché dans Accessibilité et
     // macOS le refuse quand même : le bouton mène à une case déjà cochée.
     installerPont(joindreProcessusPrincipal(dependancesSansTrousseau()), {
       accessibility: row.accessibility,

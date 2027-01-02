@@ -89,13 +89,13 @@ describe("rp agents", () => {
     const { deps, files, log, errors } = setup();
     await runAgents({ print: true }, t, deps);
     expect(files[ZSHRC]).toBe("export PATH=x\n");
-    expect(log[0]).toContain("# >>> reqraft agents >>>");
+    expect(log[0]).toContain("# >>> requigami agents >>>");
     expect(errors[0]).toContain("~/.zshrc");
   });
 
   it("--print donne la ligne sans les marques quand le fichier les a déjà", async () => {
     const { deps, files, log } = setup({}, { codex: "/usr/bin/codex", claude: "/usr/bin/claude" });
-    const block = "# >>> reqraft agents >>>\n# mon mot\n# <<< reqraft agents <<<\n";
+    const block = "# >>> requigami agents >>>\n# mon mot\n# <<< requigami agents <<<\n";
     files[ZSHRC] = block;
     await runAgents({ print: true }, t, deps);
     expect(log[0]?.split("\n")).toEqual([
@@ -108,7 +108,7 @@ describe("rp agents", () => {
     const { deps, files, log } = setup();
     const mine = 'export PATH=x\nalias codex="npx codex"\n';
     files[ZSHRC] = mine;
-    const advice = `« codex » est déjà défini ligne 2 de ~/.zshrc. Reqraft n'y touche pas : pour s'y brancher, cette définition doit régler VISUAL sur « ${commandName()} edit ».`;
+    const advice = `« codex » est déjà défini ligne 2 de ~/.zshrc. Requigami n'y touche pas : pour s'y brancher, cette définition doit régler VISUAL sur « ${commandName()} edit ».`;
 
     await runAgents({}, t, deps);
     expect(log.join("\n")).toMatch(/● Codex\s+\/opt\/homebrew\/bin\/codex\s+déjà défini ligne 2/);
@@ -138,7 +138,7 @@ describe("rp agents", () => {
       copy: () => Promise.reject(new Error("no clipboard")),
     });
     await runAgents({}, t, failing.deps);
-    expect(failing.log.join("\n")).toContain("npm install -g @reqraft/cli");
+    expect(failing.log.join("\n")).toContain("npm install -g requigami");
   });
 
   it("--prompt affiche la consigne, et --shell refuse un shell inconnu", async () => {

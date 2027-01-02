@@ -193,8 +193,11 @@ describe("profiles:catalog", () => {
   });
 
   it.each([
-    { locale: "en" as const, said: "The name “expert” is taken by one of Reqraft's own profiles" },
-    { locale: "fr" as const, said: "Le nom « expert » est déjà pris par un profil de Reqraft" },
+    {
+      locale: "en" as const,
+      said: "The name “expert” is taken by one of Requigami's own profiles",
+    },
+    { locale: "fr" as const, said: "Le nom « expert » est déjà pris par un profil de Requigami" },
   ])(
     "says why a local file is not used, in the interface's language ($locale)",
     async (example) => {
@@ -335,7 +338,7 @@ describe("profiles:save", () => {
           instructions: "Détourné.",
         },
       }),
-    ).rejects.toThrow("Reqraft did not accept this value.");
+    ).rejects.toThrow("Requigami did not accept this value.");
   });
 
   it("rejects an unknown field rather than ignoring it", async () => {
@@ -557,7 +560,7 @@ describe("profiles:delete", () => {
 describe("profiles:export", () => {
   it("writes the document the user chose, with the profile suffix offered", async () => {
     await createLocalProfile(LOCAL, { profilesDir });
-    const target = path.join(exportDir, "chosen.reqraft-profile.json");
+    const target = path.join(exportDir, "chosen.requigami-profile.json");
     const offered: string[] = [];
 
     harness({
@@ -572,7 +575,7 @@ describe("profiles:export", () => {
     })) as ProfileExportResponse;
 
     expect(response.path).toBe(target);
-    expect(offered[0]).toBe("support-client.reqraft-profile.json");
+    expect(offered[0]).toBe("support-client.requigami-profile.json");
     expect(parseCustomProfile(await readFile(target, "utf8"))).toEqual(LOCAL);
   });
 
@@ -612,7 +615,7 @@ describe("profiles:export", () => {
 
     // The schema refuses built-in ids, so `clean.json` would export cleanly
     // and fail on import.
-    expect(offered[0]).toBe("clean-copy.reqraft-profile.json");
+    expect(offered[0]).toBe("clean-copy.requigami-profile.json");
   });
 
   it("refuses the virtual auto profile", async () => {

@@ -22,7 +22,7 @@ const runFirstRunSetup = vi.hoisted(() =>
 vi.mock("@/apps/cli/commands/first-run.js", () => ({ runFirstRunSetup }));
 
 import { createCliProgram } from "@/apps/cli/cli-program.js";
-import { normalizeReqraftError } from "@/core/errors.js";
+import { normalizeRequigamiError } from "@/core/errors.js";
 import { commandName } from "@/i18n/command-name.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
 import { formatUiError } from "@/shared/errors.js";
@@ -38,7 +38,7 @@ async function failureOf(
   } catch (error) {
     return {
       message: formatUiError(error, "provider", t),
-      exitCode: normalizeReqraftError(error).exitCode,
+      exitCode: normalizeRequigamiError(error).exitCode,
     };
   }
   throw new Error("The command was expected to fail.");

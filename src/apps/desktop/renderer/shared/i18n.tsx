@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import type { ReqraftBridge } from "@/apps/desktop/shared/ipc-contract.js";
+import type { RequigamiBridge } from "@/apps/desktop/shared/ipc-contract.js";
 import { formatMessage, type Translate } from "@/i18n/desktop/format.js";
 import { platformWords } from "./platform-words.js";
 
@@ -44,7 +44,7 @@ const LocaleContext = createContext<LocaleControls>({
 
 interface TranslationProviderProps {
   /** Tells when to read the labels again: `onLocaleChanged` of the bridge. */
-  onLocaleChanged?: ReqraftBridge["onLocaleChanged"];
+  onLocaleChanged?: RequigamiBridge["onLocaleChanged"];
   children: React.ReactNode;
 }
 
@@ -56,7 +56,7 @@ export function TranslationProvider({
   const [locale, setLocale] = useState<UiLocale | null>(null);
 
   const readLabels = useCallback(() => {
-    window.reqraft
+    window.requigami
       .readLocale()
       .then((response) => {
         setLocale(response.locale);
@@ -82,7 +82,7 @@ export function TranslationProvider({
     // continuent de venir du processus principal : un catalogue embarqué ici
     // finirait par diverger de celui que le reste de l'application utilise.
     setLocale(next);
-    window.reqraft
+    window.requigami
       .readLocale(next)
       .then((response) => {
         setMessages(response.messages);
@@ -91,7 +91,7 @@ export function TranslationProvider({
       .catch(() => undefined);
   }, []);
 
-  const platform = window.reqraft.platform;
+  const platform = window.requigami.platform;
   const translate = useMemo<Translate>(() => {
     const words = platformWords(platform, messages);
     return (key, params) => formatMessage(messages?.[key] ?? key, { ...words, ...params });

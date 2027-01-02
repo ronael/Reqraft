@@ -20,7 +20,7 @@ import { ProviderLogo } from "./ProviderLogo.js";
 interface ModelsTabProps {
   config: SafeConfig;
   providers: ProviderStatus[];
-  onPatchConfig(patch: Parameters<typeof window.reqraft.writeConfig>[0]): void;
+  onPatchConfig(patch: Parameters<typeof window.requigami.writeConfig>[0]): void;
 }
 
 type CatalogState =
@@ -220,7 +220,7 @@ export function ModelsTab({
     }
 
     setCatalog({ status: "loading" });
-    void window.reqraft
+    void window.requigami
       .listModels(request)
       .then((response) => {
         if (requestSequence.current === sequence) setCatalog({ status: "ready", response });

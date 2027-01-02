@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import { supportsSecureCredentialStorage } from "@/auth/credentials.js";
 import { commandName } from "@/i18n/command-name.js";
 import {
-  ReqraftError,
+  RequigamiError,
   RequestCancelledError,
   RequestTimeoutError,
-  normalizeReqraftError,
-  type ReqraftErrorCode,
-  type ReqraftErrorParams,
+  normalizeRequigamiError,
+  type RequigamiErrorCode,
+  type RequigamiErrorParams,
 } from "@/core/errors.js";
 import { EmptyProviderResponseError } from "@/core/validation.js";
 import { createTranslator } from "@/i18n/translate.js";
@@ -31,8 +31,8 @@ function httpFailure(status: number, provider = "openai", body = PROVIDER_BODY):
   }
 }
 
-function failure(code: ReqraftErrorCode, params?: ReqraftErrorParams): ReqraftError {
-  return new ReqraftError(code, EXIT_CODES.INVALID_INPUT, { params });
+function failure(code: RequigamiErrorCode, params?: RequigamiErrorParams): RequigamiError {
+  return new RequigamiError(code, EXIT_CODES.INVALID_INPUT, { params });
 }
 
 const VARIABLE_ADVICE = {
@@ -236,12 +236,12 @@ const ERROR_KINDS: readonly ErrorKind[] = [
     en: {
       title: "Error",
       message:
-        "Ollama sent nothing for 5 minutes. Reqraft cannot wait longer than that, whatever time limit is set. Choose a faster model, or shorten the text.",
+        "Ollama sent nothing for 5 minutes. Requigami cannot wait longer than that, whatever time limit is set. Choose a faster model, or shorten the text.",
     },
     fr: {
       title: "Erreur",
       message:
-        "Ollama n’a rien envoyé pendant 5 minutes. Reqraft ne peut pas attendre plus longtemps, quel que soit le délai réglé. Choisir un modèle plus rapide, ou raccourcir le texte.",
+        "Ollama n’a rien envoyé pendant 5 minutes. Requigami ne peut pas attendre plus longtemps, quel que soit le délai réglé. Choisir un modèle plus rapide, ou raccourcir le texte.",
     },
   },
   {
@@ -308,24 +308,25 @@ const ERROR_KINDS: readonly ErrorKind[] = [
     en: {
       title: "Error",
       message:
-        "What Reqraft received is not text in UTF-8. Nothing was sent. Save your text as UTF-8 in a file, then give it with --file.",
+        "What Requigami received is not text in UTF-8. Nothing was sent. Save your text as UTF-8 in a file, then give it with --file.",
     },
     fr: {
       title: "Erreur",
       message:
-        "Ce que Reqraft a reçu n'est pas du texte en UTF-8. Rien n'a été envoyé. Enregistre ton texte en UTF-8 dans un fichier, puis donne-le avec --file.",
+        "Ce que Requigami a reçu n'est pas du texte en UTF-8. Rien n'a été envoyé. Enregistre ton texte en UTF-8 dans un fichier, puis donne-le avec --file.",
     },
   },
   {
     kind: "an invalid configuration file",
-    error: failure("config.invalid", { path: "/home/ada/.config/reqraft/config.json" }),
+    error: failure("config.invalid", { path: "/home/ada/.config/requigami/config.json" }),
     en: {
       title: "Error",
-      message: "The configuration file is invalid: /home/ada/.config/reqraft/config.json.",
+      message: "The configuration file is invalid: /home/ada/.config/requigami/config.json.",
     },
     fr: {
       title: "Erreur",
-      message: "Le fichier de configuration est invalide : /home/ada/.config/reqraft/config.json.",
+      message:
+        "Le fichier de configuration est invalide : /home/ada/.config/requigami/config.json.",
     },
   },
   {
@@ -433,7 +434,7 @@ const ERROR_KINDS: readonly ErrorKind[] = [
     },
   },
   {
-    kind: "a block of Reqraft missing one of its marks",
+    kind: "a block of Requigami missing one of its marks",
     error: failure("shell.block_damaged", {
       path: "~/.zshrc",
       line: 12,
@@ -443,12 +444,12 @@ const ERROR_KINDS: readonly ErrorKind[] = [
     en: {
       title: "Error",
       message:
-        "A Reqraft block in ~/.zshrc is damaged: see line 12. It must start with “# >>>”, end with “# <<<” and appear only once. Nothing was changed: correct the file, then try again.",
+        "A Requigami block in ~/.zshrc is damaged: see line 12. It must start with “# >>>”, end with “# <<<” and appear only once. Nothing was changed: correct the file, then try again.",
     },
     fr: {
       title: "Erreur",
       message:
-        "Un bloc de Reqraft est abîmé dans ~/.zshrc : voir ligne 12. Il doit commencer par « # >>> », finir par « # <<< » et n'apparaître qu'une fois. Rien n'a été modifié : corriger le fichier, puis recommencer.",
+        "Un bloc de Requigami est abîmé dans ~/.zshrc : voir ligne 12. Il doit commencer par « # >>> », finir par « # <<< » et n'apparaître qu'une fois. Rien n'a été modifié : corriger le fichier, puis recommencer.",
     },
   },
   {
@@ -461,11 +462,11 @@ const ERROR_KINDS: readonly ErrorKind[] = [
     }),
     en: {
       title: "Error",
-      message: `“claude” is already defined on line 12 of ~/.zshrc. Reqraft leaves it alone: to hook into it, that definition has to set VISUAL to “${commandName()} edit”.`,
+      message: `“claude” is already defined on line 12 of ~/.zshrc. Requigami leaves it alone: to hook into it, that definition has to set VISUAL to “${commandName()} edit”.`,
     },
     fr: {
       title: "Erreur",
-      message: `« claude » est déjà défini ligne 12 de ~/.zshrc. Reqraft n'y touche pas : pour s'y brancher, cette définition doit régler VISUAL sur « ${commandName()} edit ».`,
+      message: `« claude » est déjà défini ligne 12 de ~/.zshrc. Requigami n'y touche pas : pour s'y brancher, cette définition doit régler VISUAL sur « ${commandName()} edit ».`,
     },
   },
   {
@@ -580,12 +581,12 @@ const ERROR_KINDS: readonly ErrorKind[] = [
     en: {
       title: "Error",
       message:
-        "OPENAI_API_KEY contains an invalid placeholder. Correct or remove it before restarting Reqraft.",
+        "OPENAI_API_KEY contains an invalid placeholder. Correct or remove it before restarting Requigami.",
     },
     fr: {
       title: "Erreur",
       message:
-        "OPENAI_API_KEY contient une valeur d’exemple invalide. La corriger ou la supprimer avant de relancer Reqraft.",
+        "OPENAI_API_KEY contient une valeur d’exemple invalide. La corriger ou la supprimer avant de relancer Requigami.",
     },
   },
   {
@@ -667,7 +668,7 @@ const ERROR_KINDS: readonly ErrorKind[] = [
   },
   {
     kind: "an unclassified internal error",
-    error: normalizeReqraftError(new Error("EPIPE: broken pipe")),
+    error: normalizeRequigamiError(new Error("EPIPE: broken pipe")),
     en: { title: "Error", message: "An unexpected error occurred." },
     fr: { title: "Erreur", message: "Une erreur inattendue est survenue." },
   },

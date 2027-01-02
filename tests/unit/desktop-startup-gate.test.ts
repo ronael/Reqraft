@@ -36,10 +36,10 @@ describe("requests made during start-up", () => {
 });
 
 /**
- * Opening Reqraft again while it runs. On macOS, the Finder starts no second
+ * Opening Requigami again while it runs. On macOS, the Finder starts no second
  * process: it tells the running one, and nothing listened.
  */
-describe("Reqraft opened again while it runs", () => {
+describe("Requigami opened again while it runs", () => {
   function running(): {
     app: EventEmitter;
     gate: ReturnType<typeof createStartupGate<{ revealForSecondLaunch: () => void }>>;

@@ -25,7 +25,7 @@ type Level = (typeof REPROMPT_LEVEL_IDS)[number];
 
 export interface PopoverAppProps {
   /**
-   * `panel` : accroché à l'icône, 320 × 260. `window` : la fenêtre Reqraft, le
+   * `panel` : accroché à l'icône, 320 × 260. `window` : la fenêtre Requigami, le
    * même contenu dans une fenêtre ordinaire, que l'on agrandit à son gré.
    */
   layout?: "panel" | "window";
@@ -83,7 +83,7 @@ function selectionEnCours(): boolean {
  * zone centrale défile, le pied ne bouge pas, et rien de ce qui suit ne doit
  * rendre une action inatteignable.
  *
- * La fenêtre Reqraft monte ce même composant : mêmes champs, mêmes commandes,
+ * La fenêtre Requigami monte ce même composant : mêmes champs, mêmes commandes,
  * mêmes raccourcis. Elle n'ajoute que ce qu'une vraie fenêtre demande — sa
  * barre de titre sous macOS, et une place pour le résultat avant qu'il
  * n'existe — et la feuille de style la met en page pour sa taille.
@@ -91,7 +91,7 @@ function selectionEnCours(): boolean {
 export function PopoverApp(props: Readonly<PopoverAppProps>): React.JSX.Element {
   const inWindow = props.layout === "window";
   const t = useT();
-  const platform = window.reqraft.platform;
+  const platform = window.requigami.platform;
   const [input, setInput] = useState("");
   const { entries: profiles, defaultProfile } = useProfiles();
   /** The profile chosen here, or `null`: the default one, which the request does not name. */
@@ -136,18 +136,18 @@ export function PopoverApp(props: Readonly<PopoverAppProps>): React.JSX.Element 
   }, [estVide]);
 
   useEffect(() => {
-    const offDelta = window.reqraft.onRunDelta((payload) => {
+    const offDelta = window.requigami.onRunDelta((payload) => {
       if (payload.runId === activeRunId.current) {
         setStreamed((previous) => (payload.replaces ? "" : previous) + payload.chunk);
       }
     });
-    const offDone = window.reqraft.onRunDone((payload) => {
+    const offDone = window.requigami.onRunDone((payload) => {
       if (payload.runId === activeRunId.current) {
         setLastResult(payload.result);
         setRunning(false);
       }
     });
-    const offError = window.reqraft.onRunError((payload) => {
+    const offError = window.requigami.onRunError((payload) => {
       if (payload.runId === activeRunId.current) {
         setFailed({
           title: payload.error.title,
@@ -159,7 +159,7 @@ export function PopoverApp(props: Readonly<PopoverAppProps>): React.JSX.Element 
       }
     });
     // Interrupted here, or by closing the window: the text already received stays.
-    const offCancelled = window.reqraft.onRunCancelled((payload) => {
+    const offCancelled = window.requigami.onRunCancelled((payload) => {
       if (payload.runId === activeRunId.current) {
         setInterrupted(true);
         setRunning(false);
@@ -201,10 +201,10 @@ export function PopoverApp(props: Readonly<PopoverAppProps>): React.JSX.Element 
     const signaler = (reason: unknown): void => {
       setFailed({ message: ipcFailureMessage(reason) });
     };
-    const offOffered = window.reqraft.onAppWindowOffered(() => {
-      window.reqraft.answerAppWindowOffer(videRef.current).then(reprendre).catch(signaler);
+    const offOffered = window.requigami.onAppWindowOffered(() => {
+      window.requigami.answerAppWindowOffer(videRef.current).then(reprendre).catch(signaler);
     });
-    window.reqraft.appWindowPending().then(reprendre).catch(signaler);
+    window.requigami.appWindowPending().then(reprendre).catch(signaler);
     return offOffered;
   }, [inWindow]);
 
@@ -214,13 +214,13 @@ export function PopoverApp(props: Readonly<PopoverAppProps>): React.JSX.Element 
 
   const arreter = useCallback(
     (runId: string) => {
-      window.reqraft.cancelReprompt(runId).catch(signalerEchec);
+      window.requigami.cancelReprompt(runId).catch(signalerEchec);
     },
     [signalerEchec],
   );
 
   const ouvrirReglages = useCallback(() => {
-    window.reqraft.openSettings().catch(signalerEchec);
+    window.requigami.openSettings().catch(signalerEchec);
   }, [signalerEchec]);
 
   /**
@@ -256,7 +256,7 @@ export function PopoverApp(props: Readonly<PopoverAppProps>): React.JSX.Element 
       setLastResult(null);
       setEdited(null);
       setRunning(true);
-      window.reqraft
+      window.requigami
         .startReprompt({
           input,
           ...(profileId === null ? {} : { profileId }),
@@ -280,7 +280,7 @@ export function PopoverApp(props: Readonly<PopoverAppProps>): React.JSX.Element 
   }, [lancer]);
 
   /**
-   * Continue dans la fenêtre Reqraft, avec le texte, le profil, le niveau et
+   * Continue dans la fenêtre Requigami, avec le texte, le profil, le niveau et
    * le résultat.
    *
    * Quand la fenêtre les a pris, le panneau les laisse : deux copies du même
@@ -300,11 +300,11 @@ export function PopoverApp(props: Readonly<PopoverAppProps>): React.JSX.Element 
       level,
       ...(edited === null ? {} : { edited }),
     };
-    window.reqraft
+    window.requigami
       .openAppWindow(draft)
       .then(async ({ moved }) => {
         if (!moved) {
-          if (vide) await window.reqraft.openAppWindow();
+          if (vide) await window.requigami.openAppWindow();
           else annoncer(t("popover.windowBusy"), "warning");
           return;
         }
@@ -337,7 +337,7 @@ export function PopoverApp(props: Readonly<PopoverAppProps>): React.JSX.Element 
       annoncer(t("popover.resultEmpty"), "warning");
       return;
     }
-    void window.reqraft
+    void window.requigami
       .acceptResult(runId, "copy", edited ?? undefined)
       .then(({ applied }) => {
         annoncer(

@@ -36,9 +36,9 @@ volontairement ni aux permissions, ni aux frappes système, ni au presse-papiers
 - [ ] Aucune icône dans le Dock ; l'icône est présente dans la menu bar (app
       accessoire, `LSUIElement`).
 - [ ] Le menu de la barre et l'infobulle du tray sont dans la langue résolue au
-      démarrage (config → `REQRAFT_UI_LOCALE` → langue système → `en`).
+      démarrage (config → `REQUIGAMI_UI_LOCALE` → langue système → `en`).
 - [ ] La version affichée dans les réglages correspond à `src/version.ts`.
-- [ ] Réglages ouverts sur « Ouverture de session », couper Reqraft dans Réglages
+- [ ] Réglages ouverts sur « Ouverture de session », couper Requigami dans Réglages
       Système › Général › Ouverture, puis revenir : la ligne le dit aussitôt.
 - [ ] Aucune requête réseau autre que le provider configuré (vérifier au
       moniteur réseau pendant une session complète).
@@ -56,7 +56,7 @@ volontairement ni aux permissions, ni aux frappes système, ni au presse-papiers
 - [ ] Les deux permissions accordées → capture et remplacement fonctionnent
       sans relance de l'app, et le Diagnostic annonce le remplacement possible.
       Ces deux constats vont ensemble : l'un sans l'autre est un défaut.
-- [ ] Mise à jour par-dessus une version plus ancienne : Reqraft est toujours
+- [ ] Mise à jour par-dessus une version plus ancienne : Requigami est toujours
       coché dans Accessibilité, mais macOS refuse. La capsule et le Diagnostic
       disent de le retirer de la liste avec « − », puis de l'ajouter à nouveau
       avec « + » ; après quoi le remplacement marche.
@@ -122,7 +122,7 @@ Tester dans **trois applications différentes** (ex. Safari, Notes, VS Code).
 - [ ] Texte qui ne se modifie pas (page ouverte dans Safari, message reçu dans
       Mail) : `⏎` n'annonce pas de remplacement. La capsule revient, le dit, et le
       résultat est copié. Dans Chrome et les applications Electron, qui ne
-      donnent pas leur sélection, Reqraft ne peut pas le savoir : le bandeau dit
+      donnent pas leur sélection, Requigami ne peut pas le savoir : le bandeau dit
       « Collé », pas « Remplacé ».
 - [ ] Avec le popover ouvert, puis les Réglages, puis les deux : `⏎` et le
       remplacement direct collent dans l'application, une seule fois. À faire dans
@@ -161,9 +161,9 @@ Tester dans **trois applications différentes** (ex. Safari, Notes, VS Code).
 - [ ] Ouverture des réglages depuis le popover.
 - [ ] Perte de focus → le popover se ferme sans laisser de fenêtre fantôme.
 
-## 7. Fenêtre Reqraft
+## 7. Fenêtre Requigami
 
-- [ ] Menu de l'icône → « Ouvrir la fenêtre Reqraft » : une fenêtre ordinaire
+- [ ] Menu de l'icône → « Ouvrir la fenêtre Requigami » : une fenêtre ordinaire
       s'ouvre, présente dans le Dock et dans `⌘Tab`, et reste derrière quand on
       clique dans une autre application.
 - [ ] Popover avec un texte et son résultat → « Ouvrir dans une fenêtre » : le
@@ -174,7 +174,7 @@ Tester dans **trois applications différentes** (ex. Safari, Notes, VS Code).
 - [ ] Écrire un long texte, le lancer avec `⌘⏎`, le corriger, le copier : tout se
       lit à la taille minimale comme en plein écran, sans rien de coupé.
 - [ ] Interrompre une reformulation : elle s'arrête, et le texte déjà reçu reste.
-- [ ] Redimensionner, fermer avec `⌘W` ou le bouton rouge : Reqraft quitte le
+- [ ] Redimensionner, fermer avec `⌘W` ou le bouton rouge : Requigami quitte le
       Dock. Rouvrir : même taille, même texte, même résultat.
 - [ ] La fermer pendant que les Réglages sont ouverts : ils restent devant, et
       l'icône ne quitte le Dock qu'avec eux.
@@ -188,7 +188,7 @@ Tester dans **trois applications différentes** (ex. Safari, Notes, VS Code).
       capsule prend la sélection, et la fenêtre garde son texte.
 - [ ] Profil créé, renommé ou supprimé dans les Réglages : la liste de la fenêtre
       suit aussitôt.
-- [ ] Quitter Reqraft, le relancer : la fenêtre est vide, à la même taille.
+- [ ] Quitter Requigami, le relancer : la fenêtre est vide, à la même taille.
 
 ## 8. Raccourcis configurés
 
@@ -199,7 +199,7 @@ Tester dans **trois applications différentes** (ex. Safari, Notes, VS Code).
 - [ ] Changer un raccourci dans les réglages → ré-enregistrement à chaud, le
       nouveau raccourci marche sans relance.
 - [ ] Donner la même combinaison à deux commandes → le doublon est signalé
-      comme conflit Reqraft, la première commande reste active et la seconde
+      comme conflit Requigami, la première commande reste active et la seconde
       reçoit un repli distinct.
 - [ ] Menu tray → cocher « Suspendre les raccourcis globaux » : les cinq
       combinaisons cessent de répondre, la case reste cochée et l'infobulle
@@ -209,7 +209,7 @@ Tester dans **trois applications différentes** (ex. Safari, Notes, VS Code).
 - [ ] « Réinitialiser » remet les cinq menus sur Automatique et réactive les
       combinaisons de la chaîne de repli actuellement disponibles.
 - [ ] Libérer dans une autre app une combinaison précédemment refusée, puis
-      cliquer « Retester » : elle devient active sans relancer Reqraft.
+      cliquer « Retester » : elle devient active sans relancer Requigami.
 - [ ] Choisir un raccourci déjà pris → l'échec est affiché, un repli est
       proposé ; jamais silencieux (DESKTOP.md §5.5).
 - [ ] Choisir un raccourci intercepté par macOS (ex. `⌘Espace`) → `register()`
@@ -228,7 +228,7 @@ Tester dans **trois applications différentes** (ex. Safari, Notes, VS Code).
 ## 9. Relance après changement de langue
 
 - [ ] Réglages → onglet « Réglages » → changer la langue d'interface (`fr` ↔ `en`).
-- [ ] L'interface annonce que Reqraft redémarre automatiquement.
+- [ ] L'interface annonce que Requigami redémarre automatiquement.
 - [ ] L'application **se relance automatiquement**.
 - [ ] Après relance, la fenêtre de réglages **se rouvre sur le même onglet**, dans
       la nouvelle langue.
@@ -305,9 +305,9 @@ démarrage du shell.
       l'agent retrouve son brouillon, et la capsule prend la sélection.
 - [ ] Pendant une relecture, verrouiller l'écran, puis le déverrouiller : la
       capsule montre toujours le brouillon, et « Remplacer » le remet dans
-      l'agent. De même avec `⌘H` dans la fenêtre de Reqraft, puis son icône du
+      l'agent. De même avec `⌘H` dans la fenêtre de Requigami, puis son icône du
       Dock.
-- [ ] Reqraft quitté, `Ctrl+G` : l'interface de `rp` s'ouvre dans le terminal.
+- [ ] Requigami quitté, `Ctrl+G` : l'interface de `rp` s'ouvre dans le terminal.
       `Ctrl+Y` remet le résultat dans l'agent, `Ctrl+C` rend le brouillon.
 - [ ] Un `git commit` sans `-m`, lancé par l'agent, ouvre l'éditeur habituel.
 - [ ] « Désactiver » : le fichier de démarrage est comme avant.

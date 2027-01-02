@@ -108,7 +108,7 @@ body {
  * son contour à l'intérieur. `outline` ne prend pas de place : la géométrie de
  * la capsule, calculée au pixel, ne bouge pas.
  *
- * La fenêtre Reqraft n'est pas concernée : opaque partout, elle a le cadre de
+ * La fenêtre Requigami n'est pas concernée : opaque partout, elle a le cadre de
  * son système, et un contour de plus le doublerait.
  */
 :root:not([data-platform="darwin"]) :is(.capsule, .popover:not(.popover-window)) {
@@ -996,7 +996,7 @@ kbd {
   outline-offset: 1px;
 }
 
-/* ── Fenêtre Reqraft : le panneau, dans une fenêtre ordinaire ─────────── */
+/* ── Fenêtre Requigami : le panneau, dans une fenêtre ordinaire ─────────── */
 
 /*
  * Le même composant que le panneau, mis en page pour une fenêtre.
@@ -1518,7 +1518,7 @@ kbd {
   font-size: 12px;
 }
 
-/* Reqraft-owned select: native option popups differ sharply on Windows. */
+/* Requigami-owned select: native option popups differ sharply on Windows. */
 .design-select {
   position: relative;
   width: 100%;
@@ -2553,11 +2553,11 @@ kbd {
 }
 
 .onboarding-tour-header > p:last-child {
-  max-width: 520px;
-  margin: 5px auto 0;
+  margin: 5px 0 0;
   color: #92929d;
   font-size: 12px;
   line-height: 17px;
+  text-wrap: balance;
 }
 
 .onboarding-tour-scene {
@@ -3925,7 +3925,8 @@ kbd {
 
 .onboarding-tour-actions {
   display: grid;
-  grid-template-columns: minmax(70px, 1fr) auto minmax(254px, 1fr);
+  /* The last step's two buttons, in French, are the widest; the dots never move. */
+  grid-template-columns: minmax(70px, 1fr) auto minmax(272px, 1fr);
   align-items: center;
   gap: 12px;
   width: 100%;

@@ -12,7 +12,7 @@ import {
   X,
 } from "lucide-react";
 import {
-  isTakenByReqraft,
+  isTakenByRequigami,
   isValidCustomProfileId,
   REPROMPT_LEVEL_IDS,
   type ProfileCatalogEntry,
@@ -87,7 +87,7 @@ export function findFormProblem(
   const id = form.id.trim();
   if (id === "") return t("profiles.idRequired");
   // An edit keeps its own id, so it is not a collision with itself.
-  if (isTakenByReqraft(id) || (form.mode !== "update" && taken.includes(id))) {
+  if (isTakenByRequigami(id) || (form.mode !== "update" && taken.includes(id))) {
     return t("profiles.idTaken", { id });
   }
   if (!isValidCustomProfileId(id)) return t("profiles.idInvalid");
@@ -127,7 +127,7 @@ export function ProfilesTab({
   const [busy, setBusy] = useState(false);
 
   const refresh = useCallback(() => {
-    showCatalogRead(window.reqraft.profileCatalog())
+    showCatalogRead(window.requigami.profileCatalog())
       .then(() => {
         setUnreadable(null);
       })
@@ -172,7 +172,7 @@ export function ProfilesTab({
     (id: string) => {
       onFailure(null);
       setProblem(undefined);
-      void window.reqraft
+      void window.requigami
         .readProfile(id)
         .then((detail: ProfileDetail) => {
           setForm({
@@ -204,12 +204,12 @@ export function ProfilesTab({
 
     const ok = await run(() =>
       form.mode === "duplicate"
-        ? window.reqraft.duplicateProfile({
+        ? window.requigami.duplicateProfile({
             sourceId: form.sourceId ?? "",
             targetId: form.id.trim(),
             name: form.name.trim(),
           })
-        : window.reqraft.saveProfile({
+        : window.requigami.saveProfile({
             mode: form.mode === "update" ? "update" : "create",
             profile: {
               id: form.id.trim(),
@@ -306,7 +306,7 @@ export function ProfilesTab({
               setPendingDelete(null);
             }}
             onConfirmDelete={() => {
-              void run(() => window.reqraft.deleteProfile(entry.id)).then((ok) => {
+              void run(() => window.requigami.deleteProfile(entry.id)).then((ok) => {
                 if (ok) setPendingDelete(null);
               });
             }}
@@ -329,7 +329,7 @@ export function ProfilesTab({
             }}
             onExport={() => {
               onFailure(null);
-              void window.reqraft.exportProfile(entry.id).catch((cause: unknown) => {
+              void window.requigami.exportProfile(entry.id).catch((cause: unknown) => {
                 onFailure(ipcFailureMessage(cause));
               });
             }}

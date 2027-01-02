@@ -35,7 +35,7 @@ describe.runIf(process.platform === "win32")("on Windows", () => {
   );
 
   it(
-    "starts Reqraft by an alias in PowerShell, where rp is another command",
+    "starts Requigami by an alias in PowerShell, where rp is another command",
     async () => {
       const home = await createIsolatedHome();
       const documents = path.join(home, "Documents", "WindowsPowerShell");
@@ -52,7 +52,7 @@ describe.runIf(process.platform === "win32")("on Windows", () => {
           [
             ...["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass"],
             "-Command",
-            // Its own modules first, as PowerShell puts them: Reqraft finds the
+            // Its own modules first, as PowerShell puts them: Requigami finds the
             // profile next to them, here in a folder of the test.
             `$env:PSModulePath = '${path.join(documents, "Modules")};' + $env:PSModulePath
              $env:Path = '${commands};' + $env:Path

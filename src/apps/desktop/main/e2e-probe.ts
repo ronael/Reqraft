@@ -39,12 +39,12 @@ import type { CapsuleOpenedPayload, RepromptResult } from "@/apps/desktop/shared
  * scénario, rien de ce fichier ne s'exécute.
  */
 
-export const DESKTOP_E2E_PROBE = "REQRAFT_DESKTOP_E2E_PROBE";
-export const DESKTOP_E2E_REJECT_SHORTCUTS = "REQRAFT_DESKTOP_E2E_REJECT_SHORTCUTS";
-export const DESKTOP_E2E_SCENARIO = "REQRAFT_DESKTOP_E2E_SCENARIO";
-export const DESKTOP_E2E_HOLD = "REQRAFT_DESKTOP_E2E_HOLD";
+export const DESKTOP_E2E_PROBE = "REQUIGAMI_DESKTOP_E2E_PROBE";
+export const DESKTOP_E2E_REJECT_SHORTCUTS = "REQUIGAMI_DESKTOP_E2E_REJECT_SHORTCUTS";
+export const DESKTOP_E2E_SCENARIO = "REQUIGAMI_DESKTOP_E2E_SCENARIO";
+export const DESKTOP_E2E_HOLD = "REQUIGAMI_DESKTOP_E2E_HOLD";
 /** Dossier où déposer une capture par état de capsule ; vide = aucune. */
-export const DESKTOP_E2E_SHOTS = "REQRAFT_DESKTOP_E2E_SHOTS";
+export const DESKTOP_E2E_SHOTS = "REQUIGAMI_DESKTOP_E2E_SHOTS";
 
 export interface E2eScenarioTargets {
   repromptService: RepromptService;
@@ -76,7 +76,7 @@ export interface E2eScenarioTargets {
   windowsCredentials: { file: () => string; open: () => WindowsCredentialStore };
   /** Le bandeau du remplacement, sa fenêtre, et une place de capsule où le poser. */
   replaceNotice: Omit<ReplaceNoticeUiTargets, "shotsDir">;
-  /** La fenêtre Reqraft : l'ouvrir vide, la trouver, et son icône du Dock. */
+  /** La fenêtre Requigami : l'ouvrir vide, la trouver, et son icône du Dock. */
   openAppWindow: () => void;
   appWindow: () => AppWindowUiWindow | null;
   dockVisible: () => boolean | null;
@@ -307,7 +307,7 @@ function popoverTargets(targets: E2eScenarioTargets): Parameters<typeof runPopov
   };
 }
 
-/** Les mêmes, pour la fenêtre Reqraft et le panneau d'où elle part. */
+/** Les mêmes, pour la fenêtre Requigami et le panneau d'où elle part. */
 function appWindowTargets(targets: E2eScenarioTargets): AppWindowUiTargets {
   return {
     openPopover: targets.shortcutHandlers.onPopover,

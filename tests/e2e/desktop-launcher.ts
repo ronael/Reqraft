@@ -18,8 +18,8 @@ export const DESKTOP_MAIN_ENTRY = path.resolve("release/desktop/bundle/main/inde
 
 /** Où `pnpm pack:desktop` laisse l'application, sur les systèmes où on la vérifie. */
 const PACKAGED_APPS: Partial<Record<NodeJS.Platform, string>> = {
-  darwin: "release/desktop/package/mac-arm64/Reqraft.app/Contents/MacOS/Reqraft",
-  win32: "release/desktop/package/win-unpacked/Reqraft.exe",
+  darwin: "release/desktop/package/mac-arm64/Requigami.app/Contents/MacOS/Requigami",
+  win32: "release/desktop/package/win-unpacked/Requigami.exe",
 };
 
 /**
@@ -42,7 +42,7 @@ export type DesktopProcess = ChildProcessByStdio<null, Readable, Readable>;
 const temporaryHomes: string[] = [];
 
 export async function createIsolatedHome(): Promise<string> {
-  const directory = await mkdtemp(path.join(tmpdir(), "reqraft-desktop-e2e-"));
+  const directory = await mkdtemp(path.join(tmpdir(), "requigami-desktop-e2e-"));
   temporaryHomes.push(directory);
   // Un profil Windows a toujours ces deux dossiers. Sans eux, PowerShell écrit
   // son cache dans le dossier courant, donc dans le dépôt.
@@ -150,11 +150,11 @@ export function waitForReadiness(
       stdout += chunk;
       const line = stdout
         .split(/\r?\n/)
-        .find((candidate) => candidate.startsWith("REQRAFT_DESKTOP_E2E_READY "));
+        .find((candidate) => candidate.startsWith("REQUIGAMI_DESKTOP_E2E_READY "));
       if (line !== undefined) {
         finish(() => {
           resolve(
-            JSON.parse(line.slice("REQRAFT_DESKTOP_E2E_READY ".length)) as DesktopE2eReadyPayload,
+            JSON.parse(line.slice("REQUIGAMI_DESKTOP_E2E_READY ".length)) as DesktopE2eReadyPayload,
           );
         });
       }

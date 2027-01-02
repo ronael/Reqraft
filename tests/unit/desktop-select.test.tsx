@@ -31,7 +31,7 @@ describe("desktop Select", () => {
     for (const source of settings) expect(source).not.toMatch(/<select\b/);
   });
 
-  it("uses a Reqraft listbox instead of a native select", async () => {
+  it("uses a Requigami listbox instead of a native select", async () => {
     const user = userEvent.setup();
     render(<Select value="one" options={OPTIONS} onChange={() => undefined} ariaLabel="Model" />);
 

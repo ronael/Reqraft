@@ -125,8 +125,8 @@ describe("modal options", () => {
 
   it("builds profile and model choices from registries", () => {
     expect(getProfileOptions()[0]).toEqual({ label: "auto (détection)", value: "auto" });
-    expect(getModelOptions("openai").map((option) => option.value)).toContain("gpt-4.1-mini");
-    expect(getFallbackModelForProvider("openai")).toBe("gpt-5.1");
+    expect(getModelOptions("openai").map((option) => option.value)).toContain("gpt-6-luna");
+    expect(getFallbackModelForProvider("openai")).toBe("gpt-6.2-sol");
   });
 
   it("builds provider choices from the central provider catalog", () => {
@@ -160,7 +160,7 @@ describe("modal options", () => {
     });
 
     it("takes another provider's recommended preset", () => {
-      expect(getFallbackModelForProvider("openai", configured)).toBe("gpt-5.1");
+      expect(getFallbackModelForProvider("openai", configured)).toBe("gpt-6.2-sol");
     });
 
     it("comes back to the configured model on the configured provider", () => {

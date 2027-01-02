@@ -43,7 +43,7 @@ export function CostsTab(props: Readonly<CostsTabProps>): React.JSX.Element {
   const read = useCallback(
     async (month: string | undefined) => {
       try {
-        if (await showRead(window.reqraft.readUsage(month))) setError(null);
+        if (await showRead(window.requigami.readUsage(month))) setError(null);
       } catch (cause) {
         setError(ipcFailureMessage(cause));
       }
@@ -65,7 +65,7 @@ export function CostsTab(props: Readonly<CostsTabProps>): React.JSX.Element {
   const erase = useCallback(async () => {
     onFailure(null);
     try {
-      await window.reqraft.clearUsage();
+      await window.requigami.clearUsage();
     } catch (cause) {
       onFailure(ipcFailureMessage(cause));
     }

@@ -1,7 +1,7 @@
 /**
  * What a second launch should bring to the front.
  *
- * Reqraft runs accessory-style: it has no Dock icon, and the capsule and the
+ * Requigami runs accessory-style: it has no Dock icon, and the capsule and the
  * popover spend their lives hidden rather than destroyed. So "an instance is
  * already running" is invisible — relaunching from Finder or Spotlight is a
  * reasonable way to ask "show me something", and answering with nothing at all

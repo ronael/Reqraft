@@ -17,8 +17,8 @@ export default defineConfig({
   banner: {
     js: [
       "#!/usr/bin/env node",
-      'import { createRequire as __reqraftCreateRequire } from "node:module";',
-      "const require = __reqraftCreateRequire(import.meta.url);",
+      'import { createRequire as __requigamiCreateRequire } from "node:module";',
+      "const require = __requigamiCreateRequire(import.meta.url);",
     ].join("\n"),
   },
 });

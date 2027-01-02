@@ -438,13 +438,13 @@ describe("EditorScreen · vertical transcript", () => {
     model: "mock-model",
   };
 
-  test("shows the user turn and the reqraft result stacked vertically", async () => {
+  test("shows the user turn and the requigami result stacked vertically", async () => {
     const screen = await mountScreen({ result: SUCCESS });
     await screen.type("Original prompt");
     const frame = screen.frame();
 
     expect(frame).toContain(t("tui.turn.you"));
-    expect(frame).toContain(t("tui.turn.reqraft"));
+    expect(frame).toContain(t("tui.turn.requigami"));
     // The prompt stays visible as the "you" turn even once a result exists.
     expect(frame).toContain("Original prompt");
     expect(frame).toContain("Rewritten prompt here.");

@@ -15,7 +15,7 @@ import { useNewestValue } from "../shared/useNewestValue.js";
 import { ProviderLogo } from "./ProviderLogo.js";
 
 /**
- * Réglages › Agents IA : Reqraft dans les agents du terminal.
+ * Réglages › Agents IA : Requigami dans les agents du terminal.
  *
  * Codex et Claude Code ouvrent leur brouillon dans `$VISUAL` avec Ctrl+G ;
  * `rp edit` est cet éditeur. L'onglet trouve les agents, active la ligne du
@@ -55,7 +55,7 @@ export function AgentsTab(props: Readonly<AgentsTabProps>): React.JSX.Element {
   const load = useCallback(async () => {
     setChecking(true);
     try {
-      if (await showRead(window.reqraft.agentsState())) setLoadError(null);
+      if (await showRead(window.requigami.agentsState())) setLoadError(null);
     } catch (error) {
       setLoadError(ipcFailureMessage(error));
     } finally {
@@ -78,7 +78,7 @@ export function AgentsTab(props: Readonly<AgentsTabProps>): React.JSX.Element {
     setSwitching((current) => ({ ...current, [agent.id]: true }));
     setRowErrors((current) => ({ ...current, [agent.id]: undefined }));
     try {
-      showSaved(await window.reqraft.setAgentEnabled(agent.id, enabled));
+      showSaved(await window.requigami.setAgentEnabled(agent.id, enabled));
       setLoadError(null);
       setJustEnabled(enabled ? agent.id : null);
       setShown(null);
@@ -90,7 +90,7 @@ export function AgentsTab(props: Readonly<AgentsTabProps>): React.JSX.Element {
   };
 
   const copy = (request: AgentCopyRequest, then: Shown): void => {
-    window.reqraft.copyAgentText(request).then(
+    window.requigami.copyAgentText(request).then(
       () => {
         announce(t("settings.agents.copied"));
       },

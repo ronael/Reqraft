@@ -166,7 +166,7 @@ describe("a capsule opened again before the previous one has finished", () => {
     expect(harness.closed).not.toHaveBeenCalled();
   });
 
-  it("stays open when Reqraft's settings open late", async () => {
+  it("stays open when Requigami's settings open late", async () => {
     const harness = monterCapsule();
     const settings = deferred<undefined>();
     harness.bridge.openSettings.mockImplementationOnce(() => settings.promise);

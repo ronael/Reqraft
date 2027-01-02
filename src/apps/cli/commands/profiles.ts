@@ -1,10 +1,16 @@
 import process from "node:process";
 import { lstat, readFile, writeFile } from "node:fs/promises";
-import { normalizeReqraftError } from "@/core/errors.js";
+import path from "node:path";
+import { normalizeRequigamiError } from "@/core/errors.js";
 import { REPROMPT_LEVELS, type RepromptLevel } from "@/core/levels.js";
 import { loadDefaultProfiles } from "@/config/loader.js";
 import { getProfilesDir } from "@/config/paths.js";
-import { getProfileOrigin, loadProfileCatalog, type ProfileCatalog } from "@/profiles/catalog.js";
+import {
+  getProfileCatalog,
+  getProfileOrigin,
+  loadProfileCatalog,
+  type ProfileCatalog,
+} from "@/profiles/catalog.js";
 import {
   CUSTOM_PROFILE_SCHEMA_VERSION,
   isValidCustomProfileId,
@@ -20,7 +26,7 @@ import {
   updateLocalProfile,
 } from "@/profiles/local-store.js";
 import { duplicateProfile, exportProfile } from "@/profiles/transfer.js";
-import { BUILTIN_PROFILE_IDS, isTakenByReqraft } from "@/profiles/profile-ids.js";
+import { BUILTIN_PROFILE_IDS, isTakenByRequigami } from "@/profiles/profile-ids.js";
 import { printScreen } from "@/shared/terminal/text.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 import { decodeText } from "@/utils/input.js";
@@ -399,7 +405,7 @@ export async function runProfilesRemove(
     output.error(t("profiles.remove.usage"));
     return EXIT_CODES.INVALID_INPUT;
   }
-  if (isTakenByReqraft(id)) {
+  if (isTakenByRequigami(id)) {
     output.error(t("profiles.remove.builtin", { id }));
     return EXIT_CODES.INVALID_INPUT;
   }
@@ -407,7 +413,7 @@ export async function runProfilesRemove(
   // le travail de tout le monde, et `deleteLocalProfile` ne le trouverait même
   // pas — il ne regarde que le dossier personnel.
   if (getProfileOrigin(id) === "project") {
-    output.error(t("profiles.remove.project", { id }));
+    output.error(t("profiles.remove.project", { id, folder: projectProfilesFolder() }));
     return EXIT_CODES.INVALID_INPUT;
   }
   if (!isValidCustomProfileId(id)) {
@@ -451,6 +457,12 @@ export interface ProfilesEditOptions {
   profilesDir?: string;
 }
 
+/** Where a repository keeps its profiles, as it shows it: `.requigami/profiles`, or the former name. */
+function projectProfilesFolder(): string {
+  const directory = getProfileCatalog().projectDirectory ?? "";
+  return path.relative(path.resolve(directory, "..", ".."), directory);
+}
+
 /**
  * Why a given id cannot be written to, or `undefined` when it can.
  *
@@ -459,11 +471,11 @@ export interface ProfilesEditOptions {
  * `duplicate`, a typo gets "unknown".
  */
 function findWriteRefusal(id: string, t: Translator): string | undefined {
-  if (isTakenByReqraft(id)) {
+  if (isTakenByRequigami(id)) {
     return t("profiles.edit.builtin", { id });
   }
   if (getProfileOrigin(id) === "project") {
-    return t("profiles.edit.project", { id });
+    return t("profiles.edit.project", { id, folder: projectProfilesFolder() });
   }
   return isValidCustomProfileId(id) ? undefined : t("profiles.edit.unknown", { id });
 }
@@ -648,7 +660,7 @@ export async function runProfilesDuplicate(
     return EXIT_CODES.SUCCESS;
   } catch (error) {
     reportError(error, output, t);
-    return normalizeReqraftError(error).exitCode;
+    return normalizeRequigamiError(error).exitCode;
   }
 }
 

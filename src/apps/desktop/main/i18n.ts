@@ -1,5 +1,10 @@
 import { createDesktopTranslator, type Translate } from "@/i18n/desktop/index.js";
-import { resolveUiLocale, systemLocaleCandidates, type UiLocale } from "@/i18n/locale.js";
+import {
+  resolveUiLocale,
+  systemLocaleCandidates,
+  uiLocaleVariable,
+  type UiLocale,
+} from "@/i18n/locale.js";
 
 /**
  * La langue du processus principal.
@@ -52,7 +57,7 @@ export function resolveMainLocale(
 ): UiLocale {
   return resolveUiLocale({
     config: configuredLocale,
-    env: env.REQRAFT_UI_LOCALE,
+    env: uiLocaleVariable(env),
     systemLocales: systemLocaleCandidates(env),
   });
 }

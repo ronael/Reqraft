@@ -203,7 +203,7 @@ export interface DesktopIpcDependencies extends PasteHooks, AppWindowIpcDependen
    * URL.
    */
   openKeyPage?: (url: string) => Promise<void>;
-  /** Ouvrir Reqraft à l'ouverture de session (`login-item.ts`). */
+  /** Ouvrir Requigami à l'ouverture de session (`login-item.ts`). */
   loginItem?: {
     read(): LoginItemState;
     write(enabled: boolean): LoginItemState;

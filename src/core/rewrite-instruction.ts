@@ -3,7 +3,7 @@
  * unchanged source, or an explicit delegation header around quoted rewritten
  * text. This is not a semantic intent judge.
  * Requests already about editing are excluded; a legitimate "rewrite this"
- * request must remain a request, not be executed by Reqraft.
+ * request must remain a request, not be executed by Requigami.
  */
 export function hasRewriteInstructionWrapper(input: string, output: string): boolean {
   const source = normalize(input);

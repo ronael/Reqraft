@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ReqraftError } from "./errors.js";
+import { RequigamiError } from "./errors.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 import {
   DEFAULT_REPROMPT_LEVEL_ID,
@@ -22,7 +22,7 @@ export const RepromptLevelSchema = z.enum(REPROMPT_LEVELS);
 export function parseLevel(level: string): RepromptLevel {
   const result = RepromptLevelSchema.safeParse(level);
   if (!result.success) {
-    throw new ReqraftError("level.invalid", EXIT_CODES.INVALID_INPUT, {
+    throw new RequigamiError("level.invalid", EXIT_CODES.INVALID_INPUT, {
       params: { level, allowed: [...REPROMPT_LEVELS] },
     });
   }

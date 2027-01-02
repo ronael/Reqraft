@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   DesktopUsage,
   ProfileCatalogEntry,
-  ReqraftBridge,
+  RequigamiBridge,
   SafeConfig,
 } from "@/apps/desktop/shared/ipc-contract.js";
 import { DEFAULT_CONFIG } from "@/config/loader.js";
@@ -57,7 +57,7 @@ function usageOf(records: readonly UsageRecord[], month = "2027-01"): DesktopUsa
   };
 }
 
-function open(overrides: Partial<ReqraftBridge> = {}) {
+function open(overrides: Partial<RequigamiBridge> = {}) {
   return openSettings("costs", {
     readUsage: () => Promise.resolve(usageOf(BUSY_MONTH)),
     profileCatalog: () =>

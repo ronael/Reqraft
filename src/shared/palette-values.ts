@@ -1,5 +1,5 @@
 /**
- * Raw Reqraft palette values — the single source of truth for every surface.
+ * Raw Requigami palette values — the single source of truth for every surface.
  *
  * Extracted from `palette.ts` so the desktop renderer can consume the exact
  * same hex values as the TUI without importing anything terminal-related

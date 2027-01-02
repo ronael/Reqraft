@@ -44,7 +44,7 @@ export function Gallery(): React.ReactNode {
     profile: "auto",
     level: "standard",
     provider: "openai",
-    model: "gpt-4.1-mini",
+    model: "gpt-6-luna",
   };
 
   return (
@@ -60,7 +60,7 @@ export function Gallery(): React.ReactNode {
     >
       <text>
         <span attributes={TextAttributes.BOLD} fg={color.accent}>
-          {"Reqraft TUI lab"}
+          {"Requigami TUI lab"}
         </span>
         <span
           fg={color.textMuted}

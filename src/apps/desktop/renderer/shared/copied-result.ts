@@ -24,5 +24,5 @@ export function takenFromResult(target: EventTarget): string | null {
  * own. Unanswered, this only makes it offer that result.
  */
 export function announceCopiedByHand(taken: string): void {
-  void window.reqraft.resultCopied(taken).catch(() => undefined);
+  void window.requigami.resultCopied(taken).catch(() => undefined);
 }

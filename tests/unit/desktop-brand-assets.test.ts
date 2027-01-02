@@ -7,8 +7,8 @@ const read = async (path: string): Promise<Buffer> =>
 describe("published brand assets", () => {
   it("ships the same editable vector on the landing and in the desktop", async () => {
     const [master, published] = await Promise.all([
-      read("src/apps/desktop/renderer/assets/brand/reqraft-mark.svg"),
-      read("docs/assets/reqraft-mark.svg"),
+      read("src/apps/desktop/renderer/assets/brand/requigami-mark.svg"),
+      read("docs/assets/requigami-mark.svg"),
     ]);
     expect(published.equals(master)).toBe(true);
   });

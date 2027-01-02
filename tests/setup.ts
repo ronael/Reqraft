@@ -31,7 +31,7 @@ const STAND_INS = {
  * the settings of whoever ran the suite.
  */
 function isolate(): string {
-  const home = mkdtempSync(path.join(os.tmpdir(), "reqraft-tests-"));
+  const home = mkdtempSync(path.join(os.tmpdir(), "requigami-tests-"));
   process.env.HOME = home;
   process.env.USERPROFILE = home;
   process.env.APPDATA = path.join(home, "AppData", "Roaming");

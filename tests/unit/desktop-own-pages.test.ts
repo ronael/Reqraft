@@ -4,7 +4,7 @@ import { rqRendererUrl } from "@/apps/desktop/main/protocol.js";
 
 const DEV_SERVER = "http://localhost:5173/";
 
-describe("pages de Reqraft", () => {
+describe("pages de Requigami", () => {
   it.each([
     ["sa propre page", undefined, rqRendererUrl("settings", { tab: "providers" }), true],
     ["un autre hôte du même schéma", undefined, "rq://ailleurs/index.html", false],

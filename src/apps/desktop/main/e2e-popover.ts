@@ -6,7 +6,7 @@
  * par le moteur de rendu. Une règle CSS relue ne dit pas qu'un pied tient dans
  * une fenêtre de 320 × 260 ; ces nombres le disent.
  *
- * Il ne s'exécute que sous `REQRAFT_DESKTOP_E2E_PROBE` : hors scénario, rien de
+ * Il ne s'exécute que sous `REQUIGAMI_DESKTOP_E2E_PROBE` : hors scénario, rien de
  * ce fichier ne tourne.
  */
 

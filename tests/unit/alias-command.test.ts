@@ -46,7 +46,7 @@ let rcFile: string;
 let confirm: Mock<(question: string) => Promise<string>>;
 
 beforeEach(async () => {
-  workDir = await mkdtemp(path.join(os.tmpdir(), "reqraft-alias-command-"));
+  workDir = await mkdtemp(path.join(os.tmpdir(), "requigami-alias-command-"));
   rcFile = path.join(workDir, ".bashrc");
   confirm = vi.fn<(question: string) => Promise<string>>();
 });
@@ -297,7 +297,7 @@ describe("rp alias set <name>, when the name is taken", () => {
       changed: `${USER_LINES}\nalias p="pnpm"\n\n${managedBlock('alias p="rp"')}\n`,
     },
     {
-      where: "in Reqraft's block",
+      where: "in Requigami's block",
       original: `${managedBlock('alias p="rp --copy"', 'alias ask="rp"')}\n`,
       warning: '« p » est déjà défini ligne 2. Cette ligne sera remplacée :\n  alias p="rp --copy"',
       changed: `${managedBlock('alias p="rp"', 'alias ask="rp"')}\n`,

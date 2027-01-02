@@ -2,7 +2,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { Readable } from "node:stream";
 
 /**
- * What Reqraft's pages show, read through Chromium's debugging port.
+ * What Requigami's pages show, read through Chromium's debugging port.
  *
  * The suite only looks through it: every action goes through the real keyboard
  * and mouse. The questions are asked from Node, because a hidden window slows

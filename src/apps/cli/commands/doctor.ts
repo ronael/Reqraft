@@ -2,7 +2,7 @@ import process from "node:process";
 import { requireConfiguration } from "@/application/reprompt.js";
 import { loadConfig, configPath as getConfigPath } from "@/config/loader.js";
 import type { Config } from "@/config/schema.js";
-import { normalizeReqraftError } from "@/core/errors.js";
+import { normalizeRequigamiError } from "@/core/errors.js";
 import type { ProviderAdapter, ProviderHealth } from "@/core/types.js";
 import { resolveProfile } from "@/profiles/registry.js";
 import { createProvider } from "@/providers/registry.js";
@@ -70,7 +70,7 @@ export async function runDoctor(
     return true;
   });
 
-  printScreen("reqraft doctor", t("doctor.subtitle"), output);
+  printScreen("requigami doctor", t("doctor.subtitle"), output);
   output.log(t("doctor.configuration"));
   printKeyValue(t("doctor.file"), (dependencies.configPath ?? getConfigPath)(), output);
   if (config !== undefined) printSettings(config, output, t);
@@ -96,7 +96,7 @@ export async function runDoctor(
       formatErrorLine(formatUiError(problem, config?.defaultProvider ?? "config", t), t),
     );
   }
-  return normalizeReqraftError(problems[0]).exitCode;
+  return normalizeRequigamiError(problems[0]).exitCode;
 }
 
 function printSettings(config: Config, output: DoctorOutput, t: Translator): void {

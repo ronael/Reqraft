@@ -72,7 +72,7 @@ export interface PreferencesTabProps {
 /** Onglet Réglages (R4) : raccourcis et conflits (§5.5), langue, permissions. */
 export function PreferencesTab(props: Readonly<PreferencesTabProps>): React.JSX.Element {
   const t = useT();
-  const platform = window.reqraft.platform;
+  const platform = window.requigami.platform;
   const presets = shortcutPresets(platform);
   return (
     <>
@@ -263,7 +263,7 @@ export function PreferencesTab(props: Readonly<PreferencesTabProps>): React.JSX.
 }
 
 /**
- * Opens Reqraft when the session opens.
+ * Opens Requigami when the session opens.
  *
  * Without it, the shortcuts no longer answer after a restart, until someone
  * starts the application again. The state is read again after each choice:
@@ -283,7 +283,7 @@ function LoginItemRow(): React.JSX.Element | null {
   const read = useCallback(() => {
     // Dans la chaîne de la promesse : un processus principal qui ne connaît
     // pas ce canal cache la ligne au lieu de casser l'onglet.
-    showRead(Promise.resolve().then(() => window.reqraft.loginItemState()))
+    showRead(Promise.resolve().then(() => window.requigami.loginItemState()))
       .then((isNewest) => {
         if (isNewest) setErrorKey(null);
       })
@@ -304,14 +304,14 @@ function LoginItemRow(): React.JSX.Element | null {
   if (state === null ? unreadable : !state.available) return null;
 
   const openSystem = (): void => {
-    window.reqraft.openLoginItemSettings().catch(() => {
+    window.requigami.openLoginItemSettings().catch(() => {
       setErrorKey("settings.remedy.actionFailed");
     });
   };
 
   const choose = (enabled: boolean): void => {
     setErrorKey(null);
-    window.reqraft
+    window.requigami
       .setLoginItem(enabled)
       .then((next) => {
         showSaved(next);
@@ -807,7 +807,7 @@ interface ShortcutRowProps {
  */
 function ShortcutRow(props: Readonly<ShortcutRowProps>): React.JSX.Element {
   const t = useT();
-  const platform = window.reqraft.platform;
+  const platform = window.requigami.platform;
   const Icon = props.icon;
   const active = props.active === null ? "…" : formatAccelerator(props.active, t, platform);
   // Raw against raw. Comparing formatted labels made this fire whenever the two

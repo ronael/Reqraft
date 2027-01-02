@@ -14,7 +14,7 @@ export type UsageOutcome = (typeof USAGE_OUTCOMES)[number];
 const CountSchema = z.number().nonnegative();
 
 /**
- * One request sent to a provider, as Reqraft remembers it: what it used, never
+ * One request sent to a provider, as Requigami remembers it: what it used, never
  * what it said.
  *
  * No field holds the text, the result, an error message or an address, and none

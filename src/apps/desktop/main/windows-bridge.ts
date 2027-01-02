@@ -6,7 +6,7 @@ import type { AskWindows, WindowsSource } from "./windows-helper.js";
  * Windows selection bridge.
  *
  * The helper does what needs Windows itself (windows-helper.ts). Here is what
- * Reqraft decides: which window to go back to, and which keys copy and paste
+ * Requigami decides: which window to go back to, and which keys copy and paste
  * there. Capture orchestration and clipboard restoration remain in
  * CaptureService like they do on macOS.
  */

@@ -1,8 +1,8 @@
-# Reqraft dans Codex et Claude Code
+# Requigami dans Codex et Claude Code
 
 Tapez votre demande dans Codex, Claude Code ou un autre agent du terminal comme
 elle vient, appuyez sur sa touche d'éditeur (**Ctrl+G** dans la plupart), et
-Reqraft s'ouvre dessus et la réécrit. Changez de profil, de niveau ou de
+Requigami s'ouvre dessus et la réécrit. Changez de profil, de niveau ou de
 modèle, regardez le diff, puis renvoyez le résultat avec **Ctrl+Y**, ou quittez
 avec **Ctrl+C** pour retrouver votre brouillon intact.
 
@@ -14,12 +14,12 @@ Ils l'écrivent dans un fichier, lancent le programme nommé par `VISUAL` (ou
 `EDITOR`), attendent qu'il se termine, puis remettent le contenu du fichier
 dans leur zone de saisie.
 
-Reqraft joue cet éditeur. `rp edit <fichier>` lit le brouillon, le réécrit
+Requigami joue cet éditeur. `rp edit <fichier>` lit le brouillon, le réécrit
 avec votre fournisseur, votre profil et votre niveau habituels, et n'écrit le
 résultat que si vous le gardez. Une réécriture annulée ou ratée laisse le
 fichier tel quel : l'agent vous rend votre brouillon, sans message d'erreur.
 
-Pour qu'un agent passe par `rp edit`, Reqraft ajoute une ligne par agent au
+Pour qu'un agent passe par `rp edit`, Requigami ajoute une ligne par agent au
 fichier de démarrage de votre shell. Cette ligne règle `VISUAL` pour cet agent
 seulement : `git commit` et tous les autres outils gardent votre éditeur. Si
 l'agent lance lui-même une commande qui ouvre un éditeur, comme `git commit`
@@ -28,10 +28,10 @@ réécrit que les brouillons de l'agent, fichiers Markdown ou texte hors d'un
 dossier `.git`.
 
 ```sh
-# >>> reqraft agents >>>
+# >>> requigami agents >>>
 function codex { VISUAL="rp edit" command codex "$@"; }
 function claude { VISUAL="rp edit" command claude "$@"; }
-# <<< reqraft agents <<<
+# <<< requigami agents <<<
 ```
 
 Rien ne part vers votre fournisseur avant Ctrl+G, et seulement le brouillon,
@@ -40,7 +40,7 @@ s'applique de la même façon.
 
 ## Relire dans l'app
 
-Quand l'app Reqraft est ouverte, Ctrl+G montre le brouillon dans la capsule
+Quand l'app Requigami est ouverte, Ctrl+G montre le brouillon dans la capsule
 plutôt que dans le terminal : l'avant et l'après, le profil et le niveau, et un
 résultat que vous pouvez retoucher. **Remplacer** le renvoie à l'agent et
 ramène le terminal au premier plan. Votre brouillon reste tel quel si vous
@@ -69,11 +69,14 @@ rend votre brouillon.
 
 Il faut l'outil en ligne de commande, `rp`, en version 0.7.0 ou plus récente :
 une version plus ancienne rend votre brouillon tel quel. Si vous n'avez que l'app
-desktop, ou un `rp` plus ancien, lancez d'abord ceci :
+desktop, lancez d'abord ceci :
 
 ```sh
-npm install -g @reqraft/cli
+npm install -g requigami
 ```
+
+Un `rp` plus ancien vient de Reqraft, l'ancien nom de Requigami. Retirez-le
+avant, avec `npm uninstall -g @reqraft/cli` : npm refuse d'installer les deux.
 
 Choisissez ensuite la façon qui vous va.
 
@@ -95,7 +98,7 @@ rp agents                 # liste les agents et propose quoi faire
 rp agents --enable --yes  # active tous les agents installés, sans demander
 rp agents --print         # affiche les lignes à coller soi-même
 rp agents --prompt        # affiche la consigne pour votre agent
-rp agents --disable       # retire les lignes de Reqraft
+rp agents --disable       # retire les lignes de Requigami
 ```
 
 ## Agents pris en charge
@@ -127,7 +130,7 @@ documentation quand le code est fermé.
 
 ## Shells
 
-Reqraft écrit pour le shell nommé par `SHELL`, ou PowerShell sous Windows.
+Requigami écrit pour le shell nommé par `SHELL`, ou PowerShell sous Windows.
 `rp agents --shell <nom>` en choisit un autre. Sous macOS et Linux, l'app
 desktop demande à votre shell de connexion où sont ses fichiers, et écrit dans
 le même. Sous Windows, elle écrit pour Windows PowerShell 5.1 : lancez
@@ -141,9 +144,9 @@ le même. Sous Windows, elle écrit pour Windows PowerShell 5.1 : lancez
 | PowerShell | le profil du PowerShell qui lance `rp`, 5.1 (`Documents/WindowsPowerShell`) ou 7 (`Documents/PowerShell`) | une fonction `codex` qui règle `$env:VISUAL` le temps de l'appel, puis le rétablit |
 
 Un alias à vous comme `alias codex="codex --yolo"` marche toujours en zsh et en
-bash, et passe lui aussi par Reqraft. Toute autre définition de la commande,
+bash, et passe lui aussi par Requigami. Toute autre définition de la commande,
 fonction ou alias vers un autre programme, reste telle que vous l'avez écrite :
-Reqraft donne sa ligne et n'ajoute rien. Pour brancher cet agent, réglez
+Requigami donne sa ligne et n'ajoute rien. Pour brancher cet agent, réglez
 `VISUAL` dans votre propre définition :
 
 ```sh
@@ -168,9 +171,9 @@ ce que vous appuyiez sur Entrée.
 **« La commande est déjà définie ligne … »** : votre fichier de démarrage lui
 donne un sens à lui, voir [Shells](#shells).
 
-**« Un bloc de Reqraft est abîmé dans … »** : une des deux marques qui entourent
-les lignes de Reqraft manque, ou le bloc s'y trouve deux fois. Reqraft ne change
+**« Un bloc de Requigami est abîmé dans … »** : une des deux marques qui entourent
+les lignes de Requigami manque, ou le bloc s'y trouve deux fois. Requigami ne change
 rien tant que le fichier n'a pas un bloc entier, ou aucun.
 
 **Le retirer** : `rp agents --disable`, ou **Désactiver** dans Réglages ›
-Agents IA, retire les lignes de Reqraft et laisse le reste du fichier tel quel.
+Agents IA, retire les lignes de Requigami et laisse le reste du fichier tel quel.

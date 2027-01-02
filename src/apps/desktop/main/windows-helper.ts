@@ -6,14 +6,14 @@ import { windowsHelperProgram } from "./windows-helper-program.js";
 
 /**
  * The PowerShell that reads the source window, copies, pastes and brings that
- * window back, kept open as long as Reqraft runs.
+ * window back, kept open as long as Requigami runs.
  *
  * It used to start again for each of these: PowerShell, its modules and a C#
  * compile, one to two seconds between the shortcut and the capsule. Kept open,
  * it takes about 70 MB of memory and answers in a few milliseconds.
  *
  * One request per line on its input, one answer per line on its output, in
- * JSON. It leaves when its input closes, so never after Reqraft, even a Reqraft
+ * JSON. It leaves when its input closes, so never after Requigami, even a Requigami
  * that crashed.
  */
 
@@ -105,7 +105,7 @@ export function startPowershell(): ChildProcessWithoutNullStreams {
       "-Command",
       windowsHelperProgram(process.pid),
     ],
-    // Not from Reqraft's own folder, which an uninstall has to remove.
+    // Not from Requigami's own folder, which an uninstall has to remove.
     { cwd: windows, windowsHide: true },
   );
 }

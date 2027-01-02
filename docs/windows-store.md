@@ -2,7 +2,7 @@
 
 The Windows app also ships as an MSIX package for the Microsoft Store. The Store
 signs that package when a submission is accepted, so people who install
-Reqraft from the Store see neither SmartScreen nor « Unknown publisher ». The
+Requigami from the Store see neither SmartScreen nor « Unknown publisher ». The
 `.exe` on the GitHub release stays as it is: unsigned, for people who prefer an
 installer (see [desktop platform support](desktop-platform-support.md)).
 
@@ -26,12 +26,17 @@ package carries them, and the Store refuses a package whose identity differs.
 The reservation lapses if no submission is made within three months, that is
 before the end of February 2027.
 
+The product was reserved as Reqraft, its name up to version 0.6.5, and its
+identity keeps that word. The package now displays `Requigami`: reserve that name
+too, for the same product, in Partner Center before the first submission. The
+Store refuses a package whose display name is not one of the product's own.
+
 ## How the package is built
 
 `electron-builder.yml` declares an `appx` target next to `nsis`. The Desktop
 installers workflow builds both on its Windows runner, on a release tag or on
 demand, never on an ordinary push. The package goes to a separate artifact,
-`reqraft-microsoft-store-x64`, kept 30 days and never attached to the GitHub
+`requigami-microsoft-store-x64`, kept 30 days and never attached to the GitHub
 release: until the Store signs it, Windows would refuse to install it.
 
 The tile images in `build/appx/` come from `build/icon.png`. Regenerate them
@@ -67,8 +72,8 @@ asking for that capability.
 
 1. Let the release tag run the Desktop installers workflow, or run it on that
    tag (`gh workflow run desktop.yml --ref main -f tag=vX.Y.Z`), then download
-   the `reqraft-microsoft-store-x64` artifact of that run.
-2. In Partner Center, open Reqraft and start a submission (an update after the
+   the `requigami-microsoft-store-x64` artifact of that run.
+2. In Partner Center, open Requigami and start a submission (an update after the
    first one).
 3. Packages: upload the `.appx`. The version is the release's, with a fourth
    number of 0, which the Store requires.

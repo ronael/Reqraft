@@ -1,5 +1,5 @@
 /**
- * The terminal agents Reqraft knows about.
+ * The terminal agents Requigami knows about.
  *
  * An agent is supported when it can hand its current draft to an external
  * editor and take it back: it writes the draft to a file, runs `$VISUAL` (or

@@ -9,11 +9,11 @@
 export function WindowTitleBar(
   props: Readonly<{ children?: React.ReactNode }>,
 ): React.JSX.Element | null {
-  if (window.reqraft.platform !== "darwin") return null;
+  if (window.requigami.platform !== "darwin") return null;
   return (
     <div className="settings-titlebar">
       <div className="settings-titlebar-spacer" aria-hidden />
-      <div className="settings-title">Reqraft</div>
+      <div className="settings-title">Requigami</div>
       {props.children}
     </div>
   );

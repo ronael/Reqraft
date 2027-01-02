@@ -2,10 +2,10 @@
 
 ## Status and decision
 
-Implementation status: completed for Reqraft `0.2.0` on 2026-08-10. This file
+Implementation status: completed for Requigami `0.2.0` on 2026-08-10. This file
 remains the architecture and compatibility contract for future locales.
 
-This document is the source of truth for the first Reqraft internationalisation
+This document is the source of truth for the first Requigami internationalisation
 implementation. It replaces the previous feasibility note, which correctly
 separated interface locale from generated-output language but did not audit the
 machine-readable and core contracts deeply enough.
@@ -61,7 +61,7 @@ type UiLocalePreference = "auto" | UiLocale;
 type OutputLanguage = "auto" | string;
 ```
 
-- `uiLocale` controls Reqraft-owned presentation copy: help, prompts, errors,
+- `uiLocale` controls Requigami-owned presentation copy: help, prompts, errors,
   status labels, quality explanations, statistics and TUI controls.
 - `outputLanguage` controls the language requested from the LLM. `auto` means
   preserve the input language.
@@ -96,7 +96,7 @@ Every string encountered during migration belongs to one of three categories.
 
 ### 1. UI copy
 
-Reqraft-owned text shown to a human. It must be addressed through the typed
+Requigami-owned text shown to a human. It must be addressed through the typed
 catalogue.
 
 Representative current locations:
@@ -262,7 +262,7 @@ French human messages currently originate in:
 
 Presentation code often displays `error.message` directly. This pattern must be
 removed. External Node, filesystem, clipboard, HTTP and Zod errors remain
-causes or debug details; they are mapped to stable Reqraft error codes before
+causes or debug details; they are mapped to stable Requigami error codes before
 crossing into a presentation surface.
 
 ### Commander
@@ -318,7 +318,7 @@ type QualitySignal =
 ```
 
 `detail` is allowed only when the information cannot be represented by a
-Reqraft-owned code and parameters. It is raw, unlocalised content. It must not
+Requigami-owned code and parameters. It is raw, unlocalised content. It must not
 be used as a translation key, interpolated into unrelated messages or assumed
 to match `uiLocale`.
 
@@ -336,7 +336,7 @@ t(locale, "quality.unsupportedAdditions", {
 Introduce a stable error descriptor shared by core/application boundaries:
 
 ```ts
-type ReqraftErrorCode =
+type RequigamiErrorCode =
   | "request.cancelled"
   | "request.timeout"
   | "result.empty"
@@ -359,8 +359,8 @@ type ReqraftErrorCode =
   | "credential.placeholder"
   | "credential.storage_unavailable";
 
-interface ReqraftErrorDescriptor {
-  code: ReqraftErrorCode;
+interface RequigamiErrorDescriptor {
+  code: RequigamiErrorCode;
   params?: Record<string, string | number | string[]>;
   exitCode: number;
   detail?: string;
@@ -486,7 +486,7 @@ Contract rules:
 - Announce the new envelope and removal of `warnings` in the `0.2.0` changelog.
 - Add `schemaVersion: 1` from the first new contract release.
 - Do not maintain two implicit JSON shapes or make JSON depend on UI locale.
-- Because Reqraft is currently `0.x` alpha, prefer one explicit `0.2.0` break
+- Because Requigami is currently `0.x` alpha, prefer one explicit `0.2.0` break
   over a permanent legacy serializer. Users requiring the old shape can pin
   `0.1.x`.
 - Add fixture-based contract tests before changing implementation.
@@ -580,12 +580,12 @@ Resolve `uiLocale` deterministically in this order:
 
 1. explicit root option `--ui-locale <auto|en|fr>`;
 2. config `uiLocale`;
-3. environment variable `REQRAFT_UI_LOCALE`;
+3. environment variable `REQUIGAMI_UI_LOCALE`;
 4. system locale;
 5. English fallback.
 
 `auto` means continue to the next source. An unsupported explicit CLI, config
-or Reqraft environment value is a validation error. An unsupported system
+or Requigami environment value is a validation error. An unsupported system
 locale falls back to English.
 
 Locale bootstrap happens before Commander builds help text:
@@ -643,7 +643,7 @@ Required examples:
 | `C`             | fallback `en`                                               |
 | `POSIX`         | fallback `en`                                               |
 | `de_DE.UTF-8`   | fallback `en`                                               |
-| malformed input | fallback `en` for system; error for explicit Reqraft source |
+| malformed input | fallback `en` for system; error for explicit Requigami source |
 
 ## Configuration design
 
@@ -676,7 +676,7 @@ Add these config defaults only when their implementation phase begins:
   internally.
 - Secret detection messages localise; secret types remain stable ids.
 - Clipboard confirmation localises.
-- `--verbose` localises Reqraft-owned labels but preserves safe technical detail.
+- `--verbose` localises Requigami-owned labels but preserves safe technical detail.
 - `--json` follows the versioned locale-neutral contract above.
 
 ### Commander
@@ -820,7 +820,7 @@ JSON before locale catalogues and bulk UI string movement.
 
 ### Locale resolver
 
-- Precedence tests for CLI, config, `REQRAFT_UI_LOCALE`, system and fallback.
+- Precedence tests for CLI, config, `REQUIGAMI_UI_LOCALE`, system and fallback.
 - `auto` continuation at every explicit source.
 - Strict rejection for unsupported explicit values.
 - Table tests for `fr_FR.UTF-8`, `fr-FR`, `fr_CA@euro`, `en_US.UTF-8`,

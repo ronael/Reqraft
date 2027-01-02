@@ -27,7 +27,7 @@ export function useDrafts(): Drafts {
   const [read, setRead] = useState(false);
 
   useEffect(() => {
-    window.reqraft
+    window.requigami
       .settingsDrafts()
       .then((kept) => {
         setProfile((current) => current ?? kept.profile);
@@ -42,7 +42,7 @@ export function useDrafts(): Drafts {
 
   useEffect(() => {
     if (!read) return;
-    window.reqraft
+    window.requigami
       .keepSettingsDrafts({ profile: typedDraft(profile), endpoint: typedDraft(endpoint) })
       // Nothing is lost yet: the text is on screen, and the next key tries again.
       .catch(() => undefined);

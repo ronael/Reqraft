@@ -53,7 +53,7 @@ et le TUI.
 - Paramètres modifiables depuis le desktop : provider, modèle, niveau et
   profil, dans l'onboarding, les réglages, le popover et la capsule.
 - Fenêtre ordinaire en plus de la capsule et du popover, avec son texte, son
-  résultat et sa taille gardés d'une ouverture à l'autre, et ouverture de Reqraft
+  résultat et sa taille gardés d'une ouverture à l'autre, et ouverture de Requigami
   avec la session pour qui le choisit.
 - Résultat éditable directement dans la capsule avant copie ou remplacement ;
   la comparaison reflète la version modifiée et le processus principal valide
@@ -89,7 +89,7 @@ le CLI.
 ## Livré — dans les agents du terminal
 
 - `Ctrl+G` dans Codex, Claude Code et neuf autres agents confie le brouillon à
-  Reqraft, puis le reprend réécrit : dans la capsule quand l'app est ouverte,
+  Requigami, puis le reprend réécrit : dans la capsule quand l'app est ouverte,
   dans l'interface de `rp` sinon. Voir [le guide](terminal-agents.md).
 - Activation depuis les réglages, `rp agents` ou `rp init` : une ligne par agent
   dans le fichier de démarrage du shell, retirée de la même façon.
@@ -123,16 +123,16 @@ profils.
 
 ## Livré — contexte par projet
 
-- `.reqraft/config.json`, trouvé en remontant depuis le dossier courant, avec la
+- `.requigami/config.json`, trouvé en remontant depuis le dossier courant, avec la
   priorité annoncée : options CLI, configuration projet, configuration
   utilisateur, valeurs par défaut. La couche projet recouvre clé par clé, et
   tout ce qui écrit part de la configuration utilisateur — une valeur venue d'un
   projet ne devient jamais permanente.
-- Profils propres au projet dans `.reqraft/profiles/`, versionnables avec le
+- Profils propres au projet dans `.requigami/profiles/`, versionnables avec le
   dépôt, en lecture seule depuis toutes les surfaces. Ils l'emportent sur un
   profil personnel du même identifiant, qui est alors signalé comme masqué
   plutôt qu'effacé.
-- Aucune credential possible dans `.reqraft/` : le schéma est strict et refuse
+- Aucune credential possible dans `.requigami/` : le schéma est strict et refuse
   `customHeaders`, les réglages qui appartiennent à la personne ou à sa machine,
   et toute clé inconnue — bruyamment, jamais en silence.
 - Le desktop n'a pas de projet : son dossier courant est celui du lanceur, pas
@@ -181,7 +181,7 @@ repli.
   plutôt qu'à une vérification sémantique fiable. Et des cas de régression par
   profil, à écrire à partir de vraies sorties de modèle.
 
-**Sortie :** une suite de régression démontre que Reqraft améliore la forme
+**Sortie :** une suite de régression démontre que Requigami améliore la forme
 d'une demande sans dégrader son intention.
 
 ## Next — rendre Windows réellement utilisable

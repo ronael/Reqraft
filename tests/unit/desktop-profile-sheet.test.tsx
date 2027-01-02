@@ -9,7 +9,7 @@ import {
 import type { ProfileCatalogEntry } from "@/apps/desktop/shared/ipc-contract.js";
 
 /**
- * The profile list at the keyboard: the panel, the Reqraft window and the
+ * The profile list at the keyboard: the panel, the Requigami window and the
  * capsule all show this one. Outside the search field, a key belongs to the
  * element that holds the focus.
  */

@@ -22,7 +22,7 @@ import {
 import { DEFAULT_CONFIG } from "@/config/loader.js";
 import { getConfigPath } from "@/config/paths.js";
 import type { Config } from "@/config/schema.js";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import type { ProviderRequest, ProviderResponse } from "@/core/types.js";
 import { createTranslator, type Translator } from "@/i18n/translate.js";
 import { listCredentialProviders } from "@/providers/catalog.js";
@@ -349,7 +349,7 @@ describe("rp <text>: where the request comes from", () => {
       `Erreur : ${file} n'est pas un fichier texte, ou n'est pas enregistré en UTF-8. Rien n'a été envoyé. Enregistre-le en UTF-8, puis recommence.`,
     ]);
     expect(fromStdin.stderr).toEqual([
-      "Erreur : Ce que Reqraft a reçu n'est pas du texte en UTF-8. Rien n'a été envoyé. Enregistre ton texte en UTF-8 dans un fichier, puis donne-le avec --file.",
+      "Erreur : Ce que Requigami a reçu n'est pas du texte en UTF-8. Rien n'a été envoyé. Enregistre ton texte en UTF-8 dans un fichier, puis donne-le avec --file.",
     ]);
     expect(JSON.parse(asJson.stdout[0] ?? "")).toMatchObject({
       ok: false,
@@ -1021,7 +1021,7 @@ describe("rp <text>: provider failures", () => {
 
   it("names an unreachable provider, with the technical detail only under --verbose", async () => {
     mockProviderFailure(
-      new ReqraftError("provider.request_failed", EXIT_CODES.PROVIDER_NETWORK, {
+      new RequigamiError("provider.request_failed", EXIT_CODES.PROVIDER_NETWORK, {
         params: { provider: "Mock" },
         detail: "getaddrinfo ENOTFOUND api.example.invalid",
       }),

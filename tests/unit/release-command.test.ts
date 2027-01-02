@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { release, releaseTag, type ReleaseDependencies } from "../../scripts/release.js";
 
 const COMMIT = "4f1c2b9e8d7a6f5e4d3c2b1a0f9e8d7c6b5a4f3e";
-const RUN_URL = "https://github.com/ronael/Reqraft/actions/runs/42";
+const RUN_URL = "https://github.com/ronael/Requigami/actions/runs/42";
 const RUN_FIELDS = "--json databaseId,status,conclusion,url";
 const LIST_RUNS = `gh run list --workflow ci.yml --commit ${COMMIT} --event push --limit 1 ${RUN_FIELDS}`;
 const VIEW_RUN = `gh run view 42 ${RUN_FIELDS}`;
@@ -74,7 +74,7 @@ describe("release command", () => {
       VIEW_RUN,
       `git tag -a v1.2.3 ${COMMIT} -m Release v1.2.3`,
       "git push origin v1.2.3",
-      "gh release create v1.2.3 --title Reqraft v1.2.3 --generate-notes --verify-tag --latest",
+      "gh release create v1.2.3 --title Requigami v1.2.3 --generate-notes --verify-tag --latest",
     ]);
   });
 

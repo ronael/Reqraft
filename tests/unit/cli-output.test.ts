@@ -19,7 +19,7 @@ function makeResult(overrides: Partial<RepromptResult> = {}): RepromptResult {
 }
 
 describe("CLI output formatting", () => {
-  it("uses semantic Reqraft colours for the quick diff view", () => {
+  it("uses semantic Requigami colours for the quick diff view", () => {
     const output = formatDiff("ancien texte", "nouveau texte", { color: true });
 
     expect(output).toContain("\u001b[38;2;251;113;133m- ancien texte\u001b[0m");

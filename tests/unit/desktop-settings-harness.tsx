@@ -2,12 +2,12 @@ import { act, render } from "@testing-library/react";
 import { userEvent, type UserEvent } from "@testing-library/user-event";
 import { SettingsApp } from "@/apps/desktop/renderer/settings/SettingsApp.js";
 import { TranslationProvider } from "@/apps/desktop/renderer/shared/i18n.js";
-import type { ReqraftBridge, SafeConfig } from "@/apps/desktop/shared/ipc-contract.js";
+import type { RequigamiBridge, SafeConfig } from "@/apps/desktop/shared/ipc-contract.js";
 import { DEFAULT_CONFIG } from "@/config/loader.js";
 import { DESKTOP_EN } from "@/i18n/desktop/en.js";
 
 /** The Settings window on one of its tabs, over a bridge that has nothing special to say. */
-export function openSettings(tab: string, overrides: Partial<ReqraftBridge> = {}): UserEvent {
+export function openSettings(tab: string, overrides: Partial<RequigamiBridge> = {}): UserEvent {
   const bridge = {
     platform: "darwin",
     readLocale: () => Promise.resolve({ locale: "en", messages: DESKTOP_EN }),
@@ -27,9 +27,9 @@ export function openSettings(tab: string, overrides: Partial<ReqraftBridge> = {}
     settingsDrafts: () => Promise.resolve({ profile: null, endpoint: null }),
     keepSettingsDrafts: () => Promise.resolve(),
     ...overrides,
-  } satisfies Partial<ReqraftBridge>;
+  } satisfies Partial<RequigamiBridge>;
   // The rest of the bridge stays absent: an unexpected call must fail loudly.
-  window.reqraft = bridge as unknown as ReqraftBridge;
+  window.requigami = bridge as unknown as RequigamiBridge;
   window.history.replaceState(null, "", `/?tab=${tab}`);
   const user = userEvent.setup();
   render(

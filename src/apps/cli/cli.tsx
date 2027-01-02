@@ -3,8 +3,13 @@ import { CommanderError } from "commander";
 import { createCliProgram } from "./cli-program.js";
 import { describeCommanderError } from "./commander-errors.js";
 import { loadConfig } from "@/config/loader.js";
-import { normalizeReqraftError } from "@/core/errors.js";
-import { findUiLocalePreference, resolveUiLocale, systemLocaleCandidates } from "@/i18n/locale.js";
+import { normalizeRequigamiError } from "@/core/errors.js";
+import {
+  findUiLocalePreference,
+  resolveUiLocale,
+  systemLocaleCandidates,
+  uiLocaleVariable,
+} from "@/i18n/locale.js";
 import { createTranslator } from "@/i18n/translate.js";
 import { formatErrorLine, formatUiError, providerNamedBy } from "@/shared/errors.js";
 import { loadProfileCatalog } from "@/profiles/catalog.js";
@@ -25,7 +30,7 @@ try {
   uiLocale = resolveUiLocale({
     cli: cliLocalePreference,
     config: configuredLocale,
-    env: process.env.REQRAFT_UI_LOCALE,
+    env: uiLocaleVariable(),
     systemLocales: systemLocaleCandidates(),
   });
 } catch (error) {
@@ -58,7 +63,7 @@ async function parseProgram(): Promise<void> {
     }
     reportTopLevelError(
       formatUiError(error, providerNamedBy(error) ?? "provider", t),
-      normalizeReqraftError(error).exitCode,
+      normalizeRequigamiError(error).exitCode,
     );
   }
 }

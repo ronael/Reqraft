@@ -242,9 +242,9 @@ describe("settingsNavIndicatorOffset", () => {
 });
 
 describe("le catalogue et les réglages disent la même chose", () => {
-  it("recommande GPT-5.1 pour OpenAI", () => {
+  it("recommande GPT-6.2 Sol pour OpenAI", () => {
     // The setting, the CLI wizard and the desktop onboarding all read this.
-    expect(getFallbackModelForProvider("openai")).toBe("gpt-5.1");
+    expect(getFallbackModelForProvider("openai")).toBe("gpt-6.2-sol");
   });
 
   it("ne recommande qu'un seul modèle par provider", () => {

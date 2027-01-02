@@ -188,7 +188,7 @@ describe.runIf(process.platform === "win32")("l'assistant Windows réel", () => 
     expect(selection === null || typeof selection === "string").toBe(true);
   });
 
-  it("part quand Reqraft n'est plus là pour lui parler", async () => {
+  it("part quand Requigami n'est plus là pour lui parler", async () => {
     const left = once(powershell, "exit");
     powershell.stdin.end();
 

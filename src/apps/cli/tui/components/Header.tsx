@@ -32,7 +32,7 @@ const ENTRIES = [
 }[];
 
 /**
- * The header: the Reqraft mark, the current context, and the readiness dot.
+ * The header: the Requigami mark, the current context, and the readiness dot.
  *
  * A single row so the vertical transcript below it keeps every setting visible
  * at a glance. The chord text comes from the command registry — a rebinding

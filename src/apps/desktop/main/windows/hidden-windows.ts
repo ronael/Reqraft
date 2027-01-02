@@ -12,7 +12,7 @@ export interface HiddenWindows {
  *
  * As soon as a hidden application shows one window, macOS shows all of them
  * again: the window hidden on purpose came back with the capsule, just behind
- * the one in use. Put aside first, it comes back with Reqraft itself, from the
+ * the one in use. Put aside first, it comes back with Requigami itself, from the
  * Dock or with ⌘Tab.
  *
  * `openWindows` gives the windows someone works in, the first one to come back

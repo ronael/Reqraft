@@ -11,7 +11,7 @@ import {
   OPENAI_COMPATIBLE_PROVIDER_ID,
 } from "@/providers/catalog.js";
 import { UI_LOCALES } from "@/i18n/locale.js";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 
 export const DEFAULT_PROFILE_ID = AUTO_PROFILE_ID;
@@ -71,7 +71,7 @@ export const ConfigSchema = z
     maxOutputTokens: IntegerSchema.positive().optional(),
     showStats: BooleanConfigSchema.default(false),
     /**
-     * Whether Reqraft keeps, on this computer, what each request used and cost
+     * Whether Requigami keeps, on this computer, what each request used and cost
      * (`usage/log.ts`). Never what it said.
      */
     usageLog: BooleanConfigSchema.default(true),
@@ -233,8 +233,8 @@ function parseConfigNumber(key: ConfigKey, value: string): number | undefined {
   );
 }
 
-export function invalidConfigValue(key: ConfigKey, expected: string): ReqraftError {
-  return new ReqraftError("config.value_invalid", EXIT_CODES.INVALID_CONFIGURATION, {
+export function invalidConfigValue(key: ConfigKey, expected: string): RequigamiError {
+  return new RequigamiError("config.value_invalid", EXIT_CODES.INVALID_CONFIGURATION, {
     params: { key, expected },
   });
 }

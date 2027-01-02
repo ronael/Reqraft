@@ -26,7 +26,7 @@ import { isTerminal } from "./terminals.js";
  * NUL-bracketed so it can never collide with real user text. Written with
  * escapes to keep this file plain UTF-8 text.
  */
-const SENTINEL = "\u0000reqraft-desktop-sentinel\u0000";
+const SENTINEL = "\u0000requigami-desktop-sentinel\u0000";
 /**
  * What an accessibility read gives in place of an image. In a chat application
  * that image is often an emoji, which the copy gives as a character.
@@ -69,7 +69,7 @@ const SLOW_PASTE_MS = 300;
 /** Each one is stopped by a click or a key of the person, just before ⌘V. */
 const PASTE_ATTEMPTS = 3;
 
-/** What the clipboard held before Reqraft wrote to it. */
+/** What the clipboard held before Requigami wrote to it. */
 export interface ClipboardSnapshot {
   /** The plain-text part, `""` when there is none. */
   readonly text: string;
@@ -109,7 +109,7 @@ export interface CaptureDependencies {
   clipboardFree?: () => Promise<void>;
   /**
    * Told how to give the user's clipboard back as soon as a copy borrows it,
-   * then `null` once it was given back: Reqraft may quit in between.
+   * then `null` once it was given back: Requigami may quit in between.
    */
   owes?: (giveBack: GiveBack | null) => void;
   wait?: (ms: number) => Promise<void>;

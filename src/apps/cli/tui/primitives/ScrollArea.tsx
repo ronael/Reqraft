@@ -17,7 +17,7 @@ export interface ScrollAreaProps {
  *
  * Wraps the existing `ScrollView`, which already delegates to OpenTUI's
  * `scrollbox`: the renderer owns scroll offset, thumb size, culling and sticky
- * follow, so nothing in Reqraft tracks `scrollTop` by hand. This primitive only
+ * follow, so nothing in Requigami tracks `scrollTop` by hand. This primitive only
  * binds the theme, so callers never pass a colour.
  */
 export function ScrollArea({

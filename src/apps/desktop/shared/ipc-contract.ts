@@ -13,7 +13,11 @@ import {
   CUSTOM_PROFILE_ID_REGEX,
   isValidCustomProfileId,
 } from "@/profiles/custom.js";
-import { AUTO_PROFILE_ID, BUILTIN_PROFILE_IDS, isTakenByReqraft } from "@/profiles/profile-ids.js";
+import {
+  AUTO_PROFILE_ID,
+  BUILTIN_PROFILE_IDS,
+  isTakenByRequigami,
+} from "@/profiles/profile-ids.js";
 import {
   BUILTIN_PROVIDER_IDS,
   CREDENTIAL_PROVIDER_IDS,
@@ -41,7 +45,7 @@ import type { UsageSummary } from "@/usage/summary.js";
 export { AUTO_PROFILE_ID };
 
 /** The rule `WritableProfileIdSchema` applies, for the form to say it first. */
-export { isTakenByReqraft, isValidCustomProfileId };
+export { isTakenByRequigami, isValidCustomProfileId };
 
 /** What an endpoint's settings may hold, for the forms to say it first. */
 export { HIDDEN_VALUE, isEndpointAddress, isEndpointId, isKeyVariableName };
@@ -155,11 +159,11 @@ export function isKeyPageProvider(id: string): id is ProviderKeyPageRequest["pro
   return (CREDENTIAL_PROVIDER_IDS as readonly string[]).includes(id);
 }
 
-/** `login-item:set` : ouvrir Reqraft à l'ouverture de session, ou non. */
+/** `login-item:set` : ouvrir Requigami à l'ouverture de session, ou non. */
 export const LoginItemSetRequestSchema = z.object({ enabled: z.boolean() }).strict();
 
 /**
- * Ouvrir Reqraft à l'ouverture de session : qui le gère, et où il en est.
+ * Ouvrir Requigami à l'ouverture de session : qui le gère, et où il en est.
  *
  * `system` : l'édition Microsoft Store, dont Windows gère la tâche de
  * démarrage déclarée dans le paquet. `needsApproval` : macOS a pris la demande
@@ -196,7 +200,7 @@ export const WindowOpenSettingsRequestSchema = z
   .optional();
 
 /**
- * Le plafond du texte que le panneau confie à la fenêtre Reqraft.
+ * Le plafond du texte que le panneau confie à la fenêtre Requigami.
  *
  * Le prompt de départ n'a pas d'autre borne que celle du moteur, et le refuser
  * ici laisserait un texte coincé dans le panneau. Le plafond ne refuse que
@@ -205,7 +209,7 @@ export const WindowOpenSettingsRequestSchema = z
 export const APP_WINDOW_DRAFT_MAX_LENGTH = 1_000_000;
 
 /**
- * Ce que le panneau confie à la fenêtre Reqraft : le texte en cours, le profil,
+ * Ce que le panneau confie à la fenêtre Requigami : le texte en cours, le profil,
  * le niveau, et le résultat tel qu'il a été repris s'il l'a été.
  *
  * Le résultat lui-même ne voyage pas : le processus principal le détient déjà,
@@ -249,7 +253,7 @@ export type LastRun = { runId: string } & (
   { result: RepromptResult; partial?: undefined } | { partial: string; result?: undefined }
 );
 
-/** Ce que la fenêtre Reqraft reprend en s'ouvrant. */
+/** Ce que la fenêtre Requigami reprend en s'ouvrant. */
 export interface AppWindowSession {
   input: string;
   profileId?: string;
@@ -293,7 +297,7 @@ export type LocaleReadRequest = z.infer<typeof LocaleReadRequestSchema>;
  * annoncée, fournisseurs à lire dans le trousseau).
  *
  * La liste ci-dessous est celle des champs que les écrans Desktop passent
- * réellement à `window.reqraft.writeConfig` : `ModelsTab` (fournisseur, modèle,
+ * réellement à `window.requigami.writeConfig` : `ModelsTab` (fournisseur, modèle,
  * niveau), `ProfilesTab` (profil par défaut), `CostsTab` (trace des requêtes),
  * `PreferencesTab` (fidélité, langue de sortie, délai, tokens maximum, fenêtres
  * gardées ouvertes) et `SettingsApp` (langue de l'interface, raccourcis). Les autres réglages du fichier restent au CLI, et
@@ -468,7 +472,7 @@ export interface DesktopUpdateState {
  * Décidé par le processus principal, pas par le renderer : lui seul sait sur
  * quelle plateforme il tourne, si Wayland refuse l'injection par conception, et
  * si une combinaison est refusée par une autre application ou réclamée deux
- * fois par Reqraft. Le renderer devrait sinon deviner tout cela à partir d'un
+ * fois par Requigami. Le renderer devrait sinon deviner tout cela à partir d'un
  * `detail` traduit, ce qui casse à la première reformulation.
  *
  * Un identifiant stable, jamais une phrase : la phrase est traduite en face,
@@ -489,7 +493,7 @@ export const DOCTOR_REMEDIES = [
   "pick-shortcut",
   /** Une autre application détient la combinaison : la libérer ou en changer. */
   "free-shortcut",
-  /** Deux commandes Reqraft se disputent la même combinaison. */
+  /** Deux commandes Requigami se disputent la même combinaison. */
   "resolve-shortcut-conflict",
   /** Les raccourcis globaux sont suspendus : les reprendre. */
   "resume-shortcuts",
@@ -808,11 +812,11 @@ export interface ShortcutStateInfo {
   /** Accelerators whose registration returned false — already taken (§5.5). */
   rejected: string[];
   /**
-   * Accelerators refused because another Reqraft intent already holds them.
+   * Accelerators refused because another Requigami intent already holds them.
    *
    * Kept apart from `rejected`: that list means "another application owns it",
    * and the answer is to free it up elsewhere. This one means the two choices
-   * collide inside Reqraft, and the answer is to change one of them here — the
+   * collide inside Requigami, and the answer is to change one of them here — the
    * same message for both would send the user to the wrong place.
    */
   conflicts: string[];
@@ -1250,7 +1254,7 @@ export interface CapsuleOpenedPayload {
  * est partie, `leaving` pour le fondu de sortie. `app` est le nom que la
  * capsule affichait déjà pour la sélection, ou `null` s'il est inconnu.
  * `confirmed` quand la sélection a été vue remplacée : sinon le texte est
- * seulement collé, autant que Reqraft le sache. Dans un `terminal`, il s'ajoute
+ * seulement collé, autant que Requigami le sache. Dans un `terminal`, il s'ajoute
  * à l'invite : rien n'est remplacé ni à annuler.
  */
 export type ReplaceNoticePayload =
@@ -1320,7 +1324,7 @@ export class NotImplementedIpcError extends Error {
 export type Unsubscribe = () => void;
 
 /**
- * The exact surface `preload/index.ts` exposes as `window.reqraft`: named
+ * The exact surface `preload/index.ts` exposes as `window.requigami`: named
  * functions only, one per channel. `ipcRenderer` and any generic `invoke`
  * never cross the context bridge (DESKTOP.md §2.3).
  */
@@ -1349,7 +1353,7 @@ export interface DesktopAgentStatus {
   /** Where it was found, `~` for the home directory; null when not installed. */
   path: string | null;
   enabled: boolean;
-  /** False when the agent has no external editor Reqraft could stand in for. */
+  /** False when the agent has no external editor Requigami could stand in for. */
   supported: boolean;
   /** Why it is not turned on or off from the app, worded for the user; null when it is. */
   reason: string | null;
@@ -1370,7 +1374,7 @@ export interface DesktopAgentsState {
         updateCommand: string | null;
       }
     | { installed: false; installCommand: string };
-  /** Null when the shell is not one Reqraft can write for. */
+  /** Null when the shell is not one Requigami can write for. */
   shell: { name: string; file: string } | null;
   /** What "Copy for your agent" puts on the clipboard. */
   agentPrompt: string;
@@ -1394,7 +1398,7 @@ export interface DesktopUsage {
   pricesUpdatedAt: string;
 }
 
-export interface ReqraftBridge {
+export interface RequigamiBridge {
   /** Platform resolved by the trusted preload, used for shortcut presentation. */
   platform: DesktopPlatform;
   startReprompt(request: RepromptStartRequest): Promise<RepromptStartResponse>;
@@ -1443,12 +1447,12 @@ export interface ReqraftBridge {
   announcements(): Promise<AnnouncementId[]>;
   dismissAnnouncement(id: AnnouncementId): Promise<void>;
   /**
-   * Ouvre la fenêtre Reqraft, ou la ramène devant. Le brouillon est celui du
+   * Ouvre la fenêtre Requigami, ou la ramène devant. Le brouillon est celui du
    * panneau : une fenêtre qui s'ouvre le reprend, une fenêtre déjà ouverte
    * garde le sien.
    */
   openAppWindow(draft?: AppWindowDraft): Promise<WindowOpenAppResponse>;
-  /** Ce que la fenêtre Reqraft reprend en s'ouvrant, une seule fois. */
+  /** Ce que la fenêtre Requigami reprend en s'ouvrant, une seule fois. */
   appWindowPending(): Promise<AppWindowPendingResponse>;
   /** Answers an offer of the panel, and returns what the window takes over by accepting. */
   answerAppWindowOffer(accept: boolean): Promise<AppWindowPendingResponse>;
@@ -1483,7 +1487,7 @@ export interface ReqraftBridge {
   onRunDone(listener: (payload: RunDonePayload) => void): Unsubscribe;
   onRunError(listener: (payload: RunErrorPayload) => void): Unsubscribe;
   onRunCancelled(listener: (payload: RunCancelledPayload) => void): Unsubscribe;
-  /** The panel offers its text to the Reqraft window, already there. */
+  /** The panel offers its text to the Requigami window, already there. */
   onAppWindowOffered(listener: () => void): Unsubscribe;
   /** The profiles changed, whatever changed them: the new catalogue. */
   onProfilesChanged(listener: (payload: ProfileCatalogResponse) => void): Unsubscribe;

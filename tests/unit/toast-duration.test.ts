@@ -11,7 +11,7 @@ describe("toastDurationMs", () => {
   it("gives a long message more time than a short one", () => {
     const short = toastDurationMs("✓ Copié");
     const long = toastDurationMs(
-      "Exporté vers /Users/someone/projects/reqraft/support-client.reqraft-profile.json",
+      "Exporté vers /Users/someone/projects/requigami/support-client.requigami-profile.json",
     );
     expect(long).toBeGreaterThan(short);
   });
@@ -24,7 +24,7 @@ describe("toastDurationMs", () => {
   it("leaves an export path readable", () => {
     // The one message carrying information the user may act on: it has to
     // survive long enough to be read in full.
-    const message = "Exporté vers /Users/someone/reqraft/support-client.reqraft-profile.json";
+    const message = "Exporté vers /Users/someone/requigami/support-client.requigami-profile.json";
     expect(toastDurationMs(message)).toBeGreaterThanOrEqual(4_000);
   });
 

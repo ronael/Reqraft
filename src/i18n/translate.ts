@@ -16,7 +16,7 @@ export interface MessageParameters {
   "tui.field.provider": undefined;
   "tui.field.model": undefined;
   "tui.turn.you": undefined;
-  "tui.turn.reqraft": undefined;
+  "tui.turn.requigami": undefined;
   "tui.turn.user": undefined;
   "tui.turn.result": undefined;
   "tui.turn.diff": undefined;
@@ -177,8 +177,8 @@ export interface MessageParameters {
   "profiles.edit.subtitle": { id: string };
   "profiles.edit.usage": undefined;
   "profiles.edit.builtin": { id: string };
-  "profiles.edit.project": { id: string };
-  "profiles.remove.project": { id: string };
+  "profiles.edit.project": { id: string; folder: string };
+  "profiles.remove.project": { id: string; folder: string };
   "list.profiles.project": undefined;
   "list.profiles.shadowed": undefined;
   "profiles.edit.unknown": { id: string };
@@ -643,10 +643,8 @@ export interface MessageParameters {
   "profile.review.description": undefined;
   "profile.web-design.description": undefined;
   "profile.writing.description": undefined;
-  "model.gpt-4.1-mini.description": undefined;
-  "model.gpt-5-mini.description": undefined;
-  "model.gpt-5-nano.description": undefined;
-  "model.gpt-5.1.description": undefined;
+  "model.gpt-6.2-sol.description": undefined;
+  "model.gpt-6-luna.description": undefined;
   "model.claude-haiku-4-5.description": undefined;
   "model.claude-sonnet-4-5.description": undefined;
   "model.mistral-small-latest.description": undefined;

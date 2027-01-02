@@ -78,7 +78,7 @@ export function createShortcutHandlers(deps: ShortcutHandlerDependencies): Capsu
         if (await pasted) await open();
       })
       .catch((error: unknown) => {
-        console.error("Reqraft: a shortcut failed:", error);
+        console.error("Requigami: a shortcut failed:", error);
       });
     return queue;
   };
@@ -125,7 +125,7 @@ export function createShortcutHandlers(deps: ShortcutHandlerDependencies): Capsu
     try {
       await captured;
     } catch (error) {
-      console.error("Reqraft: capture failed:", error);
+      console.error("Requigami: capture failed:", error);
     }
     target.focus();
   };

@@ -157,7 +157,7 @@ function bottomClass(state: CapsuleState): string {
 }
 
 async function hideCapsule(): Promise<void> {
-  await window.reqraft.hideCapsule().catch(() => undefined);
+  await window.requigami.hideCapsule().catch(() => undefined);
 }
 
 interface CapsuleSessionProps {
@@ -188,7 +188,7 @@ interface CapsuleSessionProps {
 function CapsuleSession(props: Readonly<CapsuleSessionProps>): React.JSX.Element {
   const { opening, draft, onDraftChange, onDraftServed, isLatestOpening, profiles } = props;
   const t = useT();
-  const platform = window.reqraft.platform;
+  const platform = window.requigami.platform;
   const start = startOf(opening, draft);
   const [state, setState] = useState<CapsuleState>(start.state);
   const [input, setInput] = useState(start.draft.text);
@@ -379,7 +379,7 @@ function CapsuleSession(props: Readonly<CapsuleSessionProps>): React.JSX.Element
       activeRunId.current = null;
       latestStart.current += 1;
       const thisStart = latestStart.current;
-      window.reqraft
+      window.requigami
         .startReprompt({
           input: text,
           level: chosenLevel,
@@ -390,7 +390,7 @@ function CapsuleSession(props: Readonly<CapsuleSessionProps>): React.JSX.Element
           // The capsule moved on before this answer. Following the run would show
           // the previous text; letting it finish would spend tokens for nothing.
           if (latestStart.current !== thisStart) {
-            window.reqraft.cancelReprompt(response.runId).catch(() => undefined);
+            window.requigami.cancelReprompt(response.runId).catch(() => undefined);
             return;
           }
           activeRunId.current = response.runId;
@@ -417,7 +417,7 @@ function CapsuleSession(props: Readonly<CapsuleSessionProps>): React.JSX.Element
     latestStart.current += 1;
     const runId = activeRunId.current;
     // Refused, the run ends on its own, for a screen that no longer follows it.
-    if (runId !== null) window.reqraft.cancelReprompt(runId).catch(() => undefined);
+    if (runId !== null) window.requigami.cancelReprompt(runId).catch(() => undefined);
   }, []);
 
   // The next opening ends this one. Its run stops, since its result has no
@@ -437,7 +437,7 @@ function CapsuleSession(props: Readonly<CapsuleSessionProps>): React.JSX.Element
   useEffect(() => {
     if (opening.mode !== "capture" || hasReadSelection.current) return;
     hasReadSelection.current = true;
-    window.reqraft
+    window.requigami
       .captureSelection()
       .then((capture) => {
         if (!isCurrent()) return;
@@ -482,7 +482,7 @@ function CapsuleSession(props: Readonly<CapsuleSessionProps>): React.JSX.Element
   // Run events, filtered by runId; every subscription is removed on unmount
   // (§5.6).
   useEffect(() => {
-    const offDelta = window.reqraft.onRunDelta((payload) => {
+    const offDelta = window.requigami.onRunDelta((payload) => {
       if (payload.runId === activeRunId.current) {
         if (streamedRef.current === "") {
           dispatch("first-chunk");
@@ -490,13 +490,13 @@ function CapsuleSession(props: Readonly<CapsuleSessionProps>): React.JSX.Element
         setStreamedBoth((previous) => (payload.replaces ? "" : previous) + payload.chunk);
       }
     });
-    const offDone = window.reqraft.onRunDone((payload) => {
+    const offDone = window.requigami.onRunDone((payload) => {
       if (payload.runId === activeRunId.current) {
         setResult(payload.result);
         dispatch("result-complete");
       }
     });
-    const offError = window.reqraft.onRunError((payload) => {
+    const offError = window.requigami.onRunError((payload) => {
       if (payload.runId === activeRunId.current) {
         setError(payload.error);
         setCanRedactSecrets(payload.canRedactSecrets === true);
@@ -504,7 +504,7 @@ function CapsuleSession(props: Readonly<CapsuleSessionProps>): React.JSX.Element
         dispatch("failed");
       }
     });
-    const offCancelled = window.reqraft.onRunCancelled((payload) => {
+    const offCancelled = window.requigami.onRunCancelled((payload) => {
       if (payload.runId === activeRunId.current) {
         // §8.2: partial text lands on ready, otherwise the capsule closes.
         if (streamedRef.current === "") {
@@ -572,7 +572,7 @@ function CapsuleSession(props: Readonly<CapsuleSessionProps>): React.JSX.Element
         return;
       }
       if (closes) dispatch("accept");
-      void window.reqraft
+      void window.requigami
         .acceptResult(runId, "copy", texte.text)
         .then(({ applied }) => {
           if (applied) serveDraft();
@@ -614,7 +614,7 @@ function CapsuleSession(props: Readonly<CapsuleSessionProps>): React.JSX.Element
     // La même fenêtre sert à toutes les ouvertures : rouverte avant la fin de
     // ce remplacement, la capsule ne doit ni se fermer ni parler pour lui.
     dispatch("accept");
-    window.reqraft
+    window.requigami
       .acceptResult(runId, "replace", texte.text)
       .then(async ({ applied, reason, permission }) => {
         // Before anything else: the text has served even if its capsule is gone.
@@ -630,7 +630,7 @@ function CapsuleSession(props: Readonly<CapsuleSessionProps>): React.JSX.Element
         // of replacing, and say so (§2.6, §5.4). The reason comes from the
         // main process when it has one — « indisponible » alone leaves the
         // user with nothing to act on.
-        const copy = await window.reqraft.acceptResult(runId, "copy", texte.text);
+        const copy = await window.requigami.acceptResult(runId, "copy", texte.text);
         if (copy.applied) serveDraft();
         if (!isCurrent()) return;
         if (!copy.applied) {
@@ -776,7 +776,7 @@ function CapsuleSession(props: Readonly<CapsuleSessionProps>): React.JSX.Element
       return;
     }
     const runId = activeRunId.current;
-    if (runId !== null) window.reqraft.cancelReprompt(runId).catch(signalerEchec);
+    if (runId !== null) window.requigami.cancelReprompt(runId).catch(signalerEchec);
   }, [fermer, signalerEchec, state]);
 
   /**
@@ -785,7 +785,7 @@ function CapsuleSession(props: Readonly<CapsuleSessionProps>): React.JSX.Element
    */
   const ouvrirReglages = useCallback(() => {
     if (settingsTab === null) return;
-    window.reqraft
+    window.requigami
       .openSettings(settingsTab)
       .then(closeIfCurrent)
       .catch((cause: unknown) => {
@@ -1057,7 +1057,7 @@ function CapsuleSession(props: Readonly<CapsuleSessionProps>): React.JSX.Element
             else setPicking(false);
           }}
           onManage={() => {
-            window.reqraft.openSettings().catch(signalerEchec);
+            window.requigami.openSettings().catch(signalerEchec);
           }}
         />
       ) : (

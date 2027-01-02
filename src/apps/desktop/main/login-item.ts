@@ -1,7 +1,7 @@
 import type { LoginItemState } from "@/apps/desktop/shared/ipc-contract.js";
 
 /**
- * Ouvrir Reqraft à l'ouverture de session.
+ * Ouvrir Requigami à l'ouverture de session.
  *
  * L'application vit dans la barre de menus ou la zone de notification, et ne
  * sert qu'à travers ses raccourcis : après un redémarrage, tant que personne ne
@@ -60,7 +60,7 @@ export function readLoginItem(
 }
 
 /**
- * Désactiver Reqraft dans le Gestionnaire des tâches laisse l'entrée de
+ * Désactiver Requigami dans le Gestionnaire des tâches laisse l'entrée de
  * démarrage en place : `openAtLogin` reste vrai, et l'interrupteur annonçait
  * une ouverture qui n'aurait pas lieu. La réactiver ici efface ce refus.
  */

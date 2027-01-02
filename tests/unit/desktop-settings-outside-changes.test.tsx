@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   ProfileCatalogEntry,
   ProviderStatus,
-  ReqraftBridge,
+  RequigamiBridge,
   SafeConfig,
 } from "@/apps/desktop/shared/ipc-contract.js";
 import { DEFAULT_CONFIG } from "@/config/loader.js";
@@ -43,7 +43,7 @@ interface Files {
   config: SafeConfig;
 }
 
-function openOver(files: Files, tab: string, overrides: Partial<ReqraftBridge> = {}) {
+function openOver(files: Files, tab: string, overrides: Partial<RequigamiBridge> = {}) {
   return openSettings(tab, {
     readConfig: () => Promise.resolve(files.config),
     profileCatalog: () =>
@@ -89,7 +89,7 @@ describe("coming back to Settings after the command line", () => {
 
   it("shows the values it wrote, and does not save the old ones over them", async () => {
     const files: Files = { profiles: [], config: { ...DEFAULT_CONFIG, timeoutMs: 60_000 } };
-    const writeConfig = vi.fn<ReqraftBridge["writeConfig"]>();
+    const writeConfig = vi.fn<RequigamiBridge["writeConfig"]>();
     const user = openOver(files, "preferences", { writeConfig });
     const field = (label: string): HTMLInputElement =>
       screen.getByLabelText<HTMLInputElement>(t(label));
@@ -122,7 +122,7 @@ describe("coming back to Settings after the command line", () => {
 
   it("shows the settings of a file that can be read again", async () => {
     const readConfig = vi
-      .fn<ReqraftBridge["readConfig"]>(() => Promise.resolve({ ...DEFAULT_CONFIG }))
+      .fn<RequigamiBridge["readConfig"]>(() => Promise.resolve({ ...DEFAULT_CONFIG }))
       .mockRejectedValueOnce(new Error("The configuration file is invalid: config.json."));
     openSettings("preferences", { readConfig });
     await screen.findByRole("alert");
@@ -134,7 +134,7 @@ describe("coming back to Settings after the command line", () => {
   });
 
   it("keeps what it shows when the file cannot be read any more", async () => {
-    const readConfig = vi.fn<ReqraftBridge["readConfig"]>(() =>
+    const readConfig = vi.fn<RequigamiBridge["readConfig"]>(() =>
       Promise.resolve({ ...DEFAULT_CONFIG }),
     );
     openSettings("preferences", { readConfig });
@@ -150,7 +150,7 @@ describe("coming back to Settings after the command line", () => {
 
   it("says that a key it removed is only in memory, and that a new one is kept", async () => {
     let source: ProviderStatus["source"] = "keychain";
-    const providersStatus = vi.fn<ReqraftBridge["providersStatus"]>(() =>
+    const providersStatus = vi.fn<RequigamiBridge["providersStatus"]>(() =>
       Promise.resolve([openai(source)]),
     );
     openSettings("providers", { providersStatus });

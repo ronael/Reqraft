@@ -1,4 +1,4 @@
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import type { KnownShell, ShellEnvironment } from "@/shell/detector.js";
 import { parseShellFile, type ShellFile } from "@/shell/startup-file.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
@@ -48,16 +48,16 @@ export interface AgentState {
   spec: AgentSpec;
   /** Where the agent was found; null when it is not installed. */
   path: string | null;
-  /** Whether its editor is Reqraft, be it by the person's own definition. */
+  /** Whether its editor is Requigami, be it by the person's own definition. */
   enabled: boolean;
-  /** Reqraft leaves such a definition alone: its own would silently replace it. */
+  /** Requigami leaves such a definition alone: its own would silently replace it. */
   ownDefinition: OwnDefinition | null;
 }
 
 export interface AgentsStatus {
-  /** Null when the shell is not one Reqraft can write for. */
+  /** Null when the shell is not one Requigami can write for. */
   shell: ShellTarget | null;
-  /** Whether the start-up file holds Reqraft's block already. */
+  /** Whether the start-up file holds Requigami's block already. */
   hasBlock: boolean;
   agents: AgentState[];
 }
@@ -114,7 +114,7 @@ export async function setAgentsEnabled(
   const kind = options.shell ?? detectShellKind(environment);
   const shell = kind === null ? null : shellTarget(kind, environment);
   if (shell === null) {
-    throw new ReqraftError("agents.shell_unknown", EXIT_CODES.INVALID_CONFIGURATION);
+    throw new RequigamiError("agents.shell_unknown", EXIT_CODES.INVALID_CONFIGURATION);
   }
 
   const agents = agentIds.map((id) => supportedAgent(id, options.agents ?? AGENTS));
@@ -131,11 +131,11 @@ export async function setAgentsEnabled(
 function supportedAgent(id: string, catalogue: readonly AgentSpec[]): WrappedAgent {
   const spec = catalogue.find((agent) => agent.id === id);
   if (spec === undefined) {
-    throw new ReqraftError("agents.unknown", EXIT_CODES.INVALID_INPUT, { params: { agent: id } });
+    throw new RequigamiError("agents.unknown", EXIT_CODES.INVALID_INPUT, { params: { agent: id } });
   }
   const agent = wrappedAgent(spec);
   if (agent === null) {
-    throw new ReqraftError("agents.unsupported", EXIT_CODES.INVALID_INPUT, {
+    throw new RequigamiError("agents.unsupported", EXIT_CODES.INVALID_INPUT, {
       params: { agent: spec.label },
     });
   }
@@ -158,7 +158,7 @@ function refuseOwnDefinitions(
   for (const agent of agents) {
     const definition = ownDefinition(commandState(file, shell.kind, agent), shell, agent);
     if (definition === null) continue;
-    throw new ReqraftError("agents.command_defined", EXIT_CODES.INVALID_CONFIGURATION, {
+    throw new RequigamiError("agents.command_defined", EXIT_CODES.INVALID_CONFIGURATION, {
       params: { ...definition },
     });
   }

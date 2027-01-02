@@ -14,7 +14,7 @@ const NOT_READ: OfferedProfiles = { entries: [], defaultProfile: AUTO_PROFILE_ID
 /**
  * The profiles a surface offers, kept current.
  *
- * The capsule, the panel and the Reqraft window live as long as the
+ * The capsule, the panel and the Requigami window live as long as the
  * application. Read once, their list would be the one of its launch: a profile
  * created in the settings would be missing, a deleted one still offered. The
  * command line writes profiles too, and nothing announces it: they are read
@@ -28,9 +28,9 @@ export function useProfiles(): OfferedProfiles {
 
   useEffect(() => {
     const read = (): void => {
-      showRead(window.reqraft.profileCatalog()).catch(() => undefined);
+      showRead(window.requigami.profileCatalog()).catch(() => undefined);
     };
-    const offChanged = window.reqraft.onProfilesChanged(showSaved);
+    const offChanged = window.requigami.onProfilesChanged(showSaved);
     read();
     window.addEventListener("focus", read);
     return () => {

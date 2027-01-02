@@ -6,7 +6,7 @@ function fakeApp(isPackaged: boolean) {
   return { isPackaged, setAppUserModelId: vi.fn<(id: string) => void>() };
 }
 
-describe("l'identifiant de Reqraft sous Windows", () => {
+describe("l'identifiant de Requigami sous Windows", () => {
   it("est celui que l'installateur donne à ses raccourcis", () => {
     const packaging = readFileSync("electron-builder.yml", "utf8");
 

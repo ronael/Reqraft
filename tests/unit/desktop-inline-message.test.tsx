@@ -62,7 +62,7 @@ describe("InlineMessage", () => {
         title="macOS a bloqué la copie"
         action={<button>Ouvrir</button>}
       >
-        Autorise Reqraft.
+        Autorise Requigami.
       </InlineMessage>,
     );
 

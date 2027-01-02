@@ -56,7 +56,7 @@ export const EXCLUDED_ACCELERATORS: readonly string[] = [
   "Command+Control+F",
   "Command+Control+Q",
   "Command+Control+D",
-  // Claimed by the launchers people run alongside Reqraft.
+  // Claimed by the launchers people run alongside Requigami.
   "Alt+Space",
   "Alt+Shift+Space",
 ];
@@ -261,7 +261,7 @@ export interface ShortcutRegistryController {
  * Registers one shortcut per intent (capture, free input, popover, direct
  * replace, choice first), walking the candidate list in order.
  *
- * `forced` (env `REQRAFT_SHORTCUT` in dev) pins a single accelerator for the
+ * `forced` (env `REQUIGAMI_SHORTCUT` in dev) pins a single accelerator for the
  * capture intent: an explicit choice that fails must be visible, not silently
  * worked around. It leaves the other intents unregistered, which is the point —
  * it is a development override for one combination, not a keymap.
@@ -368,7 +368,7 @@ function tryRegister(
   try {
     return register(accelerator, handler);
   } catch (error) {
-    console.error(`Reqraft: could not register the shortcut ${accelerator}:`, error);
+    console.error(`Requigami: could not register the shortcut ${accelerator}:`, error);
     return false;
   }
 }

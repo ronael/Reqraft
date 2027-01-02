@@ -25,7 +25,7 @@ export function main(): void {
   // pnpm injects this npm_config key when it launches scripts; npm does not own
   // it and warns about it. The dry-run has no dependency installation step.
   delete env.npm_config_verify_deps_before_run;
-  env.npm_config_cache = path.join(tmpdir(), "reqraft-npm-cache");
+  env.npm_config_cache = path.join(tmpdir(), "requigami-npm-cache");
 
   const result = spawnSync(command, args, {
     encoding: "utf8",

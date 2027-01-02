@@ -41,16 +41,16 @@ describe("secret detector, AWS secret keys", () => {
     { kind: "a git SHA", input: "Revert 5b6eaa188532d6dd6c822626f67d37fa364eb8cd and rerun CI" },
     {
       kind: "a deep file path",
-      input: "Fix /Users/dev/Projects/Reqraft/src/apps/desktop/renderer/capsule/App.tsx",
+      input: "Fix /Users/dev/Projects/Requigami/src/apps/desktop/renderer/capsule/App.tsx",
     },
     { kind: "a 40-character path", input: "Split Sources/App/Features/Settings/ViewModels in two" },
     {
       kind: "a GitHub file URL",
-      input: "See https://github.com/ronael/Reqraft/blob/main/src/core/secret-detector.ts#L14",
+      input: "See https://github.com/ronael/Requigami/blob/main/src/core/secret-detector.ts#L14",
     },
     {
       kind: "a GitHub commit URL",
-      input: "https://github.com/ronael/Reqraft/commit/5b6eaa188532d6dd6c822626f67d37fa364eb8cd",
+      input: "https://github.com/ronael/Requigami/commit/5b6eaa188532d6dd6c822626f67d37fa364eb8cd",
     },
     { kind: "a long identifier", input: "Rename handleProviderConfigurationChangeRequest" },
     {

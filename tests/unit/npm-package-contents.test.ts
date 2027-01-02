@@ -6,7 +6,7 @@ import process from "node:process";
 import { describe, expect, it } from "vitest";
 
 /**
- * Guards one contract: `@reqraft/cli` publishes only what belongs to the CLI.
+ * Guards one contract: `requigami` publishes only what belongs to the CLI.
  *
  * The desktop app is built by the same repository but is not part of this
  * package. Its bundles and its packaged `.app`/`.dmg` are written under
@@ -46,7 +46,7 @@ function packReport(): PackReport {
   // Neither name has a stable absolute path across nvm, Volta, Homebrew and CI
   // images, so pinning one would break this check everywhere. The command is a
   // fixed constant with no interpolated input.
-  const cache = mkdtempSync(path.join(tmpdir(), "reqraft-npm-pack-test-"));
+  const cache = mkdtempSync(path.join(tmpdir(), "requigami-npm-pack-test-"));
   const env = { ...process.env };
   delete env.npm_config_verify_deps_before_run;
   env.npm_config_cache = cache;

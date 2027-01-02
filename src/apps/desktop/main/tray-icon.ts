@@ -15,7 +15,7 @@ import { t } from "./i18n.js";
 export type TrayState = "repos" | "busy" | "error";
 
 /**
- * The state of the icon, run after run. The capsule, the panel and the Reqraft
+ * The state of the icon, run after run. The capsule, the panel and the Requigami
  * window can rewrite at the same time: the icon stays busy until the last run
  * ends, then shows how that one ended.
  */

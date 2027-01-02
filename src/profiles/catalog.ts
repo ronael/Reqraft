@@ -37,7 +37,7 @@ export interface ProfileCatalog {
   readonly builtin: readonly PromptProfile[];
   readonly local: readonly PromptProfile[];
   /**
-   * Les profils versionnés avec le dépôt, lus dans `.reqraft/profiles/`.
+   * Les profils versionnés avec le dépôt, lus dans `.requigami/profiles/`.
    *
    * Ils s'appliquent tant qu'on travaille dans le projet, et l'application ne
    * les modifie pas : ce sont des fichiers du dépôt, pas de la personne.
@@ -111,7 +111,7 @@ export function mergeLocalProfiles(
 export interface LoadProfileCatalogOptions {
   profilesDir?: string;
   /**
-   * `.reqraft/profiles/` du projet courant.
+   * `.requigami/profiles/` du projet courant.
    *
    * `null` désactive la couche projet — ce que fait le desktop quand il n'a
    * pas de dossier de travail qui ait un sens. Absent, elle est cherchée en

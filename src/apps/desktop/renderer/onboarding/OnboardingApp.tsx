@@ -137,7 +137,7 @@ function KeyHelp({
           type="button"
           className="onboarding-link"
           onClick={() => {
-            window.reqraft.openProviderKeyPage(id).catch(onFailed);
+            window.requigami.openProviderKeyPage(id).catch(onFailed);
           }}
         >
           {t("onboarding.getKey", { provider: provider.label })}
@@ -183,7 +183,7 @@ export function OnboardingApp(): React.JSX.Element {
 
   useEffect(() => {
     const read = (): void => {
-      showStateRead(window.reqraft.onboardingState()).catch((cause: unknown) => {
+      showStateRead(window.requigami.onboardingState()).catch((cause: unknown) => {
         setUnreadable(ipcFailureMessage(cause));
       });
     };
@@ -255,7 +255,7 @@ export function OnboardingApp(): React.JSX.Element {
         error={tourError}
         onContinue={() => {
           setTourError(null);
-          void window.reqraft
+          void window.requigami
             .completeWelcomeTour()
             .then((next) => {
               showState(next);
@@ -300,17 +300,17 @@ export function OnboardingApp(): React.JSX.Element {
     setError(null);
     setNotice(null);
     try {
-      await window.reqraft.saveCredential({ provider: provider.id, secret });
+      await window.requigami.saveCredential({ provider: provider.id, secret });
       // Cleared at once: the field has done its job, and a key left in a
       // rendered input is a key on screen. Only this one: another provider may
       // have been chosen meanwhile, and its key pasted.
       setSecret((current) => (current === secret ? "" : current));
-      showState(await window.reqraft.onboardingState());
+      showState(await window.requigami.onboardingState());
       setNotice(t("onboarding.keySaved", { provider: provider.label }));
     } catch (cause) {
       setError(ipcFailureMessage(cause));
       // The key is saved before the settings: it may be there all the same.
-      showStateRead(window.reqraft.onboardingState()).catch(() => undefined);
+      showStateRead(window.requigami.onboardingState()).catch(() => undefined);
     } finally {
       setBusy(null);
     }
@@ -320,7 +320,7 @@ export function OnboardingApp(): React.JSX.Element {
     setBusy("finish");
     setError(null);
     try {
-      const response = await window.reqraft.completeOnboarding({
+      const response = await window.requigami.completeOnboarding({
         provider: form.provider,
         model: form.model.trim(),
         profile: form.profile,

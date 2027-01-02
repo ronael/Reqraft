@@ -1,5 +1,5 @@
 import { readFile, writeFile } from "node:fs/promises";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import { EXIT_CODES } from "@/utils/exit-codes.js";
 
 /**
@@ -12,7 +12,7 @@ export async function readDraft(file: string): Promise<string> {
   try {
     return await readFile(file, "utf8");
   } catch (error) {
-    throw new ReqraftError("input.file_unreadable", EXIT_CODES.INVALID_INPUT, {
+    throw new RequigamiError("input.file_unreadable", EXIT_CODES.INVALID_INPUT, {
       params: { path: file },
       cause: error,
     });
@@ -23,7 +23,7 @@ export async function writeDraft(file: string, text: string): Promise<void> {
   try {
     await writeFile(file, text, "utf8");
   } catch (error) {
-    throw new ReqraftError("input.file_unwritable", EXIT_CODES.INVALID_INPUT, {
+    throw new RequigamiError("input.file_unwritable", EXIT_CODES.INVALID_INPUT, {
       params: { path: file },
       cause: error,
     });

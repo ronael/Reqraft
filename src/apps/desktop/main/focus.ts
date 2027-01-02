@@ -27,7 +27,7 @@ export class FocusTracker {
       // Without Automation there is no way to know the source app: replace
       // degrades to copy, and says which permission would have avoided it. Any
       // other cause only shows here: the capsule says the source is unknown.
-      console.error("Reqraft: could not read the application in front:", error);
+      console.error("Requigami: could not read the application in front:", error);
       this.sourceApp = null;
       this.blockedBy = permissionOf(error);
     }
@@ -50,7 +50,7 @@ export class FocusTracker {
   }
 }
 
-/** A window of Reqraft that has the keyboard, as the capture and the paste see it. */
+/** A window of Requigami that has the keyboard, as the capture and the paste see it. */
 export interface OwnWindow {
   readonly webContents: { copy(): void };
   /** The capsule and the panel float above the others: no text ever comes from them. */
@@ -58,10 +58,10 @@ export interface OwnWindow {
 }
 
 /**
- * Keeps the keys of a capture and of a paste out of the windows of Reqraft.
+ * Keeps the keys of a capture and of a paste out of the windows of Requigami.
  *
  * There, ⌘C is also a command: with nothing selected, the panel and the
- * Reqraft window copy their last result. A capture that reached them took that
+ * Requigami window copy their last result. A capture that reached them took that
  * result for the selection. The editing command copies what is selected and
  * nothing else. The keyboard is taken back from the panel and the capsule
  * first (`releaseKeyboard`); this covers every other window, and those two if
@@ -104,13 +104,13 @@ export interface KeyboardPanel {
 }
 
 /**
- * Gives the keyboard back to the application in front, before Reqraft reads
+ * Gives the keyboard back to the application in front, before Requigami reads
  * its selection or types into it.
  *
- * The capsule and the panel take the keyboard without bringing Reqraft to the
+ * The capsule and the panel take the keyboard without bringing Requigami to the
  * front: the application the user selected text in stays in front, its
  * selection still shown, and macOS still names it as the one in use. Keys go
- * to the window of Reqraft meanwhile. A capture read its last result as the
+ * to the window of Requigami meanwhile. A capture read its last result as the
  * selection, and a replacement was typed into it, then announced as done.
  *
  * Hiding the one that has the keyboard is not enough on macOS: the other one,
@@ -163,7 +163,7 @@ export function createCapsuleHider(
   };
 }
 
-/** Reqraft as macOS sees it. */
+/** Requigami as macOS sees it. */
 export interface OwnApplication {
   readonly name: string;
   /** A click in one of its windows makes it so, the keyboard alone does not. */
@@ -176,10 +176,10 @@ export type FrontReturn = (source?: string | null) => Promise<void>;
 /**
  * Gives the front back after a click in the capsule or the panel.
  *
- * On macOS that click makes Reqraft the active application, and it stays so
+ * On macOS that click makes Requigami the active application, and it stays so
  * once they are hidden: the keys went nowhere until the next click. System
  * Events goes on naming the application that has the menu bar, the one in use.
- * With its settings open, Reqraft has the menu bar: `source` is brought back.
+ * With its settings open, Requigami has the menu bar: `source` is brought back.
  */
 export function createFrontReturn(
   bridge: Pick<DesktopNativeBridge, "frontmostApp" | "activateApp">,
@@ -193,7 +193,7 @@ export function createFrontReturn(
       if (back !== null) await bridge.activateApp(back);
     } catch (error) {
       // Nothing is lost: a click in the application gives it the keyboard.
-      console.error("Reqraft: could not give the keyboard back:", error);
+      console.error("Requigami: could not give the keyboard back:", error);
     }
   };
 }

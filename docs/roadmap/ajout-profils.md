@@ -8,7 +8,7 @@ l'application desktop puisse les réutiliser plus tard via son processus
 principal et IPC, sans dupliquer la logique.
 
 Chaque profil sera un fichier JSON local, stocké dans le répertoire de profils
-de Reqraft : `~/.config/rp/profiles/` sous Linux, avec les emplacements
+de Requigami : `~/.config/rp/profiles/` sous Linux, avec les emplacements
 équivalents Windows et macOS déjà définis par `src/config/paths.ts`.
 
 ## Format retenu

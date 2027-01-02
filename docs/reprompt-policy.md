@@ -1,6 +1,6 @@
 # Reprompt policy
 
-Reqraft separates technical failures from quality findings.
+Requigami separates technical failures from quality findings.
 
 ## Result contract
 
@@ -42,7 +42,7 @@ The default budget is adaptive:
 estimated source tokens + structural reserve + optional reasoning reserve
 ```
 
-Source tokens are estimated without a tokenizer because Reqraft supports
+Source tokens are estimated without a tokenizer because Requigami supports
 providers with different ones: a quarter of a token for an ASCII character, and
 half a token for each UTF-8 byte of any other. An accented letter counts for one
 token, a Chinese, Japanese or Korean character for one and a half. The estimate
@@ -75,7 +75,7 @@ Reasoning models receive an additional 1,024-token reserve because some APIs
 count hidden reasoning against the output budget. OpenAI reasoning models (the
 GPT-5 family and the o series) get it in the engine's budget, with or without a
 preset, unless the effort asked for is `none`. Claude models that cannot turn
-thinking off, and Claude ids Reqraft does not know, get it from the Anthropic
+thinking off, and Claude ids Requigami does not know, get it from the Anthropic
 adapter, on top of the budget, so `rp init`'s connection check has it too.
 
 When the registry knows a model output limit, it is the hard ceiling. Otherwise

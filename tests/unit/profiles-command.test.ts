@@ -63,7 +63,7 @@ afterEach(async () => {
 });
 
 async function storedProfile(id: string): Promise<Record<string, unknown>> {
-  const content = await readFile(path.join(profilesDir, `${id}.reqraft-profile.json`), "utf8");
+  const content = await readFile(path.join(profilesDir, `${id}.requigami-profile.json`), "utf8");
   return JSON.parse(content) as Record<string, unknown>;
 }
 
@@ -259,7 +259,7 @@ describe("rp profiles add --file — non-interactive import", () => {
 
     expect(exitCode).toBe(EXIT_CODES.INVALID_INPUT);
     expect(errors).toEqual([
-      `Profil invalide dans ${file} : Reqraft ne peut pas utiliser ce fichier. À corriger ou à compléter dedans : defaultLevel.`,
+      `Profil invalide dans ${file} : Requigami ne peut pas utiliser ce fichier. À corriger ou à compléter dedans : defaultLevel.`,
     ]);
   });
 
@@ -280,7 +280,7 @@ describe("rp profiles add --file — non-interactive import", () => {
 
   it("imports a strict JSON profile without asking anything", async () => {
     const { output, logs, errors } = captureOutput();
-    const file = await writeImportFile("tech-lead.reqraft-profile.json", IMPORTABLE_PROFILE);
+    const file = await writeImportFile("tech-lead.requigami-profile.json", IMPORTABLE_PROFILE);
 
     const exitCode = await runProfilesAdd({ file, output, profilesDir, interactive: false });
 
@@ -316,7 +316,7 @@ describe("rp profiles add --file — non-interactive import", () => {
       { name: "absent", file: path.join(importDir, "absent.json") },
       {
         name: "builtin id",
-        file: await writeImportFile("clean.reqraft-profile.json", {
+        file: await writeImportFile("clean.requigami-profile.json", {
           ...IMPORTABLE_PROFILE,
           id: "clean",
         }),
@@ -342,7 +342,7 @@ describe("rp profiles add --file — non-interactive import", () => {
   });
 
   it("never overwrites an existing local profile", async () => {
-    const file = await writeImportFile("tech-lead.reqraft-profile.json", IMPORTABLE_PROFILE);
+    const file = await writeImportFile("tech-lead.requigami-profile.json", IMPORTABLE_PROFILE);
     await runProfilesAdd({ file, output: captureOutput().output, profilesDir });
 
     const replacement = await writeImportFile("tech-lead-2.json", {
@@ -361,7 +361,7 @@ describe("rp profiles add --file — non-interactive import", () => {
 
 describe("rp profiles remove", () => {
   async function seedLocalProfile(): Promise<void> {
-    const file = await writeImportFile("tech-lead.reqraft-profile.json", IMPORTABLE_PROFILE);
+    const file = await writeImportFile("tech-lead.requigami-profile.json", IMPORTABLE_PROFILE);
     const exitCode = await runProfilesAdd({ file, output: captureOutput().output, profilesDir });
     expect(exitCode).toBe(EXIT_CODES.SUCCESS);
   }
@@ -399,7 +399,7 @@ describe("rp profiles remove", () => {
 
     expect(exitCode).toBe(EXIT_CODES.SUCCESS);
     expect(logs.join("\n")).toContain("annulée");
-    expect(await readdir(profilesDir)).toEqual(["tech-lead.reqraft-profile.json"]);
+    expect(await readdir(profilesDir)).toEqual(["tech-lead.requigami-profile.json"]);
   });
 
   it("refuses auto, built-in profiles and their aliases without asking", async () => {
@@ -469,11 +469,11 @@ describe("rp profiles remove", () => {
     expect(exitCode).toBe(EXIT_CODES.INVALID_CONFIGURATION);
     expect(asked).toBe(false);
     expect(errors.join("\n")).toContain("defaultProfile");
-    expect(await readdir(profilesDir)).toEqual(["tech-lead.reqraft-profile.json"]);
+    expect(await readdir(profilesDir)).toEqual(["tech-lead.requigami-profile.json"]);
   });
 
   it("removes a profile whose file is unreadable", async () => {
-    await writeFile(path.join(profilesDir, "broken.reqraft-profile.json"), "{ not json", "utf8");
+    await writeFile(path.join(profilesDir, "broken.requigami-profile.json"), "{ not json", "utf8");
     const catalog = await loadProfileCatalog({ profilesDir });
     expect(catalog.problems.map((problem) => problem.id)).toEqual(["broken"]);
 

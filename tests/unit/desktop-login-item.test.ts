@@ -7,7 +7,7 @@ import {
 } from "@/apps/desktop/main/login-item.js";
 
 /**
- * Ouvrir Reqraft à l'ouverture de session.
+ * Ouvrir Requigami à l'ouverture de session.
  *
  * Trois cas, que l'interface montre différemment : l'application s'inscrit
  * elle-même (macOS, installateur Windows), Windows gère la tâche du paquet
@@ -53,7 +53,7 @@ describe("readLoginItem", () => {
     });
   });
 
-  it("dit non quand l'utilisateur a désactivé Reqraft dans le Gestionnaire des tâches", () => {
+  it("dit non quand l'utilisateur a désactivé Requigami dans le Gestionnaire des tâches", () => {
     const disabled: LoginItemApi = {
       getLoginItemSettings: () => ({ openAtLogin: true, executableWillLaunchAtLogin: false }),
       setLoginItemSettings: () => undefined,

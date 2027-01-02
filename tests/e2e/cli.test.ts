@@ -20,7 +20,7 @@ afterAll(() => {
  *
  * Config is redirected to a throwaway home, and every provider key is removed:
  * the suite runs on the mock provider, so a real — or placeholder — key in the
- * developer's shell must never reach the CLI. Reqraft rejects placeholder keys
+ * developer's shell must never reach the CLI. Requigami rejects placeholder keys
  * on startup, which would otherwise fail the suite on that machine only.
  */
 function testEnv(): NodeJS.ProcessEnv {
@@ -36,7 +36,7 @@ function testEnv(): NodeJS.ProcessEnv {
     HOME: TEST_CONFIG_HOME,
     APPDATA: TEST_CONFIG_HOME,
     XDG_CONFIG_HOME: TEST_CONFIG_HOME,
-    REQRAFT_UI_LOCALE: "fr",
+    REQUIGAMI_UI_LOCALE: "fr",
   };
 }
 
@@ -254,7 +254,7 @@ describe("CLI e2e", () => {
   });
 
   it("creates, lists, uses and removes a local profile across processes", () => {
-    const profileFile = path.join(TEST_CONFIG_HOME, "support-client.reqraft-profile.json");
+    const profileFile = path.join(TEST_CONFIG_HOME, "support-client.requigami-profile.json");
     writeFileSync(
       profileFile,
       JSON.stringify({
@@ -314,6 +314,6 @@ describe("CLI e2e", () => {
     expect(exitCode).toBe(0);
     expect(stdout).toContain("openai — OpenAI");
     expect(stdout).toContain("anthropic — Anthropic");
-    expect(stdout).toContain("gpt-4.1-mini");
+    expect(stdout).toContain("gpt-6.2-sol");
   });
 });

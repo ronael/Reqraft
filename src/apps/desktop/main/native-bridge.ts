@@ -43,7 +43,7 @@ export interface DesktopNativeBridge {
   /**
    * Whether ⌘C may be typed only to look at what is selected. Not on Windows:
    * with nothing selected, Ctrl+C interrupts the program of a terminal, and
-   * Reqraft does not know every terminal.
+   * Requigami does not know every terminal.
    */
   readonly copiesToCheck: boolean;
   /**

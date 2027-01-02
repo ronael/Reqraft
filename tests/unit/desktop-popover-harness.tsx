@@ -15,7 +15,7 @@ import type {
   RepromptResult,
   RepromptStartRequest,
   RepromptStartResponse,
-  ReqraftBridge,
+  RequigamiBridge,
   ResultAcceptMode,
   ResultAcceptResponse,
   RunDeltaPayload,
@@ -26,7 +26,7 @@ import type {
 
 /**
  * Le popover monté pour de vrai, avec le seul contact qu'il a avec le dehors :
- * `window.reqraft`.
+ * `window.requigami`.
  *
  * Même règle que pour la capsule (`desktop-capsule-harness.tsx`) : on écrit
  * dans les champs, on appuie sur les touches, et ce que l'on vérifie est ce
@@ -82,7 +82,7 @@ export interface PopoverHarnessOptions {
   accept?: ResultAcceptResponse;
   /** Le système dont le renderer doit présenter et écouter les raccourcis. */
   platform?: DesktopPlatform;
-  /** Le panneau (par défaut), ou la fenêtre Reqraft. */
+  /** Le panneau (par défaut), ou la fenêtre Requigami. */
   layout?: "panel" | "window";
   /** Ce que la fenêtre reprend en se montant. */
   pending?: AppWindowPendingResponse;
@@ -210,7 +210,7 @@ export async function monterPopover(options: PopoverHarnessOptions = {}): Promis
   // Le pont réel porte une quarantaine de fonctions ; le popover en touche
   // quinze. Les autres restent absentes : un appel inattendu doit échouer
   // bruyamment, pas rendre `undefined`.
-  window.reqraft = partial as unknown as ReqraftBridge;
+  window.requigami = partial as unknown as RequigamiBridge;
 
   const view = render(
     <TranslationProvider>

@@ -1,7 +1,7 @@
 /**
- * Line breaks, between Reqraft and the applications it reads and pastes into.
+ * Line breaks, between Requigami and the applications it reads and pastes into.
  *
- * Reqraft and the models write `\n`. Windows applications copy `\r\n`, and a
+ * Requigami and the models write `\n`. Windows applications copy `\r\n`, and a
  * selection read through UI Automation can come back with `\r` alone: the
  * checks that compare the structure of both texts then saw a single line. The
  * other way round, Electron puts `\n` on the Windows clipboard as it is, and a

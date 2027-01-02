@@ -1,7 +1,7 @@
-# Reqraft in Codex and Claude Code
+# Requigami in Codex and Claude Code
 
 Type your request in Codex, Claude Code or another terminal agent as it comes,
-press its editor key (**Ctrl+G** in most), and Reqraft opens on it and
+press its editor key (**Ctrl+G** in most), and Requigami opens on it and
 rewrites it. Change the profile, level or model, look at the diff, then send
 the result back with **Ctrl+Y**, or quit with **Ctrl+C** to get your draft back
 untouched.
@@ -13,12 +13,12 @@ typing to an external editor.
 They write it to a file, start the program named by `VISUAL` (or `EDITOR`),
 wait for it to finish, then put the file's contents back in their input.
 
-Reqraft plays that editor. `rp edit <file>` reads the draft, rewrites it with
+Requigami plays that editor. `rp edit <file>` reads the draft, rewrites it with
 your usual provider, profile and level, and writes the result back only if you
 keep it. A cancelled or failed rewrite leaves the file as it was, so the agent
 gives you your draft back without an error.
 
-To make an agent use `rp edit`, Reqraft adds one line per agent to your shell's
+To make an agent use `rp edit`, Requigami adds one line per agent to your shell's
 start-up file. The line sets `VISUAL` for that agent only: `git commit` and
 every other tool keep your editor. If the agent itself runs a command that
 opens an editor, such as `git commit` without `-m`, `rp edit` hands that file
@@ -26,10 +26,10 @@ to your `EDITOR` untouched: it only rewrites the agent's drafts, Markdown or
 plain-text files outside a `.git` directory.
 
 ```sh
-# >>> reqraft agents >>>
+# >>> requigami agents >>>
 function codex { VISUAL="rp edit" command codex "$@"; }
 function claude { VISUAL="rp edit" command claude "$@"; }
-# <<< reqraft agents <<<
+# <<< requigami agents <<<
 ```
 
 Nothing is sent to your provider until you press Ctrl+G, and then only the
@@ -38,7 +38,7 @@ the same way.
 
 ## Reviewing in the app
 
-When the Reqraft app is open, Ctrl+G shows the draft in the capsule instead of
+When the Requigami app is open, Ctrl+G shows the draft in the capsule instead of
 the terminal: before and after, the profile and level, and a result you can
 touch up. **Replace** sends it back to the agent and brings the terminal to the
 front. Your draft stays as it was when you close the capsule, open it for
@@ -66,12 +66,15 @@ draft back.
 ## Turning it on
 
 You need the command-line tool, `rp`, in version 0.7.0 or later: an older one
-gives your draft back unchanged. If you only have the desktop app, or an older
-`rp`, run this first:
+gives your draft back unchanged. If you only have the desktop app, run this
+first:
 
 ```sh
-npm install -g @reqraft/cli
+npm install -g requigami
 ```
+
+An older `rp` comes from Reqraft, Requigami's former name. Remove it before, with
+`npm uninstall -g @reqraft/cli`: npm refuses to install both.
 
 Then pick whichever way suits you.
 
@@ -93,7 +96,7 @@ rp agents                 # list the agents and choose what to do
 rp agents --enable --yes  # enable every installed agent, without asking
 rp agents --print         # print the lines to paste yourself
 rp agents --prompt        # print the instructions for your agent
-rp agents --disable       # remove Reqraft's lines
+rp agents --disable       # remove Requigami's lines
 ```
 
 ## Supported agents
@@ -125,7 +128,7 @@ where the code is closed.
 
 ## Shells
 
-Reqraft writes for the shell named by `SHELL`, or PowerShell on Windows. Use
+Requigami writes for the shell named by `SHELL`, or PowerShell on Windows. Use
 `rp agents --shell <name>` to choose another one. On macOS and Linux, the
 desktop app asks your login shell where its files are, and writes to the same
 one. On Windows it writes for Windows PowerShell 5.1: run `rp agents` in
@@ -139,8 +142,8 @@ PowerShell 7 to connect that one.
 | PowerShell | the profile of the PowerShell that runs `rp`, 5.1 (`Documents/WindowsPowerShell`) or 7 (`Documents/PowerShell`) | a `codex` function that sets `$env:VISUAL` for the call, then restores it |
 
 An alias of yours such as `alias codex="codex --yolo"` keeps working in zsh and
-bash, and goes through Reqraft too. Any other definition of the command, a
-function or an alias to another program, stays as you wrote it: Reqraft names
+bash, and goes through Requigami too. Any other definition of the command, a
+function or an alias to another program, stays as you wrote it: Requigami names
 its line and adds nothing. To connect that agent, set `VISUAL` in your own
 definition:
 
@@ -165,9 +168,9 @@ press Enter.
 **"The command is already defined on line …"** Your start-up file gives that
 command a meaning of its own: see [Shells](#shells).
 
-**"A Reqraft block in … is damaged."** One of the two marks around Reqraft's
-lines is missing, or the block is there twice. Reqraft changes nothing until
+**"A Requigami block in … is damaged."** One of the two marks around Requigami's
+lines is missing, or the block is there twice. Requigami changes nothing until
 the file holds one whole block, or none.
 
 **Removing it.** `rp agents --disable`, or **Disable** in Settings › AI agents,
-removes Reqraft's lines and leaves the rest of the file as it was.
+removes Requigami's lines and leaves the rest of the file as it was.

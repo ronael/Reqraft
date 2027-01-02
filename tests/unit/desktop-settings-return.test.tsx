@@ -6,7 +6,7 @@ import type {
   DoctorReport,
   LoginItemState,
   PermissionsState,
-  ReqraftBridge,
+  RequigamiBridge,
 } from "@/apps/desktop/shared/ipc-contract.js";
 import { DESKTOP_EN as EN } from "@/i18n/desktop/en.js";
 import { comeBack, openSettings } from "./desktop-settings-harness.js";
@@ -211,7 +211,7 @@ describe("coming back to Diagnostic", () => {
   });
 
   it("copies the report on the very click that brings the window back", async () => {
-    const copyDoctorReport = vi.fn<ReqraftBridge["copyDoctorReport"]>(() =>
+    const copyDoctorReport = vi.fn<RequigamiBridge["copyDoctorReport"]>(() =>
       Promise.resolve({ copied: true }),
     );
     // The second check, the one of the return, does not end.

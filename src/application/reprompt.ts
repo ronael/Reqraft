@@ -1,7 +1,7 @@
 import type { Config } from "@/config/schema.js";
 import { hydrateCredentials, isCredentialStored, type StoredKeyCheck } from "@/auth/credentials.js";
 import { rewrite, type EngineOptions } from "@/core/engine.js";
-import { ReqraftError, RequestCancelledError } from "@/core/errors.js";
+import { RequigamiError, RequestCancelledError } from "@/core/errors.js";
 import { prepareRewriteOptions } from "@/core/rewrite-options.js";
 import type { FidelityMode, ProviderAdapter, RepromptLevel, RepromptResult } from "@/core/types.js";
 import { resolveProfile } from "@/profiles/registry.js";
@@ -91,17 +91,17 @@ export async function requireConfiguration(
 ): Promise<void> {
   const health = await provider.validateConfiguration();
   if (health.code === "invalid_configuration") {
-    throw new ReqraftError("provider.endpoint_invalid", EXIT_CODES.INVALID_CONFIGURATION, {
+    throw new RequigamiError("provider.endpoint_invalid", EXIT_CODES.INVALID_CONFIGURATION, {
       params: { provider: providerId },
     });
   }
   if (health.code !== "missing_configuration") return;
   if (isCredentialProvider(providerId) && (await isStored(providerId)) === true) {
-    throw new ReqraftError("credential.storage_locked", EXIT_CODES.INVALID_CONFIGURATION, {
+    throw new RequigamiError("credential.storage_locked", EXIT_CODES.INVALID_CONFIGURATION, {
       params: { provider: providerId },
     });
   }
-  throw new ReqraftError(
+  throw new RequigamiError(
     "provider.missing_configuration",
     isCredentialProvider(providerId) ? EXIT_CODES.AUTHENTICATION : EXIT_CODES.INVALID_CONFIGURATION,
     { params: { provider: providerId, missing: health.missingConfiguration?.join(", ") ?? "" } },

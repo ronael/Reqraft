@@ -16,7 +16,7 @@ import {
 } from "./desktop-popover-harness.js";
 
 /**
- * Du panneau à la fenêtre Reqraft, côté interface.
+ * Du panneau à la fenêtre Requigami, côté interface.
  *
  * Le panneau offre « Ouvrir dans une fenêtre » : son texte, son profil, son
  * niveau et son résultat partent dans la fenêtre, qui les reprend en se
@@ -149,7 +149,7 @@ describe("« Ouvrir dans une fenêtre », dans le panneau", () => {
   });
 });
 
-describe("la fenêtre Reqraft", () => {
+describe("la fenêtre Requigami", () => {
   it("reprend ce que le panneau lui a confié, et le copie sous le run reçu", async () => {
     const harness = await monterPopover({
       layout: "window",

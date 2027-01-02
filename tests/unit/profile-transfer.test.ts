@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ReqraftError } from "@/core/errors.js";
+import { RequigamiError } from "@/core/errors.js";
 import { getBuiltinProfile } from "@/profiles/builtins.js";
 import { parseCustomProfile, type CustomProfile } from "@/profiles/custom.js";
 import {
@@ -25,7 +25,7 @@ const LOCAL: CustomProfile = {
 let profilesDir: string;
 
 beforeEach(async () => {
-  profilesDir = await mkdtemp(path.join(os.tmpdir(), "reqraft-transfer-"));
+  profilesDir = await mkdtemp(path.join(os.tmpdir(), "requigami-transfer-"));
 });
 
 afterEach(async () => {
@@ -44,14 +44,14 @@ describe("updateLocalProfile", () => {
     const stored = await readLocalProfile(LOCAL.id, profilesDir);
     expect(stored.name).toBe("Support niveau 2");
     expect(stored.instructions).toBe("Escalade avec le contexte complet.");
-    expect(filePath).toBe(path.join(profilesDir, "support-client.reqraft-profile.json"));
+    expect(filePath).toBe(path.join(profilesDir, "support-client.requigami-profile.json"));
   });
 
   it("refuses to create a profile that does not exist yet", async () => {
     // The mirror of createLocalProfile: `edit` on a mistyped id must fail
     // rather than quietly invent a profile under that name.
-    await expect(updateLocalProfile(LOCAL, { profilesDir })).rejects.toThrow(ReqraftError);
-    await expect(readLocalProfile(LOCAL.id, profilesDir)).rejects.toThrow(ReqraftError);
+    await expect(updateLocalProfile(LOCAL, { profilesDir })).rejects.toThrow(RequigamiError);
+    await expect(readLocalProfile(LOCAL.id, profilesDir)).rejects.toThrow(RequigamiError);
   });
 
   it("keeps the purpose no form sends back", async () => {
@@ -83,7 +83,7 @@ describe("snapshotProfile", () => {
 
     expect(snapshot.fromBuiltin).toBe(true);
     // No `extends`: the copy has to survive the built-in changing its wording,
-    // and has to be readable where Reqraft ships different built-ins.
+    // and has to be readable where Requigami ships different built-ins.
     expect(snapshot.profile.extends).toBeUndefined();
     expect(snapshot.profile.instructions).toBe(builtin?.instructions);
     expect(snapshot.profile.id).toBe("clean-local");
@@ -114,7 +114,7 @@ describe("duplicateProfile", () => {
     const stored = await readLocalProfile("clean-local", profilesDir);
     expect(stored.instructions).toBe(getBuiltinProfile("clean")?.instructions);
     expect(stored.extends).toBeUndefined();
-    expect(result.path).toBe(path.join(profilesDir, "clean-local.reqraft-profile.json"));
+    expect(result.path).toBe(path.join(profilesDir, "clean-local.requigami-profile.json"));
   });
 
   it("copies a local profile and can rename it", async () => {
@@ -134,7 +134,7 @@ describe("duplicateProfile", () => {
     await createLocalProfile(LOCAL, { profilesDir });
 
     await expect(duplicateProfile("clean", LOCAL.id, { profilesDir })).rejects.toThrow(
-      ReqraftError,
+      RequigamiError,
     );
 
     const untouched = await readLocalProfile(LOCAL.id, profilesDir);
@@ -191,7 +191,10 @@ describe("exportProfile", () => {
     const stored = await readLocalProfile("redaction", profilesDir);
     expect(stored.instructions).toBe(getBuiltinProfile("writing")?.instructions);
 
-    const onDisk = await readFile(path.join(profilesDir, "redaction.reqraft-profile.json"), "utf8");
+    const onDisk = await readFile(
+      path.join(profilesDir, "redaction.requigami-profile.json"),
+      "utf8",
+    );
     expect(onDisk.endsWith("\n")).toBe(true);
   });
 });

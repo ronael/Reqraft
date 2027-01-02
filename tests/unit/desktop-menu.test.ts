@@ -92,7 +92,7 @@ describe("the macOS menu bar", () => {
     expect(labels).toContain("Édition");
     expect(labels).toContain("Coller");
     expect(labels).toContain("Fenêtre");
-    expect(labels).toContain("Quitter Reqraft");
+    expect(labels).toContain("Quitter Requigami");
     expect(labels).not.toContain("Paste");
   });
 

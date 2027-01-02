@@ -2,11 +2,14 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { useProfiles } from "@/apps/desktop/renderer/shared/useProfiles.js";
-import type { ProfileCatalogResponse, ReqraftBridge } from "@/apps/desktop/shared/ipc-contract.js";
+import type {
+  ProfileCatalogResponse,
+  RequigamiBridge,
+} from "@/apps/desktop/shared/ipc-contract.js";
 import { comeBack } from "./desktop-settings-harness.js";
 
 /**
- * The list the capsule, the panel and the Reqraft window share, when something
+ * The list the capsule, the panel and the Requigami window share, when something
  * else than the settings changes it: the command line, or a file edited by hand.
  */
 
@@ -35,7 +38,7 @@ function settle(answer: () => void): Promise<void> {
 function openSurface() {
   const readings: Reading[] = [];
   const listeners: ((catalog: ProfileCatalogResponse) => void)[] = [];
-  window.reqraft = {
+  window.requigami = {
     profileCatalog: () =>
       new Promise((resolve, reject) => {
         readings.push({ resolve, reject });
@@ -44,7 +47,7 @@ function openSurface() {
       listeners.push(listener);
       return () => undefined;
     },
-  } satisfies Partial<ReqraftBridge> as unknown as ReqraftBridge;
+  } satisfies Partial<RequigamiBridge> as unknown as RequigamiBridge;
 
   const { result, unmount } = renderHook(() => useProfiles());
   return {

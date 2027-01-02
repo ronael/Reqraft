@@ -69,11 +69,9 @@ describe("what a request costs", () => {
   });
 
   it("knows the price of every model the applications offer", () => {
-    // OpenAI stopped these two on 2026-12-11: a request for them is refused.
-    const stopped = ["gpt-5-mini", "gpt-5-nano"];
     const unpriced = MODEL_PRESETS.filter(
       ({ provider, id }) => cost(provider, id, { inputTokens: 1, outputTokens: 1 }) === undefined,
     );
-    expect(unpriced.map(({ id }) => id)).toEqual(stopped);
+    expect(unpriced.map(({ id }) => id)).toEqual([]);
   });
 });

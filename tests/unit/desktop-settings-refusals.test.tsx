@@ -6,7 +6,7 @@ import { IPC_CHANNELS } from "@/apps/desktop/shared/ipc-channels.js";
 import type {
   DoctorReport,
   ProviderStatus,
-  ReqraftBridge,
+  RequigamiBridge,
   SafeConfig,
 } from "@/apps/desktop/shared/ipc-contract.js";
 import { DEFAULT_CONFIG } from "@/config/loader.js";
@@ -46,7 +46,7 @@ afterEach(() => {
 describe("a setting that could not be saved", () => {
   it("says so, with the reason, until the next one is saved", async () => {
     const writeConfig = vi
-      .fn<ReqraftBridge["writeConfig"]>((patch) =>
+      .fn<RequigamiBridge["writeConfig"]>((patch) =>
         Promise.resolve({ ...DEFAULT_CONFIG, ...patch } as SafeConfig),
       )
       .mockImplementationOnce(refuse(IPC_CHANNELS.configWrite));
@@ -73,7 +73,7 @@ describe("a setting that could not be saved", () => {
   });
 
   it("stays in the field where it was typed, ready to be sent again", async () => {
-    const writeConfig = vi.fn<ReqraftBridge["writeConfig"]>(refuse(IPC_CHANNELS.configWrite));
+    const writeConfig = vi.fn<RequigamiBridge["writeConfig"]>(refuse(IPC_CHANNELS.configWrite));
     const user = openSettings("preferences", { writeConfig });
     const field = await screen.findByLabelText<HTMLInputElement>(t("settings.timeout"));
 
@@ -88,7 +88,7 @@ describe("a setting that could not be saved", () => {
 });
 
 describe("a button whose action fails", () => {
-  it.each<{ name: string; tab: string; bridge: Partial<ReqraftBridge> }>([
+  it.each<{ name: string; tab: string; bridge: Partial<RequigamiBridge> }>([
     {
       name: t("settings.welcomeTourReplay"),
       tab: "preferences",
@@ -232,7 +232,7 @@ describe("a change of key that stops half-way", () => {
     },
   ])("shows what became of it: $what", async ({ from, to, channel, ask, then }) => {
     const providersStatus = vi
-      .fn<ReqraftBridge["providersStatus"]>(() => Promise.resolve([to]))
+      .fn<RequigamiBridge["providersStatus"]>(() => Promise.resolve([to]))
       .mockResolvedValueOnce([from]);
     const user = openSettings("providers", {
       providersStatus,
@@ -265,8 +265,8 @@ describe("a refusal that arrives once another tab is open", () => {
   it.each<{
     what: string;
     tab: string;
-    channel: Exclude<keyof ReqraftBridge, "platform">;
-    bridge?: Partial<ReqraftBridge>;
+    channel: Exclude<keyof RequigamiBridge, "platform">;
+    bridge?: Partial<RequigamiBridge>;
     ask: (user: UserEvent) => Promise<void>;
     says?: string;
   }>([
@@ -387,7 +387,7 @@ describe("a refusal that arrives once another tab is open", () => {
 describe("a reading that failed, once it succeeds", () => {
   it("no longer says that the providers could not be read", async () => {
     const providersStatus = vi
-      .fn<ReqraftBridge["providersStatus"]>(() => Promise.resolve([]))
+      .fn<RequigamiBridge["providersStatus"]>(() => Promise.resolve([]))
       .mockImplementationOnce(refuse(IPC_CHANNELS.providersStatus));
     openSettings("providers", { providersStatus });
     await screen.findByRole("alert");
@@ -400,7 +400,7 @@ describe("a reading that failed, once it succeeds", () => {
   it("no longer says that the profiles could not be read", async () => {
     const catalog = { entries: [], problems: [], defaultProfile: "auto" };
     const profileCatalog = vi
-      .fn<ReqraftBridge["profileCatalog"]>(() => Promise.resolve(catalog))
+      .fn<RequigamiBridge["profileCatalog"]>(() => Promise.resolve(catalog))
       .mockImplementationOnce(refuse(IPC_CHANNELS.profilesCatalog));
     openSettings("profiles", { profileCatalog });
     await screen.findByText(REASON);

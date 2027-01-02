@@ -49,7 +49,7 @@ const { FakeWindow, fakeApp, mac } = vi.hoisted(() => {
   const app = {
     on: (event: string, handler: () => void) => handlers.set(event, handler),
     isHidden: () => state.hidden,
-    /** From the Dock, with ⌘Tab, or by a window that opens: Reqraft is in front. */
+    /** From the Dock, with ⌘Tab, or by a window that opens: Requigami is in front. */
     becomeActive: () => handlers.get("did-become-active")?.(),
   };
   return { FakeWindow: Fake, fakeApp: app, mac: state };
@@ -86,24 +86,24 @@ afterEach(() => {
 });
 
 describe("the windows hidden with ⌘H", () => {
-  it("stay hidden when the capsule opens, and come back with Reqraft", () => {
-    const reqraft = new FakeWindow("reqraft");
+  it("stay hidden when the capsule opens, and come back with Requigami", () => {
+    const requigami = new FakeWindow("requigami");
     const settings = new FakeWindow("settings");
-    const { showCapsule, shown } = setUp(reqraft, settings);
+    const { showCapsule, shown } = setUp(requigami, settings);
     mac.hidden = true;
 
     showCapsule();
     expect(shown()).toEqual([]);
 
     fakeApp.becomeActive();
-    expect(shown()).toEqual(["reqraft", "settings"]);
-    expect(mac.focused).toBe(reqraft);
+    expect(shown()).toEqual(["requigami", "settings"]);
+    expect(mac.focused).toBe(requigami);
   });
 
   it("come back behind the window that was asked for", () => {
-    const reqraft = new FakeWindow("reqraft");
+    const requigami = new FakeWindow("requigami");
     const settings = new FakeWindow("settings");
-    const { showCapsule, shown } = setUp(reqraft, settings);
+    const { showCapsule, shown } = setUp(requigami, settings);
     mac.hidden = true;
     showCapsule();
 
@@ -112,36 +112,36 @@ describe("the windows hidden with ⌘H", () => {
     settings.focus();
     fakeApp.becomeActive();
 
-    expect(shown()).toEqual(["reqraft", "settings"]);
+    expect(shown()).toEqual(["requigami", "settings"]);
     expect(mac.focused).toBe(settings);
   });
 
-  it("are not touched when Reqraft is not hidden", () => {
-    const { showCapsule, shown } = setUp(new FakeWindow("reqraft"));
+  it("are not touched when Requigami is not hidden", () => {
+    const { showCapsule, shown } = setUp(new FakeWindow("requigami"));
 
     showCapsule();
 
-    expect(shown()).toEqual(["reqraft"]);
+    expect(shown()).toEqual(["requigami"]);
   });
 
   it("forget the one that closed meanwhile, and leave a minimised one in the Dock", () => {
-    const reqraft = new FakeWindow("reqraft");
+    const requigami = new FakeWindow("requigami");
     const settings = new FakeWindow("settings");
     settings.minimized = true;
     const hide = vi.spyOn(settings, "hide");
-    const { hidden, showCapsule } = setUp(reqraft, settings);
+    const { hidden, showCapsule } = setUp(requigami, settings);
     mac.hidden = true;
     showCapsule();
     expect(hide).not.toHaveBeenCalled();
 
-    reqraft.destroyed = true;
-    const show = vi.spyOn(reqraft, "showInactive");
+    requigami.destroyed = true;
+    const show = vi.spyOn(requigami, "showInactive");
     expect(hidden.bringBack()).toBe(false);
     expect(show).not.toHaveBeenCalled();
   });
 
   it("come back once, and say whether there was one", () => {
-    const { hidden, showCapsule } = setUp(new FakeWindow("reqraft"));
+    const { hidden, showCapsule } = setUp(new FakeWindow("requigami"));
     mac.hidden = true;
     showCapsule();
 

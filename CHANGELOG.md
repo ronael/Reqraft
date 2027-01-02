@@ -1,10 +1,13 @@
 # Changelog
 
-## 0.7.0 (2026-12-31)
+## 0.7.0 (2027-01-02)
 
 ### In short
 
-- Reqraft works inside Codex, Claude Code and other terminal agents: type your
+- **Reqraft is now called Requigami.** `rp` and `reprompt` do not change, and your
+  keys, profiles and settings are still read. Remove Reqraft before you install
+  this version: see “New name”.
+- Requigami works inside Codex, Claude Code and other terminal agents: type your
   request, press Ctrl+G, and it comes back rewritten.
 - The desktop app has an ordinary window, besides the panel and the capsule, and
   can open when you log in.
@@ -18,10 +21,24 @@
 - Settings › Costs shows what your requests cost, month by month, without
   keeping their text.
 - Many more secrets are recognised before a text leaves your computer.
+- The OpenAI models on offer are the current ones: two of the four former models
+  no longer answer, and the other two stop soon.
 - Messages say what is wrong and what to do about it, in the language of the
   interface.
-- **On macOS, give Reqraft Accessibility again after this update**: remove it
-  from the list in System Settings with “−”, then add it back with “+”.
+
+### New name
+
+- The package is `requigami`. Run `npm uninstall -g @reqraft/cli` first, then
+  `npm install -g requigami`: both provide `rp`, and npm refuses to install the
+  second one.
+- The desktop app is a new one for your system. Quit and remove Reqraft before
+  you install Requigami: both would answer the same shortcuts. On macOS, allow
+  Requigami in System Settings › Privacy & Security › Accessibility, and remove
+  Reqraft from that list.
+- What Reqraft left is still read: your API keys, the `.reqraft/` folder of a
+  project, the `.reqraft-profile.json` files and `REQRAFT_UI_LOCALE`. What you
+  add takes the new name: `.requigami/`, `.requigami-profile.json` and
+  `REQUIGAMI_UI_LOCALE`. `rp auth logout` removes a key saved under either name.
 
 ### Profiles
 
@@ -43,13 +60,13 @@
   could lead to deleting a good profile.
 - A profile that comes with a project can be copied with
   `rp profiles duplicate`, exported with `rp profiles export`, and both from the
-  interface. Reqraft gave that very advice, then answered that the profile did
+  interface. Requigami gave that very advice, then answered that the profile did
   not exist, or took your own profile of the same id. The interface now says
   “project profile” beside what it cannot do, not “built-in profile”.
 - A local profile file that has the id of a built-in profile is ignored, as
   before, but the message now says what to do with it. If you already have a
   profile called `expert`, rename it to keep it.
-- A local profile Reqraft cannot use is explained in the language of the
+- A local profile Requigami cannot use is explained in the language of the
   interface, by `rp` as in Settings, with the entries to correct. The reason was
   in English, or a page of raw JSON.
 - A profile file that is a symbolic link, to a synced folder for example, is
@@ -71,9 +88,9 @@
   rewrite, and one that returns an empty rewrite gets a clear message. The raw
   JSON of its answer used to be pasted as the prompt.
 - A text that holds a block of code reaches the model in one piece. The first
-  block closed the frame that Reqraft puts around your text, so what came after
+  block closed the frame that Requigami puts around your text, so what came after
   it could be taken for an instruction instead of text to rewrite.
-- An answer that begins with code, from a model that ignores the format Reqraft
+- An answer that begins with code, from a model that ignores the format Requigami
   asks for, shows while it arrives. The screen stayed empty until the end, and
   when the answer was cut by the output limit, its text was lost.
 - When such an answer begins and ends with a block of code, the blocks stay
@@ -120,8 +137,8 @@
 
 ### Desktop application
 
-- Settings › AI agents puts Reqraft inside Codex and Claude Code: their
-  Ctrl+G opens the draft in Reqraft, which rewrites it in place. The tab lists
+- Settings › AI agents puts Requigami inside Codex and Claude Code: their
+  Ctrl+G opens the draft in Requigami, which rewrites it in place. The tab lists
   the agents found on the computer, enables one with a click, copies the line
   to paste yourself, or copies instructions your agent carries out. When the
   `rp` command is missing, it says so and gives the command to install it.
@@ -137,7 +154,7 @@
   chooses.
 - People who already use the app see the news once, in the menu bar popover;
   new users meet it in the welcome tour, which gains a step.
-- A Reqraft window, besides the panel and the capsule: the panel's text,
+- A Requigami window, besides the panel and the capsule: the panel's text,
   profile, level and result in an ordinary window, which you can resize and
   leave behind other windows. While it is open it is in the Dock and ⌘Tab on
   macOS, and in the taskbar on Windows, and it opens again at the size you
@@ -145,12 +162,12 @@
   "Open in a window" button, which takes the panel's text and result along. If
   the window already holds a text, nothing is replaced: the panel says so, and
   keeps its own. Closing the window only puts it away: open it again, and your
-  text and its result are still there until you quit Reqraft. A rewrite in
+  text and its result are still there until you quit Requigami. A rewrite in
   progress stops.
 - A profile created, renamed or deleted in the settings reaches the capsule, the
-  panel and the Reqraft window at once. They kept the list they had at launch
-  until Reqraft was restarted, and could send a profile that no longer existed.
-- Settings now say, beside the language, that changing it restarts Reqraft and
+  panel and the Requigami window at once. They kept the list they had at launch
+  until Requigami was restarted, and could send a profile that no longer existed.
+- Settings now say, beside the language, that changing it restarts Requigami and
   loses a text you have not copied.
 - The built-in profiles are described in the language of the interface. They
   were described in French whatever it was.
@@ -162,7 +179,7 @@
 - The language chosen in the setup applies at once, to the panel, the capsule
   and the menu-bar or tray menu. They kept the system's language until the next
   launch.
-- On macOS, opening Reqraft again from the Finder, Spotlight or the Dock while
+- On macOS, opening Requigami again from the Finder, Spotlight or the Dock while
   it runs shows a window. Nothing happened. During the setup, it brings the
   setup back rather than Settings.
 - On macOS, the menu bar at the top of the screen speaks the language of the
@@ -174,13 +191,13 @@
   in Settings as in the setup, and "Cancel" is off while a key is being saved:
   it closed the field, and the key was saved all the same.
 - Setup no longer ends on the Profiles tab with no word on how to use
-  Reqraft. Its last step shows the shortcuts actually registered, offers to
-  open Reqraft at login (checked), and can open the capsule to try it.
+  Requigami. Its last step shows the shortcuts actually registered, offers to
+  open Requigami at login (checked), and can open the capsule to try it.
 - Setup says where to get an API key, with a link to the provider's own key
   page, and that a key is billed by use, apart from a ChatGPT or Claude
   subscription. The OpenAI-compatible choice now says it also covers a model
   running on this computer, with no key. Its help texts are easier to read.
-- Settings › Settings can open Reqraft at login on macOS and with the Windows
+- Settings › Settings can open Requigami at login on macOS and with the Windows
   installer, where it follows the Task Manager and goes away with the app. The
   Microsoft Store edition declares a startup task that Windows manages, and the
   row leads to it. Without this, shortcuts stopped answering after a restart
@@ -202,7 +219,7 @@
   whole capsule and lose the result.
 - The capsule's esc button answers clicks: it sat in the window's drag area,
   which swallowed them.
-- On Windows, Reqraft asks which letters AltGr types on the installed keyboard
+- On Windows, Requigami asks which letters AltGr types on the installed keyboard
   layouts and skips those Ctrl+Alt shortcuts: Ctrl+Alt+N no longer swallows a
   Polish ń. The next free combination is used, and Settings shows it.
 - Windows and Linux windows use their own keys and words: Ctrl+V rather than
@@ -217,16 +234,16 @@
   to retrace by hand. A refused paste keeps the capsule open on the copied
   result, so ⏎ tries again once the permission is granted. The French notice
   names « Événements système », as French macOS lists it.
-- On macOS, give Reqraft Accessibility again after this update. System Settings
-  still shows it as allowed, but macOS no longer recognises it, and ticking the
-  box again does nothing: remove Reqraft from the list with “−”, then add it back
-  with “+”. The capsule, Settings and Diagnostics now say so.
+- After an update, System Settings can show Requigami as allowed under
+  Accessibility while macOS no longer recognises it. Ticking the box again does
+  nothing: remove it from the list with “−”, then add it back with “+”. The
+  capsule, Settings and Diagnostics now say so.
 - Diagnostics asks the system the very question a capture starts with. It asked
   another one, and could announce that replacing worked while every capture
-  failed. On Linux, where Reqraft cannot replace a text yet, it no longer says
+  failed. On Linux, where Requigami cannot replace a text yet, it no longer says
   that it can.
 - When macOS does not answer in time, for instance while it asks whether to allow
-  Reqraft, the capsule says so. It showed the script Reqraft had sent. On Linux,
+  Requigami, the capsule says so. It showed the script Requigami had sent. On Linux,
   it says that a selection cannot be read yet, instead of a technical error.
 - A replacement shows a small notice where the capsule was: “Replacing…”
   while the text is pasted, then “Replaced in Notes · ⌘Z to undo”. The capsule
@@ -254,7 +271,7 @@
 - On macOS, a click in the capsule or the panel no longer keeps the keyboard once
   they are closed. The keys went nowhere until you clicked in your application,
   and a shortcut pressed then found nothing selected.
-- Reqraft reads the selection again just before it pastes. If you went to another
+- Requigami reads the selection again just before it pastes. If you went to another
   conversation or selected something else meanwhile, nothing is pasted: the
   capsule says why, and the result is copied. The same goes for a terminal where a
   command wrote meanwhile and cleared the selection. Two cases cannot be checked:
@@ -262,16 +279,16 @@
   shortcut found nothing selected, the text written in the capsule, which goes
   where the cursor is.
 - ⌘Tab or Alt+Tab pressed just after ⏎ no longer sends the result to the other
-  application. Reqraft comes back to the first one to paste, or copies the result.
+  application. Requigami comes back to the first one to paste, or copies the result.
 - On macOS, an application that takes its time to paste gets the result. What you
   had copied came back too soon, and was pasted in its place. In an application
   that does not say what is selected, the clipboard is now yours again two seconds
   after the paste, or at once if you copy something, and the notice says “Pasted
   in Claude”, since the change cannot be checked there.
 - A shortcut kept down for a second or two no longer copies nothing, nor loses the
-  paste: Reqraft waits for its keys to be up. Past two seconds, it does nothing
+  paste: Requigami waits for its keys to be up. Past two seconds, it does nothing
   and says so.
-- Quitting Reqraft while it reads a selection gives back what you had copied.
+- Quitting Requigami while it reads a selection gives back what you had copied.
 - In VS Code and Cursor, the shortcut pressed with nothing selected no longer
   takes the whole line for a selection.
 - A capsule opened again while the previous replacement was finishing, or while
@@ -293,7 +310,7 @@
 - esc hides the capsule and keeps what you were typing. It destroyed the window,
   the text with it, and the next opening had to build another one.
 - The capsule and the panel come back when their page has stopped, for want of
-  memory or in a crash. They opened empty until Reqraft was restarted. Any other
+  memory or in a crash. They opened empty until Requigami was restarted. Any other
   window closes, and opens as usual the next time.
 - esc, pressed before the capsule has read the selection, stops there. The
   rewrite still started once the text arrived, in a closed capsule, and was
@@ -316,33 +333,33 @@
 - The capture shortcut, pressed while the empty capsule has the keyboard, takes
   the selection behind it. It used to do nothing. With nothing selected, the
   text being written stays.
-- With nothing selected, the capsule no longer offers a result of Reqraft as if
+- With nothing selected, the capsule no longer offers a result of Requigami as if
   it were the text you had copied, whether you copied it with its command or
   selected a part of it yourself.
 - A shortcut pressed while a result is being pasted waits its turn. If that
   paste fails, the capsule comes back with the result and the reason, and stays:
   the empty capsule used to take its place, and the result was lost. Two
-  shortcuts pressed in a row no longer make a capture read Reqraft's own window
+  shortcuts pressed in a row no longer make a capture read Requigami's own window
   instead of your selection.
 - The direct replacement, used with nothing selected or stopped by an error, no
   longer says that ⏎ replaces the current selection when you leave the capsule.
 - On macOS, the capsule appears once it has drawn what it now holds. It could
   show its previous text for a moment first.
-- Reqraft no longer uses the processor while it waits in the background. From
+- Requigami no longer uses the processor while it waits in the background. From
   launch until the capsule was first opened, its hidden window kept an animation
   running, for about a tenth of a processor core.
 - On Windows, the capture shortcut pressed over a terminal no longer stops the
-  command running there. Reqraft copied with Ctrl+C, which interrupts a command
+  command running there. Requigami copied with Ctrl+C, which interrupts a command
   when nothing is selected. It now uses Ctrl+Insert and Shift+Insert in the
   classic console, Windows Terminal, Git Bash and PuTTY.
 - On Windows, the capsule and the paste no longer wait for PowerShell to start. It
   started again for each step, which took one to two seconds before the capsule
-  alone. Reqraft now keeps one open, which uses about 70 MB of memory and stops
+  alone. Requigami now keeps one open, which uses about 70 MB of memory and stops
   with the app.
 - On Windows, when the window a text came from has been closed, the result is
   copied and the capsule says so. It could be pasted into another window of the
   same application.
-- On Windows, the capsule opens with the keyboard even when Reqraft had to copy
+- On Windows, the capsule opens with the keyboard even when Requigami had to copy
   the selection itself, as in many browsers and chat applications. Windows could
   leave the keyboard in the application, where Enter replaced the selection.
 - An emoji that an application draws as an image, as many chats do, stays in the
@@ -366,12 +383,12 @@
 - The Microsoft Store edition leaves updates to the Store: it never asks
   GitHub for a newer version, and Settings › Updates opens its Store page
   instead of offering the GitHub installer.
-- A failed start-up no longer leaves Reqraft running with no menu-bar icon,
+- A failed start-up no longer leaves Requigami running with no menu-bar icon,
   which made every relaunch quit silently until it was stopped from Activity
   Monitor. The icon appears, and a second launch is answered, before the
   settings or the keychain are read. Any failure that remains is explained in
-  a short message, then Reqraft quits.
-- A settings file Reqraft cannot read, edited by hand or written by a newer
+  a short message, then Requigami quits.
+- A settings file Requigami cannot read, edited by hand or written by a newer
   `rp`, opens a dialog that names it. Start over renames it
   `config.invalid-<date>-<time>.json` in the same folder, never over another
   file, and opens the first-run setup; Show the file selects it in Finder or
@@ -385,7 +402,7 @@
   can remove it. It showed as read from an environment variable. A key entered
   in place of a saved one is used at once: the old one stayed until a restart.
 - Settings, the setup and Diagnostics say when a saved key is no longer in secure
-  storage, because `rp auth logout` removed it for example: Reqraft only has it in
+  storage, because `rp auth logout` removed it for example: Requigami only has it in
   memory, and loses it when it quits. The key was still shown as stored by the
   system. All three also notice, when you come back to them, a key that `rp auth`
   saved or removed: the setup went on asking for a key it had.
@@ -420,7 +437,7 @@
   went to the first of them. An application with a quotation mark in its name
   works too: the name no longer enters the script macOS runs.
 - The installed app ignores the variables meant for development, one of which
-  could make its windows load another page. Its windows stay on Reqraft's own
+  could make its windows load another page. Its windows stay on Requigami's own
   pages, and the main process answers no other.
 - The desktop app offers AI providers a post-quantum key exchange
   (X25519MLKEM768), as browsers do. Its requests used only a classical one,
@@ -449,7 +466,7 @@
 - The Models tab warns when the provider does not list the saved model, before a
   rewrite fails. Any name was accepted without a word. It offers every Claude
   model: Anthropic gives twenty at a time, and the older ones were missing.
-- On macOS, an access granted in System Settings shows in Reqraft's Settings and
+- On macOS, an access granted in System Settings shows in Requigami's Settings and
   in its Diagnostic as soon as you come back to them. "Allow…" stayed there until
   the window was closed.
 - Settings opened while the app was still looking for an update shows the answer.
@@ -459,7 +476,7 @@
   until the last one ends. With two at once, one in the capsule and one in the
   panel for example, it went back to rest when the first ended.
 - Settings and the setup carry their own names, in the Windows taskbar and
-  Alt+Tab for example. Every window was called "Reqraft".
+  Alt+Tab for example. Every window was called "Requigami".
 - Settings says when a change could not be saved, and why: a file it may not
   write to, or a full disk, for example. The change was lost without a word. A
   button whose action fails says so too, in Settings, the setup, the panel and
@@ -469,12 +486,12 @@
   rewrite, and shows when you come back to the app. A profile created there was
   unknown to the app until its next launch, even as the default one.
 - Closing Settings keeps the profile or the compatible provider being written
-  until you quit Reqraft. Both were lost with the window.
-- A value typed in Settings is kept when you close the window or quit Reqraft
+  until you quit Requigami. Both were lost with the window.
+- A value typed in Settings is kept when you close the window or quit Requigami
   without leaving its field, and when the click that leaves the field changes
   another setting. It was lost in the first two cases, and one of the two changes
   could be in the third.
-- On Windows, clicking Reqraft's icon closes the panel, even with the setting that
+- On Windows, clicking Requigami's icon closes the panel, even with the setting that
   hides it when you click elsewhere. The same click opened it again.
 - On a small screen with a large display scale, Settings and the setup fit in the
   screen. Their last lines, and the buttons there, were below its edge.
@@ -484,7 +501,7 @@
 - `rp agents` turns on Ctrl+G in Codex and Claude Code for zsh, bash, fish or
   PowerShell: it writes a marked block to the shell's start-up file, prints the
   lines to paste, or prints instructions for your agent. `--disable` removes
-  Reqraft's lines and nothing else. An alias such as `codex="codex --yolo"`
+  Requigami's lines and nothing else. An alias such as `codex="codex --yolo"`
   keeps working; any other definition of the command is named, never replaced.
   `rp init` offers it at the end of the setup, and people who already use the
   CLI see a one-time tip after a rewrite.
@@ -530,7 +547,7 @@
   another control character inside is refused, with the reason.
 - On Windows, messages name the `reprompt` command instead of `rp`. Both are
   installed, but PowerShell has its own `rp`, which deletes registry values, and
-  typing `rp init` there never reached Reqraft.
+  typing `rp init` there never reached Requigami.
 - `reprompt alias set` works in PowerShell. The alias led to PowerShell's own
   `rp`, and was written to a file that Windows PowerShell 5.1 does not read. Set
   an earlier alias again to repair it.
@@ -687,9 +704,9 @@
 - Behind a firewall or without a network, one command a day at most waits a
   second to look for a new version. Every command did.
 - An environment variable left empty counts as not set. An empty
-  `REQRAFT_UI_LOCALE` made every command fail, an empty `LC_ALL` replaced the
+  `REQUIGAMI_UI_LOCALE` made every command fail, an empty `LC_ALL` replaced the
   frames with plain characters, and an empty `NO_COLOR` took the colours away.
-- `rp --stats` no longer has a line for the estimated cost: Reqraft does not
+- `rp --stats` no longer has a line for the estimated cost: Requigami does not
   compute it, and the line always read "unavailable".
 - `rp alias set p` looks for `p` in the whole file first. An alias of that name,
   such as `alias p="pnpm"`, used to change meaning without a word: its line is
@@ -739,6 +756,12 @@
 
 ### Providers
 
+- OpenAI comes with GPT-6.2 Sol, recommended, and GPT-6 Luna, twenty times
+  cheaper. The four models offered so far are gone from the list: GPT-5 mini and
+  GPT-5 nano stopped on 11 December 2026, GPT-4.1 mini stops on 14 January 2027
+  and GPT-5.1 on 1 April 2027. A model named in your settings stays there. Once
+  OpenAI has stopped it, Requigami says it cannot be found: choose another one in
+  Settings › Models, or with `rp config set defaultModel gpt-6.2-sol`.
 - The automatic output limit leaves enough room for text in Chinese, Japanese,
   Korean, Cyrillic or any other script. It counted four characters for one token,
   as in English, so a long text could come back cut.
@@ -746,14 +769,14 @@
   it in the automatic output limit, whatever their name. Only the models offered
   in the list did, so `gpt-5` or `o4-mini` could think until the limit and come
   back empty.
-- Anthropic requests follow what each Claude model accepts. Reqraft no longer
+- Anthropic requests follow what each Claude model accepts. Requigami no longer
   sends a temperature to the models that refuse one (Opus 4.7 and later, the
-  Claude 5 family, Fable and Mythos), which answered HTTP 400. Models that
-  think by default are told not to (Sonnet 5, Opus 5, Haiku 5.5, Sonnet 5.5),
-  so a rewrite no longer comes back empty after spending its budget thinking;
-  those that cannot stop (Opus 5.5, Fable, Mythos) think at the lowest effort,
-  with room for it in the budget. An unknown Claude model gets neither a
-  temperature nor a thinking setting, and the same room. `rp init`'s
+  Claude 5 family, Fable and Mythos), which answered HTTP 400. Models that think
+  by default are told not to (Sonnet 5, Opus 5, Haiku 5.5, Sonnet 5.5), so a
+  rewrite no longer comes back empty after spending its budget thinking; those
+  that cannot stop (Opus 5.5 and 5.6, Sonnet 5.6, Fable, Mythos) think at the
+  lowest effort, with room for it in the budget. An unknown Claude model gets
+  neither a temperature nor a thinking setting, and the same room. `rp init`'s
   connection check follows the same rules.
 - An account with no credit left is reported as such, in the terminal and the
   desktop app alike: OpenAI's exhausted quota or balance (HTTP 429, also from
@@ -796,13 +819,13 @@
   right, and the country, the text or the account's budget at fault. The message
   names all of them. `rp` then exits with code 4, no longer 3.
 - A key restricted to some requests, as OpenAI lets you make one, can be saved.
-  Reqraft checks a key with the list of models, which such a key may not read, and
+  Requigami checks a key with the list of models, which such a key may not read, and
   refused it although it can rewrite. When it may not rewrite, the message says to
   check what the key may do, no longer that the key is wrong, and `rp` exits with
   code 4 as well.
 - The OpenAI models that came after GPT-5, such as `gpt-6.1-sol`, get no
   temperature, which OpenAI refuses from a model that reasons, and their answer
-  has room for their thinking. Reqraft did not know them and treated them like
+  has room for their thinking. Requigami did not know them and treated them like
   GPT-4.
 - The models that show their thinking at Mistral can be read. Their answer comes
   as a list of parts, thoughts and text: streamed, its beginning was lost, and
@@ -828,8 +851,8 @@
 
 - Dependencies with published security advisories were updated. Two of them,
   `cross-spawn` and `ws`, come with `rp`, which gives neither any outside input.
-  `npm install -g @reqraft/cli` brings the corrected versions even without a new
-  release; the others only build and test Reqraft.
+  `npm install -g requigami` brings the corrected versions even without a new
+  release; the others only build and test Requigami.
 - Releases publish the desktop installers again while no signing certificate
   is configured, as the 0.6.4 release did. The release notes open with a
   warning that the macOS installer is unsigned and how to open it; a partial
