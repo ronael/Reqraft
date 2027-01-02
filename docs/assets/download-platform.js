@@ -1,10 +1,10 @@
-const RELEASE_BASE = "https://github.com/ronael/Requigami/releases/download/v0.7.0";
+const RELEASE_BASE = "https://github.com/ronael/Requigami/releases/download/v0.8.0";
 
 export const DOWNLOAD_TARGETS = {
   macos: {
     label: "Download for macOS",
     detail: "Apple silicon \u00b7 Beta",
-    href: `${RELEASE_BASE}/Requigami-0.7.0-mac-arm64.dmg`,
+    href: `${RELEASE_BASE}/Requigami-0.8.0-mac-arm64.dmg`,
     ariaLabel: "Download Requigami desktop Beta for macOS on Apple silicon",
     releaseStatus: "Desktop Beta",
     installTitle: "Before installing on macOS",
@@ -14,7 +14,7 @@ export const DOWNLOAD_TARGETS = {
   windows: {
     label: "Download for Windows",
     detail: "Windows x64 \u00b7 Alpha",
-    href: `${RELEASE_BASE}/Requigami-0.7.0-win-x64-experimental.exe`,
+    href: `${RELEASE_BASE}/Requigami-0.8.0-win-x64-experimental.exe`,
     ariaLabel: "Download Requigami desktop Alpha for Windows x64",
     releaseStatus: "Desktop Alpha",
     installTitle: "Before installing on Windows",
@@ -24,7 +24,7 @@ export const DOWNLOAD_TARGETS = {
   linux: {
     label: "Download for Linux",
     detail: "Linux x86_64 \u00b7 Alpha",
-    href: `${RELEASE_BASE}/Requigami-0.7.0-linux-x86_64-experimental.AppImage`,
+    href: `${RELEASE_BASE}/Requigami-0.8.0-linux-x86_64-experimental.AppImage`,
     ariaLabel: "Download Requigami desktop Alpha for Linux x86_64",
     releaseStatus: "Desktop Alpha",
     installTitle: "Before installing on Linux",
