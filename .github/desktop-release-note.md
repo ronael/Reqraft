@@ -8,8 +8,8 @@
 
 The experimental builds are published so they can be tried, not because they
 are supported. On Windows, selection capture and reinjection are implemented
-and pass their native tests, but the installed app has not yet been checked by
-hand on a clean machine. Linux has never been run and cannot paste a result
+and their automatic tests pass, but nobody has used them yet in the installed
+app, with a real keyboard. Linux has never been run and cannot paste a result
 back yet. Neither is signed.
 
 ### Installing the Windows `.exe`
